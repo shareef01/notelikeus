@@ -2,7 +2,9 @@ package com.aus.notelikeus.data.attachments
 
 import com.aus.notelikeus.data.local.AndroidPassphraseKeyStore
 import com.aus.notelikeus.util.AppLog
+import java.security.InvalidKeyException
 import java.security.KeyStore
+import javax.crypto.Cipher
 import javax.crypto.SecretKey
 
 /**
@@ -18,37 +20,61 @@ internal interface AttachmentKeyRing {
 
     /** Generates a key under a new alias and makes it the newest. Existing aliases are kept. */
     fun addKey(): SecretKey
+
+    /** Deletes [key], one of those [keys] returned. Only ever called for a key that cannot be used. */
+    fun removeKey(key: SecretKey)
 }
 
 /**
  * AES-GCM [AttachmentBytesProtector] over an [AttachmentKeyRing].
  *
  * Key loss is handled the way [com.aus.notelikeus.data.local.DatabaseKeyManager] handles it for the
- * database, with one difference: a key here protects files that already exist, so it is never
- * deleted.
+ * database, with one difference: a key here protects files that already exist, so a key that still
+ * works is never deleted.
  *
- * - A key that can no longer encrypt (an invalidated Keystore key still exists and fails only at
- *   `Cipher.init`) is retired by adding a new alias. New pictures are sealed under the new key, and
- *   older pictures still open under the old one whenever it can decrypt them.
- * - A sealed file that no key can open is left on disk unchanged, and [open] returns null. Nothing
- *   here deletes or rewrites it, so the bytes survive in case the key becomes readable again.
+ * - A key that can no longer be initialised ([InvalidKeyException]: an invalidated Keystore key still
+ *   exists and fails only at `Cipher.init`) is retired by adding a new alias. New pictures are sealed
+ *   under the new key, and older pictures still open under any older key that can decrypt them.
+ * - Any other failure (a busy or briefly unavailable Keystore) refuses that one picture and changes no
+ *   key, so passing errors cannot use up aliases.
+ * - Rotation is serialized across every instance in the process by [ROTATION_LOCK]. Generating a key
+ *   under an alias that already exists replaces it, so two callers rotating at once would otherwise
+ *   both create the same alias, and the pictures sealed under the first of the two would never open.
+ *   A caller that finds the ring already rotated past its failed key uses the newer key instead.
+ * - At [MAX_KEYS], keys that cannot even be initialised are removed before a new one is added. Such a
+ *   key can open no file, so removing it loses nothing, and the ring cannot fill up for good.
+ * - A sealed file that no key can open is left on disk unchanged, and [open] returns null.
  */
 internal class KeyRingAttachmentBytesProtector(
     private val ring: AttachmentKeyRing,
+    /** The encryption itself; a seam so tests can make the Keystore fail in ways a fake key cannot. */
+    private val sealWith: (SecretKey, ByteArray, ByteArray) -> ByteArray = AttachmentBytesCodec::seal,
 ) : AttachmentBytesProtector {
 
     override fun looksSealed(payload: ByteArray): Boolean = AttachmentBytesCodec.looksSealed(payload)
 
     override fun seal(plaintext: ByteArray, aad: ByteArray): ByteArray {
-        val keys = ring.keys()
-        val current = keys.firstOrNull() ?: ring.addKey()
-        return try {
-            AttachmentBytesCodec.seal(current, plaintext, aad)
-        } catch (error: Exception) {
-            if (keys.size >= MAX_KEYS) throw error
-            AppLog.warn(TAG, "Attachment key could not encrypt; adding a new key", error)
-            AttachmentBytesCodec.seal(ring.addKey(), plaintext, aad)
+        val current = synchronized(ROTATION_LOCK) { ring.keys().firstOrNull() ?: ring.addKey() }
+        try {
+            return sealWith(current, plaintext, aad)
+        } catch (dead: InvalidKeyException) {
+            AppLog.warn(TAG, "Attachment key can no longer be used; moving to a new key", dead)
         }
+        val replacement = synchronized(ROTATION_LOCK) { rotateAwayFrom(current) }
+        return sealWith(replacement, plaintext, aad)
+    }
+
+    /** The key to use instead of [dead]. Call only while holding [ROTATION_LOCK]. */
+    private fun rotateAwayFrom(dead: SecretKey): SecretKey {
+        val keys = ring.keys()
+        val newest = keys.firstOrNull()
+        // Another caller rotated while this one waited for the lock: share its key, add no other.
+        if (newest != null && newest != dead) return newest
+        if (keys.size >= MAX_KEYS) {
+            keys.filterNot(::canInitialise).forEach { ring.removeKey(it) }
+            check(ring.keys().size < MAX_KEYS) { "Every attachment key still works but none can seal" }
+        }
+        return ring.addKey()
     }
 
     override fun open(payload: ByteArray, aad: ByteArray): ByteArray? {
@@ -73,11 +99,25 @@ internal class KeyRingAttachmentBytesProtector(
     internal companion object {
         const val TAG = "AttachmentCrypto"
 
-        /**
-         * Bounds how many aliases a Keystore that refuses every key can accumulate. Each rotation
-         * happens only when a seal fails, so a healthy device stays on one key.
-         */
+        /** Bounds how many aliases the ring holds; dead ones are pruned to stay under it. */
         const val MAX_KEYS = 8
+
+        /** Shared by every instance: the Koin single and each [AndroidAttachmentLocalStorage]. */
+        private val ROTATION_LOCK = Any()
+
+        /**
+         * Whether [key] can still start a cipher. An invalidated key fails here for decryption as
+         * well, so a key that fails can open no file. Any error other than [InvalidKeyException] is
+         * not proof of that, and counts as usable.
+         */
+        fun canInitialise(key: SecretKey): Boolean = try {
+            Cipher.getInstance("AES/GCM/NoPadding").init(Cipher.ENCRYPT_MODE, key)
+            true
+        } catch (_: InvalidKeyException) {
+            false
+        } catch (_: Exception) {
+            true
+        }
     }
 }
 
@@ -104,7 +144,19 @@ internal class AndroidAttachmentKeyRing : AttachmentKeyRing {
         return AndroidPassphraseKeyStore(alias).getOrCreateKey()
     }
 
+    override fun removeKey(key: SecretKey) {
+        val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+        keyStore.aliases().toList()
+            .filter { alias -> generationOf(alias) != null }
+            .firstOrNull { alias -> runCatching { keyStore.getKey(alias, null) }.getOrNull() == key }
+            ?.let { alias ->
+                keyStore.deleteEntry(alias)
+                AppLog.warn(TAG, "Deleted attachment key $alias: it can no longer be used")
+            }
+    }
+
     internal companion object {
+        private const val TAG = "AttachmentKeyRing"
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
         const val ATTACHMENT_ALIAS = "notelikeus_attachment_aes"
         private const val GENERATION_MARKER = ".g"

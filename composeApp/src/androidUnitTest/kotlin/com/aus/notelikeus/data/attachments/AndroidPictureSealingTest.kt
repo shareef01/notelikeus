@@ -21,15 +21,26 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.SecretKeySpec
 
-/** An in-memory [AttachmentKeyRing]: index 0 is the newest key. */
-private class FakeKeyRing(vararg initial: SecretKey) : AttachmentKeyRing {
+/**
+ * An in-memory [AttachmentKeyRing]: index 0 is the newest key. With [newKeysDead], every key it
+ * generates is dead too: a Keystore that refuses every key.
+ */
+private class FakeKeyRing(vararg initial: SecretKey, private val newKeysDead: Boolean = false) : AttachmentKeyRing {
     val keys = initial.toMutableList()
     var added = 0
         private set
+    var removed = 0
+        private set
 
-    override fun keys(): List<SecretKey> = keys.toList()
+    override fun keys(): List<SecretKey> = synchronized(this) { keys.toList() }
 
-    override fun addKey(): SecretKey = freshKey().also { keys.add(0, it); added++ }
+    override fun addKey(): SecretKey = synchronized(this) {
+        (if (newKeysDead) deadKey() else freshKey()).also { keys.add(0, it); added++ }
+    }
+
+    override fun removeKey(key: SecretKey) {
+        synchronized(this) { if (keys.removeIf { it === key }) removed++ }
+    }
 
     companion object {
         fun freshKey(): SecretKey = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
@@ -39,6 +50,32 @@ private class FakeKeyRing(vararg initial: SecretKey) : AttachmentKeyRing {
          * 7 bytes is not a legal AES length, so `Cipher.init` throws as an invalidated key does.
          */
         fun deadKey(): SecretKey = SecretKeySpec(ByteArray(7), "AES")
+    }
+}
+
+/**
+ * A key ring that behaves like AndroidKeyStore where it matters for concurrency: [addKey] picks the
+ * next generation, takes a moment, then stores the key under it, and storing under a generation that
+ * already exists replaces the key there, as `KeyGenerator.generateKey` does for an existing alias.
+ */
+private class RacyKeyRing(first: SecretKey) : AttachmentKeyRing {
+    private val slots = java.util.TreeMap<Int, SecretKey>().apply { put(0, first) }
+    @Volatile var generated = 0
+        private set
+
+    override fun keys(): List<SecretKey> = synchronized(slots) { slots.descendingMap().values.toList() }
+
+    override fun addKey(): SecretKey {
+        val generation = synchronized(slots) { slots.lastKey() + 1 }
+        Thread.sleep(100)
+        val key = FakeKeyRing.freshKey()
+        synchronized(slots) { slots[generation] = key }
+        generated++
+        return key
+    }
+
+    override fun removeKey(key: SecretKey) {
+        synchronized(slots) { slots.values.removeIf { it === key } }
     }
 }
 
@@ -186,12 +223,15 @@ class AndroidPictureSealingTest {
 
     @Test
     fun `a Keystore that refuses every key refuses the picture instead of writing plaintext`() = runTest {
-        val ring = FakeKeyRing(*Array(KeyRingAttachmentBytesProtector.MAX_KEYS) { FakeKeyRing.deadKey() })
+        val ring = FakeKeyRing(
+            *Array(KeyRingAttachmentBytesProtector.MAX_KEYS) { FakeKeyRing.deadKey() },
+            newKeysDead = true,
+        )
         val store = stagingStore(KeyRingAttachmentBytesProtector(ring))
 
-        assertNull(store.stage("att-1", "owner-a", null, JPEG, "image/jpeg"))
-        assertFalse(stagedFile("owner-a", "att-1").exists())
-        assertEquals("rotation is bounded", 0, ring.added)
+        repeat(20) { i -> assertNull(store.stage("att-$i", "owner-a", null, JPEG, "image/jpeg")) }
+        assertFalse(stagedFile("owner-a", "att-0").exists())
+        assertTrue("the ring stays bounded", ring.keys().size <= KeyRingAttachmentBytesProtector.MAX_KEYS)
     }
 
     @Test
@@ -203,6 +243,83 @@ class AndroidPictureSealingTest {
         assertNull(AndroidAttachmentKeyRing.generationOf("notelikeus_db_passphrase_aes"))
         assertNull(AndroidAttachmentKeyRing.generationOf("notelikeus_attachment_aes.g0"))
         assertNull(AndroidAttachmentKeyRing.generationOf("notelikeus_attachment_aes.gx"))
+    }
+
+    @Test
+    fun `two pictures failing on a dead key at once share one new key, and both open`() {
+        val dead = FakeKeyRing.deadKey()
+        val ring = RacyKeyRing(dead)
+        // Both callers must have tried the dead key before either may rotate: that is the race.
+        val bothFailed = java.util.concurrent.CyclicBarrier(2)
+        val protector = KeyRingAttachmentBytesProtector(ring) { key, plaintext, aad ->
+            if (key === dead) bothFailed.await(5, java.util.concurrent.TimeUnit.SECONDS)
+            AttachmentBytesCodec.seal(key, plaintext, aad)
+        }
+        val start = java.util.concurrent.CountDownLatch(1)
+        val sealed = arrayOfNulls<ByteArray>(2)
+        val threads = (0..1).map { i ->
+            Thread {
+                start.await()
+                sealed[i] = protector.seal(JPEG + byteArrayOf(i.toByte()), "pic-$i".toByteArray())
+            }.apply { start() }
+        }
+        start.countDown()
+        threads.forEach { it.join() }
+
+        (0..1).forEach { i ->
+            assertArrayEquals(
+                "picture $i must still open after the rotation",
+                JPEG + byteArrayOf(i.toByte()),
+                protector.open(sealed[i]!!, "pic-$i".toByteArray()),
+            )
+        }
+        assertEquals("one rotation, not one per caller", 1, ring.generated)
+    }
+
+    @Test
+    fun `a passing Keystore error refuses that picture but changes no key`() {
+        val ring = FakeKeyRing(FakeKeyRing.freshKey())
+        var failNext = true
+        val protector = KeyRingAttachmentBytesProtector(ring) { key, plaintext, aad ->
+            if (failNext) {
+                failNext = false
+                throw java.security.ProviderException("Keystore busy")
+            }
+            AttachmentBytesCodec.seal(key, plaintext, aad)
+        }
+
+        assertTrue(runCatching { protector.seal(JPEG, "a.jpg".toByteArray()) }.isFailure)
+        assertEquals("no alias spent on a passing error", 0, ring.added)
+        val retried = protector.seal(JPEG, "a.jpg".toByteArray())
+        assertArrayEquals(JPEG, protector.open(retried, "a.jpg".toByteArray()))
+        assertEquals(1, ring.keys().size)
+    }
+
+    @Test
+    fun `a full ring of dead keys is pruned so new pictures work again`() {
+        val ring = FakeKeyRing(*Array(KeyRingAttachmentBytesProtector.MAX_KEYS) { FakeKeyRing.deadKey() })
+        val protector = KeyRingAttachmentBytesProtector(ring)
+
+        val sealed = protector.seal(JPEG, "a.jpg".toByteArray())
+
+        assertArrayEquals(JPEG, protector.open(sealed, "a.jpg".toByteArray()))
+        assertEquals(KeyRingAttachmentBytesProtector.MAX_KEYS, ring.removed)
+        assertEquals(1, ring.keys().size)
+    }
+
+    @Test
+    fun `pruning at the cap never removes a key that still opens pictures`() {
+        val healthy = List(KeyRingAttachmentBytesProtector.MAX_KEYS - 1) { FakeKeyRing.freshKey() }
+        val ring = FakeKeyRing(*healthy.toTypedArray())
+        val protector = KeyRingAttachmentBytesProtector(ring)
+        val old = healthy.mapIndexed { i, key -> i to AttachmentBytesCodec.seal(key, JPEG, "old-$i".toByteArray()) }
+        ring.keys.add(0, FakeKeyRing.deadKey())
+
+        val fresh = protector.seal(JPEG, "new.jpg".toByteArray())
+
+        assertEquals("only the dead key went", 1, ring.removed)
+        assertArrayEquals(JPEG, protector.open(fresh, "new.jpg".toByteArray()))
+        old.forEach { (i, bytes) -> assertArrayEquals(JPEG, protector.open(bytes, "old-$i".toByteArray())) }
     }
 
     // --- Migrating an existing install -------------------------------------------------------
@@ -259,7 +376,7 @@ class AndroidPictureSealingTest {
         attachments.mkdirs()
         val picture = File(attachments, "legacy.jpg").apply { writeBytes(JPEG) }
         val broken = KeyRingAttachmentBytesProtector(
-            FakeKeyRing(*Array(KeyRingAttachmentBytesProtector.MAX_KEYS) { FakeKeyRing.deadKey() }),
+            FakeKeyRing(*Array(KeyRingAttachmentBytesProtector.MAX_KEYS) { FakeKeyRing.deadKey() }, newKeysDead = true),
         )
 
         AttachmentAtRestMigrator.migrateAttachmentsRoot(attachments, broken)
