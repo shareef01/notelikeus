@@ -103,6 +103,16 @@ class DesktopNoteSyncStateStoreTest {
      * same map threw ConcurrentModificationException or lost an entry.
      */
     @Test
+    fun `synced bases survive a reload and can be cleared`() {
+        val store = createStore()
+        store.updateSyncedBases(mapOf(1L to "b1|v2:abc|1|0|0|0|", 2L to "b1|v2:def|0|5|1|0|42"))
+        store.clearSyncedBases(listOf(1L))
+        assertEquals(mapOf(2L to "b1|v2:def|0|5|1|0|42"), createStore().syncedBaseById())
+        store.clear()
+        assertTrue(createStore().syncedBaseById().isEmpty())
+    }
+
+    @Test
     fun `writes from several threads all survive`() {
         val store = createStore()
         val threads = 4

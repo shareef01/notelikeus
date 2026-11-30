@@ -858,6 +858,7 @@ class NoteSyncEngine(
             // Read once: every decision below about whether a row holds an unsynced edit is made
             // against the baselines as they stood when this run started.
             val syncedTimestamps = syncStateStore.syncedTimestampById()
+            val syncedBases = syncStateStore.syncedBaseById()
             val purgeCopies = mutableListOf<Note>()
             val purgedIds = when (
                 val purge = purgeLocalTombstonedNotes(localNotesBeforePurge, commitToken, syncedTimestamps, purgeCopies)
@@ -1075,6 +1076,7 @@ class NoteSyncEngine(
                         when (commitLocally(commitToken) {
                             innerInsert(cloudNote)
                             syncStateStore.updateSyncedTimestamps(mapOf(noteId to cloudNote.timestamp))
+                            syncStateStore.updateSyncedBases(mapOf(noteId to ConflictResolution.SyncedBase.of(cloudNote).encode()))
                         }) {
                             is LocalCommitResult.Applied -> changes++
                             // The dataset that authorised this download is gone, so the run stops: every
@@ -1090,13 +1092,31 @@ class NoteSyncEngine(
                     // whole library through SQLCipher on every sync and reports each note as a
                     // change, so the snackbar always claims the full note count.
                     action != ConflictResolution.InboundAction.KEEP_LOCAL -> {
+                        // An unconfirmed local version meeting a newer cloud one merges against the
+                        // version both last agreed on, when it is known: words from whichever side
+                        // changed them, each flag from the side that changed it (SDI-03). Without a
+                        // base the older rule stands.
+                        val base = syncedBases[noteId]?.let(ConflictResolution.SyncedBase::decode)
+                        val resolution = if (base != null && ConflictResolution.isLocallyEdited(localNote, syncedTimestamp)) {
+                            ConflictResolution.mergeWithCloud(localNote, cloudNote, base)
+                        } else {
+                            null
+                        }
+                        val combined = (resolution as? ConflictResolution.CloudMerge.Merged)?.note?.copy(
+                            // Still an edit against the cloud's version, so it reads as unconfirmed.
+                            timestamp = maxOf(localNote.timestamp, cloudNote.timestamp + 1),
+                        )
                         // The payload cannot speak for attachments, so it must not delete the ones
                         // only this device knows about.
-                        val preserve = action == ConflictResolution.InboundAction.FORK
+                        val preserve = if (resolution != null) {
+                            resolution == ConflictResolution.CloudMerge.Fork
+                        } else {
+                            action == ConflictResolution.InboundAction.FORK
+                        }
                         // The local version's own images go with it into the copy; any that could
                         // not be staged again stay on the row, where they were.
                         val carried = if (preserve) carriedAttachmentsFor(localNote, remoteIdentity) else emptyMap()
-                        val merged = cloudNote.keepingLocalOnlyAttachmentsOf(
+                        val merged = (combined ?: cloudNote).keepingLocalOnlyAttachmentsOf(
                             localNote,
                             except = carried.keys,
                             keepUploads = noteId in recommitIds,
@@ -1107,12 +1127,14 @@ class NoteSyncEngine(
                                 // Copy first: a crash between the two leaves both versions, never neither.
                                 if (preserve) copy = insertConflictedCopy(localNote, carried)
                                 innerUpdate(merged)
-                                syncStateStore.updateSyncedTimestamps(mapOf(noteId to merged.timestamp))
+                                // The confirmed version is the cloud's; a merge on top of it is an edit.
+                                syncStateStore.updateSyncedTimestamps(mapOf(noteId to cloudNote.timestamp))
+                                syncStateStore.updateSyncedBases(mapOf(noteId to ConflictResolution.SyncedBase.of(cloudNote).encode()))
                             }) {
                                 is LocalCommitResult.Applied -> {
                                     changes++
                                     copy?.let { toPushBack += it; changes++ }
-                                    if (noteId in recommitIds && !preserve) toPushBack += merged
+                                    if (combined != null || (noteId in recommitIds && !preserve)) toPushBack += merged
                                 }
                                 // Same rule as the insert above: a refused update means the run is over.
                                 LocalCommitResult.StaleGeneration -> return@runCatching changes
@@ -1122,6 +1144,7 @@ class NoteSyncEngine(
                             // Identical already: record the baseline so a later edit is recognised.
                             when (commitLocally(commitToken) {
                                 syncStateStore.updateSyncedTimestamps(mapOf(noteId to localNote.timestamp))
+                                syncStateStore.updateSyncedBases(mapOf(noteId to ConflictResolution.SyncedBase.of(localNote).encode()))
                             }) {
                                 is LocalCommitResult.Applied -> Unit
                                 LocalCommitResult.StaleGeneration -> return@runCatching changes
@@ -1161,6 +1184,7 @@ class NoteSyncEngine(
                         noteDao.deleteNote(localNote.toNoteEntity())
                         syncStateStore.markDeleted(noteId, deletedAt)
                         syncStateStore.clearSyncedTimestamps(listOf(noteId))
+                        syncStateStore.clearSyncedBases(listOf(noteId))
                     }) {
                         is LocalCommitResult.Applied -> {
                             copy?.let { toPushBack += it }
@@ -1671,6 +1695,9 @@ class NoteSyncEngine(
         // extinct dataset, and the caller's remaining tail — hydration, staged reconciliation, attachment
         // GC, the prune, the sync-meta write — is all new work for that dataset.
         val uploadedTimestamps = syncedNotes.mapNotNull { note -> note.id?.let { it to note.timestamp } }.toMap()
+        val uploadedBases = syncedNotes.mapNotNull { note ->
+            note.id?.let { it to ConflictResolution.SyncedBase.of(note).encode() }
+        }.toMap()
         return commitLocally(commitToken) {
             for ((noteId, result) in results) {
                 if (result.serverUpdatedAt != null) {
@@ -1684,6 +1711,10 @@ class NoteSyncEngine(
             // already carries a newer one, and so still reads as edited — which it is.
             syncStateStore.updateSyncedTimestamps(
                 results.keys.mapNotNull { id -> uploadedTimestamps[id]?.let { id to it } }.toMap(),
+            )
+            // And what was uploaded is the version both now agree on (SDI-03).
+            syncStateStore.updateSyncedBases(
+                results.keys.mapNotNull { id -> uploadedBases[id]?.let { id to it } }.toMap(),
             )
             // [syncNotesAttachments] maps one-to-one, so index i of `notes` is the pre-upload
             // snapshot of `syncedNotes[i]`: the only way to tell "the sync dropped this attachment"
@@ -2055,6 +2086,7 @@ class NoteSyncEngine(
                 id
             }.toSet()
             syncStateStore.clearSyncedTimestamps(purged)
+            syncStateStore.clearSyncedBases(purged)
             copies += made
             purged
         }

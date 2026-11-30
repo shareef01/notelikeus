@@ -159,6 +159,7 @@ class SyncScenariosContractTest {
                 store(note)
                 cloud.notes[id] = note.toCloudRecord(revision, serverUpdatedAt)
                 stateStore.updateKnownServerRevision(id, revision)
+                stateStore.updateSyncedBases(mapOf(id to ConflictResolution.SyncedBase.of(note).encode()))
             }
             stateStore.updateSyncedTimestamps(specs.indices.associate { it + 1L to 900L })
             stateStore.setKnownCloudIds(specs.indices.map { it + 1L }.toSet())
@@ -198,7 +199,8 @@ class SyncScenariosContractTest {
                 val (revision, stamp) = cloud.stamp()
                 val row = cloud.notes.getValue(id)
                 val edited = Note(
-                    id = id, title = row.title, content = row.content, timestamp = 1_900L, color = 0,
+                    id = id, title = row.title, content = row.content, timestamp = 1_900L, color = row.color,
+                    isPinned = row.isPinned, isArchived = row.isArchived,
                     labels = row.labels.map { Label(name = it) },
                     checklist = row.checklistItems.map { ChecklistItem(text = it.text, isChecked = it.isChecked, position = it.position) },
                 ).edited(spec)
@@ -209,7 +211,10 @@ class SyncScenariosContractTest {
         suspend fun device() = noteDao.notes.keys.filterNot { stateStore.isDeleted(it) }.map { describe(note(it)) }.sorted()
 
         fun inCloud() = cloud.notes.values.map { row ->
-            describe(row.title, row.content, row.labels, row.checklistItems.map { Triple(it.position, it.isChecked, it.text) })
+            describe(
+                row.title, row.content, row.labels, row.checklistItems.map { Triple(it.position, it.isChecked, it.text) },
+                row.isArchived, row.color, row.isPinned,
+            )
         }.sorted()
     }
 
@@ -262,24 +267,40 @@ class SyncScenariosContractTest {
                 content = spec["edit"]?.jsonPrimitive?.content ?: content,
                 labels = spec["labels"]?.jsonArray?.map { Label(name = it.jsonPrimitive.content) } ?: labels,
                 checklist = checklist.map { if (it.text == check) it.copy(isChecked = true) else it },
+                isPinned = spec["pin"]?.jsonPrimitive?.booleanOrNull ?: isPinned,
+                isArchived = spec["archive"]?.jsonPrimitive?.booleanOrNull ?: isArchived,
+                color = spec["color"]?.jsonPrimitive?.int ?: color,
             )
         }
 
         fun Note.toCloudRecord(revision: Long, serverUpdatedAt: Long) = CloudNoteRecord(
             noteId = checkNotNull(id), serverUpdatedAt = serverUpdatedAt, clientTimestamp = timestamp, title = title,
-            content = content, timestamp = timestamp, color = 0, isPinned = false, isArchived = false, isTrashed = false,
+            content = content, timestamp = timestamp, color = color, isPinned = isPinned, isArchived = isArchived, isTrashed = isTrashed,
             position = 0, reminderTimestamp = null, labels = labels.map { it.name },
             checklistItems = checklist.map { ChecklistItemData(text = it.text, isChecked = it.isChecked, position = it.position) },
             revision = revision,
         )
 
-        /** A note as the fixture writes it: `title: content #label… [x] item…`. */
-        fun describe(title: String, content: String, labels: List<String>, items: List<Triple<Int, Boolean, String>>) =
+        /** A note as the fixture writes it: `title: content #label… [x] item… !archived !color=N !pinned`. */
+        fun describe(
+            title: String,
+            content: String,
+            labels: List<String>,
+            items: List<Triple<Int, Boolean, String>>,
+            archived: Boolean,
+            color: Int,
+            pinned: Boolean,
+        ) =
             "$title: $content" +
                 labels.sorted().joinToString("") { " #$it" } +
-                items.sortedBy { it.first }.joinToString("") { (_, checked, text) -> if (checked) " [x] $text" else " [ ] $text" }
+                items.sortedBy { it.first }.joinToString("") { (_, checked, text) -> if (checked) " [x] $text" else " [ ] $text" } +
+                (if (archived) " !archived" else "") +
+                (if (color != 0) " !color=$color" else "") +
+                (if (pinned) " !pinned" else "")
 
-        fun describe(note: Note) =
-            describe(note.title, note.content, note.labels.map { it.name }, note.checklist.map { Triple(it.position, it.isChecked, it.text) })
+        fun describe(note: Note) = describe(
+            note.title, note.content, note.labels.map { it.name }, note.checklist.map { Triple(it.position, it.isChecked, it.text) },
+            note.isArchived, note.color, note.isPinned,
+        )
     }
 }
