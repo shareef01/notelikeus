@@ -58,4 +58,23 @@ class AttachmentKeyRingDeviceTest {
         assertEquals("one key, created on first use", 1, ring.keys().size)
         KeyRingAttachmentBytesProtector.probeKey(ring.keys().single())
     }
+
+    /**
+     * A key the Keystore can no longer use, in the shape the protector relies on: a plain
+     * InvalidKeyException around a non-transient Keystore error, which the verdict reads as dead.
+     * A key object whose alias was deleted underneath it is the nearest a test can get to a broken blob.
+     */
+    @Test
+    fun aKeyTheKeystoreCannotUseAnyMoreIsReadAsDead() {
+        val key = ring.addKey()
+        KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+            .deleteEntry(AndroidAttachmentKeyRing.aliasFor(0))
+
+        val failure = runCatching { KeyRingAttachmentBytesProtector.probeKey(key) }.exceptionOrNull()
+
+        assertTrue("using it must fail: $failure", failure is java.security.InvalidKeyException)
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+            assertEquals("verdict for $failure / ${failure?.cause}", true, KeyRingAttachmentBytesProtector.keystoreVerdict(failure as Exception))
+        }
+    }
 }

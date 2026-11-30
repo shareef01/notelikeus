@@ -19,7 +19,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import java.io.File
 import java.security.InvalidKeyException
-import java.security.KeyStoreException
 import java.util.concurrent.atomic.AtomicInteger
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -87,10 +86,23 @@ private class RacyKeyRing(first: SecretKey) : AttachmentKeyRing {
 private fun deadKeyFailure() = KeyPermanentlyInvalidatedException("key permanently invalidated")
 
 /**
- * A passing Keystore failure in the shape AndroidKeyStore reports it when a cipher cannot start: a
- * plain [InvalidKeyException] around a [KeyStoreException], the same type an invalidated key does not use.
+ * A real `android.security.KeyStoreException` whose [android.security.KeyStoreException.isTransientFailure]
+ * is [transient]. Its constructor is hidden from the SDK stubs, so it is found by reflection and the
+ * code is picked by asking the class itself, not by hard-coding Keystore's internal numbering.
  */
-private fun busyKeystore() = InvalidKeyException("Keystore operation failed", KeyStoreException("TOO_MANY_OPERATIONS"))
+private fun keystoreError(transient: Boolean): android.security.KeyStoreException {
+    val make = android.security.KeyStoreException::class.java
+        .getConstructor(Int::class.javaPrimitiveType, String::class.java)
+    return (-300..300).asSequence()
+        .map { make.newInstance(it, "Keystore error $it") }
+        .first { it.isTransientFailure == transient }
+}
+
+/** A passing failure in the shape AndroidKeyStore reports it: a plain [InvalidKeyException] around its error. */
+private fun busyKeystore() = InvalidKeyException("Keystore operation failed", keystoreError(transient = true))
+
+/** A lasting failure in the same shape, such as a key blob the Keystore can no longer read. */
+private fun brokenKeyBlob() = InvalidKeyException("Keystore operation failed", keystoreError(transient = false))
 
 /**
  * A protector over [ring] whose dead keys ([FakeKeyRing.deadKey]) fail the way a real invalidated key
@@ -332,15 +344,97 @@ class AndroidPictureSealingTest {
     }
 
     @Test
-    fun `a full ring of dead keys is pruned so new pictures work again`() {
+    fun `a full ring where no key works refuses the picture and deletes nothing`() {
         val ring = FakeKeyRing(*Array(KeyRingAttachmentBytesProtector.MAX_KEYS) { FakeKeyRing.deadKey() })
         val protector = ringProtector(ring)
 
+        val failure = runCatching { protector.seal(JPEG, "a.jpg".toByteArray()) }.exceptionOrNull()
+
+        assertTrue(failure is IllegalStateException)
+        assertEquals("a fault in the whole Keystore must not delete every key", 0, ring.removed)
+        assertEquals(KeyRingAttachmentBytesProtector.MAX_KEYS, ring.keys().size)
+    }
+
+    @Test
+    fun `a key the Keystore reports permanently broken, without KPIE, is replaced`() {
+        val broken = FakeKeyRing.freshKey()
+        val ring = FakeKeyRing(broken)
+        val protector = ringProtector(ring, sealWith = { key, plaintext, aad ->
+            if (key === broken) throw brokenKeyBlob()
+            AttachmentBytesCodec.seal(key, plaintext, aad)
+        })
+
         val sealed = protector.seal(JPEG, "a.jpg".toByteArray())
 
+        assertEquals(1, ring.added)
         assertArrayEquals(JPEG, protector.open(sealed, "a.jpg".toByteArray()))
-        assertEquals(KeyRingAttachmentBytesProtector.MAX_KEYS, ring.removed)
-        assertEquals(1, ring.keys().size)
+    }
+
+    @Test
+    fun `when the Keystore gives no verdict, a key is retired only after failing for a minute`() {
+        val stuck = FakeKeyRing.freshKey()
+        val ring = FakeKeyRing(stuck)
+        var clock = 0L
+        val protector = KeyRingAttachmentBytesProtector(
+            ring,
+            sealWith = { key, plaintext, aad ->
+                if (key === stuck) throw InvalidKeyException("no verdict")
+                AttachmentBytesCodec.seal(key, plaintext, aad)
+            },
+            verdictOf = { null },
+            now = { clock },
+        )
+
+        for (at in listOf(0L, 20_000L, 40_000L)) {
+            clock = at
+            assertTrue(runCatching { protector.seal(JPEG, "a.jpg".toByteArray()) }.isFailure)
+        }
+        assertEquals("three failures inside a minute are not enough", 0, ring.added)
+
+        clock = 61_000L
+        val sealed = protector.seal(JPEG, "a.jpg".toByteArray())
+        assertEquals(1, ring.added)
+        assertArrayEquals(JPEG, protector.open(sealed, "a.jpg".toByteArray()))
+    }
+
+    @Test
+    fun `a success clears a key's failure history`() {
+        val flaky = FakeKeyRing.freshKey()
+        val ring = FakeKeyRing(flaky)
+        var clock = 0L
+        var failing = true
+        val protector = KeyRingAttachmentBytesProtector(
+            ring,
+            sealWith = { key, plaintext, aad ->
+                if (failing) throw InvalidKeyException("no verdict")
+                AttachmentBytesCodec.seal(key, plaintext, aad)
+            },
+            verdictOf = { null },
+            now = { clock },
+        )
+
+        for (at in listOf(0L, 30_000L)) {
+            clock = at
+            assertTrue(runCatching { protector.seal(JPEG, "a.jpg".toByteArray()) }.isFailure)
+        }
+        clock = 40_000L
+        failing = false
+        protector.seal(JPEG, "a.jpg".toByteArray())
+        failing = true
+        for (at in listOf(70_000L, 90_000L)) {
+            clock = at
+            assertTrue(runCatching { protector.seal(JPEG, "a.jpg".toByteArray()) }.isFailure)
+        }
+
+        assertEquals("the count started again after the success", 0, ring.added)
+    }
+
+    @Test
+    fun `the Keystore's own verdict reads KPIE as dead, a lasting error as dead, a passing one as not`() {
+        assertEquals(true, KeyRingAttachmentBytesProtector.keystoreVerdict(deadKeyFailure()))
+        assertEquals(true, KeyRingAttachmentBytesProtector.keystoreVerdict(brokenKeyBlob()))
+        assertEquals(false, KeyRingAttachmentBytesProtector.keystoreVerdict(busyKeystore()))
+        assertNull(KeyRingAttachmentBytesProtector.keystoreVerdict(InvalidKeyException("no Keystore error inside")))
     }
 
     @Test
