@@ -96,6 +96,7 @@ fn the_native_window_end_to_end() {
     checklists();
     search_views_and_saved_filters();
     reviewing_a_conflicted_copy();
+    a_sync_under_an_open_draft_keeps_both_versions();
     pictures_on_notes();
     pictures_between_paragraphs();
     appearance_density_sort_and_sidebar_persistence();
@@ -347,6 +348,82 @@ fn cloud_wipe_banner_and_modal_shortcut_gating() {
     ui.invoke_focus_main();
     send_ctrl_n(&ui);
     assert!(ui.get_editor_open(), "Ctrl+N works when no modal is open");
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+/// SDI-01: a sync that changes (or deletes) the open note while the user is typing must not let the
+/// next autosave write the draft over the other device's words.
+fn a_sync_under_an_open_draft_keeps_both_versions() {
+    let dir = temp_dir("draft-under-sync");
+    let (ui, controller) = open(&dir);
+    press(&ui, "New note");
+    type_note(&ui, "Trip", "passport");
+    ui.invoke_autosave_due();
+    let id = controller.with_service_for_tests(|s| s.list()[0].id.clone());
+
+    // Typing continues; before the autosave fires, a sync brings in another device's edit.
+    type_note(
+        &ui,
+        "Trip",
+        "passport
+sunscreen",
+    );
+    controller.with_service_for_tests(|s| {
+        s.update(
+            &id,
+            "Trip",
+            "passport
+tickets",
+        )
+        .unwrap()
+    });
+    ui.invoke_autosave_due();
+    assert_eq!(ui.get_toast_text(), "This note changed on another device. Your words were saved as a conflicted copy.");
+    assert_eq!(ui.get_editor_title(), "Trip (conflicted copy)");
+    let stored = |id: &str| controller.with_service_for_tests(|s| s.note(id).map(|n| n.content));
+    assert_eq!(
+        stored(&id).as_deref(),
+        Some(
+            "passport
+tickets"
+        ),
+        "the other device's words stay"
+    );
+    let copy = controller.with_service_for_tests(|s| s.list().into_iter().find(|n| n.id != id).unwrap());
+    assert_eq!(
+        copy.content,
+        "passport
+sunscreen"
+    );
+
+    // The editor now edits the copy: later typing is an ordinary save of the copy, no further forks.
+    type_note(
+        &ui,
+        "Trip (conflicted copy)",
+        "passport
+sunscreen
+hat",
+    );
+    ui.invoke_autosave_due();
+    assert_eq!(
+        stored(&copy.id).as_deref(),
+        Some(
+            "passport
+sunscreen
+hat"
+        )
+    );
+    assert_eq!(controller.with_service_for_tests(|s| s.list().len()), 2);
+
+    // Deleted elsewhere with nothing typed since: the editor closes and says why.
+    press(&ui, "Back to notes");
+    press(&ui, "Trip");
+    controller.with_service_for_tests(|s| s.delete(&id).unwrap());
+    ui.invoke_editor_edited();
+    ui.invoke_autosave_due();
+    assert!(!ui.get_editor_open());
+    assert_eq!(ui.get_toast_text(), "That note was deleted on another device.");
+    assert_eq!(controller.with_service_for_tests(|s| s.list().len()), 1, "nothing resurrected");
     std::fs::remove_dir_all(dir).unwrap();
 }
 

@@ -1,0 +1,100 @@
+# Sync and data integrity audit
+
+Follows `PRODUCT_POLISH_AUDIT.md` §7, which listed sync and data integrity as the top unaddressed item.
+This pass checked the twelve scenarios below against the code of the three primary clients: Windows
+(Rust: `notelikeus-core`, `notelikeus-app`, `nlk-native`), Android (Kotlin/Compose: `composeApp`) and
+the web PWA (`web/src/lib/{sync,local,supabase}`, `useNoteEditor.ts`). Where practical it reproduced
+them with tests. It builds on the existing durability and contract suites and does not duplicate them.
+
+Severity: **P0** data loss or corruption · **P1** major functional failure · **P2** wrong but
+recoverable behaviour, or a parity gap with no loss · **P3** polish or hardening.
+
+No production data or accounts were touched. Every test uses temp directories, in-memory transports or
+fakes. Local Supabase was not available (Docker Desktop's engine was not running), so the end-to-end
+suite was **not run**; see §4.
+
+---
+
+## 1. Findings
+
+| ID | Sev | Platform | File | Root cause | Reproduction | Fix | Verification | Status |
+|---|---|---|---|---|---|---|---|---|
+| SDI-01 | **P0** | Windows | `notelikeus-app/src/service.rs` (`update`, `update_checklist_note`), `nlk-native/src/controller.rs` (`save_editor`) | **A sync that landed while the editor held an unsaved draft let the next autosave write the draft over another device's edit.** The editor keeps its words in the window and autosaves 400 ms after typing stops. Sync runs on a worker, and `pull` can replace the stored note (another device's edit, `accept_cloud`) or delete it (`apply_inbound_tombstone`). `save_editor` then called `update(id, title, body)`, which knows nothing of the version the draft was typed on. It overwrote the newer words and queued them against the **newer** revision, so the server's revision check passed and the other device's edit was gone without a conflicted copy. If the note had been deleted, the save failed with "That note no longer exists." and the words existed only in the window. Web (`lib/notes/editorConflict.ts`, `decideEditorSave`) and Android (`EditorViewModel`, the `authoredContentEqual` check before saving) already guard this; Windows did not. | Note synced at revision 1 and open in the editor. Type a line. Before the autosave fires, a sync pulls revision 2 from another device. The autosave writes the draft over revision 2 and pushes it with base 2. | The editor records the words its draft was built on (`Editing.base`, set on open, reload, save and checklist/text conversion). `NotesService::save_draft(id, base, draft, is_checklist)` compares the stored note's words (title, body, checklist) against the base. If they are unchanged, or already equal to the draft, it saves normally. If they changed, or the note is gone, the draft is saved as a new `(conflicted copy)` (via `conflict::conflicted_copy_of`, the same rule sync uses) and the editor moves onto the copy with a toast. A note deleted elsewhere with nothing typed since closes the editor (`DraftSaved::Gone`), so the delete is not undone. Colour, pin and label changes from the pull are not words, so they do not fork. | `notelikeus-app` unit tests `a_draft_typed_before_a_pull_keeps_both_versions`, `a_draft_on_an_unchanged_note_is_an_ordinary_save`, `a_draft_of_a_note_deleted_elsewhere_survives_as_a_copy` and `a_checklist_draft_follows_the_same_rule`. The changes arrive through a real `sync::pull_only` over a fake transport. **Negative controls in the tests:** the old `update` path overwrites revision 2 and queues base 2, and refuses the deleted note. The UI test `a_sync_under_an_open_draft_keeps_both_versions` (`nlk-native/tests/ui.rs`) drives the window's autosave. **UI negative control:** with the controller passing the stored words as the base (the old behaviour), it fails at `ui.rs:381` (no conflict toast; the draft overwrote the other version). | **Fixed** |
+| SDI-02 | P2 | Windows | `nlk-native/src/controller/account.rs` (`synced`) | An autosave that came due while a sync held the notes was refused ("Sync is finishing…"). Its single-shot timer did not retry, and `synced` only reloaded clean editors. So a draft could stay unsaved after the sync until the next keystroke or close. Killing the app in that window lost the last burst of typing. | Type, stop typing while a slow sync runs, then kill the process after the sync finishes. | `synced` saves a dirty draft as soon as the sync releases the notes. This is safe because of SDI-01: if the sync changed or deleted the note, the draft becomes a copy. | Code review. The headless test harness runs jobs inline, so a sync never visibly holds the notes. The save path itself is covered by the SDI-01 tests. | **Fixed** |
+| SDI-03 | P2 | All (contract) | `notelikeus-core/src/sync.rs` `push_one` (`Conflict` with equal words), Kotlin `NoteSyncEngine`, web `pendingPushes` | When a push is refused for a stale base and the cloud row has the **same words**, the cloud version is accepted as is. A concurrent change to pin, colour, archive or reminder made here is dropped. `authored_content_equal` deliberately ignores those fields (`contracts/sync/inbound-resolution.json`). | Device A archives a note while device B pins it, both offline. A syncs second: its archive is replaced by B's version. | Not changed. It is pinned by a cross-client contract, it loses no words, and changing it is a format and protocol decision. Recorded for a follow-up (field-level merge of the flags). | Read against the contract. Existing `sync_scenarios.rs::concurrent_edits_keep_both_versions_on_both_devices` covers the words case. | Open (design) |
+| SDI-04 | P3 | Windows | `notelikeus-app/src/service.rs` `save_draft` | A copy forked by the editor (SDI-01) carries no pictures; they stay on the original. Web's fork carries pending images (`withPendingAttachments`); a sync fork on Windows clones them (`clone_forked_conflict_images`). | Add a picture, then trigger SDI-01. | Not changed: no bytes are lost, because the original keeps them. Follow-up: reuse `clone_forked_conflict_images` for editor forks. | Code review | Open |
+| SDI-05 | P3 | Windows | `notelikeus-app/src/service.rs` `sync_now` | If a sync's push succeeded partly, the token was then refused, and the refresh failed with a **network** error, the run returned before its final save. The confirmed progress (revisions, cleared queue entries) stayed only in memory until the next save. If the process died, the next sync re-pushed those edits. The server answers each with a conflict holding the same words, so this converges without loss or duplicates (`a_lost_reply_is_retried_without_a_duplicate`). | Fault injection only. | Not changed. Recorded as hardening (save before returning from `refreshed` errors). | Code review against `sync_scenarios.rs` | Open |
+| SDI-06 | P3 | Windows | `notelikeus-app/src/service.rs` `signed_in` | Signing in on Windows does not adopt guest notes into the account; web (`adoptGuestNotes.ts`) and Android do. Guest notes stay intact under `__guest__` and come back on sign-out, so nothing is lost or leaked. | Sign in with guest notes present. | Not changed: a parity feature, not an integrity defect. | `service.rs` test asserting "guest notes are not merged into the account" | By design (parity gap) |
+
+Checked and found sound (code review; tests named in §3):
+
+- **Windows store** (`notelikeus-core/src/store.rs`). Each save writes a sealed temp file, rotates the
+  current file to `.prev` and renames into place. On load, a damaged current file is quarantined
+  (`.corrupt-<ms>`) and `.prev` is used. The store never falls back to an empty library while an
+  unreadable file exists. A failed save restores the in-memory state (`commit`), and the editor keeps
+  its draft ("Not saved: …").
+- **Windows backup import**. The whole document is validated (size, depth, version, arrays, limits)
+  before the store is touched. It is committed once and rolled back on failure. Imports are additive
+  with new ids, so a duplicate import is two copies by design, as documented in `BACKEND_ARCHITECTURE.md`.
+- **Account isolation on Windows**. Sync, sign-in, sign-out and account deletion all run on the
+  single notes worker (`with_notes_in_background`), so they cannot interleave. `sync_now` refuses a
+  state whose owner differs from the session. A refresh that returns a different user signs out
+  instead of continuing.
+- **Web**. `decideEditorSave` (draft vs. pulled edit). `flushOne` turns a tombstoned row that holds an
+  unsynced edit into a copy (`keepBothVersions`). The PWA update waits for editor saves to settle
+  (`whenEditorSavesSettled` in `main.tsx`) before it reloads.
+
+---
+
+## 2. Changed files
+
+| File | Purpose |
+|---|---|
+| `desktop-rust/crates/notelikeus-app/src/service.rs` | `DraftBase`, `DraftSaved`, `NotesService::save_draft`, and the SDI-01 unit tests (fake pull transport) |
+| `desktop-rust/crates/notelikeus-app/src/lib.rs` | Re-exports `DraftBase` and `DraftSaved` |
+| `desktop-rust/crates/nlk-native/src/controller.rs` | `Editing.base`. `save_editor` goes through `save_draft` and handles a fork or a note that is gone. `with_service_for_tests` |
+| `desktop-rust/crates/nlk-native/src/controller/account.rs` | `synced` saves a dirty draft (SDI-02) |
+| `desktop-rust/crates/nlk-native/tests/ui.rs` | `a_sync_under_an_open_draft_keeps_both_versions` |
+
+There are no data-format, schema or protocol changes, so no migration is needed. Copies are ordinary
+new notes.
+
+---
+
+## 3. Scenario matrix
+
+**V** = verified in this pass (test named) · **C** = covered by existing tests (named) · **U** =
+unverified · **B** = blocked.
+
+| Scenario | Windows (Rust) | Android | Web |
+|---|---|---|---|
+| Two devices edit the same note (revisions, conflict copies) | **V** SDI-01 tests (draft vs. pulled edit); **C** `sync_scenarios.rs::concurrent_edits_keep_both_versions_on_both_devices`, `shared_sync_scenarios_reach_their_end_states_in_both_orders` | **C** `ConcurrentEditPreservationTest`, `SyncScenariosContractTest`, `EditorViewModelTest` (conflicted-copy save) | **C** `multiClientConflictScenarios.test.ts`, `syncScenarios.contract.test.ts`, `editorConflict` via `useNoteEditor` (no dedicated `decideEditorSave` unit test found) |
+| Offline edits, then reconnect | **C** `a_note_created_offline_uploads_on_reconnect`, `repeating_a_sync_changes_nothing` | **C** `UnsyncedWorkTest`, `NoteSyncEngineTest` | **C** `offlineEditDurability.test.ts` |
+| Deleted on one device, pending edits on another (no resurrection) | **V** `a_draft_of_a_note_deleted_elsewhere_survives_as_a_copy` (tombstone stays); **C** `an_offline_edit_of_a_note_deleted_elsewhere_survives_as_a_copy`, `a_pulled_tombstone_does_not_drop_a_pending_edit`, `a_delete_loses_to_a_newer_edit_made_elsewhere` | **C** `VerifiedDeleteTest`, `SyncInvariantTest`, `RestoreRevisionFenceTest` | **C** `offlineDeletionDurability.test.ts`, `supabaseDeleteConflictConvergence.test.ts`, `supabaseDeleteRevisionAuthority.test.ts` |
+| App killed during a pending save | **C** `store.rs::a_damaged_current_file_falls_back_to_the_previous_version`, `corrupt_current_file_is_quarantined_before_fallback`; SDI-02 (code review) | **C** `EditorLocalSaveTest`, `SyncInvariantTest` (chaos harness) | **C** `pendingEditorSaves.test.ts`, `useNoteEditor.pendingSaves.test.tsx` |
+| Network drops mid-sync | **C** `a_lost_reply_is_retried_without_a_duplicate`, `a_push_never_moves_the_pull_cursor`; SDI-05 noted | **C** `SyncInvariantTest` (chaos harness), `TruncatedCloudSnapshotTest` | **C** `pagedSnapshot.test.ts` (inconsistent pages re-read), `offlineEditDurability.test.ts`; a failure injected mid-push is **U** |
+| Auth expires; account switch while a request is pending (no leakage) | **C** single notes worker plus owner check (code review); `store.rs::one_accounts_file_does_not_open_as_another_account`; `live_supabase.rs` needs local Supabase (**B**) | **C** `SupabaseSessionRefreshIsolationTest`, `CloudSyncControllerIdentityCheckTest`, `NoteSyncEngineRemoteIdentityF1Test`, `LocalAccountIsolatorTest` | **C** `ownerSession.test.ts`, `supabaseSubscribeGeneration.test.ts`, `ownerClearAtomicity.test.ts`, `supabaseRevisionConflictPrivacy.test.ts` |
+| Picture uploaded, then note deleted (ownership, cleanup) | **C** `attachments.rs` unit tests, `attachment_blobs_reject_traversal_segments`; server sweep is **B** (local Supabase) | **C** `AttachmentDeletionMatrixTest`, `AttachmentOrphanIsolationFenceTest`, `AttachmentDeleteRemoteIdentityFenceTest` | **C** `removedAttachmentCleanup.test.ts`, `pendingAttachmentDurability.test.ts`, `pendingPushes.attachments.test.ts` |
+| Backup restore into a clean install; duplicate imports; malformed backups | **C** `tests/contracts.rs` (v3/v4 vectors), `service/backup.rs` validation (code review) | **C** `NoteBackupImporterTest`, `BackupBundleCodecTest`, `BackupBundleTransferTest`, `BundleImportHeapTest` | **C** `importBackup.test.ts`, `jsonNesting.test.ts`, `backupBundle.test.ts`, `commitImportedNotes.test.ts`; e2e `backup-import.spec.ts` **B** |
+| Storage exhaustion; corrupt local state | **C** `ui.rs::failed_local_write_keeps_the_note_open_until_it_can_be_saved`, `store.rs` corruption tests | **U** (no SQLCipher corruption or disk-full test found; `DatabaseMigrationsTest` covers schema upgrades only) | **C** `idbRecovery.test.ts`, `unreadableNotePartialLoad.test.ts`; quota error **U** |
+| Clock skew between devices | **C** `tests/contracts.rs` (`inbound-resolution.json`: exact baseline, server stamps outrank client clocks) | **C** `NoteSyncEngineTest` skew cases | **C** `shouldUploadOverRemote.test.ts`, `mergeRemoteNotes.test.ts` |
+| App updates during active editing | **U** (installer replaces the binary; window close saves first) | **U** (Play update kills the process; covered by the save path) | **C** `whenEditorSavesSettled` gate, `pendingEditorSaves.test.ts` |
+| Guest-to-account migration; sign-out with unsynced changes | **C** guest kept separate (SDI-06); sign-out keeps the sealed account store (`service.rs` sign-out tests) | **C** `AttachmentDeleteGuestAdoptionIdentityTest`, `CloudSyncControllerSignOutTest`, `AndroidSyncManagerSignOutTest` | **C** `adoptGuestNotes.test.ts`, `guestAdoptionCleanup.test.ts`, `useGuestLocalNotesBootstrap.test.ts` |
+
+Android was not exercised on a device in this pass: the change is Windows-only. The user's Pixel 7
+was not touched.
+
+---
+
+## 4. Test runs
+
+| Suite | Result |
+|---|---|
+| `cargo test --workspace` (`desktop-rust`) | Passed: 142 tests, 0 failures (`live_supabase.rs` needs a local stack and asserts nothing without one) |
+| `./gradlew :composeApp:testDebugUnitTest --rerun` | Passed: 105 test classes, 820 tests, 0 failures (no Android code changed) |
+| `npm test` (`web`) | 191 files, 1549 tests passed |
+| `npm run test:e2e` | **Blocked**: local Supabase unavailable (the Docker Desktop engine pipe is missing), so it was not run |
+| `cargo fmt --check` | Clean |
+
+Gradle under Git Bash failed with "Unable to establish loopback connection" (an environment problem).
+It was run through `gradlew.bat` in PowerShell instead.
