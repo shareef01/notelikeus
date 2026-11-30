@@ -260,7 +260,12 @@ impl Controller {
         }
         if still_signed_in && let Some(open_id) = self.editing_id() {
             let dirty = self.state.borrow().editing.as_ref().is_some_and(|e| e.dirty) || self.editor_dirty_hint.get();
-            if !dirty {
+            if dirty {
+                // An autosave that came due while the sync held the notes was refused and is not
+                // retried by its timer: save the draft now. If the sync changed or deleted this
+                // note, the save keeps the draft as a conflicted copy (SDI-01, SDI-02).
+                self.save_now();
+            } else {
                 let latest = self.svc().note(&open_id);
                 match latest {
                     Some(note) => self.reload_open_note(&note),

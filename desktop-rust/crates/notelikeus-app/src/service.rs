@@ -106,6 +106,36 @@ fn read_local_properties() -> std::collections::HashMap<String, String> {
     map
 }
 
+/// The words of an editor draft (title, body, checklist), and the words it was built on: what the
+/// editor opened or last saved. [`NotesService::save_draft`] compares the stored note against it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct DraftBase {
+    pub title: String,
+    pub content: String,
+    pub checklist: Vec<ChecklistItem>,
+}
+
+impl DraftBase {
+    pub fn of(note: &NoteView) -> Self {
+        DraftBase { title: note.title.clone(), content: note.content.clone(), checklist: note.checklist.clone() }
+    }
+
+    fn of_note(note: &Note) -> Self {
+        DraftBase { title: note.title.clone(), content: note.content.clone(), checklist: note.checklist.clone() }
+    }
+}
+
+/// What [`NotesService::save_draft`] did with a draft.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DraftSaved {
+    /// Written over the note, which had not moved on.
+    Saved(NoteView),
+    /// The note changed (or was deleted) on another device: the draft is this new conflicted copy.
+    Forked(NoteView),
+    /// Deleted on another device, and the draft added nothing to it.
+    Gone,
+}
+
 /// What the UI is shown of a note. Ids are strings: they exceed JavaScript's safe-integer range
 /// only in theory, but a string never rounds.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -1203,6 +1233,51 @@ impl NotesService {
         Ok(self.view(&self.state.notes[id]))
     }
 
+    /// Saves an editor draft of note `id` that was typed against `base`.
+    ///
+    /// The editor holds its draft while a sync runs on a worker. A pull can replace the stored note
+    /// underneath it (another device's edit) or delete it. A plain [`update`](Self::update) would
+    /// then write the draft over the newer words, queued against the newer revision, so the server
+    /// would accept it and the other device's edit would be gone (SDI-01). Like the web's
+    /// `decideEditorSave` and Android's `EditorViewModel`, a draft whose note moved on is kept as a
+    /// "(conflicted copy)" and the note keeps the other device's version.
+    pub fn save_draft(
+        &mut self,
+        id: &str,
+        base: &DraftBase,
+        draft: &DraftBase,
+        is_checklist: bool,
+    ) -> Result<DraftSaved, String> {
+        check_lengths(&draft.title, if is_checklist { "" } else { &draft.content })?;
+        let stored = self.state.notes.get(id).map(DraftBase::of_note);
+        match stored {
+            Some(stored) if stored == *base || stored == *draft => {
+                let saved = if is_checklist {
+                    self.update_checklist_note(id, &draft.title, draft.checklist.clone())?
+                } else {
+                    self.update(id, &draft.title, &draft.content)?
+                };
+                Ok(DraftSaved::Saved(saved))
+            }
+            // Deleted elsewhere and nothing typed since: there is nothing of this device's to keep.
+            None if draft == base => Ok(DraftSaved::Gone),
+            _ => {
+                let mut source = self.state.notes.get(id).cloned().unwrap_or_else(|| Note::new(0, 0));
+                source.title = draft.title.clone();
+                source.content = if is_checklist { String::new() } else { draft.content.clone() };
+                source.checklist = draft.checklist.clone();
+                source.is_trashed = false;
+                let before = self.state.clone();
+                let copy_id = sync::create_note(&mut self.state, self.ids.as_mut(), |n| {
+                    let copy = conflict::conflicted_copy_of(&source, n.local_id);
+                    *n = Note { timestamp: n.timestamp, ..copy };
+                });
+                self.commit(before)?;
+                Ok(DraftSaved::Forked(self.view(&self.state.notes[&copy_id])))
+            }
+        }
+    }
+
     pub fn set_image_placement(&mut self, id: &str, image_id: &str, offset: Option<u64>) -> Result<NoteView, String> {
         let note = self.state.notes.get(id).ok_or("That note no longer exists.")?;
         if note.is_trashed || !note.checklist.is_empty() {
@@ -2282,6 +2357,165 @@ mod tests {
         let guest_notes = service.list();
         assert_eq!(guest_notes.len(), 1);
         assert_eq!(guest_notes[0].title, "Guest Keep");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    // ---- SDI-01: an editor draft must not overwrite what a sync brought in underneath it ----------
+
+    /// Serves one fixed pull page; pushes are not part of these scenarios.
+    struct OnePage(Vec<notelikeus_core::model::CloudChange>);
+    impl sync::Transport for OnePage {
+        fn apply_note_change(
+            &mut self,
+            _: &notelikeus_core::model::ApplyNoteChangeArgs,
+        ) -> Result<sync::ApplyOutcome, TransportError> {
+            Err(TransportError::Network("push not expected".into()))
+        }
+        fn apply_note_delete(
+            &mut self,
+            _: &str,
+            _: Option<i64>,
+            _: i64,
+        ) -> Result<sync::DeleteOutcome, TransportError> {
+            Err(TransportError::Network("push not expected".into()))
+        }
+        fn pull_changes(&mut self, _: i64, _: u32) -> Result<sync::PullPage, TransportError> {
+            Ok(sync::PullPage { changes: std::mem::take(&mut self.0), has_more: false, wipe_generation: 0 })
+        }
+    }
+
+    fn cloud_row(id: &str, revision: i64, title: &str, content: &str) -> notelikeus_core::model::CloudNoteRow {
+        notelikeus_core::model::CloudNoteRow {
+            note_id: id.into(),
+            local_id: id.parse().unwrap(),
+            revision: Some(revision),
+            title: title.into(),
+            content: content.into(),
+            client_timestamp: 5_000_000,
+            color: 0,
+            is_pinned: false,
+            is_archived: false,
+            is_trashed: false,
+            position: 0,
+            reminder_timestamp: None,
+            server_updated_at: Some(revision * 1_000),
+            labels: Vec::new(),
+            checklist: Vec::new(),
+        }
+    }
+
+    fn pull(service: &mut NotesService, change: notelikeus_core::model::CloudChange) {
+        let mut page = OnePage(vec![change]);
+        sync::pull_only(&mut service.state, &mut page, service.ids.as_mut()).unwrap();
+    }
+
+    /// A note this device synced at revision 1: saved, then confirmed by the cloud.
+    fn synced_note(service: &mut NotesService, title: &str, content: &str) -> NoteView {
+        let note = service.create(title, content).unwrap();
+        pull(service, notelikeus_core::model::CloudChange::Note(cloud_row(&note.id, 1, title, content)));
+        assert!(service.state.pending.is_empty());
+        service.note(&note.id).unwrap()
+    }
+
+    fn words(title: &str, content: &str) -> DraftBase {
+        DraftBase { title: title.into(), content: content.into(), checklist: Vec::new() }
+    }
+
+    #[test]
+    fn a_draft_typed_before_a_pull_keeps_both_versions() {
+        let dir = root("draft-fork");
+        let mut service = open(&dir);
+        let note = synced_note(&mut service, "Trip", "passport");
+        let base = DraftBase::of(&note);
+        // The user types; before the autosave fires, a sync pulls another device's edit (revision 2).
+        pull(
+            &mut service,
+            notelikeus_core::model::CloudChange::Note(cloud_row(&note.id, 2, "Trip", "passport\ntickets")),
+        );
+        assert_eq!(service.note(&note.id).unwrap().content, "passport\ntickets");
+
+        let saved = service.save_draft(&note.id, &base, &words("Trip", "passport\nsunscreen"), false).unwrap();
+        let DraftSaved::Forked(copy) = saved else { panic!("expected a conflicted copy, got {saved:?}") };
+        assert_eq!(copy.title, "Trip (conflicted copy)");
+        assert_eq!(copy.content, "passport\nsunscreen");
+        assert_ne!(copy.id, note.id);
+        assert_eq!(service.note(&note.id).unwrap().content, "passport\ntickets", "the other device's words stay");
+        assert!(!service.state.pending.contains_key(&note.id), "the original is not queued over revision 2");
+        assert!(service.state.pending.contains_key(&copy.id));
+
+        // Negative control: the old save path (`update`) writes the draft over revision 2 and queues
+        // it against revision 2, so the server would accept it and the other device's edit is lost.
+        service.update(&note.id, "Trip", "passport\nsunscreen").unwrap();
+        assert_eq!(service.note(&note.id).unwrap().content, "passport\nsunscreen");
+        assert_eq!(service.state.pending[&note.id].base_revision, Some(2));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_draft_on_an_unchanged_note_is_an_ordinary_save() {
+        let dir = root("draft-save");
+        let mut service = open(&dir);
+        let note = synced_note(&mut service, "Trip", "passport");
+        let base = DraftBase::of(&note);
+        // A pull that changes only the colour (or this device's own push echoing back) is no conflict.
+        let mut row = cloud_row(&note.id, 2, "Trip", "passport");
+        row.color = 7;
+        pull(&mut service, notelikeus_core::model::CloudChange::Note(row));
+        let saved = service.save_draft(&note.id, &base, &words("Trip", "passport\nsunscreen"), false).unwrap();
+        let DraftSaved::Saved(view) = saved else { panic!("expected a plain save, got {saved:?}") };
+        assert_eq!((view.id.as_str(), view.content.as_str(), view.color), (note.id.as_str(), "passport\nsunscreen", 7));
+        assert_eq!(service.state.notes.len(), 1, "no copy");
+        assert_eq!(service.state.pending[&note.id].base_revision, Some(2));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_draft_of_a_note_deleted_elsewhere_survives_as_a_copy() {
+        let dir = root("draft-deleted");
+        let mut service = open(&dir);
+        let note = synced_note(&mut service, "Trip", "passport");
+        let base = DraftBase::of(&note);
+        let tombstone = notelikeus_core::model::CloudChange::Tombstone(notelikeus_core::model::CloudTombstoneRow {
+            note_id: note.id.clone(),
+            revision: Some(2),
+            deleted_at: Some(9),
+        });
+        pull(&mut service, tombstone);
+        assert!(service.note(&note.id).is_none());
+        // Negative control: the old path refuses, and the words exist only in the editor.
+        assert!(service.update(&note.id, "Trip", "passport\nsunscreen").is_err());
+
+        assert_eq!(service.save_draft(&note.id, &base, &base, false).unwrap(), DraftSaved::Gone, "nothing typed");
+        let saved = service.save_draft(&note.id, &base, &words("Trip", "passport\nsunscreen"), false).unwrap();
+        let DraftSaved::Forked(copy) = saved else { panic!("expected a conflicted copy, got {saved:?}") };
+        assert_eq!((copy.title.as_str(), copy.content.as_str()), ("Trip (conflicted copy)", "passport\nsunscreen"));
+        assert!(service.state.tombstones.contains_key(&note.id), "the delete stands; no resurrection");
+        drop(service);
+        let service = open(&dir);
+        assert!(service.note(&copy.id).is_some(), "the copy is on disk");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_checklist_draft_follows_the_same_rule() {
+        let dir = root("draft-checklist");
+        let mut service = open(&dir);
+        let note = synced_note(&mut service, "Shop", "");
+        let item = |text: &str, position| ChecklistItem { text: text.into(), is_checked: false, position };
+        let mut base = DraftBase::of(&service.set_checklist(&note.id, vec![item("milk", 0)]).unwrap());
+        // Unchanged underneath: a plain save.
+        let draft = DraftBase { checklist: vec![item("milk", 0), item("eggs", 1)], ..base.clone() };
+        let DraftSaved::Saved(view) = service.save_draft(&note.id, &base, &draft, true).unwrap() else { panic!() };
+        assert_eq!(view.checklist.len(), 2);
+        base = DraftBase::of(&view);
+        // Another device rewrites the list; this draft forks.
+        let mut row = cloud_row(&note.id, 3, "Shop", "");
+        row.checklist = vec![item("bread", 0)];
+        pull(&mut service, notelikeus_core::model::CloudChange::Note(row));
+        let draft = DraftBase { checklist: vec![item("milk", 0), item("eggs", 1), item("tea", 2)], ..base.clone() };
+        let DraftSaved::Forked(copy) = service.save_draft(&note.id, &base, &draft, true).unwrap() else { panic!() };
+        assert_eq!(copy.checklist.len(), 3);
+        assert_eq!(service.note(&note.id).unwrap().checklist, vec![item("bread", 0)]);
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

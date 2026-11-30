@@ -20,7 +20,7 @@ pub use background::Mode;
 
 use notelikeus_app::clock::LocalDays;
 use notelikeus_app::query::{self, DateField, DatePreset, Filters, LabelMatch, NoteFlag, NoteScope, SMART_VIEWS};
-use notelikeus_app::{ChecklistItem, NoteView, NotesService, Scope, label_key};
+use notelikeus_app::{ChecklistItem, DraftBase, DraftSaved, NoteView, NotesService, Scope, label_key};
 use notelikeus_core::palette;
 use slint::{Color, ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
 
@@ -42,6 +42,8 @@ struct Editing {
     /// The checklist as edited, for a checklist note (empty for text).
     checklist: Vec<ChecklistItem>,
     is_checklist: bool,
+    /// The words the draft was built on: what the editor opened, reloaded or last saved (SDI-01).
+    base: DraftBase,
 }
 
 /// What the toast's Undo does.
@@ -260,6 +262,12 @@ impl Controller {
 
     /// As [`Controller::attach`]; [`Mode::Inline`] runs sign-in and sync on the calling thread, for
     /// tests that have no event loop to hand results back on.
+    /// The notes, for tests that stand in for a sync landing while the window is open.
+    #[doc(hidden)]
+    pub fn with_service_for_tests<R>(&self, f: impl FnOnce(&mut NotesService) -> R) -> R {
+        f(&mut self.svc())
+    }
+
     pub fn attach_with(ui: &AppWindow, service: NotesService, mode: Mode) -> Rc<Controller> {
         let data_dir = service.root_dir().to_path_buf();
         let initial_settings = crate::settings::load_settings(&data_dir);
@@ -1144,6 +1152,7 @@ impl Controller {
             editing.dirty = false;
             editing.is_checklist = is_checklist;
             editing.checklist = note.checklist.clone();
+            editing.base = DraftBase::of(note);
         }
         ui.set_editor_title(note.title.as_str().into());
         ui.set_editor_body(note.content.as_str().into());
@@ -1175,6 +1184,7 @@ impl Controller {
             dirty: false,
             is_checklist: !note.checklist.is_empty(),
             checklist: note.checklist.clone(),
+            base: DraftBase::of(&note),
         });
         self.show_editor(&ui, Some(&note));
     }
@@ -1203,10 +1213,10 @@ impl Controller {
     fn save_editor(&self, force: bool) -> Option<NoteView> {
         self.autosave.stop();
         let ui = self.ui()?;
-        let (id, dirty, is_checklist, checklist) = {
+        let (id, dirty, is_checklist, checklist, base) = {
             let state = self.state.borrow();
             let e = state.editing.as_ref()?;
-            (e.id.clone(), e.dirty || self.editor_dirty_hint.get(), e.is_checklist, e.checklist.clone())
+            (e.id.clone(), e.dirty || self.editor_dirty_hint.get(), e.is_checklist, e.checklist.clone(), e.base.clone())
         };
         if !dirty && !force {
             self.editor_dirty_hint.set(false);
@@ -1223,9 +1233,36 @@ impl Controller {
                 ui.set_editor_footer("Not saved yet".into());
                 return None;
             }
-            None => self.svc().create(&title, &body),
-            Some(id) if is_checklist => self.svc().update_checklist_note(id, &title, checklist),
-            Some(id) => self.svc().update(id, &title, &body),
+            None => self.svc().create(&title, &body).map(DraftSaved::Saved),
+            Some(id) => {
+                let draft = DraftBase { title, content: body, checklist };
+                self.svc().save_draft(id, &base, &draft, is_checklist)
+            }
+        };
+        let result = match result {
+            Ok(DraftSaved::Saved(saved)) => Ok(saved),
+            Ok(DraftSaved::Forked(copy)) => {
+                // The note changed on another device while this draft was open: the editor moves onto
+                // the copy, which holds these words, and the original keeps the other version.
+                ui.set_editor_title(copy.title.as_str().into());
+                self.show_note_details(&ui, &copy);
+                self.show_toast(
+                    "This note changed on another device. Your words were saved as a conflicted copy.",
+                    None,
+                    None,
+                );
+                Ok(copy)
+            }
+            Ok(DraftSaved::Gone) => {
+                self.editor_dirty_hint.set(false);
+                if let Some(e) = self.state.borrow_mut().editing.as_mut() {
+                    e.dirty = false;
+                }
+                self.close_sheet();
+                self.show_toast("That note was deleted on another device.", None, None);
+                return None;
+            }
+            Err(message) => Err(message),
         };
         match result {
             Ok(saved) => {
@@ -1233,6 +1270,7 @@ impl Controller {
                 if let Some(e) = self.state.borrow_mut().editing.as_mut() {
                     e.id = Some(saved.id.clone());
                     e.dirty = false;
+                    e.base = DraftBase::of(&saved);
                 }
                 ui.set_editor_saved_once(true);
                 ui.set_editor_footer(Self::saved_footer(saved.timestamp));
@@ -1844,6 +1882,7 @@ impl Controller {
                 if let Some(e) = self.state.borrow_mut().editing.as_mut() {
                     e.is_checklist = true;
                     e.checklist = note.checklist.clone();
+                    e.base = DraftBase::of(&note);
                 }
                 ui.set_editor_body("".into());
                 self.show_note_details(&ui, &note);
@@ -1866,6 +1905,7 @@ impl Controller {
                 if let Some(e) = self.state.borrow_mut().editing.as_mut() {
                     e.is_checklist = false;
                     e.checklist.clear();
+                    e.base = DraftBase::of(&note);
                 }
                 ui.set_editor_body(note.content.as_str().into());
                 self.show_note_details(&ui, &note);
