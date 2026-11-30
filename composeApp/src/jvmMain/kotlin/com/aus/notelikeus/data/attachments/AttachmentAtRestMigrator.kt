@@ -101,18 +101,23 @@ object AttachmentAtRestMigrator {
      */
     private fun restoreQuarantined(quarantineRoot: File, destinationFor: (String) -> File?) {
         val quarantined = quarantineRoot.listFiles { file -> file.isFile } ?: return
-        for (file in quarantined) {
-            val originalName = QUARANTINE_NAME.matchEntire(file.name)?.groupValues?.get(1) ?: continue
-            val destination = runCatching { destinationFor(originalName) }.getOrNull() ?: continue
-            if (destination.exists()) continue
-            runCatching {
-                destination.parentFile?.mkdirs()
-                if (file.renameTo(destination)) {
-                    AppLog.warn(TAG, "Restored quarantined attachment ${destination.name}")
-                }
-            }.onFailure { AppLog.warn(TAG, "Could not restore quarantined attachment ${file.name}", it) }
-        }
+        quarantined
+            .mapNotNull { file -> quarantineDestination(file, destinationFor)?.let { file to it } }
+            .forEach { (file, destination) ->
+                runCatching {
+                    destination.parentFile?.mkdirs()
+                    if (file.renameTo(destination)) {
+                        AppLog.warn(TAG, "Restored quarantined attachment ${destination.name}")
+                    }
+                }.onFailure { AppLog.warn(TAG, "Could not restore quarantined attachment ${file.name}", it) }
+            }
         if (quarantineRoot.listFiles()?.isEmpty() == true) quarantineRoot.delete()
+    }
+
+    /** Where a quarantined file came from, or null when that is unknown or already taken. */
+    private fun quarantineDestination(file: File, destinationFor: (String) -> File?): File? {
+        val originalName = QUARANTINE_NAME.matchEntire(file.name)?.groupValues?.get(1) ?: return null
+        return runCatching { destinationFor(originalName) }.getOrNull()?.takeUnless { it.exists() }
     }
 
     private fun recoverInterruptedSwaps(
@@ -121,46 +126,58 @@ object AttachmentAtRestMigrator {
         aadFor: (File) -> ByteArray,
         include: (File) -> Boolean,
     ) {
-        val backups = root.walkTopDown().filter { it.isFile && it.name.endsWith(BACKUP_SUFFIX) }.toList()
-        for (backup in backups) {
-            val original = File(backup.parentFile, backup.name.removeSuffix(BACKUP_SUFFIX))
-            if (!include(original)) continue
-            val temp = File(original.parentFile, original.name + TEMP_SUFFIX)
-            runCatching {
-                val aad = aadFor(original)
-                val source = protector.open(backup.readBytes(), aad)
-                if (original.exists()) {
-                    // Crashed between steps 3 and 4: the sealed file is published and the backup
-                    // is a leftover plaintext copy. Drop it once the published file is proven to
-                    // hold the same picture; otherwise keep both and let a person look.
-                    val published = original.readBytes()
-                    val opened = protector.open(published, aad)
-                    if (protector.looksSealed(published) && source != null && opened != null &&
-                        opened.contentEquals(source)
-                    ) {
-                        backup.delete()
-                        temp.delete()
-                    } else {
-                        AppLog.warn(TAG, "Kept ${backup.name}: it does not match the published file")
-                    }
-                    return@runCatching
+        root.walkTopDown()
+            .filter { it.isFile && it.name.endsWith(BACKUP_SUFFIX) }
+            .toList()
+            .forEach { backup ->
+                val original = File(backup.parentFile, backup.name.removeSuffix(BACKUP_SUFFIX))
+                if (include(original)) {
+                    runCatching { recoverSwap(backup, original, protector, aadFor(original)) }
+                        .onFailure { AppLog.warn(TAG, "Could not recover attachment swap", it) }
                 }
-                val candidate = if (temp.exists()) protector.open(temp.readBytes(), aad) else null
-                val verified = source != null && candidate != null && candidate.contentEquals(source)
-                if (verified && temp.renameTo(original)) {
-                    backup.delete()
-                } else {
-                    // Restore the only verified source; the ordinary scan seals it again.
-                    backup.renameTo(original)
-                }
-            }.onFailure { AppLog.warn(TAG, "Could not recover attachment swap", it) }
-        }
+            }
         // A ciphertext written in step 1 whose swap never started (crash before step 2) is useless
         // once nothing is mid-swap; the scan writes a fresh one if the file is still plaintext.
         root.walkTopDown()
             .filter { it.isFile && it.name.endsWith(TEMP_SUFFIX) }
             .filter { !File(it.parentFile, it.name.removeSuffix(TEMP_SUFFIX) + BACKUP_SUFFIX).exists() }
             .forEach { runCatching { it.delete() } }
+    }
+
+    private fun recoverSwap(backup: File, original: File, protector: AttachmentBytesProtector, aad: ByteArray) {
+        val temp = File(original.parentFile, original.name + TEMP_SUFFIX)
+        val source = protector.open(backup.readBytes(), aad)
+        if (original.exists()) {
+            // Crashed between steps 3 and 4: the sealed file is published and the backup is a
+            // leftover plaintext copy. Drop it once the published file is proven to hold the same
+            // picture; otherwise keep both and let a person look.
+            if (publishedMatches(original.readBytes(), source, protector, aad)) {
+                backup.delete()
+                temp.delete()
+            } else {
+                AppLog.warn(TAG, "Kept ${backup.name}: it does not match the published file")
+            }
+            return
+        }
+        val candidate = if (temp.exists()) protector.open(temp.readBytes(), aad) else null
+        val verified = source != null && candidate?.contentEquals(source) == true
+        if (verified && temp.renameTo(original)) {
+            backup.delete()
+        } else {
+            // Restore the only verified source; the ordinary scan seals it again.
+            backup.renameTo(original)
+        }
+    }
+
+    /** Whether [published] is sealed and opens to exactly [source]. */
+    private fun publishedMatches(
+        published: ByteArray,
+        source: ByteArray?,
+        protector: AttachmentBytesProtector,
+        aad: ByteArray,
+    ): Boolean {
+        if (source == null || !protector.looksSealed(published)) return false
+        return protector.open(published, aad)?.contentEquals(source) == true
     }
 
     private fun migrateOne(file: File, protector: AttachmentBytesProtector, aad: ByteArray) {
