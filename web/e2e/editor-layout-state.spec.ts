@@ -4,20 +4,22 @@ import type { Note } from '../src/types/note';
 /**
  * Switching the editor between Dock, Full screen and Float restyles it rather than rebuilding it.
  *
- * The regression: each layout returned its own element tree, and MainScreen mounted docked and
- * overlay editors from different branches, so a switch unmounted the note. The caret jumped to the
- * start, the selection and scroll position went, and Ctrl+Z could no longer undo what had just been
- * typed. A marker set on the body's DOM node survives only if the node does.
+ * Two regressions: MainScreen mounted docked and overlay editors from different branches, which
+ * unmounted the whole editor (caret, selection and undo history lost); and EditorScreen returned a
+ * different element tree per layout, which still rebuilt everything inside the editor (the title
+ * field became a new element and the scroll position reset to the top). A marker set on a DOM node
+ * survives only if the node does. TipTap re-attaches its own DOM node when its container remounts,
+ * so the title field and the scroll container are what tell the second regression apart.
  */
-test('changing editor layout keeps the same editor, its caret and its undo history', async ({ page }, testInfo) => {
+test('changing editor layout keeps the same editor, its place and its undo history', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'chromium', 'layouts are a desktop control');
-  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.setViewportSize({ width: 1280, height: 700 });
   await page.goto('/');
   await page.getByRole('button', { name: 'Continue without an account' }).click();
   await expect(page.getByRole('button', { name: 'New note' }).first()).toBeVisible();
   const note: Note = {
     id: 'layout-state', localId: 1, title: 'Layout state',
-    content: 'First line of the note.\nSecond line.',
+    content: Array.from({ length: 60 }, (_, i) => `Line ${i + 1} of the note.`).join('\n'),
     timestamp: 1700000000000, serverUpdatedAt: null, position: 0, color: 0,
     isPinned: false, isArchived: false, isTrashed: false, reminderTimestamp: null,
     labels: [], attachments: [], checklist: [],
@@ -30,17 +32,27 @@ test('changing editor layout keeps the same editor, its caret and its undo histo
   await page.getByRole('radio', { name: 'Dock note', exact: true }).click();
 
   const body = page.getByRole('textbox', { name: 'Note body' });
+  const title = page.getByRole('textbox', { name: 'Note title' });
+  const scroller = page.locator('[data-editor-surface] .overflow-y-auto').first();
   await body.click();
   await page.keyboard.press('Control+End');
   await page.keyboard.type(' Typed before the switch');
-  await expect(body).toContainText('Second line. Typed before the switch');
-  await body.evaluate(el => { (el as HTMLElement & { __layoutMarker?: number }).__layoutMarker = 1; });
+  await expect(body).toContainText('Line 60 of the note. Typed before the switch');
+  for (const field of [body, title]) {
+    await field.evaluate(el => { (el as HTMLElement & { __layoutMarker?: number }).__layoutMarker = 1; });
+  }
+  await scroller.evaluate(el => { el.scrollTop = 400; });
+  const scrolled = await scroller.evaluate(el => el.scrollTop);
+  expect(scrolled, 'the note is long enough to scroll').toBeGreaterThan(100);
 
   for (const layout of ['Full screen', 'Float note', 'Dock note']) {
     await page.getByRole('radio', { name: layout, exact: true }).click();
     await expect(page.getByRole('radio', { name: layout, exact: true })).toHaveAttribute('aria-checked', 'true');
-    const kept = await body.evaluate(el => (el as HTMLElement & { __layoutMarker?: number }).__layoutMarker);
-    expect(kept, `the note body survives the switch to ${layout}`).toBe(1);
+    for (const [name, field] of [['body', body], ['title', title]] as const) {
+      const kept = await field.evaluate(el => (el as HTMLElement & { __layoutMarker?: number }).__layoutMarker);
+      expect(kept, `the note ${name} survives the switch to ${layout}`).toBe(1);
+    }
+    expect(await scroller.evaluate(el => el.scrollTop), `scroll position after ${layout}`).toBe(scrolled);
   }
 
   // The caret is where it was left, and the typing before the switches can still be undone.
@@ -50,5 +62,5 @@ test('changing editor layout keeps the same editor, its caret and its undo histo
   await page.keyboard.press('Control+z');
   await page.keyboard.press('Control+z');
   await expect(body).not.toContainText('Typed before the switch');
-  await expect(body).toContainText('Second line.');
+  await expect(body).toContainText('Line 60 of the note.');
 });

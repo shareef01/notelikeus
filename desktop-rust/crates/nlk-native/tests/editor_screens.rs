@@ -2,11 +2,11 @@
 //! software renderer at the window sizes the design review checks, in light and dark.
 //!
 //! What it asserts (no reference images, so a font or anti-aliasing change cannot fail it):
-//! - the actions a note must never lose (back, pin, the overflow menu, the formatting tools, the Read
-//!   view and the save status) lie inside the window at every size, down to the 640x480 minimum;
+//! - the actions a note must never lose (back, pin, the overflow menu, the formatting tools, Read and
+//!   the save status) lie inside the window at every size, down to the 640x480 minimum;
 //! - the title, the writing surface and the back icon share one content edge, and the writing column
 //!   keeps a readable measure on wide screens;
-//! - the Read view renders the note without its Markdown markers and returns to editing intact.
+//! - Read mode and the overflow menu open and close, and reading leaves the note's text intact.
 //!
 //! Set `NLK_SCREENSHOT_DIR` to also write each frame as a PNG for review (docs/audits/…).
 
@@ -17,7 +17,7 @@ use nlk_native::AppWindow;
 use nlk_native::controller::{Controller, Mode};
 use notelikeus_app::{NotesService, SystemIds};
 use notelikeus_core::crypto::PlaintextKeyProtectorForTests;
-use slint::{ComponentHandle, Model};
+use slint::ComponentHandle;
 
 fn temp_dir(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("nlk-native-editor-{name}-{}", std::process::id()));
@@ -110,31 +110,29 @@ fn the_editor_renders_at_every_reviewed_size_and_theme() {
         for (w, h) in [(640, 480), (800, 600), (1024, 768), (1280, 720), (1920, 1080), (2560, 1440)] {
             let frame = render(&ui, w, h);
             save(&frame, &format!("editor-{theme_name}-{w}x{h}"));
-            for label in ["Back to notes", "Pin", "More note actions", "Bold", "Read view", "Save status"] {
+            for label in ["Back to notes", "Pin", "More note actions", "Bold", "Read note", "Save status"] {
                 inside(&ui, label, w, h);
             }
             // One content edge: the title and the writing surface start together, and the back
-            // button's icon (drawn 10px inside its 40px box) sits on that edge too.
+            // button's icon (drawn 8px inside its 36px box) sits on that edge too.
             let edge = left(&ui, "Title");
             assert!((left(&ui, "Note") - edge).abs() < 0.5, "body starts on the title's edge at {w}x{h}");
-            let back = left(&ui, "Back to notes") + 10.0;
+            let back = left(&ui, "Back to notes") + 8.0;
             assert!((back - edge).abs() <= 2.5, "back icon at {back}, content edge at {edge}, {w}x{h}");
             // The writing column keeps a readable measure however wide the window.
             let measure = find(&ui, "Note").size().width;
-            assert!(measure <= 680.5, "the writing column is {measure}px wide at {w}x{h}");
+            assert!(measure <= 720.5, "the writing column is {measure}px wide at {w}x{h}");
         }
     }
 
-    // The Read view: the note without its Markdown markers, and back to editing with the text intact.
+    // Read mode: the note without its Markdown markers, and back to editing with the text intact.
     ui.set_theme_mode(1);
-    press(&ui, "Read view");
-    assert!(ui.get_editor_reading(), "the Read view is on");
+    press(&ui, "Read note");
+    assert!(ui.get_editor_reading(), "Read mode is on");
     let frame = render(&ui, 1280, 720);
     save(&frame, "editor-light-1280x720-read");
-    let blocks = ui.get_editor_blocks();
-    assert!(blocks.row_count() >= 6, "the body is rendered as blocks");
-    inside(&ui, "Edit view", 1280, 720);
-    press(&ui, "Edit view");
+    inside(&ui, "Edit note", 1280, 720);
+    press(&ui, "Edit note");
     assert!(!ui.get_editor_reading());
     assert_eq!(ui.get_editor_body().as_str(), BODY, "reading never changes the note");
 

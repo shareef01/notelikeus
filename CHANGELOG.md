@@ -5,17 +5,33 @@ All notable changes to Notelikeus are documented here.
 ## [Unreleased]
 
 ### Added
-- **A Read view in the Windows editor** (eye button or Ctrl+E) shows the note with its formatting drawn: bold, italic, bullets, task boxes and links you can click, instead of the `**` and `[ ](…)` markers. Reading never changes the note, and a note in the trash always opens this way.
 - **Word count in the Windows editor**, and "2 of 5 done" for a checklist, beside the save status.
 - **Tooltips on the Windows app's icon buttons**, with shortcuts where there is one (Bold, Ctrl+B).
 
 ### Changed
-- **A cleaner Windows editor.** One compact bar holds Back, the formatting tools, Read, Pin, Reminder and Colour; Archive and Move to trash are in a More menu. The title, labels, pictures and text scroll together, so a long title or a small window no longer squeezes the writing area to a few lines. Text keeps a comfortable line length on wide screens, has more line spacing, and the editor fills a small window instead of floating in it. Labels wrap onto more lines, and the duplicate Add image button is gone.
+- **A tidier Windows note workspace.** One bar holds Back, Read, the formatting tools, Reminder, Colour and Pin; Archive and Move to trash are in a More menu, and the duplicate Add image button is gone. The title, labels, text and pictures scroll together, so a long title or a small window no longer squeezes the writing area to a few lines. Header, text and status line share one edge, body text has more line spacing, and labels wrap onto more lines. In a narrow window the formatting tools move to a second row.
 - **The Android editor's formatting tools stay at the bottom of the screen**, above the keyboard, instead of scrolling away at the top of a long note. On a narrow phone they scroll sideways.
 
 ### Fixed
-- **On Android the keyboard no longer covers what you are typing.** Once a note grew past the keyboard, new lines, the save status and the More button were hidden behind it, and the note did not scroll up.
-- **Changing the editor layout on the web (Dock, Full screen, Float) no longer resets the editor.** The cursor jumped to the start and Ctrl+Z could no longer undo what you had just typed.
+- **Changing the editor layout on the web (Dock, Full screen, Float) keeps your place.** The cursor jumped to the start and Ctrl+Z could no longer undo what you had just typed.
+
+## [2.8.0] — 2026-11-25
+
+### Added
+- **Place images between paragraphs** on the web, Windows and Android. Position a picture at your cursor between text blocks, move it back to the attachment strip without deleting it, carry positions through v4 image backups, and sync them across signed-in devices.
+- **Full-size image viewer with zoom and pan** on the web, Windows and Android. Pictures open fitted to the screen with 150%–400% zoom, keyboard (`+`, `-`, `0`, arrow keys) or pinch/drag panning, and previous/next navigation.
+- **Full-window note workspace and Settings pages** across platforms: Windows opens notes in a focused 720px reading workspace with rich Markdown rendering (headings, code blocks, nested quotes, dividers, task lists) and a dedicated Settings view; Android opens Settings as an in-app page with system Back; the web exposes `/settings` with browser history.
+
+### Changed
+- **Neutral writing surfaces for coloured notes.** Active editors on Android, Windows and the web use the theme's writing surface with a note-colour accent so long notes keep uniform contrast, while library cards keep their tinted surfaces for scanning.
+- **Smooth scrolling for very large libraries on the web.** Grid, Compact and List boards above 1,500 notes virtualize off-screen sections while preserving drag-and-drop and keyboard focus.
+- **Updated privacy policy wording** to describe the native Rust Windows client's DPAPI-protected local storage separately from the legacy Kotlin desktop app, and to clarify complete image backups.
+
+### Fixed
+- **Unsaved drafts are never discarded when a local write fails** on Windows or when switching editor layouts/notes on the web.
+- **Android note images keep their full frame and orientation** instead of cropping to a fixed height, with bounded preview decoding (1280px longest edge) and EXIF rotation handling.
+- **Android system bar icons follow the selected in-app theme** (including dark Settings) and boot reminder scheduling no longer fails on cold launch.
+- **Windows initial window fits the monitor work area at 200% display scaling.**
 
 ## [2.7.0] — 2026-11-17
 

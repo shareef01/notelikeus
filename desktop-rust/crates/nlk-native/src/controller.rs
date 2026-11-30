@@ -22,12 +22,11 @@ use notelikeus_app::clock::LocalDays;
 use notelikeus_app::query::{self, DateField, DatePreset, Filters, LabelMatch, NoteFlag, NoteScope, SMART_VIEWS};
 use notelikeus_app::{ChecklistItem, NoteView, NotesService, Scope, label_key};
 use notelikeus_core::palette;
-use slint::{Color, ComponentHandle, ModelRc, SharedString, Timer, TimerMode, VecModel};
+use slint::{Color, ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
 
 use crate::view;
 use crate::{
-    AppWindow, CardColumn, ChecklistLine, Choice, ChoiceRow, EditRow, LabelChoice, NoteCard, ReadBlock, SidebarRow,
-    Swatch, View,
+    AppWindow, CardColumn, ChecklistLine, Choice, ChoiceRow, EditRow, LabelChoice, NoteCard, SidebarRow, Swatch, View,
 };
 
 const AUTOSAVE_AFTER: Duration = Duration::from_millis(400);
@@ -202,6 +201,7 @@ pub fn apply_contrast(ui: &AppWindow, colors: Option<crate::contrast::SystemColo
     let Some(c) = colors else {
         if theme.get_high_contrast() {
             theme.set_high_contrast(false);
+            crate::sync_window_chrome(ui);
         }
         return;
     };
@@ -225,6 +225,7 @@ pub fn apply_contrast(ui: &AppWindow, colors: Option<crate::contrast::SystemColo
     }
     if !theme.get_high_contrast() {
         theme.set_high_contrast(true);
+        crate::sync_window_chrome(ui);
     }
 }
 
@@ -333,8 +334,6 @@ impl Controller {
         wire!(on_new_note, |c| c.new_note());
         wire!(on_open_note, |c, id| c.open_note(&id));
         wire_ui!(on_editor_edited, |c| c.edited());
-        wire_ui!(on_editor_read_toggled, |c| c.toggle_reading());
-        wire_ui!(on_editor_link_clicked, |c, url| c.open_note_link(&url));
         wire!(on_close_editor, |c| c.close_editor());
         wire!(on_toggle_pin, |c| c.toggle_pin());
         wire!(on_archive_toggled, |c| c.toggle_archive());
@@ -360,6 +359,17 @@ impl Controller {
         wire_ui!(on_format_bullet, |c, anchor, focus| c.format_markdown(anchor, focus, view::toggle_bullet_list));
         wire_ui!(on_open_link_dialog, |c, anchor, focus| c.open_link_dialog(anchor, focus));
         wire_ui!(on_insert_link_submitted, |c| c.insert_link_submitted());
+        ui.on_render_preview(|body, pictures| {
+            model(crate::document::blocks_with_pictures(&body, pictures.iter().collect()))
+        });
+        wire_ui!(on_read_requested, |c| {
+            if c.save_now()
+                && let Some(ui) = c.ui()
+            {
+                ui.set_editor_reading(true);
+            }
+        });
+        wire_ui!(on_open_preview_link, |c, url| c.open_preview_link(&url));
         wire!(on_open_labels, |c| c.open_labels());
         wire!(on_labels_created, |c, name| c.labels_created(&name));
         wire!(on_label_renamed, |c, old, new| c.label_renamed(&old, &new));
@@ -424,6 +434,8 @@ impl Controller {
         wire_ui!(on_resend_tick, |c| c.resend_tick());
         wire!(on_image_add_requested, |c| c.pick_image());
         wire!(on_picture_opened, |c, index| c.open_picture(index.max(0) as usize));
+        wire_ui!(on_picture_positioned, |c, id, cursor| c.set_picture_position(&id, Some(cursor)));
+        wire_ui!(on_picture_unpositioned, |c, id| c.set_picture_position(&id, None));
         wire!(on_viewer_moved, |c, step| c.move_viewer(step));
         wire!(on_picture_remove_requested, |c| c.ask_remove_picture());
         wire!(on_open_reminder, |c| c.open_reminder());
@@ -480,7 +492,9 @@ impl Controller {
 
     fn on_window_close_requested(&self) -> slint::CloseRequestResponse {
         // Persist open draft edits cleanly before closing or minimizing to tray.
-        self.save_now();
+        if !self.save_now() {
+            return slint::CloseRequestResponse::KeepWindowShown;
+        }
         if !self.tray_available.get() || self.jobs.holds_notes() || !self.svc().has_pending_reminders() {
             self.cleanup_notifications();
             let _ = slint::quit_event_loop();
@@ -518,7 +532,9 @@ impl Controller {
 
     /// Opens Settings after saving any words currently in the editor.
     pub fn open_settings(&self) {
-        self.save_now();
+        if !self.save_now() {
+            return;
+        }
         let Some(ui) = self.ui() else { return };
         ui.set_can_delete_account(self.svc().can_delete_account());
         ui.set_deleting_account(false);
@@ -530,6 +546,7 @@ impl Controller {
         let mode = mode.clamp(crate::settings::THEME_SYSTEM, crate::settings::THEME_DARK);
         let Some(ui) = self.ui() else { return };
         ui.set_theme_mode(mode);
+        crate::sync_window_chrome(&ui);
         self.settings.borrow_mut().theme_mode = mode;
         self.save_current_settings();
     }
@@ -538,6 +555,7 @@ impl Controller {
         let accent = accent.clamp(crate::settings::ACCENT_NEUTRAL, crate::settings::ACCENT_GREEN);
         let Some(ui) = self.ui() else { return };
         ui.set_theme_accent(accent);
+        crate::sync_window_chrome(&ui);
         self.settings.borrow_mut().accent = accent;
         self.save_current_settings();
     }
@@ -546,6 +564,7 @@ impl Controller {
         let Some(ui) = self.ui() else { return };
         let next = !self.settings.borrow().amoled;
         ui.set_theme_amoled(next);
+        crate::sync_window_chrome(&ui);
         self.settings.borrow_mut().amoled = next;
         self.save_current_settings();
     }
@@ -634,7 +653,9 @@ impl Controller {
         if ui.get_delete_account_confirmation().as_str() != "DELETE" || !self.svc().can_delete_account() {
             return;
         }
-        self.save_now();
+        if !self.save_now() {
+            return;
+        }
         ui.set_deleting_account(true);
         self.with_notes_in_background(
             |service| service.delete_account(),
@@ -1002,43 +1023,6 @@ impl Controller {
         ui.set_editor_stats(view::note_stats(ui.get_editor_body().as_str(), checklist).into());
     }
 
-    /// Rebuilds the Read view from the body the editor holds. Cheap enough to run on every open.
-    fn show_read_blocks(&self, ui: &AppWindow) {
-        let blocks = view::read_blocks(ui.get_editor_body().as_str())
-            .into_iter()
-            .map(|line| ReadBlock {
-                kind: line.kind as i32,
-                indent: line.indent as i32,
-                // The markup is escaped by construction; plain text is the fallback should Slint refuse it.
-                text: slint::StyledText::from_markdown(&line.markdown)
-                    .unwrap_or_else(|_| slint::StyledText::from_plain_text(&view::strip_markdown(&line.markdown))),
-            })
-            .collect();
-        ui.set_editor_blocks(model(blocks));
-    }
-
-    /// Switches the text editor between editing and the Read view. Reading never changes the note.
-    pub fn toggle_reading(&self) {
-        let Some(ui) = self.ui() else { return };
-        let reading = !ui.get_editor_reading();
-        if reading {
-            self.show_read_blocks(&ui);
-        }
-        ui.set_editor_reading(reading);
-    }
-
-    /// A link clicked in the Read view opens in the browser, if it is a safe `http(s)`/`mailto` one.
-    pub fn open_note_link(&self, url: &str) {
-        match view::normalize_safe_href(url) {
-            Some(href) => {
-                if account::open_browser(&href).is_err() {
-                    self.show_toast("Couldn't open that link.", None, None);
-                }
-            }
-            None => self.show_toast("That link can't be opened.", None, None),
-        }
-    }
-
     fn byte_to_char_idx(text: &str, byte_idx: i32) -> usize {
         let mut boundary = (byte_idx.max(0) as usize).min(text.len());
         while boundary > 0 && !text.is_char_boundary(boundary) {
@@ -1137,18 +1121,18 @@ impl Controller {
                 ui.set_editor_color_index(0);
                 ui.set_editor_labels(model(Vec::new()));
                 ui.set_editor_pictures(model(Vec::new()));
+                ui.set_editor_unplaced_pictures(model(Vec::new()));
+                ui.set_editor_picture_body("".into());
                 ui.set_editor_conflict(false);
                 ui.set_editor_footer("Not saved yet".into());
             }
         }
         self.show_rows(ui, None);
-        // Every note opens for writing, with the menu closed; a trashed one draws its Read view.
-        ui.set_editor_reading(false);
         ui.set_editor_menu_open(false);
-        self.show_read_blocks(ui);
         ui.set_options_open(false);
         ui.set_reminder_open(false);
         ui.set_link_dialog_open(false);
+        ui.set_editor_reading(note.is_some_and(|n| n.checklist.is_empty() && !n.content.trim().is_empty()));
         ui.set_editor_open(true);
     }
 
@@ -1165,11 +1149,12 @@ impl Controller {
         ui.set_editor_body(note.content.as_str().into());
         self.show_note_details(&ui, note);
         self.show_rows(&ui, None);
-        self.show_read_blocks(&ui);
     }
 
     pub fn new_note(&self) {
-        self.save_now();
+        if !self.save_now() {
+            return;
+        }
         let Some(ui) = self.ui() else { return };
         if self.state.borrow().filters.scope != NoteScope::Active {
             // A new note lands in Notes, so show it there.
@@ -1180,7 +1165,9 @@ impl Controller {
     }
 
     pub fn open_note(&self, id: &str) {
-        self.save_now();
+        if !self.save_now() {
+            return;
+        }
         let Some(ui) = self.ui() else { return };
         let Some(note) = self.svc().note(id) else { return };
         self.state.borrow_mut().editing = Some(Editing {
@@ -1249,6 +1236,7 @@ impl Controller {
                 }
                 ui.set_editor_saved_once(true);
                 ui.set_editor_footer(Self::saved_footer(saved.timestamp));
+                self.show_pictures(&ui, &saved);
                 self.refresh();
                 Some(saved)
             }
@@ -1260,8 +1248,21 @@ impl Controller {
         }
     }
 
-    pub fn save_now(&self) {
+    fn editor_is_dirty(&self) -> bool {
+        self.editor_dirty_hint.get() || self.state.borrow().editing.as_ref().is_some_and(|editing| editing.dirty)
+    }
+
+    /// False leaves the editor and its draft available so the operation can be retried.
+    pub fn save_now(&self) -> bool {
+        if !self.editor_is_dirty() {
+            return true;
+        }
+        if self.jobs.holds_notes() {
+            self.show_toast("Sync is finishing. Try again in a moment to save this note.", None, None);
+            return false;
+        }
         self.save_editor(false);
+        !self.editor_is_dirty()
     }
 
     pub fn open_reminder(&self) {
@@ -1479,8 +1480,9 @@ impl Controller {
     }
 
     pub fn close_editor(&self) {
-        self.save_now();
-        self.close_sheet();
+        if self.save_now() {
+            self.close_sheet();
+        }
     }
 
     /// Applies a change to the open note and shows the result in the editor and the grid.
@@ -1488,7 +1490,9 @@ impl Controller {
         &self,
         change: impl FnOnce(&mut NotesService, &str) -> Result<NoteView, String>,
     ) -> Option<NoteView> {
-        self.save_now();
+        if !self.save_now() {
+            return None;
+        }
         let ui = self.ui()?;
         let id = self.editing_id()?;
         let result = change(&mut self.svc(), &id);
@@ -1830,7 +1834,7 @@ impl Controller {
     pub fn to_checklist(&self) {
         let Some(ui) = self.ui() else { return };
         // A draft becomes a note first, so there is something to convert.
-        if self.save_editor(true).is_none() && self.editing_id().is_none() {
+        if self.save_editor(true).is_none() {
             return;
         }
         let Some(id) = self.editing_id() else { return };
@@ -1851,7 +1855,9 @@ impl Controller {
     }
 
     pub fn to_text(&self) {
-        self.save_now();
+        if !self.save_now() {
+            return;
+        }
         let Some(ui) = self.ui() else { return };
         let Some(id) = self.editing_id() else { return };
         let converted = self.svc().convert_to_text(&id);
