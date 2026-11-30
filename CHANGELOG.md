@@ -4,6 +4,19 @@ All notable changes to Notelikeus are documented here.
 
 ## [Unreleased]
 
+### Added
+- **A Read view in the Windows editor** (eye button or Ctrl+E) shows the note with its formatting drawn: bold, italic, bullets, task boxes and links you can click, instead of the `**` and `[ ](…)` markers. Reading never changes the note, and a note in the trash always opens this way.
+- **Word count in the Windows editor**, and "2 of 5 done" for a checklist, beside the save status.
+- **Tooltips on the Windows app's icon buttons**, with shortcuts where there is one (Bold, Ctrl+B).
+
+### Changed
+- **A cleaner Windows editor.** One compact bar holds Back, the formatting tools, Read, Pin, Reminder and Colour; Archive and Move to trash are in a More menu. The title, labels, pictures and text scroll together, so a long title or a small window no longer squeezes the writing area to a few lines. Text keeps a comfortable line length on wide screens, has more line spacing, and the editor fills a small window instead of floating in it. Labels wrap onto more lines, and the duplicate Add image button is gone.
+- **The Android editor's formatting tools stay at the bottom of the screen**, above the keyboard, instead of scrolling away at the top of a long note. On a narrow phone they scroll sideways.
+
+### Fixed
+- **On Android the keyboard no longer covers what you are typing.** Once a note grew past the keyboard, new lines, the save status and the More button were hidden behind it, and the note did not scroll up.
+- **Changing the editor layout on the web (Dock, Full screen, Float) no longer resets the editor.** The cursor jumped to the start and Ctrl+Z could no longer undo what you had just typed.
+
 ## [2.7.0] — 2026-11-17
 
 ### Added

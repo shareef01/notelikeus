@@ -104,7 +104,7 @@ fn plausible_email(email: &str) -> bool {
 }
 
 /// Opens `url` in the default browser.
-fn open_browser(url: &str) -> Result<(), String> {
+pub(super) fn open_browser(url: &str) -> Result<(), String> {
     #[cfg(windows)]
     {
         use windows_sys::Win32::UI::Shell::ShellExecuteW;

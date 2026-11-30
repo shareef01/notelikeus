@@ -26,7 +26,8 @@ use slint::{Color, ComponentHandle, ModelRc, SharedString, Timer, TimerMode, Vec
 
 use crate::view;
 use crate::{
-    AppWindow, CardColumn, ChecklistLine, Choice, ChoiceRow, EditRow, LabelChoice, NoteCard, SidebarRow, Swatch, View,
+    AppWindow, CardColumn, ChecklistLine, Choice, ChoiceRow, EditRow, LabelChoice, NoteCard, ReadBlock, SidebarRow,
+    Swatch, View,
 };
 
 const AUTOSAVE_AFTER: Duration = Duration::from_millis(400);
@@ -332,6 +333,8 @@ impl Controller {
         wire!(on_new_note, |c| c.new_note());
         wire!(on_open_note, |c, id| c.open_note(&id));
         wire_ui!(on_editor_edited, |c| c.edited());
+        wire_ui!(on_editor_read_toggled, |c| c.toggle_reading());
+        wire_ui!(on_editor_link_clicked, |c, url| c.open_note_link(&url));
         wire!(on_close_editor, |c| c.close_editor());
         wire!(on_toggle_pin, |c| c.toggle_pin());
         wire!(on_archive_toggled, |c| c.toggle_archive());
@@ -983,6 +986,57 @@ impl Controller {
                 })
                 .collect(),
         ));
+        drop(state);
+        self.show_stats(ui);
+    }
+
+    /// The status line's count: words in a text note, ticked items in a checklist.
+    fn show_stats(&self, ui: &AppWindow) {
+        let checklist = self
+            .state
+            .borrow()
+            .editing
+            .as_ref()
+            .filter(|e| e.is_checklist)
+            .map(|e| (e.checklist.iter().filter(|i| i.is_checked).count(), e.checklist.len()));
+        ui.set_editor_stats(view::note_stats(ui.get_editor_body().as_str(), checklist).into());
+    }
+
+    /// Rebuilds the Read view from the body the editor holds. Cheap enough to run on every open.
+    fn show_read_blocks(&self, ui: &AppWindow) {
+        let blocks = view::read_blocks(ui.get_editor_body().as_str())
+            .into_iter()
+            .map(|line| ReadBlock {
+                kind: line.kind as i32,
+                indent: line.indent as i32,
+                // The markup is escaped by construction; plain text is the fallback should Slint refuse it.
+                text: slint::StyledText::from_markdown(&line.markdown)
+                    .unwrap_or_else(|_| slint::StyledText::from_plain_text(&view::strip_markdown(&line.markdown))),
+            })
+            .collect();
+        ui.set_editor_blocks(model(blocks));
+    }
+
+    /// Switches the text editor between editing and the Read view. Reading never changes the note.
+    pub fn toggle_reading(&self) {
+        let Some(ui) = self.ui() else { return };
+        let reading = !ui.get_editor_reading();
+        if reading {
+            self.show_read_blocks(&ui);
+        }
+        ui.set_editor_reading(reading);
+    }
+
+    /// A link clicked in the Read view opens in the browser, if it is a safe `http(s)`/`mailto` one.
+    pub fn open_note_link(&self, url: &str) {
+        match view::normalize_safe_href(url) {
+            Some(href) => {
+                if account::open_browser(&href).is_err() {
+                    self.show_toast("Couldn't open that link.", None, None);
+                }
+            }
+            None => self.show_toast("That link can't be opened.", None, None),
+        }
     }
 
     fn byte_to_char_idx(text: &str, byte_idx: i32) -> usize {
@@ -1088,6 +1142,10 @@ impl Controller {
             }
         }
         self.show_rows(ui, None);
+        // Every note opens for writing, with the menu closed; a trashed one draws its Read view.
+        ui.set_editor_reading(false);
+        ui.set_editor_menu_open(false);
+        self.show_read_blocks(ui);
         ui.set_options_open(false);
         ui.set_reminder_open(false);
         ui.set_link_dialog_open(false);
@@ -1107,6 +1165,7 @@ impl Controller {
         ui.set_editor_body(note.content.as_str().into());
         self.show_note_details(&ui, note);
         self.show_rows(&ui, None);
+        self.show_read_blocks(&ui);
     }
 
     pub fn new_note(&self) {
@@ -1141,6 +1200,7 @@ impl Controller {
         }
         if let Some(ui) = self.ui() {
             ui.set_editor_footer("Saving…".into());
+            self.show_stats(&ui);
         }
         let weak = self.ui.clone();
         // The window owns the controller; reach it back through the window's callback rather than an Rc.

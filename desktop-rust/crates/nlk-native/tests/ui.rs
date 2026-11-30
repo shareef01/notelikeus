@@ -33,6 +33,13 @@ fn press(ui: &AppWindow, label: &str) {
     element.invoke_accessible_default_action();
 }
 
+/// Archive and trash live in the editor's overflow menu: open it, then choose.
+fn press_in_menu(ui: &AppWindow, label: &str) {
+    press(ui, "More note actions");
+    press(ui, label);
+    assert!(!ui.get_editor_menu_open(), "choosing {label:?} closes the menu");
+}
+
 fn has(ui: &AppWindow, label: &str) -> bool {
     ElementHandle::find_by_accessible_label(ui, label).next().is_some()
 }
@@ -385,7 +392,7 @@ fn search_views_and_saved_filters() {
     press(&ui, "New note");
     type_note(&ui, "Receipts", "scanned");
     ui.invoke_autosave_due();
-    press(&ui, "Archive note");
+    press_in_menu(&ui, "Archive note");
 
     // Operators narrow; what the box cannot use is named; a typo shows near matches and says so.
     search(&ui, "label:work");
@@ -536,7 +543,7 @@ fn pin_search_delete_and_undo() {
 
     // Move to trash, then Undo brings it back.
     press(&ui, "Groceries");
-    press(&ui, "Move to trash");
+    press_in_menu(&ui, "Move to trash");
     assert!(!ui.get_editor_open());
     assert!(!card_titles(&ui).contains(&"Groceries".to_string()));
     assert_eq!(ui.get_toast_text(), "Note moved to trash");
@@ -567,22 +574,22 @@ fn archive_trash_restore_and_empty() {
 
     // Archive leaves Notes and shows up in Archive, where it can be unarchived.
     press(&ui, "Old receipts");
-    press(&ui, "Archive note");
+    press_in_menu(&ui, "Archive note");
     assert!(!ui.get_editor_open());
     assert_eq!(ui.get_toast_text(), "Note archived");
     assert!(!card_titles(&ui).contains(&"Old receipts".to_string()));
     assert_eq!(titles_in(&ui, "Archive"), ["Old receipts"]);
     assert_eq!((ui.get_count_notes(), ui.get_count_archive()), (2, 1));
     press(&ui, "Old receipts");
-    press(&ui, "Unarchive note");
+    press_in_menu(&ui, "Unarchive note");
     assert!(card_titles(&ui).is_empty(), "the archive is empty again");
     assert!(titles_in(&ui, "Notes").contains(&"Old receipts".to_string()));
 
     // A trashed note opens read-only: Restore or Delete forever, nothing else.
     press(&ui, "Passwords hint");
-    press(&ui, "Move to trash");
+    press_in_menu(&ui, "Move to trash");
     press(&ui, "Draft speech");
-    press(&ui, "Move to trash");
+    press_in_menu(&ui, "Move to trash");
     assert_eq!(ui.get_count_trash(), 2);
     let mut trashed = titles_in(&ui, "Trash");
     trashed.sort();
@@ -774,7 +781,7 @@ fn pictures_on_notes() {
     let (ui, _controller) = open(&dir);
     press(&ui, "Garden plan");
     assert_eq!(ui.get_editor_pictures().row_count(), 1);
-    press(&ui, "Move to trash");
+    press_in_menu(&ui, "Move to trash");
     press(&ui, "Trash");
     press(&ui, "Garden plan");
     assert!(!has(&ui, "Add image"));

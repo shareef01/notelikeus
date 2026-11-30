@@ -1159,6 +1159,145 @@ component Dialog inherits Rectangle {
     }
 }
 
+/// One row of the editor's Read view, built in Rust from the note's text (`view::read_blocks`).
+export struct ReadBlock {
+    /// 0 paragraph, 1 bullet, 2 open task, 3 done task, 4 blank line.
+    kind: int,
+    text: styled-text,
+    indent: int,
+}
+
+/// A row of the editor's overflow menu.
+component MenuItem inherits FocusScope {
+    in property <string> icon;
+    in property <string> text;
+    in property <bool> danger: false;
+    callback clicked();
+    height: 40px;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { root.clicked(); }
+    key-pressed(event) => {
+        if (event.text == Key.Space || event.text == Key.Return) {
+            root.clicked();
+            return accept;
+        }
+        reject
+    }
+    Rectangle {
+        border-radius: Theme.radius-sm;
+        background: touch.has-hover || root.has-focus ? Theme.hover : transparent;
+        border-width: root.has-focus ? 2px : 0;
+        border-color: Theme.accent;
+        HorizontalLayout {
+            padding-left: 12px;
+            padding-right: 16px;
+            spacing: 12px;
+            Icon {
+                y: (parent.height - self.height) / 2;
+                path: root.icon;
+                color: root.danger ? Theme.danger : Theme.on-surface-secondary;
+            }
+            Text {
+                text: root.text;
+                vertical-alignment: center;
+                font-size: Type.body;
+                color: root.danger ? Theme.danger : Theme.on-surface;
+            }
+        }
+        touch := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.clicked(); }
+        }
+    }
+}
+
+/// The editor's formatting tools as one group: text marks, then structure, then attachments.
+/// Calls back instead of formatting, so the sheet can pass the body's selection along.
+component FormatTools inherits Rectangle {
+    in property <bool> text-mode: true;
+    in property <color> fg;
+    in property <color> fill;
+    in property <color> divider;
+    callback bold();
+    callback italic();
+    callback link();
+    callback bullet();
+    callback checklist();
+    callback image();
+    height: 40px;
+    width: tools.preferred-width;
+    border-radius: Theme.radius-md;
+    background: root.fill;
+    accessible-role: groupbox;
+    accessible-label: "Formatting";
+    tools := HorizontalLayout {
+        padding: 4px;
+        spacing: 2px;
+        if root.text-mode: IconButton {
+            size: 32px;
+            focus-on-click: false;
+            fg-color: root.fg;
+            icon: Icons.bold;
+            label: "Bold";
+            tip: "Bold (Ctrl+B)";
+            clicked => { root.bold(); }
+        }
+        if root.text-mode: IconButton {
+            size: 32px;
+            focus-on-click: false;
+            fg-color: root.fg;
+            icon: Icons.italic;
+            label: "Italic";
+            tip: "Italic (Ctrl+I)";
+            clicked => { root.italic(); }
+        }
+        if root.text-mode: IconButton {
+            size: 32px;
+            focus-on-click: false;
+            fg-color: root.fg;
+            icon: Icons.link;
+            label: "Insert link";
+            tip: "Insert link (Ctrl+K)";
+            clicked => { root.link(); }
+        }
+        if root.text-mode: Rectangle {
+            y: (parent.height - self.height) / 2;
+            width: 1px;
+            height: 18px;
+            background: root.divider;
+        }
+        if root.text-mode: IconButton {
+            size: 32px;
+            focus-on-click: false;
+            fg-color: root.fg;
+            icon: Icons.bullet-list;
+            label: "Bullet list";
+            clicked => { root.bullet(); }
+        }
+        if root.text-mode: IconButton {
+            size: 32px;
+            fg-color: root.fg;
+            icon: Icons.checklist;
+            label: "Make a checklist";
+            clicked => { root.checklist(); }
+        }
+        if root.text-mode: Rectangle {
+            y: (parent.height - self.height) / 2;
+            width: 1px;
+            height: 18px;
+            background: root.divider;
+        }
+        IconButton {
+            size: 32px;
+            fg-color: root.fg;
+            icon: Icons.image;
+            label: "Add image";
+            clicked => { root.image(); }
+        }
+    }
+}
+
 component EditorSheet inherits Rectangle {
     in property <View> mode;
     in-out property <string> title;
@@ -1166,6 +1305,7 @@ component EditorSheet inherits Rectangle {
     in property <bool> pinned;
     in property <bool> reminder-set;
     in property <string> footer;
+    in property <string> stats;
     in property <bool> can-act;
     in property <bool> has-color;
     in property <color> color-light;
@@ -1180,6 +1320,9 @@ component EditorSheet inherits Rectangle {
     in property <int> body-sel-anchor;
     in property <int> body-sel-focus;
     in property <int> body-sel-seq;
+    in-out property <bool> reading;
+    in property <[ReadBlock]> blocks;
+    in-out property <bool> menu-open;
     out property <int> body-cursor-byte: body-input.cursor-position-byte-offset;
     out property <int> body-anchor-byte: body-input.anchor-position-byte-offset;
     callback add-image();
@@ -1204,7 +1347,11 @@ component EditorSheet inherits Rectangle {
     callback format-italic(int, int);
     callback format-bullet(int, int);
     callback format-link(int, int);
+    callback read-toggled();
+    callback link-clicked(string);
     property <bool> read-only: root.mode == View.trash;
+    // The rendered view: chosen with the Read button, and always for a note in the trash.
+    property <bool> show-read: !root.is-checklist && (root.reading || root.read-only);
     property <color> fg: root.tinted ? (Theme.dark ? #ffffff : #151515) : Theme.on-surface;
     property <color> fg-secondary: root.tinted ? (Theme.dark ? #f0f0f0 : #292927) : Theme.on-surface-secondary;
     property <color> fg-muted: root.tinted ? (Theme.dark ? #e5e5e5 : #3b3b38) : Theme.muted;
@@ -1212,13 +1359,18 @@ component EditorSheet inherits Rectangle {
     property <color> cb-bg: root.tinted ? (Theme.dark ? #ffffff : #151515) : Theme.on-surface;
     property <color> cb-tick: root.tinted ? (Theme.dark ? #151515 : #ffffff) : Theme.background;
     property <color> divider: root.tinted ? (Theme.dark ? #ffffff28 : #00000022) : Theme.outline;
+    property <color> tool-fill: root.tinted ? root.chip-bg : Theme.on-surface.transparentize(0.95);
+    property <color> link-ink: root.tinted ? root.fg : Theme.accent;
+    // One content edge for the header, banners, document and status line. The writing column keeps a
+    // readable measure (about 80 characters) and centres in a wide sheet rather than stretching.
+    property <length> measure: 680px;
+    property <length> edge: max(root.width < 560px ? 16px : 32px, (root.width - root.measure) / 2);
+    // Buttons draw their icon 8–10px inside their box: pull the row out so the icons sit on the edge.
+    property <length> icon-inset: 8px;
+    // Under this width the tools move to a second header row instead of crowding the actions.
+    property <bool> stacked: root.width < 620px;
     forward-focus: body-input;
-    border-radius: Theme.radius-sheet;
-    border-width: 1px;
-    border-color: Theme.outline;
     background: root.tinted ? (Theme.dark ? color-dark : color-light) : Theme.surface;
-    drop-shadow-blur: 32px;
-    drop-shadow-color: #00000066;
 
     changed body-sel-seq => {
         body-input.set-selection-offsets(root.body-sel-anchor, root.body-sel-focus);
@@ -1229,81 +1381,128 @@ component EditorSheet inherits Rectangle {
         title-input.focus();
     }
 
+    function toggle-read() {
+        root.menu-open = false;
+        root.read-toggled();
+    }
+
     // Swallow clicks so they do not reach the scrim behind the sheet.
     TouchArea { }
 
     VerticalLayout {
-        // Header: what this note can do where it is.
-        HorizontalLayout {
-            padding: 16px;
-            padding-left: 24px;
-            padding-right: 24px;
+        // 1. Header: back, the formatting tools, then what this note can do where it is.
+        VerticalLayout {
+            padding-top: 8px;
+            padding-bottom: 8px;
+            padding-left: root.edge - root.icon-inset;
+            padding-right: root.edge - root.icon-inset;
             spacing: 4px;
-            IconButton {
-                icon: Icons.back;
-                label: "Back to notes";
-                fg-color: root.fg;
-                clicked => { root.close(); }
+            HorizontalLayout {
+                spacing: 4px;
+                IconButton {
+                    icon: Icons.back;
+                    label: "Back to notes";
+                    tip: "Back to notes (Esc)";
+                    fg-color: root.fg;
+                    clicked => { root.close(); }
+                }
+                if !root.stacked && !root.show-read && !root.read-only: HorizontalLayout {
+                    padding-left: 8px;
+                    FormatTools {
+                        text-mode: !root.is-checklist;
+                        fg: root.fg;
+                        fill: root.tool-fill;
+                        divider: root.divider;
+                        bold => { root.format-bold(body-input.anchor-position-byte-offset, body-input.cursor-position-byte-offset); }
+                        italic => { root.format-italic(body-input.anchor-position-byte-offset, body-input.cursor-position-byte-offset); }
+                        link => { root.format-link(body-input.anchor-position-byte-offset, body-input.cursor-position-byte-offset); }
+                        bullet => { root.format-bullet(body-input.anchor-position-byte-offset, body-input.cursor-position-byte-offset); }
+                        checklist => { root.to-checklist(); }
+                        image => { root.add-image(); }
+                    }
+                }
+                Rectangle { horizontal-stretch: 1; }
+                if !root.is-checklist && !root.read-only: IconButton {
+                    icon: root.reading ? Icons.edit : Icons.visibility;
+                    label: root.reading ? "Edit view" : "Read view";
+                    tip: root.reading ? "Edit (Ctrl+E)" : "Read without Markdown (Ctrl+E)";
+                    fg-color: root.fg;
+                    clicked => { root.toggle-read(); }
+                }
+                if root.can-act && root.mode == View.notes: IconButton {
+                    icon: root.pinned ? Icons.pin-off : Icons.pin;
+                    label: root.pinned ? "Unpin" : "Pin";
+                    fg-color: root.fg;
+                    clicked => { root.toggle-pin(); }
+                }
+                if root.can-act && root.mode == View.notes: IconButton {
+                    icon: Icons.notification;
+                    label: root.reminder-set ? "Change reminder" : "Set reminder";
+                    fg-color: root.fg;
+                    clicked => { root.open-reminder(); }
+                }
+                if root.can-act && !root.read-only: IconButton {
+                    icon: Icons.palette;
+                    label: "Note options";
+                    tip: "Colour and labels";
+                    fg-color: root.fg;
+                    clicked => { root.open-options(); }
+                }
+                if root.can-act && !root.read-only: IconButton {
+                    icon: Icons.more-vert;
+                    label: "More note actions";
+                    tip: "More";
+                    fg-color: root.fg;
+                    clicked => { root.menu-open = !root.menu-open; }
+                }
+                if root.read-only: IconButton {
+                    icon: Icons.restore;
+                    label: "Restore";
+                    fg-color: root.fg;
+                    clicked => { root.restore(); }
+                }
+                if root.read-only: IconButton {
+                    icon: Icons.delete-forever;
+                    label: "Delete forever";
+                    fg-color: root.fg;
+                    clicked => { root.delete-forever(); }
+                }
             }
-            Rectangle { horizontal-stretch: 1; }
-            if root.mode != View.trash: IconButton {
-                icon: Icons.image;
-                label: "Add image";
-                fg-color: root.fg;
-                clicked => { root.add-image(); }
-            }
-            if root.can-act && root.mode == View.notes: IconButton {
-                icon: Icons.notification;
-                label: root.reminder-set ? "Change reminder" : "Set reminder";
-                fg-color: root.fg;
-                clicked => { root.open-reminder(); }
-            }
-            if root.can-act && root.mode != View.trash: IconButton {
-                icon: Icons.palette;
-                label: "Note options";
-                fg-color: root.fg;
-                clicked => { root.open-options(); }
-            }
-            if root.can-act && root.mode == View.notes: IconButton {
-                icon: root.pinned ? Icons.pin-off : Icons.pin;
-                label: root.pinned ? "Unpin" : "Pin";
-                fg-color: root.fg;
-                clicked => { root.toggle-pin(); }
-            }
-            if root.can-act && root.mode != View.trash: IconButton {
-                icon: root.mode == View.archive ? Icons.unarchive : Icons.archive;
-                label: root.mode == View.archive ? "Unarchive note" : "Archive note";
-                fg-color: root.fg;
-                clicked => { root.archive(); }
-            }
-            if root.can-act && root.mode != View.trash: IconButton {
-                icon: Icons.trash;
-                label: "Move to trash";
-                fg-color: root.fg;
-                clicked => { root.trash(); }
-            }
-            if root.mode == View.trash: IconButton {
-                icon: Icons.restore;
-                label: "Restore";
-                fg-color: root.fg;
-                clicked => { root.restore(); }
-            }
-            if root.mode == View.trash: IconButton {
-                icon: Icons.delete-forever;
-                label: "Delete forever";
-                fg-color: root.fg;
-                clicked => { root.delete-forever(); }
+            if root.stacked && !root.show-read && !root.read-only: HorizontalLayout {
+                alignment: start;
+                padding-left: root.icon-inset;
+                FormatTools {
+                    text-mode: !root.is-checklist;
+                    fg: root.fg;
+                    fill: root.tool-fill;
+                    divider: root.divider;
+                    bold => { root.format-bold(body-input.anchor-position-byte-offset, body-input.cursor-position-byte-offset); }
+                    italic => { root.format-italic(body-input.anchor-position-byte-offset, body-input.cursor-position-byte-offset); }
+                    link => { root.format-link(body-input.anchor-position-byte-offset, body-input.cursor-position-byte-offset); }
+                    bullet => { root.format-bullet(body-input.anchor-position-byte-offset, body-input.cursor-position-byte-offset); }
+                    checklist => { root.to-checklist(); }
+                    image => { root.add-image(); }
+                }
             }
         }
         Rectangle { height: 1px; background: root.divider; }
 
+        // 2. Why the note cannot be edited, or how it came to be: wraps rather than clips.
         if root.read-only: Rectangle {
-            height: 40px;
             background: Theme.danger.transparentize(0.88);
-            Text {
-                text: "This note is in the trash. Restore it to edit.";
-                font-size: Type.body-small;
-                color: root.fg;
+            HorizontalLayout {
+                padding-top: 10px;
+                padding-bottom: 10px;
+                padding-left: root.edge;
+                padding-right: root.edge;
+                Text {
+                    text: "This note is in the trash. Restore it to edit.";
+                    font-size: Type.body-small;
+                    color: root.fg;
+                    wrap: word-wrap;
+                    accessible-role: text;
+                    accessible-label: self.text;
+                }
             }
         }
 
@@ -1311,9 +1510,10 @@ component EditorSheet inherits Rectangle {
         if root.conflict && !root.read-only: Rectangle {
             background: Theme.caution-fill.transparentize(0.84);
             HorizontalLayout {
-                padding: 10px;
-                padding-left: 40px;
-                padding-right: 40px;
+                padding-top: 8px;
+                padding-bottom: 8px;
+                padding-left: root.edge;
+                padding-right: root.edge;
                 spacing: 12px;
                 Text {
                     text: "This note was kept from a sync conflict so neither version was lost.";
@@ -1334,233 +1534,244 @@ component EditorSheet inherits Rectangle {
             }
         }
 
-        // Title, labels and body.
-        VerticalLayout {
-            padding: 40px;
-            padding-top: 28px;
-            padding-bottom: 12px;
-            spacing: 14px;
+        // 3. The document: title, labels, pictures and body scroll together, so a long title or a
+        // short window never squeezes the writing surface to a sliver.
+        doc-scroll := Flickable {
             vertical-stretch: 1;
+            content-height: max(self.height, doc.preferred-height);
+            doc := VerticalLayout {
+                width: doc-scroll.width;
+                height: max(doc-scroll.height, self.preferred-height);
+                padding-left: root.edge;
+                padding-right: root.edge;
+                padding-top: 24px;
+                padding-bottom: 32px;
+                spacing: 0;
 
-            // The note's pictures, as the web's image strip: each opens in the viewer.
-            if root.pictures.length > 0: strip := Flickable {
-                height: 128px;
-                vertical-stretch: 0;
-                content-width: strip-row.preferred-width;
-                strip-row := HorizontalLayout {
-                    spacing: 10px;
-                    alignment: start;
-                    for picture[index] in root.pictures: Rectangle {
-                        width: 128px;
-                        height: 128px;
-                        border-radius: Theme.radius-md;
-                        clip: true;
-                        background: Theme.surface-variant;
-                        accessible-role: button;
-                        accessible-label: "Picture " + (index + 1) + " of " + root.pictures.length;
-                        accessible-action-default => { root.open-picture(index); }
-                        if picture.ready: Image {
-                            width: parent.width;
-                            height: parent.height;
-                            source: picture.image;
-                            image-fit: cover;
-                        }
-                        if !picture.ready && picture.problem == "": Icon {
-                            path: Icons.image;
-                            color: Theme.muted;
-                        }
-                        if picture.problem != "": Text {
-                            width: parent.width - 16px;
-                            text: picture.problem;
-                            font-size: Type.meta;
-                            color: Theme.muted;
-                            wrap: word-wrap;
-                            horizontal-alignment: center;
-                        }
-                        TouchArea {
-                            mouse-cursor: pointer;
-                            clicked => { root.open-picture(index); }
+                Rectangle {
+                    height: max(title-input.preferred-height, 36px);
+                    if title-input.text == "": Text {
+                        x: 0;
+                        y: 0;
+                        text: root.read-only ? "Untitled" : "Title";
+                        font-size: Type.editor-title;
+                        font-weight: 600;
+                        color: root.fg-muted;
+                    }
+                    title-input := TextInput {
+                        y: 0;
+                        width: parent.width;
+                        text <=> root.title;
+                        read-only: root.read-only;
+                        font-size: Type.editor-title;
+                        font-weight: 600;
+                        letter-spacing: -0.4px;
+                        line-height-factor: 1.1;
+                        color: root.fg;
+                        single-line: false;
+                        wrap: word-wrap;
+                        accessible-role: text-input;
+                        accessible-label: "Title";
+                        edited => { root.edited(); }
+                        key-pressed(event) => {
+                            if (event.text == Key.Return) {
+                                if (root.is-checklist) { return reject; }
+                                body-input.focus();
+                                return accept;
+                            }
+                            reject
                         }
                     }
                 }
-            }
 
-            Rectangle {
-                height: max(title-input.preferred-height, 40px);
-                if title-input.text == "": Text {
-                    x: 0;
-                    y: 0;
-                    text: "Title";
-                    font-size: Type.editor-title;
-                    font-weight: 600;
-                    color: root.fg-muted;
+                // Labels wrap onto more lines instead of running off the sheet.
+                if root.labels.length > 0: FlexboxLayout {
+                    padding-top: 12px;
+                    spacing-horizontal: 6px;
+                    spacing-vertical: 6px;
+                    for name in root.labels: Chip { text: name; fg: root.fg-secondary; bg: root.chip-bg; }
                 }
-                title-input := TextInput {
-                    y: 0;
-                    text <=> root.title;
-                    read-only: root.read-only;
-                    font-size: Type.editor-title;
-                    font-weight: 600;
-                    letter-spacing: -0.6px;
-                    color: root.fg;
-                    single-line: false;
-                    wrap: word-wrap;
-                    accessible-role: text-input;
-                    accessible-label: "Title";
-                    edited => { root.edited(); }
+
+                // The note's pictures, as the web's image strip: each opens in the viewer.
+                if root.pictures.length > 0: strip := Flickable {
+                    height: 128px + 16px;
+                    content-width: strip-row.preferred-width;
+                    strip-row := HorizontalLayout {
+                        padding-top: 16px;
+                        spacing: 10px;
+                        alignment: start;
+                        for picture[index] in root.pictures: Rectangle {
+                            width: 128px;
+                            height: 128px;
+                            border-radius: Theme.radius-md;
+                            clip: true;
+                            background: Theme.surface-variant;
+                            accessible-role: button;
+                            accessible-label: "Picture " + (index + 1) + " of " + root.pictures.length;
+                            accessible-action-default => { root.open-picture(index); }
+                            if picture.ready: Image {
+                                width: parent.width;
+                                height: parent.height;
+                                source: picture.image;
+                                image-fit: cover;
+                            }
+                            if !picture.ready && picture.problem == "": Icon {
+                                path: Icons.image;
+                                color: Theme.muted;
+                            }
+                            if picture.problem != "": Text {
+                                width: parent.width - 16px;
+                                text: picture.problem;
+                                font-size: Type.meta;
+                                color: Theme.muted;
+                                wrap: word-wrap;
+                                horizontal-alignment: center;
+                            }
+                            TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.open-picture(index); }
+                            }
+                        }
+                    }
+                }
+
+                Rectangle { height: 16px; }
+
+                // Text mode, editing. Always in the tree (focus and the title's Enter reach it); it takes
+                // the rest of the sheet, so a click anywhere below the text lands in it.
+                body-box := Rectangle {
+                    vertical-stretch: root.is-checklist || root.show-read ? 0 : 1;
+                    min-height: root.is-checklist || root.show-read ? 0px : body-input.preferred-height;
+                    max-height: root.is-checklist || root.show-read ? 0px : 100000px;
+                    visible: !root.is-checklist && !root.show-read;
+                    if body-input.text == "": Text {
+                        x: 0;
+                        y: 0;
+                        text: "Start writing…";
+                        font-size: Type.editor-body;
+                        line-height-factor: 1.25;
+                        color: root.fg-muted;
+                    }
+                    body-input := TextInput {
+                        x: 0;
+                        y: 0;
+                        width: parent.width;
+                        height: parent.height;
+                        text <=> root.body;
+                        read-only: root.read-only;
+                        font-size: Type.editor-body;
+                        line-height-factor: 1.25;
+                        color: root.fg;
+                        single-line: false;
+                        wrap: word-wrap;
+                        accessible-role: text-input;
+                        accessible-label: "Note";
+                        edited => { root.edited(); }
+                        key-pressed(event) => {
+                            if (!root.read-only && event.modifiers.control) {
+                                if (event.text == "b" || event.text == "B") {
+                                    root.format-bold(self.anchor-position-byte-offset, self.cursor-position-byte-offset);
+                                    return accept;
+                                }
+                                if (event.text == "i" || event.text == "I") {
+                                    root.format-italic(self.anchor-position-byte-offset, self.cursor-position-byte-offset);
+                                    return accept;
+                                }
+                                if (event.text == "k" || event.text == "K") {
+                                    root.format-link(self.anchor-position-byte-offset, self.cursor-position-byte-offset);
+                                    return accept;
+                                }
+                                if (event.text == "e" || event.text == "E") {
+                                    root.toggle-read();
+                                    return accept;
+                                }
+                            }
+                            if (event.text == Key.UpArrow && self.cursor-position-byte-offset == 0) {
+                                title-input.focus();
+                                return accept;
+                            }
+                            reject
+                        }
+                        // Keep the caret in view as the note grows past the sheet.
+                        cursor-position-changed(position) => {
+                            if (!self.has-focus) { return; }
+                            let top = body-box.y + position.y;
+                            let line = Type.editor-body * 1.6;
+                            if (top + line + 24px > doc-scroll.height - doc-scroll.content-y) {
+                                doc-scroll.content-y = min(0px, doc-scroll.height - top - line - 24px);
+                            } else if (top - 8px < -doc-scroll.content-y) {
+                                doc-scroll.content-y = min(0px, -(top - 8px));
+                            }
+                        }
+                    }
+                }
+
+                // Text mode, reading: the same note with its Markdown drawn instead of shown. Selectable,
+                // and links open in the browser; it never changes the text.
+                if root.show-read: read-view := FocusScope {
+                    vertical-stretch: 1;
+                    accessible-role: groupbox;
+                    accessible-label: "Note, read view";
                     key-pressed(event) => {
-                        if (event.text == Key.Return) {
-                            body-input.focus();
+                        if (event.modifiers.control && (event.text == "e" || event.text == "E") && !root.read-only) {
+                            root.toggle-read();
                             return accept;
                         }
                         reject
                     }
-                }
-            }
-
-            if root.labels.length > 0: HorizontalLayout {
-                spacing: 6px;
-                alignment: start;
-                for name in root.labels: Chip { text: name; fg: root.fg-secondary; bg: root.chip-bg; }
-            }
-
-            // Text mode: Markdown formatting controls, checklist switch, and picture attachment.
-            if !root.is-checklist && !root.read-only: HorizontalLayout {
-                alignment: start;
-                Rectangle {
-                    height: 40px;
-                    width: tools.preferred-width;
-                    border-radius: Theme.radius-md;
-                    background: root.tinted ? root.chip-bg : Theme.on-surface.transparentize(0.94);
-                    border-width: 1px;
-                    border-color: root.divider;
-                    tools := HorizontalLayout {
-                        padding: 4px;
-                        spacing: 2px;
-                        IconButton {
-                            size: 32px;
-                            focus-on-click: false;
-                            fg-color: root.fg;
-                            icon: Icons.bold;
-                            label: "Bold";
-                            clicked => {
-                                root.format-bold(body-input.anchor-position-byte-offset, body-input.cursor-position-byte-offset);
+                    VerticalLayout {
+                        alignment: start;
+                        spacing: 6px;
+                        if root.blocks.length == 0: Text {
+                            text: "This note is empty.";
+                            font-size: Type.editor-body;
+                            color: root.fg-muted;
+                        }
+                        for block in root.blocks: HorizontalLayout {
+                            padding-left: block.indent * 24px;
+                            spacing: 10px;
+                            if block.kind == 4: Rectangle { height: 4px; }
+                            if block.kind == 1: Text {
+                                width: 12px;
+                                text: "•";
+                                font-size: Type.editor-body;
+                                color: root.fg-secondary;
+                                horizontal-alignment: center;
                             }
-                        }
-                        IconButton {
-                            size: 32px;
-                            focus-on-click: false;
-                            fg-color: root.fg;
-                            icon: Icons.italic;
-                            label: "Italic";
-                            clicked => {
-                                root.format-italic(body-input.anchor-position-byte-offset, body-input.cursor-position-byte-offset);
+                            if block.kind == 2 || block.kind == 3: Rectangle {
+                                width: 18px;
+                                height: 18px;
+                                y: 3px;
+                                border-radius: 4px;
+                                border-width: block.kind == 3 ? 0 : 2px;
+                                border-color: root.fg-muted;
+                                background: block.kind == 3 ? root.cb-bg : transparent;
+                                accessible-role: checkbox;
+                                accessible-checkable: true;
+                                accessible-checked: block.kind == 3;
+                                if block.kind == 3: Icon {
+                                    width: 14px;
+                                    height: 14px;
+                                    path: Icons.check;
+                                    color: root.cb-tick;
+                                }
                             }
-                        }
-                        IconButton {
-                            size: 32px;
-                            focus-on-click: false;
-                            fg-color: root.fg;
-                            icon: Icons.link;
-                            label: "Insert link";
-                            clicked => {
-                                root.format-link(body-input.anchor-position-byte-offset, body-input.cursor-position-byte-offset);
+                            if block.kind != 4: StyledText {
+                                horizontal-stretch: 1;
+                                text: block.text;
+                                default-font-size: Type.editor-body;
+                                default-color: block.kind == 3 ? root.fg-muted : root.fg;
+                                link-color: root.link-ink;
+                                selectable: true;
+                                link-clicked(url) => { root.link-clicked(url); }
                             }
-                        }
-                        Rectangle {
-                            y: (parent.height - self.height) / 2;
-                            width: 1px;
-                            height: 18px;
-                            background: root.divider;
-                        }
-                        IconButton {
-                            size: 32px;
-                            focus-on-click: false;
-                            fg-color: root.fg;
-                            icon: Icons.bullet-list;
-                            label: "Bullet list";
-                            clicked => {
-                                root.format-bullet(body-input.anchor-position-byte-offset, body-input.cursor-position-byte-offset);
-                            }
-                        }
-                        IconButton {
-                            size: 32px;
-                            fg-color: root.fg;
-                            icon: Icons.checklist;
-                            label: "Make a checklist";
-                            clicked => { root.to-checklist(); }
-                        }
-                        Rectangle {
-                            y: (parent.height - self.height) / 2;
-                            width: 1px;
-                            height: 18px;
-                            background: root.divider;
-                        }
-                        IconButton {
-                            size: 32px;
-                            fg-color: root.fg;
-                            icon: Icons.image;
-                            label: "Add image from toolbar";
-                            clicked => { root.add-image(); }
                         }
                     }
                 }
-            }
 
-            // Always in the tree (focus and the title's Enter reach it); collapsed in checklist mode.
-            body-scroll := Flickable {
-                vertical-stretch: root.is-checklist ? 0 : 1;
-                max-height: root.is-checklist ? 0px : 100000px;
-                visible: !root.is-checklist;
-                content-height: max(self.height, body-input.preferred-height + 24px);
-                if body-input.text == "": Text {
-                    x: 0;
-                    y: 0;
-                    text: root.read-only ? "" : "Start writing…";
-                    font-size: Type.editor-body;
-                    color: root.fg-muted;
-                }
-                body-input := TextInput {
-                    width: body-scroll.width;
-                    text <=> root.body;
-                    read-only: root.read-only;
-                    font-size: Type.editor-body;
-                    color: root.fg;
-                    single-line: false;
-                    wrap: word-wrap;
-                    accessible-role: text-input;
-                    accessible-label: "Note";
-                    edited => { root.edited(); }
-                    key-pressed(event) => {
-                        if (!root.read-only && event.modifiers.control) {
-                            if (event.text == "b" || event.text == "B") {
-                                root.format-bold(self.anchor-position-byte-offset, self.cursor-position-byte-offset);
-                                return accept;
-                            }
-                            if (event.text == "i" || event.text == "I") {
-                                root.format-italic(self.anchor-position-byte-offset, self.cursor-position-byte-offset);
-                                return accept;
-                            }
-                        }
-                        reject
-                    }
-                    // Keep the caret in view as the note grows past the sheet.
-                    cursor-position-changed(position) => {
-                        if (position.y + 40px > body-scroll.height - body-scroll.content-y) {
-                            body-scroll.content-y = min(0px, body-scroll.height - position.y - 40px);
-                        } else if (position.y < -body-scroll.content-y) {
-                            body-scroll.content-y = -position.y;
-                        }
-                    }
-                }
-            }
-
-            // Checklist mode: unticked items first, as the web app sorts them.
-            if root.is-checklist: list-scroll := Flickable {
-                vertical-stretch: 1;
-                content-height: max(self.height, list.preferred-height + 24px);
-                list := VerticalLayout {
-                    width: list-scroll.width;
+                // Checklist mode: unticked items first, as the web app sorts them.
+                if root.is-checklist: list := VerticalLayout {
+                    vertical-stretch: 1;
                     alignment: start;
                     spacing: 6px;
                     for row in root.rows: HorizontalLayout {
@@ -1588,6 +1799,7 @@ component EditorSheet inherits Rectangle {
                             }
                             item-input := TextInput {
                                 y: 3px;
+                                width: parent.width;
                                 text: row.text;
                                 read-only: root.read-only;
                                 font-size: Type.editor-body;
@@ -1613,7 +1825,7 @@ component EditorSheet inherits Rectangle {
                         }
                         if !root.read-only: IconButton {
                             size: 28px;
-                            fg-color: root.fg;
+                            fg-color: root.fg-muted;
                             icon: Icons.close;
                             label: row.text != "" ? "Remove " + row.text : "Remove empty item";
                             clicked => { root.item-removed(row.position); }
@@ -1622,7 +1834,7 @@ component EditorSheet inherits Rectangle {
                     if !root.read-only: HorizontalLayout {
                         spacing: 8px;
                         alignment: start;
-                        padding-top: 6px;
+                        padding-top: 8px;
                         PillButton {
                             text: "+ List item";
                             clicked => { root.item-added(); }
@@ -1636,17 +1848,68 @@ component EditorSheet inherits Rectangle {
             }
         }
 
+        // 4. Status: whether the words are safe, and how many there are.
         Rectangle { height: 1px; background: root.divider; }
         HorizontalLayout {
-            padding: 16px;
-            padding-left: 40px;
+            padding-top: 8px;
+            padding-bottom: 8px;
+            padding-left: root.edge;
+            padding-right: root.edge;
+            spacing: 12px;
             Text {
+                horizontal-stretch: 1;
                 text: root.footer;
-                font-size: Type.body-small;
-                font-weight: 600;
+                font-size: Type.meta;
+                font-weight: 500;
                 color: root.fg-secondary;
+                overflow: elide;
+                vertical-alignment: center;
                 accessible-role: text;
                 accessible-label: "Save status";
+                accessible-description: root.footer;
+            }
+            if root.stats != "": Text {
+                text: root.stats;
+                font-size: Type.meta;
+                color: root.fg-muted;
+                vertical-alignment: center;
+                accessible-role: text;
+                accessible-label: root.stats;
+            }
+        }
+    }
+
+    // The overflow menu: the actions used less often, kept out of reach of a stray click.
+    if root.menu-open: Rectangle {
+        TouchArea { clicked => { root.menu-open = false; } }
+        menu := Rectangle {
+            x: parent.width - self.width - root.edge + root.icon-inset;
+            y: 52px;
+            width: 220px;
+            height: menu-items.preferred-height;
+            border-radius: Theme.radius-md;
+            background: Theme.surface;
+            border-width: 1px;
+            border-color: Theme.outline;
+            drop-shadow-blur: 16px;
+            drop-shadow-offset-y: 4px;
+            drop-shadow-color: #00000033;
+            accessible-role: list;
+            accessible-label: "Note actions";
+            menu-items := VerticalLayout {
+                padding: 6px;
+                spacing: 2px;
+                MenuItem {
+                    icon: root.mode == View.archive ? Icons.unarchive : Icons.archive;
+                    text: root.mode == View.archive ? "Unarchive note" : "Archive note";
+                    clicked => { root.menu-open = false; root.archive(); }
+                }
+                MenuItem {
+                    icon: Icons.trash;
+                    text: "Move to trash";
+                    danger: true;
+                    clicked => { root.menu-open = false; root.trash(); }
+                }
             }
         }
     }
@@ -1762,6 +2025,12 @@ export component AppWindow inherits Window {
     in property <bool> editor-reminder-set;
     in property <bool> editor-saved-once;
     in property <string> editor-footer;
+    // Words or items in the open note, for the status line.
+    in property <string> editor-stats;
+    // The Read view: the note drawn without its Markdown, built by Rust from the body.
+    in-out property <bool> editor-reading;
+    in property <[ReadBlock]> editor-blocks;
+    in-out property <bool> editor-menu-open;
     in property <bool> editor-has-color;
     in property <color> editor-color-light;
     in property <color> editor-color-dark;
@@ -1879,6 +2148,8 @@ export component AppWindow inherits Window {
     callback new-note();
     callback open-note(string);
     callback editor-edited();
+    callback editor-read-toggled();
+    callback editor-link-clicked(string);
     callback close-editor();
     callback toggle-pin();
     callback archive-toggled();
@@ -1976,6 +2247,8 @@ export component AppWindow inherits Window {
                     root.naming = false;
                 } else if (root.filters-open) {
                     root.filters-open = false;
+                } else if (root.editor-menu-open) {
+                    root.editor-menu-open = false;
                 } else if (root.editor-open) {
                     root.close-editor();
                 }
@@ -2433,14 +2706,29 @@ export component AppWindow inherits Window {
         // --- Overlays in strict bottom-to-top Z-order ---
 
         // 1. Editor sheet
-        if root.editor-open: Rectangle {
+        if root.editor-open: scrim := Rectangle {
             background: Theme.scrim;
             TouchArea { clicked => { root.close-editor(); } }
+            // A small window gives the editor all of itself; a larger one floats it as a sheet whose
+            // width the writing column, not the window, decides.
+            property <bool> full-bleed: parent.width < 720px || parent.height < 560px;
             sheet := EditorSheet {
                 x: (parent.width - self.width) / 2;
-                y: 40px;
-                width: min(960px, parent.width - 64px);
-                height: parent.height - 80px;
+                y: (parent.height - self.height) / 2;
+                width: scrim.full-bleed ? parent.width : min(840px, parent.width - 64px);
+                height: scrim.full-bleed ? parent.height : parent.height - (parent.height < 760px ? 48px : 80px);
+                border-radius: scrim.full-bleed ? 0 : Theme.radius-sheet;
+                border-width: scrim.full-bleed ? 0 : 1px;
+                border-color: Theme.outline;
+                drop-shadow-blur: scrim.full-bleed ? 0 : 32px;
+                drop-shadow-color: #00000066;
+                clip: true;
+                stats: root.editor-stats;
+                reading <=> root.editor-reading;
+                blocks: root.editor-blocks;
+                menu-open <=> root.editor-menu-open;
+                read-toggled => { root.editor-read-toggled(); }
+                link-clicked(url) => { root.editor-link-clicked(url); }
                 mode: root.editor-mode;
                 title <=> root.editor-title;
                 body <=> root.editor-body;

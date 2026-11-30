@@ -35,7 +35,8 @@ import { CHROME_FOCUS } from '@/lib/ui/focusStyles';
 import { shareText } from '@/lib/share/shareText';
 import { noteSurfaceStyle } from '@/theme/contrast';
 import {
-  FULLSCREEN_EDITOR_SHELL_CLASS,
+  editorShellClasses,
+  editorShellKind,
   editorWritingColumnClass,
 } from '@/screens/main/editorShellLayout';
 import { useNotePaletteDark } from '@/theme/useNotePaletteDark';
@@ -354,97 +355,47 @@ export function EditorScreen({ route }: EditorScreenProps) {
     </div>
   ) : null;
 
-  const editorShell = (children: ReactNode) => {
-    if (!isTabletUp) {
-      return (
-        <div
-          className="fixed inset-0 z-40 flex flex-col bg-black/40"
-          onPaste={handlePaste}
-          onDragEnter={handleDragEnter}
-          onDragOver={handleDragOver}
-          onDragLeave={handleDragLeave}
-          onDrop={(e) => void handleDrop(e)}
-        >
-          <div
-            ref={overlayPanelRef}
-            role="dialog"
-            aria-modal="true"
-            aria-label="Note editor"
-            className="relative flex h-full w-full flex-col"
-            data-editor-surface="" style={surface}
-          >
-            {dropOverlay}
-            {children}
-          </div>
-        </div>
-      );
-    }
+  // One frame for every layout, restyled rather than rebuilt (see editorShellClasses). Each layout
+  // used to return its own element tree, so changing layout remounted the note: the caret went to
+  // the start, the selection and scroll position were lost, and Ctrl+Z could no longer undo what
+  // had just been typed.
+  const shellKind = editorShellKind(editorLayout, isTabletUp);
+  const shellClasses = editorShellClasses(shellKind);
+  const isDialogShell = shellKind !== 'dock';
+  const setShellPanel = useCallback(
+    (node: HTMLDivElement | null) => {
+      floatPanelRef.current = shellKind === 'float' ? node : null;
+      overlayPanelRef.current = shellKind === 'phone' || shellKind === 'fullscreen' ? node : null;
+    },
+    [shellKind, floatPanelRef, overlayPanelRef],
+  );
 
-    if (editorLayout === 'dock') {
-      return (
-        <div
-          ref={dockRef}
-          className="relative flex h-full w-full flex-col"
-          onPaste={handlePaste}
-          onDragEnter={handleDragEnter}
-          onDragOver={handleDragOver}
-          onDragLeave={handleDragLeave}
-          onDrop={(e) => void handleDrop(e)}
-        >
-          <div className="relative flex h-full w-full flex-col" data-editor-surface="" style={surface}>
-            {dropOverlay}
-            {children}
-          </div>
-        </div>
-      );
-    }
-
-    if (editorLayout === 'fullscreen') {
-      return (
-        <div
-          ref={overlayPanelRef}
-          role="dialog"
-          aria-modal="true"
-          aria-label="Note editor"
-          className={FULLSCREEN_EDITOR_SHELL_CLASS}
-          data-editor-surface="" style={surface}
-          onPaste={handlePaste}
-          onDragEnter={handleDragEnter}
-          onDragOver={handleDragOver}
-          onDragLeave={handleDragLeave}
-          onDrop={(e) => void handleDrop(e)}
-        >
-          {dropOverlay}
-          <div className="relative flex h-full w-full flex-col">{children}</div>
-        </div>
-      );
-    }
-
-    return (
+  const editorShell = (children: ReactNode) => (
+    <div
+      ref={shellKind === 'dock' ? dockRef : undefined}
+      className={shellClasses.outer}
+      onClick={shellKind === 'float' ? onFloatClose : undefined}
+      onPaste={handlePaste}
+      onDragEnter={handleDragEnter}
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={(e) => void handleDrop(e)}
+    >
       <div
-        className="fixed inset-0 z-40 flex items-center justify-center bg-black/45 p-4 sm:p-6"
-        onClick={onFloatClose}
-        onPaste={handlePaste}
-        onDragEnter={handleDragEnter}
-        onDragOver={handleDragOver}
-        onDragLeave={handleDragLeave}
-        onDrop={(e) => void handleDrop(e)}
+        ref={setShellPanel}
+        className={shellClasses.panel}
+        data-editor-surface=""
+        style={surface}
+        onClick={shellKind === 'float' ? (event) => event.stopPropagation() : undefined}
+        role={isDialogShell ? 'dialog' : undefined}
+        aria-modal={isDialogShell ? 'true' : undefined}
+        aria-label={isDialogShell ? 'Note editor' : undefined}
       >
-        <div
-          ref={floatPanelRef}
-          className="relative flex h-[min(52rem,90dvh)] w-full max-w-[60rem] flex-col overflow-hidden rounded-note border border-brand-outline/40 shadow-2xl animate-in fade-in zoom-in-95 duration-200"
-          data-editor-surface="" style={surface}
-          onClick={(event) => event.stopPropagation()}
-          role="dialog"
-          aria-modal="true"
-          aria-label="Note editor"
-        >
-          {dropOverlay}
-          {children}
-        </div>
+        {dropOverlay}
+        {children}
       </div>
-    );
-  };
+    </div>
+  );
 
   // A radiogroup is a single tab stop whose selection moves with the arrow keys. The markup
   // already claimed those roles, so without the roving tabindex and key handling below the

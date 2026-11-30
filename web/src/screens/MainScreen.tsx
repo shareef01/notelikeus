@@ -343,8 +343,6 @@ export function MainScreen() {
   const desktopEditor = isTabletUp && editorRoute.mode !== 'closed' ? editorRoute : null;
   const dockedEditor =
     desktopEditor && editorLayout === 'dock' ? desktopEditor : null;
-  const overlayEditor =
-    desktopEditor && editorLayout !== 'dock' ? desktopEditor : null;
 
   // Main-screen keys stand aside while a dialog holds the keyboard, and decline (rather than
   // swallow) a key while the editor is open, so Ctrl+F there still opens the browser's find bar.
@@ -640,7 +638,12 @@ export function MainScreen() {
         ) : null}
         </div>
 
-        {dockedEditor ? (
+        {desktopEditor ? (
+          // One slot for every layout, so changing layout restyles this wrapper rather than moving
+          // the editor to another branch of the tree, which unmounted it and lost the caret, the
+          // selection, the scroll position and the undo history. Docked, it is the column below;
+          // otherwise `display: contents` lets the editor's own fixed-position shell lay it out.
+          //
           // No animate-in here: EditorScreen renders fixed-position descendants
           // (EditorOptionsSheet, LinkDialog, ReminderPickerDialog), and tailwindcss-animate's
           // shared `enter` keyframe always applies a transform — even for plain fade-in —
@@ -650,7 +653,10 @@ export function MainScreen() {
           // it grew to the height of the note list beside it: the page scrolled both together, and
           // with a dozen notes the save status and More options sat thousands of pixels down while
           // scrolling to them took Back and the layout switch off screen.
-          <div className="sticky top-0 h-dvh min-w-0 flex-1 self-start bg-true-surface">
+          <div
+            data-editor-slot={dockedEditor ? 'dock' : 'overlay'}
+            className={dockedEditor ? 'sticky top-0 h-dvh min-w-0 flex-1 self-start bg-true-surface' : 'contents'}
+          >
             <ErrorBoundary
               variant="overlay"
               allowClearData={false}
@@ -658,27 +664,12 @@ export function MainScreen() {
             >
               <Suspense fallback={null}>
                 <EditorScreen
-                  key={dockedEditor.mode === 'new' ? 'new' : dockedEditor.noteId}
-                  route={dockedEditor}
+                  key={desktopEditor.mode === 'new' ? 'new' : desktopEditor.noteId}
+                  route={desktopEditor}
                 />
               </Suspense>
             </ErrorBoundary>
           </div>
-        ) : null}
-
-        {overlayEditor ? (
-          <ErrorBoundary
-            variant="overlay"
-            allowClearData={false}
-            onDismiss={() => useUiStore.getState().closeEditor()}
-          >
-            <Suspense fallback={null}>
-              <EditorScreen
-                key={overlayEditor.mode === 'new' ? 'new' : overlayEditor.noteId}
-                route={overlayEditor}
-              />
-            </Suspense>
-          </ErrorBoundary>
         ) : null}
       </div>
 
