@@ -59,6 +59,120 @@ internal object ConflictResolution {
             a.checklist.sortedBy { it.position }.map { it.isChecked to it.text } ==
             b.checklist.sortedBy { it.position }.map { it.isChecked to it.text }
 
+    /** A note's flags: everything a user changes that is not its words (SDI-03). */
+    data class NoteFlags(
+        val isPinned: Boolean,
+        val color: Int,
+        val isArchived: Boolean,
+        val isTrashed: Boolean,
+        val reminderTimestamp: Long?,
+    ) {
+        fun applyTo(note: Note): Note = note.copy(
+            isPinned = isPinned,
+            color = color,
+            isArchived = isArchived,
+            isTrashed = isTrashed,
+            reminderTimestamp = reminderTimestamp,
+        )
+
+        companion object {
+            fun of(note: Note) = NoteFlags(
+                isPinned = note.isPinned,
+                color = note.color,
+                isArchived = note.isArchived,
+                isTrashed = note.isTrashed,
+                reminderTimestamp = note.reminderTimestamp,
+            )
+        }
+    }
+
+    /**
+     * What this device and the cloud last agreed a note was: its words' digest and its flags. Recorded
+     * with the synced baseline, and used only to tell which side changed what when they next disagree.
+     * Stored encoded ([encode]) beside the baseline timestamps; not a secret (see [authoredContentDigest]).
+     */
+    data class SyncedBase(val digest: String, val flags: NoteFlags) {
+        fun encode(): String = listOf(
+            "b1",
+            digest,
+            if (flags.isPinned) "1" else "0",
+            flags.color.toString(),
+            if (flags.isArchived) "1" else "0",
+            if (flags.isTrashed) "1" else "0",
+            flags.reminderTimestamp?.toString() ?: "",
+        ).joinToString("|")
+
+        companion object {
+            fun of(note: Note) = SyncedBase(authoredContentDigest(note), NoteFlags.of(note))
+
+            /** Null for anything this build did not write: the note then resolves by the older rule. */
+            fun decode(encoded: String): SyncedBase? {
+                val parts = encoded.split("|")
+                if (parts.size != 7 || parts[0] != "b1") return null
+                val color = parts[3].toIntOrNull() ?: return null
+                val reminder = if (parts[6].isEmpty()) null else parts[6].toLongOrNull() ?: return null
+                val flags = NoteFlags(
+                    isPinned = parts[2] == "1",
+                    color = color,
+                    isArchived = parts[4] == "1",
+                    isTrashed = parts[5] == "1",
+                    reminderTimestamp = reminder,
+                )
+                return SyncedBase(parts[1], flags)
+            }
+        }
+    }
+
+    /** Each flag from [local] when it changed here since [base], otherwise from [cloud]. */
+    fun mergeNoteFlags(local: NoteFlags, base: NoteFlags, cloud: NoteFlags): NoteFlags {
+        fun <T> pick(l: T, b: T, c: T): T = if (l != b) l else c
+        return NoteFlags(
+            isPinned = pick(local.isPinned, base.isPinned, cloud.isPinned),
+            color = pick(local.color, base.color, cloud.color),
+            isArchived = pick(local.isArchived, base.isArchived, cloud.isArchived),
+            isTrashed = pick(local.isTrashed, base.isTrashed, cloud.isTrashed),
+            reminderTimestamp = pick(local.reminderTimestamp, base.reminderTimestamp, cloud.reminderTimestamp),
+        )
+    }
+
+    /** How an unconfirmed local version meets the cloud's newer one. */
+    sealed interface CloudMerge {
+        /** The cloud's version is the answer as it is. */
+        data object Accept : CloudMerge
+
+        /** Both sides changed the words differently: the local words become a conflicted copy. */
+        data object Fork : CloudMerge
+
+        /** Both sides changed different things: [note] holds both and must be uploaded. */
+        data class Merged(val note: Note) : CloudMerge
+    }
+
+    /**
+     * Combines [local] (unconfirmed) with [cloud] (the cloud's newer version) against [base], the
+     * version both last agreed on: the same rule as Rust `conflict::merge_with_cloud` and the web's
+     * `mergeWithCloud`, pinned by `contracts/sync/scenarios.json`. Words: whichever side changed them,
+     * a fork only when both changed them differently. Flags: each from the side that changed it, this
+     * device's value when both did. Everything else is the cloud's.
+     */
+    fun mergeWithCloud(local: Note, cloud: Note, base: SyncedBase): CloudMerge {
+        val wordsEqual = authoredContentEqual(local, cloud)
+        val localWordsChanged = authoredContentDigest(local) != base.digest
+        val cloudWordsChanged = authoredContentDigest(cloud) != base.digest
+        if (!wordsEqual && localWordsChanged && cloudWordsChanged) return CloudMerge.Fork
+        val flags = mergeNoteFlags(NoteFlags.of(local), base.flags, NoteFlags.of(cloud))
+        val words = if (localWordsChanged && !cloudWordsChanged) {
+            cloud.copy(title = local.title, content = local.content, labels = local.labels, checklist = local.checklist)
+        } else {
+            cloud
+        }
+        val merged = flags.applyTo(words)
+        return if (authoredContentEqual(merged, cloud) && flags == NoteFlags.of(cloud)) {
+            CloudMerge.Accept
+        } else {
+            CloudMerge.Merged(merged)
+        }
+    }
+
     /** What an inbound cloud version may do to the local row. Pinned by `contracts/sync/inbound-resolution.json`. */
     enum class InboundAction {
         /** Write the cloud version (a no-op when identical). */

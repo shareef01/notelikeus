@@ -377,6 +377,15 @@ fn scenario_label(note: &notelikeus_core::model::Note) -> String {
         out.push_str(if item.is_checked { " [x] " } else { " [ ] " });
         out.push_str(&item.text);
     }
+    if note.is_archived {
+        out.push_str(" !archived");
+    }
+    if note.color != 0 {
+        out.push_str(&format!(" !color={}", note.color));
+    }
+    if note.is_pinned {
+        out.push_str(" !pinned");
+    }
     out
 }
 
@@ -415,6 +424,15 @@ fn apply_change(device: &mut Device, ids: &[String], change: &serde_json::Value)
             for item in note.checklist.iter_mut().filter(|i| i.text == text) {
                 item.is_checked = true;
             }
+        }
+        if let Some(pin) = change.get("pin").and_then(|v| v.as_bool()) {
+            note.is_pinned = pin;
+        }
+        if let Some(archive) = change.get("archive").and_then(|v| v.as_bool()) {
+            note.is_archived = archive;
+        }
+        if let Some(color) = change.get("color").and_then(|v| v.as_i64()) {
+            note.color = color as i32;
         }
     })
     .unwrap();

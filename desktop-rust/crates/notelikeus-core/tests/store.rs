@@ -183,6 +183,17 @@ fn state_written_before_the_label_registry_still_opens() {
 }
 
 #[test]
+fn state_written_before_synced_bases_still_opens() {
+    // SDI-03 added `synced_bases`; a file from an older build has none, and every note then
+    // resolves conflicts by the old rule until its next confirmed sync records one.
+    let mut value = serde_json::to_value(state_with("owner", "old words")).unwrap();
+    value.as_object_mut().unwrap().remove("synced_bases");
+    let old: LocalState = serde_json::from_value(value).unwrap();
+    assert!(old.synced_bases.is_empty());
+    assert_eq!(old.notes["1"].content, "old words");
+}
+
+#[test]
 fn corrupt_current_file_is_quarantined_before_fallback() {
     let root = temp_root("quarantine");
     let p = PlaintextKeyProtectorForTests;

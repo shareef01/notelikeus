@@ -157,6 +157,7 @@ pub fn edit_note(state: &mut LocalState, id: &str, now: i64, edit: impl FnOnce(&
 pub fn delete_note(state: &mut LocalState, id: &str, now: i64) -> Result<(), SyncError> {
     let removed = state.notes.remove(id).ok_or_else(|| SyncError::NoSuchNote(id.into()))?;
     state.pending.remove(id);
+    state.synced_bases.remove(id);
     let base = state.revisions.get(id).copied();
     let content_digest = if base.is_none() { Some(conflict::authored_content_digest(&removed)) } else { None };
     state.tombstones.insert(
@@ -193,12 +194,46 @@ fn fork_copy(state: &mut LocalState, local: &Note, ids: &mut dyn IdSource, repor
 fn accept_cloud(state: &mut LocalState, row: &CloudNoteRow) {
     let note = row.to_note();
     state.synced_timestamps.insert(note.id.clone(), note.timestamp);
+    state.synced_bases.insert(note.id.clone(), conflict::SyncedBase::of(&note));
     state.known_cloud_ids.insert(note.id.clone());
     if let Some(revision) = row.revision {
         state.revisions.insert(note.id.clone(), revision);
     }
     state.pending.remove(&note.id);
     state.notes.insert(note.id.clone(), note);
+}
+
+/// Takes the cloud's `row` as the confirmed version, then puts this device's part of a merge on top
+/// of it as a new unconfirmed edit against that revision, so the next push uploads it (SDI-03).
+fn adopt_merged(state: &mut LocalState, row: &CloudNoteRow, merged: Note, local_timestamp: i64) {
+    accept_cloud(state, row);
+    let id = row.note_id.clone();
+    if let Some(note) = state.notes.get_mut(&id) {
+        let stamp = note.timestamp;
+        *note = Note { timestamp: local_timestamp.max(stamp.saturating_add(1)), ..merged };
+    }
+    mark_pending(state, &id);
+}
+
+/// Resolves this device's unconfirmed `local` against the cloud's newer `row`: a copy when both
+/// changed the words differently, the cloud's version when it already says everything, otherwise
+/// a merge of the two that is queued for upload.
+fn resolve_with_cloud(
+    state: &mut LocalState,
+    local: &Note,
+    row: &CloudNoteRow,
+    ids: &mut dyn IdSource,
+    report: &mut SyncReport,
+) {
+    let base = state.synced_bases.get(&local.id).cloned();
+    match conflict::merge_with_cloud(local, &row.to_note(), base.as_ref()) {
+        conflict::Merge::Accept => accept_cloud(state, row),
+        conflict::Merge::Fork => {
+            fork_copy(state, local, ids, report);
+            accept_cloud(state, row);
+        }
+        conflict::Merge::Merged(merged) => adopt_merged(state, row, *merged, local.timestamp),
+    }
 }
 
 fn push_one(
@@ -271,17 +306,17 @@ fn push_one(
             if let Some(note) = state.notes.get_mut(id) {
                 note.server_updated_at = server_updated_at.or(note.server_updated_at);
                 state.synced_timestamps.insert(id.into(), note.timestamp);
+                state.synced_bases.insert(id.into(), conflict::SyncedBase::of(note));
             }
             state.pending.remove(id);
             report.pushed.push(id.into());
         }
         ApplyOutcome::Conflict { current } => {
-            if !conflict::authored_content_equal(&local, &current.to_note()) {
-                fork_copy(state, &local, ids, report);
-            }
-            // Same words: usually this device's own push whose reply was lost. Either way the cloud's
-            // version is the note now, at the cloud's revision.
-            accept_cloud(state, &current);
+            // Same words and flags: usually this device's own push whose reply was lost, and the
+            // cloud's version is the note now. Different flags, or words changed on one side only,
+            // merge and go up again against the cloud's revision (SDI-03). Different words on both
+            // sides keep this device's as a copy.
+            resolve_with_cloud(state, &local, &current, ids, report);
         }
         ApplyOutcome::Deleted => {
             fork_copy(state, &local, ids, report);
@@ -289,6 +324,7 @@ fn push_one(
             state.pending.remove(id);
             state.revisions.remove(id);
             state.known_cloud_ids.remove(id);
+            state.synced_bases.remove(id);
             state.tombstones.insert(
                 id.into(),
                 Tombstone {
@@ -411,11 +447,19 @@ fn apply_inbound_note(state: &mut LocalState, row: &CloudNoteRow, ids: &mut dyn 
     }
     let local = state.notes.get(&id).cloned();
     let synced = state.synced_timestamps.get(&id).copied();
+    let unconfirmed =
+        local.as_ref().is_some_and(|l| state.pending.contains_key(&id) || conflict::is_locally_edited(l, synced));
     match conflict::decide(local.as_ref(), synced, &cloud) {
-        InboundAction::Accept => accept_cloud(state, row),
         InboundAction::KeepLocal => {
             state.known_cloud_ids.insert(id);
         }
+        // The cloud moved on while this device holds an unconfirmed version: merge (SDI-03).
+        InboundAction::Accept | InboundAction::Fork if unconfirmed => {
+            if let Some(local) = local {
+                resolve_with_cloud(state, &local, row, ids, report);
+            }
+        }
+        InboundAction::Accept => accept_cloud(state, row),
         InboundAction::Fork => {
             if let Some(local) = local {
                 fork_copy(state, &local, ids, report);
@@ -445,6 +489,7 @@ fn apply_inbound_tombstone(
     state.revisions.remove(id);
     state.known_cloud_ids.remove(id);
     state.synced_timestamps.remove(id);
+    state.synced_bases.remove(id);
     state.tombstones.insert(
         id.into(),
         Tombstone { deleted_at, origin: TombstoneOrigin::Cloud, base_revision: None, content_digest: None },

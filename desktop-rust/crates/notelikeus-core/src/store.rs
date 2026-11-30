@@ -87,6 +87,11 @@ pub struct LocalState {
     /// out of the next listing until it has. Defaulted.
     #[serde(default)]
     pub attachment_removals: BTreeMap<String, Vec<String>>,
+    /// What this device and the cloud last agreed each note was (its words' digest and its flags),
+    /// so a conflict can tell which side changed what and merge the flags (SDI-03). Defaulted: a
+    /// note without one resolves as before.
+    #[serde(default)]
+    pub synced_bases: BTreeMap<String, crate::conflict::SyncedBase>,
 }
 
 #[derive(Serialize, Deserialize)]
