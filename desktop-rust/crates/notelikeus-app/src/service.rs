@@ -682,48 +682,62 @@ impl NotesService {
 
     /// Copies locally available attachment bytes onto conflicted copies created during sync.
     fn clone_forked_conflict_images(&mut self, forked: &[(String, String)]) {
-        if forked.is_empty() {
-            return;
-        }
-        let blobs = self.store.blobs();
         let now = self.ids.now_millis();
         for (original_id, copy_id) in forked {
-            let Some(copy_note) = self.state.notes.get(copy_id) else {
-                continue;
-            };
-            let copy_body = copy_note.checklist.is_empty().then(|| attachments::PlacementBody::new(&copy_note.content));
-            let Some(orig_images) = self.state.attachments.get(original_id).cloned() else {
-                continue;
-            };
-            let existing = self.state.attachments.get(copy_id).map_or(0, Vec::len);
-            if existing >= MAX_ATTACHMENTS_PER_NOTE {
-                continue;
-            }
-            let mut added_any = false;
-            for image in orig_images.into_iter().take(MAX_ATTACHMENTS_PER_NOTE - existing) {
-                let Ok(Some(bytes)) = blobs.get(&image.id) else {
-                    continue;
-                };
-                let Ok(new_id) = attachments::new_attachment_id() else {
-                    continue;
-                };
-                if blobs.put_pending(&new_id, &bytes).is_err() {
-                    continue;
-                }
-                let placement = image.placement.filter(|p| copy_body.as_ref().is_some_and(|b| b.matches(p)));
-                self.state.attachments.entry(copy_id.clone()).or_default().push(Attachment {
-                    id: new_id,
-                    mime_type: image.mime_type,
-                    size_bytes: bytes.len() as u64,
-                    location: Location::Pending,
-                    placement,
-                });
-                added_any = true;
-            }
-            if added_any {
+            if self.copy_images_onto(original_id, copy_id, &[]) {
                 let _ = sync::edit_note(&mut self.state, copy_id, now, |_| {});
             }
         }
+    }
+
+    /// Gives `copy_id` its own staged copy of each of `original_id`'s pictures that this device holds
+    /// the bytes of, under fresh attachment ids (an id is an immutable identity, never shared). A
+    /// placement is kept when it fits the copy's text as is, or after rebasing it from one of
+    /// `rebase_from` (the texts the original's placements may have been made against); otherwise the
+    /// picture comes along unplaced. Returns whether any picture was added.
+    fn copy_images_onto(&mut self, original_id: &str, copy_id: &str, rebase_from: &[&str]) -> bool {
+        let Some(copy_note) = self.state.notes.get(copy_id) else { return false };
+        let copy_content = copy_note.content.clone();
+        let copy_body = copy_note.checklist.is_empty().then(|| attachments::PlacementBody::new(&copy_content));
+        let Some(orig_images) = self.state.attachments.get(original_id).cloned() else { return false };
+        let existing = self.state.attachments.get(copy_id).map_or(0, Vec::len);
+        if existing >= MAX_ATTACHMENTS_PER_NOTE {
+            return false;
+        }
+        let blobs = self.store.blobs();
+        let mut added_any = false;
+        for image in orig_images.into_iter().take(MAX_ATTACHMENTS_PER_NOTE - existing) {
+            let Ok(Some(bytes)) = blobs.get(&image.id) else {
+                continue;
+            };
+            let Ok(new_id) = attachments::new_attachment_id() else {
+                continue;
+            };
+            if blobs.put_pending(&new_id, &bytes).is_err() {
+                continue;
+            }
+            let placement = copy_body.as_ref().and_then(|body| {
+                let fits = |p: &Option<attachments::AttachmentPlacement>| p.as_ref().is_some_and(|p| body.matches(p));
+                if fits(&image.placement) {
+                    return image.placement.clone();
+                }
+                rebase_from.iter().find_map(|old| {
+                    let mut moved = [image.clone()];
+                    attachments::rebase_placements(&mut moved, old, &copy_content);
+                    let [moved] = moved;
+                    fits(&moved.placement).then_some(moved.placement)?
+                })
+            });
+            self.state.attachments.entry(copy_id.to_string()).or_default().push(Attachment {
+                id: new_id,
+                mime_type: image.mime_type,
+                size_bytes: bytes.len() as u64,
+                location: Location::Pending,
+                placement,
+            });
+            added_any = true;
+        }
+        added_any
     }
 
     /// Rebuilds each note's images from the account's committed uploads, keeping what only this device has.
@@ -1267,12 +1281,27 @@ impl NotesService {
                 source.content = if is_checklist { String::new() } else { draft.content.clone() };
                 source.checklist = draft.checklist.clone();
                 source.is_trashed = false;
+                let stored_content = self.state.notes.get(id).map(|n| n.content.clone());
                 let before = self.state.clone();
                 let copy_id = sync::create_note(&mut self.state, self.ids.as_mut(), |n| {
                     let copy = conflict::conflicted_copy_of(&source, n.local_id);
                     *n = Note { timestamp: n.timestamp, ..copy };
                 });
-                self.commit(before)?;
+                // The copy gets its own staged copy of each picture this device still holds (SDI-04);
+                // the original keeps its own. Placements typed against the draft's base text follow it.
+                let rebase_from: Vec<&str> =
+                    [Some(base.content.as_str()), stored_content.as_deref()].into_iter().flatten().collect();
+                self.copy_images_onto(id, &copy_id, &rebase_from);
+                let staged: Vec<String> =
+                    self.state.attachments.get(&copy_id).into_iter().flatten().map(|a| a.id.clone()).collect();
+                if let Err(error) = self.commit(before) {
+                    // The copy was not written: its freshly staged bytes belong to nothing.
+                    let blobs = self.store.blobs();
+                    for image in staged {
+                        let _ = blobs.remove(&image);
+                    }
+                    return Err(error);
+                }
                 Ok(DraftSaved::Forked(self.view(&self.state.notes[&copy_id])))
             }
         }
@@ -2516,6 +2545,66 @@ mod tests {
         let DraftSaved::Forked(copy) = service.save_draft(&note.id, &base, &draft, true).unwrap() else { panic!() };
         assert_eq!(copy.checklist.len(), 3);
         assert_eq!(service.note(&note.id).unwrap().checklist, vec![item("bread", 0)]);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    // ---- SDI-04: a copy made by the editor keeps the note's pictures ----------------------------------
+
+    #[test]
+    fn an_editor_copy_keeps_the_pictures_with_their_place_in_the_text() {
+        let dir = root("draft-fork-pictures");
+        let mut service = open(&dir);
+        let note = synced_note(&mut service, "Trip", "passport");
+        let image = service.add_image(&note.id, TINY_PNG).unwrap().images[0].id.clone();
+        let placed = service.set_image_placement(&note.id, &image, Some(8)).unwrap();
+        assert!(placed.images[0].placement.is_some());
+        // The cloud confirms that version, then another device edits the words (revision 3).
+        pull(&mut service, notelikeus_core::model::CloudChange::Note(cloud_row(&note.id, 2, "Trip", "passport")));
+        let base = DraftBase::of(&service.note(&note.id).unwrap());
+        pull(
+            &mut service,
+            notelikeus_core::model::CloudChange::Note(cloud_row(&note.id, 3, "Trip", "passport\ntickets")),
+        );
+
+        let saved = service.save_draft(&note.id, &base, &words("Trip", "passport\nsunscreen"), false).unwrap();
+        let DraftSaved::Forked(copy) = saved else { panic!("expected a conflicted copy, got {saved:?}") };
+        assert_eq!(copy.images.len(), 1, "the copy has the picture too");
+        let copied = &copy.images[0];
+        assert_ne!(copied.id, image, "under its own attachment id");
+        assert!(copied.pending, "staged here, uploaded with the copy");
+        assert_eq!(copied.placement.as_ref().map(|p| p.offset), Some(9), "still right after \"passport\"");
+        let source = service.image_source();
+        assert_eq!(source.bytes(&copy.id, &copied.id).unwrap(), TINY_PNG);
+        let original = service.note(&note.id).unwrap();
+        assert_eq!(original.images.iter().map(|i| i.id.as_str()).collect::<Vec<_>>(), [image.as_str()], "untouched");
+
+        // After a restart both notes still show their own picture.
+        drop(service);
+        let service = open(&dir);
+        assert_eq!(service.image_source().bytes(&copy.id, &copied.id).unwrap(), TINY_PNG);
+        assert_eq!(service.image_source().bytes(&note.id, &image).unwrap(), TINY_PNG);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn an_editor_copy_of_a_note_deleted_elsewhere_keeps_the_pictures_still_here() {
+        let dir = root("draft-deleted-pictures");
+        let mut service = open(&dir);
+        let note = synced_note(&mut service, "Trip", "passport");
+        service.add_image(&note.id, TINY_PNG).unwrap();
+        pull(&mut service, notelikeus_core::model::CloudChange::Note(cloud_row(&note.id, 2, "Trip", "passport")));
+        let base = DraftBase::of(&service.note(&note.id).unwrap());
+        let tombstone = notelikeus_core::model::CloudChange::Tombstone(notelikeus_core::model::CloudTombstoneRow {
+            note_id: note.id.clone(),
+            revision: Some(3),
+            deleted_at: Some(9),
+        });
+        pull(&mut service, tombstone);
+        let saved = service.save_draft(&note.id, &base, &words("Trip", "passport\nsunscreen"), false).unwrap();
+        let DraftSaved::Forked(copy) = saved else { panic!("expected a conflicted copy, got {saved:?}") };
+        assert_eq!(copy.images.len(), 1);
+        assert_eq!(copy.images[0].placement, None, "an unplaced picture stays unplaced");
+        assert_eq!(service.image_source().bytes(&copy.id, &copy.images[0].id).unwrap(), TINY_PNG);
         std::fs::remove_dir_all(dir).unwrap();
     }
 }
