@@ -123,6 +123,42 @@ impl AuthClient {
         parse_session(&reply, now_ms())
     }
 
+    /// Ends `session` on the server (`POST /auth/v1/logout?scope=local`), so its refresh token stops
+    /// working there too. Forgetting the session on this device alone leaves that token valid until
+    /// it is used, and a copy taken before the sign-out could keep minting access tokens (SEC-01).
+    ///
+    /// GoTrue needs a live access token for this. When it has expired, the refresh token buys one
+    /// first; the refresh rotates the old token away, and the logout ends the session it belongs to.
+    /// `scope=local` ends this device's session only, as signing out on one device should.
+    pub fn sign_out(&self, session: &Session) -> Result<(), AuthError> {
+        match self.logout(&session.access_token) {
+            Err(AuthError::SessionExpired | AuthError::Refused { status: 401 | 403, .. }) => {
+                let Some(refresh_token) = session.refresh_token.as_deref() else {
+                    return Err(AuthError::SessionExpired);
+                };
+                let fresh = self.refresh(refresh_token)?;
+                self.logout(&fresh.access_token)
+            }
+            other => other,
+        }
+    }
+
+    fn logout(&self, access_token: &str) -> Result<(), AuthError> {
+        let response = self
+            .agent
+            .post(&format!("{}/auth/v1/logout?scope=local", self.base_url))
+            .set("apikey", &self.publishable_key)
+            .set("Authorization", &format!("Bearer {access_token}"))
+            .call();
+        match response {
+            Ok(_) => Ok(()),
+            // No session behind the token: it has already ended, which is what was asked for.
+            Err(ureq::Error::Status(404, _)) => Ok(()),
+            Err(ureq::Error::Status(status, reply)) => Err(classify(status, &reply.into_json().unwrap_or(Value::Null))),
+            Err(ureq::Error::Transport(t)) => Err(AuthError::Network(t.to_string())),
+        }
+    }
+
     /// Local development and tests only: the hosted project has passwords switched off.
     pub fn sign_in_with_password(&self, email: &str, password: &str) -> Result<Session, AuthError> {
         let reply = self.post("token?grant_type=password", json!({ "email": email, "password": password }))?;

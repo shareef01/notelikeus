@@ -338,6 +338,8 @@ pub struct NotesService {
     account_generation: u64,
     /// How many guest notes the last sign-in moved into the account, until the UI takes it.
     adopted_guest_notes: usize,
+    /// The server-side end of the last sign-out, still running (SEC-01). Tests wait on it.
+    revoking: Option<std::thread::JoinHandle<Result<(), AuthError>>>,
 }
 
 /// `%APPDATA%\<folder>`, or `NLK_RUST_DATA_DIR` when set (tests, side-by-side runs). Each front end has
@@ -405,6 +407,7 @@ impl NotesService {
             last_error,
             account_generation: 0,
             adopted_guest_notes: 0,
+            revoking: None,
         })
     }
 
@@ -1536,8 +1539,42 @@ impl NotesService {
         }
     }
 
-    /// Forgets the session and shows the guest notes. The account's notes stay sealed on disk.
+    /// Signs out: forgets the session here, shows the guest notes, and ends the session on the server.
+    /// The account's notes stay sealed on disk.
+    ///
+    /// Ending it on the server is what makes the sign-out hold (SEC-01): until then the refresh token
+    /// still works, so a copy taken from this device beforehand could keep the account open. It runs
+    /// on its own thread, because the window calls this directly and the network can take its time,
+    /// and it is best effort: signing out never waits for, or fails on, the network.
     pub fn sign_out(&mut self) -> Result<AccountView, String> {
+        let ended = self.session.clone();
+        let view = self.forget_session()?;
+        if let Some(session) = ended {
+            self.revoke_in_background(session);
+        }
+        Ok(view)
+    }
+
+    fn revoke_in_background(&mut self, session: Session) {
+        let Ok(auth) = self.auth() else { return };
+        self.revoking = Some(std::thread::spawn(move || {
+            let result = auth.sign_out(&session);
+            if let Err(error) = &result {
+                eprintln!("[notelikeus] The server-side sign-out did not complete: {error}");
+            }
+            result
+        }));
+    }
+
+    /// Waits for the background server-side sign-out started by [`Self::sign_out`], if any.
+    #[cfg(test)]
+    fn finish_revoking(&mut self) -> Option<Result<(), AuthError>> {
+        self.revoking.take().map(|handle| handle.join().expect("the revoke thread panicked"))
+    }
+
+    /// Forgets the session on this device and shows the guest notes, without telling the server: for
+    /// a session the server has already ended (a refused refresh, a deleted account).
+    fn forget_session(&mut self) -> Result<AccountView, String> {
         let guest_store = Store::open(&self.root, GUEST, self.protector.as_ref()).map_err(|e| e.to_string())?;
         let guest_state = guest_store.load().map_err(|e| e.to_string())?;
         self.vault.clear().map_err(|e| e.to_string())?;
@@ -1557,7 +1594,9 @@ impl NotesService {
             Ok(session) => {
                 if session.user_id != current.user_id {
                     let _ = self.store.save(&self.state);
-                    let _ = self.sign_out();
+                    let _ = self.forget_session();
+                    // The refresh handed back a live session nobody asked for; end it on the server too.
+                    self.revoke_in_background(session);
                     return Err("The signed-in account changed unexpectedly; sign in again.".into());
                 }
                 self.vault.save(&session).map_err(|e| e.to_string())?;
@@ -1565,9 +1604,10 @@ impl NotesService {
                 Ok(session)
             }
             Err(AuthError::SessionExpired | AuthError::Refused { .. }) => {
-                // Save already-completed progress on the account before switching back to guest.
+                // Save already-completed progress on the account before switching back to guest. The
+                // server has already ended this session, so there is nothing to revoke.
                 let _ = self.store.save(&self.state);
-                let _ = self.sign_out();
+                let _ = self.forget_session();
                 Err("The sign-in has ended; sign in again. Your notes are still on this device.".into())
             }
             Err(other) => Err(auth_message(other)),
@@ -2918,6 +2958,166 @@ mod tests {
         assert!(service.list().is_empty(), "Bob sees none of Alice's notes");
         service.signed_in(session_for(ALICE)).unwrap();
         assert_eq!(service.list().len(), 1, "and Alice still has hers");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    // ---- SEC-01: signing out ends the session on the server too ------------------------------------
+
+    /// One request a stand-in GoTrue saw: the path and the bearer it carried.
+    #[derive(Clone, Debug, PartialEq)]
+    struct Seen {
+        path: String,
+        bearer: Option<String>,
+    }
+
+    /// A stand-in GoTrue on 127.0.0.1 that records every request and answers with `reply(path, bearer)`.
+    fn recording_auth(
+        reply: impl Fn(&str, Option<&str>) -> (&'static str, String) + Send + 'static,
+    ) -> (String, std::sync::Arc<std::sync::Mutex<Vec<Seen>>>) {
+        use std::io::{BufRead, BufReader, Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let log = seen.clone();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(mut stream) = stream else { continue };
+                let mut reader = BufReader::new(stream.try_clone().unwrap());
+                let mut request_line = String::new();
+                if reader.read_line(&mut request_line).is_err() {
+                    continue;
+                }
+                let (mut length, mut bearer) = (0, None);
+                loop {
+                    let mut header = String::new();
+                    if reader.read_line(&mut header).is_err() || header.trim().is_empty() {
+                        break;
+                    }
+                    if let Some((name, value)) = header.split_once(':') {
+                        if name.eq_ignore_ascii_case("content-length") {
+                            length = value.trim().parse().unwrap_or(0);
+                        } else if name.eq_ignore_ascii_case("authorization") {
+                            bearer = value.trim().strip_prefix("Bearer ").map(str::to_string);
+                        }
+                    }
+                }
+                let mut body = vec![0; length];
+                let _ = reader.read_exact(&mut body);
+                let path = request_line.split_whitespace().nth(1).unwrap_or_default().to_string();
+                let (status, body) = reply(&path, bearer.as_deref());
+                log.lock().unwrap().push(Seen { path, bearer });
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+            }
+        });
+        (url, seen)
+    }
+
+    fn config_at(url: String) -> SyncConfig {
+        SyncConfig {
+            url,
+            publishable_key: "sb_publishable_local_test".into(),
+            captcha_page_url: None,
+            attachments_url: None,
+        }
+    }
+
+    const LOGOUT: &str = "/auth/v1/logout?scope=local";
+
+    #[test]
+    fn signing_out_ends_the_session_on_the_server() {
+        let dir = root("sign-out-revokes");
+        let (url, seen) = recording_auth(|_, _| ("204 No Content", String::new()));
+        let mut service = open_with(&dir, Some(config_at(url)), Box::new(TestIds(1_000)));
+        service.signed_in(session_for(ALICE)).unwrap();
+
+        let view = service.sign_out().unwrap();
+        assert!(!view.signed_in, "signed out here at once");
+        let revoked = service.finish_revoking();
+        assert_eq!(
+            *seen.lock().unwrap(),
+            [Seen { path: LOGOUT.into(), bearer: Some("access".into()) }],
+            "the session's own access token ends it on the server"
+        );
+        assert_eq!(revoked, Some(Ok(())));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn an_expired_access_token_is_refreshed_and_the_new_session_ended() {
+        let dir = root("sign-out-refreshes");
+        let (url, seen) = recording_auth(|path, bearer| match (path, bearer) {
+            (LOGOUT, Some("access")) => ("401 Unauthorized", r#"{"error_code":"bad_jwt"}"#.into()),
+            ("/auth/v1/token?grant_type=refresh_token", _) => (
+                "200 OK",
+                format!(
+                    r#"{{"access_token":"fresh","refresh_token":"r2","expires_in":3600,"user":{{"id":"{ALICE}"}}}}"#
+                ),
+            ),
+            (LOGOUT, Some("fresh")) => ("204 No Content", String::new()),
+            _ => ("404 Not Found", "{}".into()),
+        });
+        let mut service = open_with(&dir, Some(config_at(url)), Box::new(TestIds(1_000)));
+        service.signed_in(session_for(ALICE)).unwrap();
+
+        service.sign_out().unwrap();
+        let revoked = service.finish_revoking();
+        let seen = seen.lock().unwrap().clone();
+        assert_eq!(
+            seen,
+            [
+                Seen { path: LOGOUT.into(), bearer: Some("access".into()) },
+                Seen { path: "/auth/v1/token?grant_type=refresh_token".into(), bearer: None },
+                Seen { path: LOGOUT.into(), bearer: Some("fresh".into()) },
+            ],
+            "the expired token is refused, refreshed, and the fresh session is the one ended"
+        );
+        assert_eq!(revoked, Some(Ok(())));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn signing_out_offline_still_signs_out_here() {
+        let dir = root("sign-out-offline");
+        // A port nothing listens on: the connection is refused at once.
+        let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", closed.local_addr().unwrap());
+        drop(closed);
+        let mut service = open_with(&dir, Some(config_at(url)), Box::new(TestIds(1_000)));
+        service.signed_in(session_for(ALICE)).unwrap();
+        service.create("Kept", "sealed on this device").unwrap();
+
+        let view = service.sign_out().unwrap();
+        assert!(!view.signed_in);
+        assert!(matches!(service.finish_revoking(), Some(Err(AuthError::Network(_)))));
+        assert!(service.list().is_empty(), "the guest notes are showing");
+        service.signed_in(session_for(ALICE)).unwrap();
+        assert_eq!(service.list().len(), 1, "the account's notes are still on this device");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_session_the_server_already_ended_is_not_revoked_again() {
+        let dir = root("sign-out-after-refused-refresh");
+        let (url, seen) = recording_auth(|path, _| match path {
+            "/auth/v1/token?grant_type=refresh_token" => {
+                ("400 Bad Request", r#"{"error_code":"refresh_token_not_found"}"#.into())
+            }
+            _ => ("404 Not Found", "{}".into()),
+        });
+        let mut service = open_with(&dir, Some(config_at(url)), Box::new(TestIds(1_000)));
+        let mut expired = session_for(ALICE);
+        expired.expires_at_ms = 0;
+        service.signed_in(expired).unwrap();
+        let auth = service.auth().unwrap();
+        let error = service.refreshed(&auth).unwrap_err();
+        assert!(error.contains("sign in again"), "{error}");
+        assert!(!service.account().signed_in);
+        assert!(service.finish_revoking().is_none(), "nothing left to end on the server");
+        assert!(seen.lock().unwrap().iter().all(|s| s.path != LOGOUT));
         std::fs::remove_dir_all(dir).unwrap();
     }
 }
