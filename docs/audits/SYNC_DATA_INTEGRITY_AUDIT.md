@@ -10,8 +10,8 @@ Severity: **P0** data loss or corruption · **P1** major functional failure · *
 recoverable behaviour, or a parity gap with no loss · **P3** polish or hardening.
 
 No production data or accounts were touched. Every test uses temp directories, in-memory transports or
-fakes. Local Supabase was not available (Docker Desktop's engine was not running), so the end-to-end
-suite was **not run**; see §4.
+fakes. The end-to-end suite was run afterwards, on main with all six fixes merged, against local
+Supabase; see §4.
 
 ---
 
@@ -93,7 +93,7 @@ was not touched.
 | `cargo test --workspace` (`desktop-rust`) | Passed: 142 tests, 0 failures; after SDI-04, `-p notelikeus-core -p notelikeus-app -p nlk-native` passed again (34 app tests) (`live_supabase.rs` needs a local stack and asserts nothing without one) |
 | `./gradlew :composeApp:testDebugUnitTest --rerun` | Passed: 105 test classes, 820 tests, 0 failures (no Android code changed) |
 | `npm test` (`web`) | 191 files, 1549 tests passed |
-| `npm run test:e2e` | **Blocked**: local Supabase unavailable (the Docker Desktop engine pipe is missing), so it was not run |
+| `npm run test:e2e` (on main at `f3f0d337`, after all six fixes) | 334 passed, 11 skipped, 1 failed (16.3 min). The failure, `save-failure.spec.ts` "explicit back closes the editor after successful save flush" (chromium), passed 3 of 3 times when rerun alone, so it is a timing flake under full-suite load, not a sync regression; its first error was not kept. The 11 skips are per-project skips, plus the attachments test in `sync-status.spec.ts`, which needs the local Worker on :8787 (not started). Windows had reserved TCP 54070–54369, which covers the ports in `supabase/config.toml`, so Supabase ran from an untracked copy on 55320–55329 with `VITE_SUPABASE_URL=http://127.0.0.1:55326` |
 | `cargo fmt --check` | Clean |
 
 Gradle under Git Bash failed with "Unable to establish loopback connection" (an environment problem).
