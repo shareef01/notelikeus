@@ -1,0 +1,341 @@
+package com.aus.notelikeus.data.attachments
+
+import android.content.Context
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.test.runTest
+import okio.Path.Companion.toPath
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import java.io.File
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.SecretKeySpec
+
+/** An in-memory [AttachmentKeyRing]: index 0 is the newest key. */
+private class FakeKeyRing(vararg initial: SecretKey) : AttachmentKeyRing {
+    val keys = initial.toMutableList()
+    var added = 0
+        private set
+
+    override fun keys(): List<SecretKey> = keys.toList()
+
+    override fun addKey(): SecretKey = freshKey().also { keys.add(0, it); added++ }
+
+    companion object {
+        fun freshKey(): SecretKey = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+
+        /**
+         * A key that exists but cannot encrypt or decrypt: the shape of an invalidated Keystore key.
+         * 7 bytes is not a legal AES length, so `Cipher.init` throws as an invalidated key does.
+         */
+        fun deadKey(): SecretKey = SecretKeySpec(ByteArray(7), "AES")
+    }
+}
+
+/** A JPEG start-of-image marker followed by some bytes, so "is this plaintext?" is easy to see. */
+private val JPEG = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte(), 1, 2, 3, 4, 5, 6, 7, 8)
+
+private fun ByteArray.startsWithJpegMarker(): Boolean =
+    size >= 2 && this[0] == 0xFF.toByte() && this[1] == 0xD8.toByte()
+
+/**
+ * SEC-04: picture bytes on Android are sealed at rest, and keep opening for every reader.
+ *
+ * Every reader goes through one of two doors: [AndroidAttachmentLocalStorage.readBytes] for legacy
+ * `file:` pictures (image loading, upload, backup export, conflict copies) and
+ * [FileAttachmentStagingStore.readBytes] for staged pictures (the same, plus guest adoption). So
+ * those two doors are what these tests drive.
+ */
+@RunWith(RobolectricTestRunner::class)
+class AndroidPictureSealingTest {
+
+    private lateinit var context: Context
+    private lateinit var attachments: File
+    private lateinit var staging: File
+
+    @Before
+    fun setUp() {
+        context = RuntimeEnvironment.getApplication()
+        attachments = File(context.filesDir, "attachments")
+        staging = File(context.filesDir, "pending-attachments")
+        cleanUp()
+    }
+
+    @After
+    fun cleanUp() {
+        listOf("attachments", "pending-attachments", "attachments-quarantine", "pending-attachments-quarantine")
+            .forEach { File(context.filesDir, it).deleteRecursively() }
+    }
+
+    private fun stagingStore(protector: AttachmentBytesProtector) = FileAttachmentStagingStore(
+        root = staging.absolutePath.toPath(),
+        ioDispatcher = Dispatchers.Unconfined,
+        protector = protector,
+    )
+
+    private fun stagedFile(owner: String, id: String) = File(File(staging, owner), "$id.bin")
+
+    // --- What is on disk -------------------------------------------------------------------
+
+    @Test
+    fun `negative control - without a seal the picture is written to disk as plaintext`() = runTest {
+        val store = stagingStore(NoopAttachmentBytesProtector)
+        assertNotNull(store.stage("att-1", "owner-a", null, JPEG, "image/jpeg"))
+
+        val onDisk = stagedFile("owner-a", "att-1").readBytes()
+        assertArrayEquals("this is the exposure SEC-04 describes", JPEG, onDisk)
+        assertTrue(onDisk.startsWithJpegMarker())
+    }
+
+    @Test
+    fun `a staged picture is ciphertext on disk, bound to its owner and id`() = runTest {
+        val protector = KeyRingAttachmentBytesProtector(FakeKeyRing(FakeKeyRing.freshKey()))
+        val store = stagingStore(protector)
+        assertNotNull(store.stage("att-1", "owner-a", null, JPEG, "image/jpeg"))
+
+        val onDisk = stagedFile("owner-a", "att-1").readBytes()
+        assertTrue(AttachmentBytesCodec.looksSealed(onDisk))
+        assertFalse(onDisk.startsWithJpegMarker())
+        assertFalse(onDisk.toList().windowed(JPEG.size).any { it == JPEG.toList() })
+
+        assertArrayEquals(JPEG, store.readBytes("att-1", "owner-a"))
+        assertNull("another owner's identity must not open it", protector.open(onDisk, "owner-b/att-1".toByteArray()))
+        assertNull("another id must not open it", protector.open(onDisk, "owner-a/att-2".toByteArray()))
+    }
+
+    @Test
+    fun `a legacy file picture is ciphertext on disk and reads back through local storage`() {
+        val protector = KeyRingAttachmentBytesProtector(FakeKeyRing(FakeKeyRing.freshKey()))
+        val storage = AndroidAttachmentLocalStorage(context, protector)
+
+        val path = storage.persistImageBytes(JPEG, "jpg")
+        assertNotNull(path)
+        val file = File(localFilePath(path!!)!!)
+
+        assertTrue(AttachmentBytesCodec.looksSealed(file.readBytes()))
+        assertFalse(file.readBytes().startsWithJpegMarker())
+        assertArrayEquals(JPEG, storage.readBytes(path))
+        assertNull(protector.open(file.readBytes(), "some-other-picture.jpg".toByteArray()))
+    }
+
+    @Test
+    fun `guest adoption re-seals the picture under the account's identity`() = runTest {
+        val protector = KeyRingAttachmentBytesProtector(FakeKeyRing(FakeKeyRing.freshKey()))
+        val store = stagingStore(protector)
+        store.stage("att-1", "guest", 7L, JPEG, "image/jpeg")
+
+        // What AttachmentSyncService.adoptGuestStagedAttachments does, step by step.
+        val bytes = store.readBytes("att-1", "guest")
+        assertNotNull(bytes)
+        assertNotNull(store.stage("att-1", "user-1", 7L, bytes!!, "image/jpeg"))
+        store.release("att-1", "guest")
+
+        val adopted = stagedFile("user-1", "att-1").readBytes()
+        assertTrue(AttachmentBytesCodec.looksSealed(adopted))
+        assertArrayEquals(JPEG, store.readBytes("att-1", "user-1"))
+        assertNull(protector.open(adopted, "guest/att-1".toByteArray()))
+    }
+
+    // --- Key loss ----------------------------------------------------------------------------
+
+    @Test
+    fun `a key that cannot encrypt is retired by adding a key, and older pictures still open`() {
+        val old = FakeKeyRing.freshKey()
+        val ring = FakeKeyRing(old)
+        val protector = KeyRingAttachmentBytesProtector(ring)
+        val before = protector.seal(JPEG, "before.jpg".toByteArray())
+
+        // The newest key dies, the way an invalidated Keystore key does: it exists, but fails.
+        ring.keys.add(0, FakeKeyRing.deadKey())
+
+        val after = protector.seal(JPEG, "after.jpg".toByteArray())
+        assertEquals("one new key, exactly once", 1, ring.added)
+        assertArrayEquals(JPEG, protector.open(after, "after.jpg".toByteArray()))
+        assertArrayEquals("the old key is kept, never deleted", JPEG, protector.open(before, "before.jpg".toByteArray()))
+
+        protector.seal(JPEG, "third.jpg".toByteArray())
+        assertEquals("a healthy newest key is not rotated again", 1, ring.added)
+    }
+
+    @Test
+    fun `a lost key leaves the sealed file untouched and new pictures still work`() = runTest {
+        val store = stagingStore(KeyRingAttachmentBytesProtector(FakeKeyRing(FakeKeyRing.freshKey())))
+        store.stage("att-1", "owner-a", null, JPEG, "image/jpeg")
+        val sealedBefore = stagedFile("owner-a", "att-1").readBytes()
+
+        // The alias is gone (for example a Keystore wipe), so a new key is all there is.
+        val afterLoss = KeyRingAttachmentBytesProtector(FakeKeyRing(FakeKeyRing.freshKey()))
+        val storeAfterLoss = stagingStore(afterLoss)
+        assertNull(storeAfterLoss.readBytes("att-1", "owner-a"))
+        AttachmentAtRestMigrator.migratePendingStagingRoot(staging, afterLoss)
+        assertArrayEquals("preserved byte for byte", sealedBefore, stagedFile("owner-a", "att-1").readBytes())
+
+        assertNotNull(storeAfterLoss.stage("att-2", "owner-a", null, JPEG, "image/jpeg"))
+        assertArrayEquals(JPEG, storeAfterLoss.readBytes("att-2", "owner-a"))
+    }
+
+    @Test
+    fun `a Keystore that refuses every key refuses the picture instead of writing plaintext`() = runTest {
+        val ring = FakeKeyRing(*Array(KeyRingAttachmentBytesProtector.MAX_KEYS) { FakeKeyRing.deadKey() })
+        val store = stagingStore(KeyRingAttachmentBytesProtector(ring))
+
+        assertNull(store.stage("att-1", "owner-a", null, JPEG, "image/jpeg"))
+        assertFalse(stagedFile("owner-a", "att-1").exists())
+        assertEquals("rotation is bounded", 0, ring.added)
+    }
+
+    @Test
+    fun `key aliases keep generation 0 as the original alias`() {
+        assertEquals(AndroidAttachmentBytesProtector.ATTACHMENT_ALIAS, AndroidAttachmentKeyRing.aliasFor(0))
+        assertEquals("notelikeus_attachment_aes.g3", AndroidAttachmentKeyRing.aliasFor(3))
+        assertEquals(0, AndroidAttachmentKeyRing.generationOf("notelikeus_attachment_aes"))
+        assertEquals(3, AndroidAttachmentKeyRing.generationOf("notelikeus_attachment_aes.g3"))
+        assertNull(AndroidAttachmentKeyRing.generationOf("notelikeus_db_passphrase_aes"))
+        assertNull(AndroidAttachmentKeyRing.generationOf("notelikeus_attachment_aes.g0"))
+        assertNull(AndroidAttachmentKeyRing.generationOf("notelikeus_attachment_aes.gx"))
+    }
+
+    // --- Migrating an existing install -------------------------------------------------------
+
+    private fun writeLegacyStaged(owner: String, id: String, bytes: ByteArray) {
+        val dir = File(staging, owner).apply { mkdirs() }
+        File(dir, "$id.bin").writeBytes(bytes)
+        File(dir, "$id.json").writeText(
+            """{"attachmentId":"$id","ownerId":"$owner","noteId":1,"mimeType":"image/jpeg","sizeBytes":${bytes.size},"createdAt":1}""",
+        )
+    }
+
+    private fun allPictureFiles(): List<File> =
+        (attachments.walkTopDown() + staging.walkTopDown())
+            .filter { it.isFile && !it.name.endsWith(".json") }
+            .toList()
+
+    @Test
+    fun `an existing install migrates to ciphertext without losing a picture, and a rerun changes nothing`() = runTest {
+        val protector = KeyRingAttachmentBytesProtector(FakeKeyRing(FakeKeyRing.freshKey()))
+        attachments.mkdirs()
+        val legacy = (1..3).associate { i -> "legacy-$i.jpg" to JPEG + byteArrayOf(i.toByte()) }
+        legacy.forEach { (name, bytes) -> File(attachments, name).writeBytes(bytes) }
+        writeLegacyStaged("guest", "att-g", JPEG + byteArrayOf(10))
+        writeLegacyStaged("user-1", "att-u", JPEG + byteArrayOf(11))
+        assertTrue("before: plaintext on disk", allPictureFiles().all { it.readBytes().startsWithJpegMarker() })
+
+        AttachmentAtRestMigrator.migrateAttachmentsRoot(attachments, protector)
+        AttachmentAtRestMigrator.migratePendingStagingRoot(staging, protector)
+
+        val files = allPictureFiles()
+        assertEquals("no file appeared or vanished", 5, files.size)
+        files.forEach {
+            assertTrue("${it.name} is sealed", AttachmentBytesCodec.looksSealed(it.readBytes()))
+            assertFalse("${it.name} is not a JPEG", it.readBytes().startsWithJpegMarker())
+        }
+
+        val storage = AndroidAttachmentLocalStorage(context, protector)
+        legacy.forEach { (name, bytes) ->
+            assertArrayEquals(bytes, storage.readBytes(fileStoragePath(File(attachments, name).absolutePath)))
+        }
+        val store = stagingStore(protector)
+        assertArrayEquals(JPEG + byteArrayOf(10), store.readBytes("att-g", "guest"))
+        assertArrayEquals(JPEG + byteArrayOf(11), store.readBytes("att-u", "user-1"))
+
+        val snapshot = files.associateWith { it.readBytes() }
+        AttachmentAtRestMigrator.migrateAttachmentsRoot(attachments, protector)
+        AttachmentAtRestMigrator.migratePendingStagingRoot(staging, protector)
+        snapshot.forEach { (file, bytes) -> assertArrayEquals("rerun rewrote ${file.name}", bytes, file.readBytes()) }
+    }
+
+    @Test
+    fun `a picture that cannot be sealed stays where it is, readable, and is sealed on a later start`() {
+        attachments.mkdirs()
+        val picture = File(attachments, "legacy.jpg").apply { writeBytes(JPEG) }
+        val broken = KeyRingAttachmentBytesProtector(
+            FakeKeyRing(*Array(KeyRingAttachmentBytesProtector.MAX_KEYS) { FakeKeyRing.deadKey() }),
+        )
+
+        AttachmentAtRestMigrator.migrateAttachmentsRoot(attachments, broken)
+
+        assertArrayEquals("left in place, not quarantined", JPEG, picture.readBytes())
+        assertFalse(File(context.filesDir, "attachments-quarantine").exists())
+        assertArrayEquals(JPEG, AndroidAttachmentLocalStorage(context, broken).readBytes(fileStoragePath(picture.absolutePath)))
+
+        val healthy = KeyRingAttachmentBytesProtector(FakeKeyRing(FakeKeyRing.freshKey()))
+        AttachmentAtRestMigrator.migrateAttachmentsRoot(attachments, healthy)
+        assertTrue(AttachmentBytesCodec.looksSealed(picture.readBytes()))
+        assertArrayEquals(JPEG, healthy.open(picture.readBytes(), picture.name.toByteArray()))
+    }
+
+    @Test
+    fun `a crash after publishing the ciphertext does not leave the plaintext copy behind`() {
+        val protector = KeyRingAttachmentBytesProtector(FakeKeyRing(FakeKeyRing.freshKey()))
+        attachments.mkdirs()
+        // Steps 1-3 done, step 4 (delete the backup) never ran.
+        File(attachments, "legacy.jpg").writeBytes(protector.seal(JPEG, "legacy.jpg".toByteArray()))
+        val backup = File(attachments, "legacy.jpg${AttachmentAtRestMigrator.BACKUP_SUFFIX}").apply { writeBytes(JPEG) }
+
+        AttachmentAtRestMigrator.migrateAttachmentsRoot(attachments, protector)
+
+        assertFalse("plaintext backup must not outlive the swap", backup.exists())
+        assertArrayEquals(JPEG, protector.open(File(attachments, "legacy.jpg").readBytes(), "legacy.jpg".toByteArray()))
+    }
+
+    @Test
+    fun `a backup that differs from the published file is kept, never deleted`() {
+        val protector = KeyRingAttachmentBytesProtector(FakeKeyRing(FakeKeyRing.freshKey()))
+        attachments.mkdirs()
+        File(attachments, "legacy.jpg").writeBytes(protector.seal(JPEG, "legacy.jpg".toByteArray()))
+        val other = JPEG + byteArrayOf(42)
+        val backup = File(attachments, "legacy.jpg${AttachmentAtRestMigrator.BACKUP_SUFFIX}").apply { writeBytes(other) }
+
+        AttachmentAtRestMigrator.migrateAttachmentsRoot(attachments, protector)
+
+        assertArrayEquals(other, backup.readBytes())
+    }
+
+    @Test
+    fun `a crash before the swap started leaves no stray ciphertext`() {
+        val protector = KeyRingAttachmentBytesProtector(FakeKeyRing(FakeKeyRing.freshKey()))
+        attachments.mkdirs()
+        val picture = File(attachments, "legacy.jpg").apply { writeBytes(JPEG) }
+        val stray = File(attachments, "legacy.jpg${AttachmentAtRestMigrator.TEMP_SUFFIX}")
+            .apply { writeBytes(protector.seal(JPEG, "legacy.jpg".toByteArray())) }
+
+        AttachmentAtRestMigrator.migrateAttachmentsRoot(attachments, protector)
+
+        assertFalse(stray.exists())
+        assertArrayEquals(JPEG, protector.open(picture.readBytes(), "legacy.jpg".toByteArray()))
+    }
+
+    @Test
+    fun `pictures an earlier version quarantined are brought back and sealed`() = runTest {
+        val protector = KeyRingAttachmentBytesProtector(FakeKeyRing(FakeKeyRing.freshKey()))
+        attachments.mkdirs()
+        File(context.filesDir, "attachments-quarantine").apply { mkdirs() }
+            .let { File(it, "legacy.jpg.1764000000000").writeBytes(JPEG) }
+        // The old staging quarantine dropped the owner directory but left the metadata behind.
+        writeLegacyStaged("user-1", "att-u", JPEG)
+        File(staging, "user-1/att-u.bin").delete()
+        File(context.filesDir, "pending-attachments-quarantine").apply { mkdirs() }
+            .let { File(it, "att-u.bin.1764000000000").writeBytes(JPEG) }
+
+        AttachmentAtRestMigrator.migrateAttachmentsRoot(attachments, protector)
+        AttachmentAtRestMigrator.migratePendingStagingRoot(staging, protector)
+
+        val restored = File(attachments, "legacy.jpg")
+        assertTrue(AttachmentBytesCodec.looksSealed(restored.readBytes()))
+        assertArrayEquals(JPEG, AndroidAttachmentLocalStorage(context, protector).readBytes(fileStoragePath(restored.absolutePath)))
+        assertTrue(AttachmentBytesCodec.looksSealed(stagedFile("user-1", "att-u").readBytes()))
+        assertArrayEquals(JPEG, stagingStore(protector).readBytes("att-u", "user-1"))
+        assertFalse(File(context.filesDir, "attachments-quarantine").exists())
+        assertFalse(File(context.filesDir, "pending-attachments-quarantine").exists())
+    }
+}
