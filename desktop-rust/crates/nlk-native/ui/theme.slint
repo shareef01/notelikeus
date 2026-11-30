@@ -170,7 +170,8 @@ export global Icons {
     out property <string> copy: "M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z";
     out property <string> warning: "M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z";
     out property <string> search: "M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z";
-    out property <string> person: "M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z";
+    out property <string> more-vert: "M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z";
+    out property <string> person:"M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z";
 }
 
 /// BrandMark: circular disc with five rounded-cap vertical bars, matching Kotlin's `BrandMark.kt`
@@ -223,6 +224,8 @@ export component Icon inherits Path {
 export component IconButton inherits FocusScope {
     in property <string> icon;
     in property <string> label;
+    /// The hover tooltip: the label, unless a shortcut or fuller wording helps.
+    in property <string> tip: label;
     in property <bool> filled: false;
     in property <color> fg-color: filled ? Theme.background : Theme.on-surface;
     in property <length> size: 40px;
@@ -260,4 +263,7 @@ export component IconButton inherits FocusScope {
             clicked => { if (root.focus-on-click) { root.focus(); } root.clicked(); }
         }
     }
+
+    // Interpolated as an argument, so the label is drawn literally, never read as markup.
+    Tooltip { text: @markdown("\{root.tip}"); }
 }

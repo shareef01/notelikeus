@@ -336,6 +336,10 @@ fun EditorScreen(
         contentColor = contentColor
     ) {
         Scaffold(
+            // The activity draws edge to edge, so `adjustResize` no longer shrinks the window for the
+            // keyboard: without `imePadding` the keyboard covered the save status, the More button and
+            // the caret once a note grew past it, and the text never scrolled up. Insets padding
+            // consumes what it applies, so the keyboard adds only the part above the navigation bar.
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
@@ -447,7 +451,29 @@ fun EditorScreen(
                     isOnline = state.isOnline,
                     onRetrySave = { viewModel.saveNote() },
                     onMoreClick = { showBottomSheet = true },
-                    contentColor = contentColor
+                    contentColor = contentColor,
+                    // Pinned in the bar (above the keyboard) rather than in the scrolling text, so
+                    // formatting is in reach at the end of a long note, not only at its top.
+                    // Hidden while reading, as the in-text toolbar was.
+                    toolbar = if (state.checklist.isEmpty() && !readingBody) {
+                        {
+                            RichTextToolbar(
+                                onBoldClick = { viewModel.applyBoldToSelection() },
+                                onItalicClick = { viewModel.applyItalicToSelection() },
+                                onListClick = { viewModel.applyBulletListToSelection() },
+                                onChecklistClick = { viewModel.convertContentToChecklist() },
+                                onLinkClick = { showLinkDialog = true },
+                                onAddImageClick = if (attachmentsEnabled) pickAttachment else null,
+                                contentColor = contentColor,
+                                // A wash of the note's own content colour, so the toolbar reads as
+                                // part of the note rather than a panel floating over it.
+                                surfaceColor = contentColor.copy(alpha = NoteEmphasis.Wash),
+                                returnFocusTo = bodyFocusRequester,
+                            )
+                        }
+                    } else {
+                        null
+                    }
                 )
             }
         ) { padding ->
@@ -564,24 +590,6 @@ fun EditorScreen(
                         }
                         Spacer(Modifier.height(Spacing.sm))
                     }
-                    if (state.checklist.isEmpty() && !readingBody) {
-                        RichTextToolbar(
-                            onBoldClick = { viewModel.applyBoldToSelection() },
-                            onItalicClick = { viewModel.applyItalicToSelection() },
-                            onListClick = { viewModel.applyBulletListToSelection() },
-                            onChecklistClick = { viewModel.convertContentToChecklist() },
-                            onLinkClick = { showLinkDialog = true },
-                            onAddImageClick = if (attachmentsEnabled) pickAttachment else null,
-                            contentColor = contentColor,
-                            // A wash of the note's own content colour, so the toolbar reads as
-                            // part of the note rather than a panel floating over it.
-                            surfaceColor = contentColor.copy(alpha = NoteEmphasis.Wash),
-                            returnFocusTo = bodyFocusRequester,
-                            modifier = Modifier
-                                .padding(bottom = Spacing.md)
-                                .align(Alignment.Start)
-                        )
-                    }
                     if (state.checklist.isNotEmpty()) {
                         ChecklistUI(
                             items = state.checklist,
@@ -667,7 +675,8 @@ fun EditorScreen(
                             },
                         )
                     }
-                    Spacer(modifier = Modifier.height(80.dp)) // Leave space for bottom bars
+                    // Breathing room under the last line; the Scaffold already keeps the bars clear of it.
+                    Spacer(modifier = Modifier.height(Spacing.xxxl))
                 }
             }
         }

@@ -1007,6 +1007,20 @@ impl Controller {
                 })
                 .collect(),
         ));
+        drop(state);
+        self.show_stats(ui);
+    }
+
+    /// The status line's count: words in a text note, ticked items in a checklist.
+    fn show_stats(&self, ui: &AppWindow) {
+        let checklist = self
+            .state
+            .borrow()
+            .editing
+            .as_ref()
+            .filter(|e| e.is_checklist)
+            .map(|e| (e.checklist.iter().filter(|i| i.is_checked).count(), e.checklist.len()));
+        ui.set_editor_stats(view::note_stats(ui.get_editor_body().as_str(), checklist).into());
     }
 
     fn byte_to_char_idx(text: &str, byte_idx: i32) -> usize {
@@ -1114,6 +1128,7 @@ impl Controller {
             }
         }
         self.show_rows(ui, None);
+        ui.set_editor_menu_open(false);
         ui.set_options_open(false);
         ui.set_reminder_open(false);
         ui.set_link_dialog_open(false);
@@ -1172,6 +1187,7 @@ impl Controller {
         }
         if let Some(ui) = self.ui() {
             ui.set_editor_footer("Saving…".into());
+            self.show_stats(&ui);
         }
         let weak = self.ui.clone();
         // The window owns the controller; reach it back through the window's callback rather than an Rc.

@@ -395,6 +395,19 @@ pub fn card_height(note: &NoteView) -> usize {
         + usize::from(note.reminder_timestamp.is_some())
 }
 
+/// The editor's status-line count: words in a text note, ticked items in a checklist.
+pub fn note_stats(body: &str, checklist: Option<(usize, usize)>) -> String {
+    if let Some((done, total)) = checklist {
+        return if total == 0 { String::new() } else { format!("{done} of {total} done") };
+    }
+    let words = strip_markdown(body).split_whitespace().filter(|w| w.chars().any(char::is_alphanumeric)).count();
+    match words {
+        0 => String::new(),
+        1 => "1 word".into(),
+        n => format!("{n} words"),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -563,5 +576,14 @@ mod tests {
         assert!(insert_link("x", 0, 1, "bad", "javascript:alert(1)").is_err());
         assert!(is_overdue(Some(100), 100));
         assert!(!is_overdue(Some(101), 100));
+    }
+
+    #[test]
+    fn note_stats_count_words_or_ticked_items() {
+        assert_eq!(note_stats("", None), "");
+        assert_eq!(note_stats("one", None), "1 word");
+        assert_eq!(note_stats("**Bold** words, and a [link](https://e.test) •  — ", None), "5 words");
+        assert_eq!(note_stats("", Some((2, 5))), "2 of 5 done");
+        assert_eq!(note_stats("ignored", Some((0, 0))), "");
     }
 }

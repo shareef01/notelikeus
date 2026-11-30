@@ -1377,6 +1377,148 @@ component EditorPicture inherits FocusScope {
     }
 }
 
+
+/// The editor's formatting tools as one group: text marks, then structure, then attachments.
+/// Calls back instead of formatting, so the workspace can pass the body's selection along.
+component FormatTools inherits Rectangle {
+    in property <bool> text-mode: true;
+    in property <color> fg;
+    in property <color> divider;
+    callback bold();
+    callback italic();
+    callback link();
+    callback bullet();
+    callback checklist();
+    callback image();
+    height: 38px;
+    width: tools.preferred-width;
+    border-radius: 10px;
+    background: Theme.dark ? Theme.surface-variant : Theme.surface;
+    border-width: 1px;
+    border-color: root.divider.transparentize(0.25);
+    drop-shadow-blur: 8px;
+    drop-shadow-offset-y: 1px;
+    drop-shadow-color: #00000014;
+    accessible-role: groupbox;
+    accessible-label: "Formatting";
+    tools := HorizontalLayout {
+        padding: 3px;
+        spacing: 2px;
+        if root.text-mode: IconButton {
+            size: 30px;
+            radius: 7px;
+            focus-on-click: false;
+            fg-color: root.fg;
+            icon: Icons.bold;
+            label: "Bold";
+            tip: "Bold (Ctrl+B)";
+            clicked => { root.bold(); }
+        }
+        if root.text-mode: IconButton {
+            size: 30px;
+            radius: 7px;
+            focus-on-click: false;
+            fg-color: root.fg;
+            icon: Icons.italic;
+            label: "Italic";
+            tip: "Italic (Ctrl+I)";
+            clicked => { root.italic(); }
+        }
+        if root.text-mode: IconButton {
+            size: 30px;
+            radius: 7px;
+            focus-on-click: false;
+            fg-color: root.fg;
+            icon: Icons.link;
+            label: "Insert link";
+            tip: "Insert link (Ctrl+L)";
+            clicked => { root.link(); }
+        }
+        if root.text-mode: Rectangle {
+            y: (parent.height - self.height) / 2;
+            width: 1px;
+            height: 16px;
+            background: root.divider.transparentize(0.25);
+        }
+        if root.text-mode: IconButton {
+            size: 30px;
+            radius: 7px;
+            focus-on-click: false;
+            fg-color: root.fg;
+            icon: Icons.bullet-list;
+            label: "Bullet list";
+            clicked => { root.bullet(); }
+        }
+        if root.text-mode: IconButton {
+            size: 30px;
+            radius: 7px;
+            fg-color: root.fg;
+            icon: Icons.checklist;
+            label: "Make a checklist";
+            clicked => { root.checklist(); }
+        }
+        if root.text-mode: Rectangle {
+            y: (parent.height - self.height) / 2;
+            width: 1px;
+            height: 16px;
+            background: root.divider.transparentize(0.25);
+        }
+        IconButton {
+            size: 30px;
+            radius: 7px;
+            fg-color: root.fg;
+            icon: Icons.image;
+            label: "Add image";
+            clicked => { root.image(); }
+        }
+    }
+}
+
+/// A row of the workspace's overflow menu.
+component MenuItem inherits FocusScope {
+    in property <string> icon;
+    in property <string> text;
+    in property <bool> danger: false;
+    callback clicked();
+    height: 40px;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { root.clicked(); }
+    key-pressed(event) => {
+        if (event.text == Key.Space || event.text == Key.Return) {
+            root.clicked();
+            return accept;
+        }
+        reject
+    }
+    Rectangle {
+        border-radius: Theme.radius-sm;
+        background: touch.has-hover || root.has-focus ? Theme.hover : transparent;
+        border-width: root.has-focus ? 2px : 0;
+        border-color: Theme.accent;
+        HorizontalLayout {
+            padding-left: 12px;
+            padding-right: 16px;
+            spacing: 12px;
+            Icon {
+                y: (parent.height - self.height) / 2;
+                path: root.icon;
+                color: root.danger ? Theme.danger : Theme.on-surface-secondary;
+            }
+            Text {
+                text: root.text;
+                vertical-alignment: center;
+                font-size: Type.body;
+                color: root.danger ? Theme.danger : Theme.on-surface;
+            }
+        }
+        touch := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.clicked(); }
+        }
+    }
+}
+
 component NoteWorkspace inherits Rectangle {
     in property <View> mode;
     in-out property <bool> reading;
@@ -1430,6 +1572,9 @@ component NoteWorkspace inherits Rectangle {
     callback format-italic(int, int);
     callback format-bullet(int, int);
     callback format-link(int, int);
+    // Words or ticked items, for the status line.
+    in property <string> stats;
+    in-out property <bool> menu-open;
     property <bool> read-only: root.mode == View.trash;
     property <color> fg: Theme.on-surface;
     property <color> fg-secondary: Theme.on-surface-secondary;
@@ -1438,7 +1583,14 @@ component NoteWorkspace inherits Rectangle {
     property <color> cb-bg: Theme.on-surface;
     property <color> cb-tick: Theme.background;
     property <color> divider: Theme.outline;
-    property <length> document-inset: max(24px, (self.width - Theme.document-width) / 2);
+    // One content edge for the header, banners, document and status line: the document column keeps
+    // a readable measure and centres in a wide window.
+    property <length> document-inset: max(self.width < 720px ? 16px : 24px, (self.width - Theme.document-width) / 2);
+    // Header buttons draw their icon 8px inside their 36px box: pull the row out so icons sit on the edge.
+    property <length> icon-inset: 8px;
+    // Under this width the formatting tools take a second header row instead of crowding the actions.
+    property <bool> stacked: self.width < 760px;
+    property <bool> show-tools: !root.read-only && !root.reading;
     forward-focus: body-input;
     background: Theme.surface;
 
@@ -1451,112 +1603,128 @@ component NoteWorkspace inherits Rectangle {
         title-input.focus();
     }
 
+    // Swallow clicks so they do not fall through to the notes behind the workspace.
+    TouchArea { }
+
     VerticalLayout {
-        // Header: what this note can do where it is.
-        HorizontalLayout {
-            padding-top: 12px;
-            padding-bottom: 12px;
-            padding-left: 24px;
-            padding-right: 24px;
+        // 1. Header: back and Read, the formatting tools, then what this note can do where it is.
+        VerticalLayout {
+            padding-top: 10px;
+            padding-bottom: 10px;
+            padding-left: root.document-inset - root.icon-inset;
+            padding-right: root.document-inset - root.icon-inset;
             spacing: 6px;
-            back-to-notes := IconButton {
-                y: (parent.height - self.height) / 2;
-                size: 36px;
-                radius: 8px;
-                icon: Icons.back;
-                label: "Back to notes";
-                fg-color: root.fg;
-                clicked => { root.close(); }
-            }
-            if !root.is-checklist && !root.read-only && (root.body != "" || root.reading): PillButton {
-                y: (parent.height - self.height) / 2;
-                height: 34px;
-                text: root.reading ? "Edit note" : "Read note";
-                clicked => {
-                    if (root.reading) {
-                        root.reading = false;
-                        body-input.focus();
-                    } else { root.read-requested(); }
+            HorizontalLayout {
+                spacing: 6px;
+                back-to-notes := IconButton {
+                    y: (parent.height - self.height) / 2;
+                    size: 36px;
+                    radius: 8px;
+                    icon: Icons.back;
+                    label: "Back to notes";
+                    tip: "Back to notes (Esc)";
+                    fg-color: root.fg;
+                    clicked => { root.close(); }
+                }
+                if !root.is-checklist && !root.read-only && (root.body != "" || root.reading): PillButton {
+                    y: (parent.height - self.height) / 2;
+                    height: 34px;
+                    text: root.reading ? "Edit note" : "Read note";
+                    clicked => {
+                        root.menu-open = false;
+                        if (root.reading) {
+                            root.reading = false;
+                            body-input.focus();
+                        } else { root.read-requested(); }
+                    }
+                }
+                if !root.stacked && root.show-tools: HorizontalLayout {
+                    padding-left: 4px;
+                    FormatTools {
+                        y: (parent.height - self.height) / 2;
+                        text-mode: !root.is-checklist;
+                        fg: root.fg;
+                        divider: root.divider;
+                        bold => { root.format-bold(body-input.anchor-position-byte-offset, body-input.cursor-position-byte-offset); }
+                        italic => { root.format-italic(body-input.anchor-position-byte-offset, body-input.cursor-position-byte-offset); }
+                        link => { root.format-link(body-input.anchor-position-byte-offset, body-input.cursor-position-byte-offset); }
+                        bullet => { root.format-bullet(body-input.anchor-position-byte-offset, body-input.cursor-position-byte-offset); }
+                        checklist => { root.to-checklist(); }
+                        image => { root.add-image(); }
+                    }
+                }
+                Rectangle { horizontal-stretch: 1; }
+                if root.can-act && root.mode == View.notes: IconButton {
+                    y: (parent.height - self.height) / 2;
+                    size: 36px;
+                    radius: 8px;
+                    icon: Icons.notification;
+                    label: root.reminder-set ? "Change reminder" : "Set reminder";
+                    fg-color: root.fg;
+                    clicked => { root.open-reminder(); }
+                }
+                if root.can-act && !root.read-only: IconButton {
+                    y: (parent.height - self.height) / 2;
+                    size: 36px;
+                    radius: 8px;
+                    icon: Icons.palette;
+                    label: "Note options";
+                    tip: "Colour and labels";
+                    fg-color: root.fg;
+                    clicked => { root.open-options(); }
+                }
+                if root.can-act && root.mode == View.notes: IconButton {
+                    y: (parent.height - self.height) / 2;
+                    size: 36px;
+                    radius: 8px;
+                    icon: root.pinned ? Icons.pin-off : Icons.pin;
+                    label: root.pinned ? "Unpin" : "Pin";
+                    fg-color: root.fg;
+                    clicked => { root.toggle-pin(); }
+                }
+                if root.can-act && !root.read-only: IconButton {
+                    y: (parent.height - self.height) / 2;
+                    size: 36px;
+                    radius: 8px;
+                    icon: Icons.more-vert;
+                    label: "More note actions";
+                    tip: "More";
+                    fg-color: root.fg;
+                    clicked => { root.menu-open = !root.menu-open; }
+                }
+                if root.read-only: IconButton {
+                    y: (parent.height - self.height) / 2;
+                    size: 36px;
+                    radius: 8px;
+                    icon: Icons.restore;
+                    label: "Restore";
+                    fg-color: root.fg;
+                    clicked => { root.restore(); }
+                }
+                if root.read-only: IconButton {
+                    y: (parent.height - self.height) / 2;
+                    size: 36px;
+                    radius: 8px;
+                    icon: Icons.delete-forever;
+                    label: "Delete forever";
+                    fg-color: root.fg;
+                    clicked => { root.delete-forever(); }
                 }
             }
-            Rectangle { horizontal-stretch: 1; }
-            if root.mode != View.trash: IconButton {
-                y: (parent.height - self.height) / 2;
-                size: 36px;
-                radius: 8px;
-                icon: Icons.image;
-                label: "Add image";
-                fg-color: root.fg;
-                clicked => { root.add-image(); }
-            }
-            if root.can-act && root.mode == View.notes: IconButton {
-                y: (parent.height - self.height) / 2;
-                size: 36px;
-                radius: 8px;
-                icon: Icons.notification;
-                label: root.reminder-set ? "Change reminder" : "Set reminder";
-                fg-color: root.fg;
-                clicked => { root.open-reminder(); }
-            }
-            if root.can-act && root.mode != View.trash: IconButton {
-                y: (parent.height - self.height) / 2;
-                size: 36px;
-                radius: 8px;
-                icon: Icons.palette;
-                label: "Note options";
-                fg-color: root.fg;
-                clicked => { root.open-options(); }
-            }
-            if root.can-act && root.mode == View.notes: IconButton {
-                y: (parent.height - self.height) / 2;
-                size: 36px;
-                radius: 8px;
-                icon: root.pinned ? Icons.pin-off : Icons.pin;
-                label: root.pinned ? "Unpin" : "Pin";
-                fg-color: root.fg;
-                clicked => { root.toggle-pin(); }
-            }
-            if root.can-act && root.mode != View.trash: Rectangle {
-                y: (parent.height - self.height) / 2;
-                width: 1px;
-                height: 18px;
-                background: root.divider.transparentize(0.35);
-            }
-            if root.can-act && root.mode != View.trash: IconButton {
-                y: (parent.height - self.height) / 2;
-                size: 36px;
-                radius: 8px;
-                icon: root.mode == View.archive ? Icons.unarchive : Icons.archive;
-                label: root.mode == View.archive ? "Unarchive note" : "Archive note";
-                fg-color: root.fg;
-                clicked => { root.archive(); }
-            }
-            if root.can-act && root.mode != View.trash: IconButton {
-                y: (parent.height - self.height) / 2;
-                size: 36px;
-                radius: 8px;
-                icon: Icons.trash;
-                label: "Move to trash";
-                fg-color: root.fg;
-                clicked => { root.trash(); }
-            }
-            if root.mode == View.trash: IconButton {
-                y: (parent.height - self.height) / 2;
-                size: 36px;
-                radius: 8px;
-                icon: Icons.restore;
-                label: "Restore";
-                fg-color: root.fg;
-                clicked => { root.restore(); }
-            }
-            if root.mode == View.trash: IconButton {
-                y: (parent.height - self.height) / 2;
-                size: 36px;
-                radius: 8px;
-                icon: Icons.delete-forever;
-                label: "Delete forever";
-                fg-color: root.fg;
-                clicked => { root.delete-forever(); }
+            if root.stacked && root.show-tools: HorizontalLayout {
+                alignment: start;
+                padding-left: root.icon-inset;
+                FormatTools {
+                    text-mode: !root.is-checklist;
+                    fg: root.fg;
+                    divider: root.divider;
+                    bold => { root.format-bold(body-input.anchor-position-byte-offset, body-input.cursor-position-byte-offset); }
+                    italic => { root.format-italic(body-input.anchor-position-byte-offset, body-input.cursor-position-byte-offset); }
+                    link => { root.format-link(body-input.anchor-position-byte-offset, body-input.cursor-position-byte-offset); }
+                    bullet => { root.format-bullet(body-input.anchor-position-byte-offset, body-input.cursor-position-byte-offset); }
+                    checklist => { root.to-checklist(); }
+                    image => { root.add-image(); }
+                }
             }
         }
         Rectangle {
@@ -1564,13 +1732,22 @@ component NoteWorkspace inherits Rectangle {
             background: root.tinted ? (Theme.dark ? root.color-dark : root.color-light) : root.divider;
         }
 
+        // 2. Why the note cannot be edited, or how it came to be: wraps rather than clips.
         if root.read-only: Rectangle {
-            height: 40px;
             background: Theme.danger.transparentize(0.88);
-            Text {
-                text: "This note is in the trash. Restore it to edit.";
-                font-size: Type.body-small;
-                color: root.fg;
+            HorizontalLayout {
+                padding-top: 10px;
+                padding-bottom: 10px;
+                padding-left: root.document-inset;
+                padding-right: root.document-inset;
+                Text {
+                    text: "This note is in the trash. Restore it to edit.";
+                    font-size: Type.body-small;
+                    color: root.fg;
+                    wrap: word-wrap;
+                    accessible-role: text;
+                    accessible-label: self.text;
+                }
             }
         }
 
@@ -1578,9 +1755,10 @@ component NoteWorkspace inherits Rectangle {
         if root.conflict && !root.read-only: Rectangle {
             background: Theme.caution-fill.transparentize(0.84);
             HorizontalLayout {
-                padding: 10px;
-                padding-left: 40px;
-                padding-right: 40px;
+                padding-top: 8px;
+                padding-bottom: 8px;
+                padding-left: root.document-inset;
+                padding-right: root.document-inset;
                 spacing: 12px;
                 Text {
                     text: "This note was kept from a sync conflict so neither version was lost.";
@@ -1601,14 +1779,19 @@ component NoteWorkspace inherits Rectangle {
             }
         }
 
-        // Title, labels and body.
-        VerticalLayout {
-            padding-left: root.document-inset;
-            padding-right: root.document-inset;
-            padding-top: 24px;
-            padding-bottom: 12px;
-            spacing: 14px;
+        // 3. The document: title, labels, text and pictures scroll together, so a long title or a short
+        // window never squeezes the writing surface to a sliver.
+        doc-scroll := Flickable {
             vertical-stretch: 1;
+            content-height: max(self.height, doc.preferred-height);
+            doc := VerticalLayout {
+                width: doc-scroll.width;
+                height: max(doc-scroll.height, self.preferred-height);
+                padding-left: root.document-inset;
+                padding-right: root.document-inset;
+                padding-top: 24px;
+                padding-bottom: 32px;
+                spacing: 14px;
 
             Rectangle {
                 height: max(title-input.preferred-height, 40px);
@@ -1622,11 +1805,13 @@ component NoteWorkspace inherits Rectangle {
                 }
                 title-input := TextInput {
                     y: 0;
+                    width: parent.width;
                     text <=> root.title;
                     read-only: root.read-only || root.reading;
                     font-size: Type.editor-title;
                     font-weight: 600;
                     letter-spacing: -0.6px;
+                    line-height-factor: 1.1;
                     color: root.fg;
                     single-line: false;
                     wrap: word-wrap;
@@ -1643,110 +1828,14 @@ component NoteWorkspace inherits Rectangle {
                 }
             }
 
-            if root.labels.length > 0: HorizontalLayout {
-                spacing: 6px;
-                alignment: start;
+            // Labels wrap onto more lines instead of running off the window.
+            if root.labels.length > 0: FlexboxLayout {
+                spacing-horizontal: 6px;
+                spacing-vertical: 6px;
                 for name in root.labels: Chip { text: name; fg: root.fg-secondary; bg: root.chip-bg; }
             }
 
-            // Text mode: Markdown formatting controls, checklist switch, and picture attachment.
-            if !root.is-checklist && !root.read-only && !root.reading: HorizontalLayout {
-                alignment: start;
-                Rectangle {
-                    height: 38px;
-                    width: tools.preferred-width;
-                    border-radius: 10px;
-                    background: Theme.dark ? Theme.surface-variant : Theme.surface;
-                    border-width: 1px;
-                    border-color: root.divider.transparentize(0.25);
-                    drop-shadow-blur: 8px;
-                    drop-shadow-offset-y: 1px;
-                    drop-shadow-color: #00000014;
-                    tools := HorizontalLayout {
-                        padding: 3px;
-                        spacing: 2px;
-                        IconButton {
-                            size: 30px;
-                            radius: 7px;
-                            focus-on-click: false;
-                            fg-color: root.fg;
-                            icon: Icons.bold;
-                            label: "Bold";
-                            clicked => {
-                                root.format-bold(body-input.anchor-position-byte-offset, body-input.cursor-position-byte-offset);
-                            }
-                        }
-                        IconButton {
-                            size: 30px;
-                            radius: 7px;
-                            focus-on-click: false;
-                            fg-color: root.fg;
-                            icon: Icons.italic;
-                            label: "Italic";
-                            clicked => {
-                                root.format-italic(body-input.anchor-position-byte-offset, body-input.cursor-position-byte-offset);
-                            }
-                        }
-                        IconButton {
-                            size: 30px;
-                            radius: 7px;
-                            focus-on-click: false;
-                            fg-color: root.fg;
-                            icon: Icons.link;
-                            label: "Insert link";
-                            clicked => {
-                                root.format-link(body-input.anchor-position-byte-offset, body-input.cursor-position-byte-offset);
-                            }
-                        }
-                        Rectangle {
-                            y: (parent.height - self.height) / 2;
-                            width: 1px;
-                            height: 16px;
-                            background: root.divider.transparentize(0.25);
-                        }
-                        IconButton {
-                            size: 30px;
-                            radius: 7px;
-                            focus-on-click: false;
-                            fg-color: root.fg;
-                            icon: Icons.bullet-list;
-                            label: "Bullet list";
-                            clicked => {
-                                root.format-bullet(body-input.anchor-position-byte-offset, body-input.cursor-position-byte-offset);
-                            }
-                        }
-                        IconButton {
-                            size: 30px;
-                            radius: 7px;
-                            fg-color: root.fg;
-                            icon: Icons.checklist;
-                            label: "Make a checklist";
-                            clicked => { root.to-checklist(); }
-                        }
-                        Rectangle {
-                            y: (parent.height - self.height) / 2;
-                            width: 1px;
-                            height: 16px;
-                            background: root.divider.transparentize(0.25);
-                        }
-                        IconButton {
-                            size: 30px;
-                            radius: 7px;
-                            fg-color: root.fg;
-                            icon: Icons.image;
-                            label: "Add image from toolbar";
-                            clicked => { root.add-image(); }
-                        }
-                    }
-                }
-            }
-
-            if root.reading && !root.is-checklist: preview-scroll := ScrollView {
-                vertical-stretch: 1;
-                content-width: self.visible-width;
-                content-height: preview-column.preferred-height;
-                preview-column := VerticalLayout {
-                    width: preview-scroll.visible-width;
+            if root.reading && !root.is-checklist: preview-column := VerticalLayout {
                     spacing: 16px;
                     padding-bottom: 16px;
                     for block in root.preview: HorizontalLayout {
@@ -1772,7 +1861,7 @@ component NoteWorkspace inherits Rectangle {
                                     EditorPicture {
                                         picture: block.picture;
                                         count: root.picture-count;
-                                        width: min(preview-column.width, min(540px, max(100px, 280px * block.picture.aspect)));
+                                        width: min(root.width - 2 * root.document-inset, min(540px, max(100px, 280px * block.picture.aspect)));
                                         height: min(280px, self.width / max(0.01, block.picture.aspect));
                                         opened => { root.open-picture(block.picture.index); }
                                     }
@@ -1813,26 +1902,31 @@ component NoteWorkspace inherits Rectangle {
                         }
                     }
                 }
-            }
 
-            // Keep the input mounted when reading so its selection survives a mode change.
-            body-scroll := Flickable {
+            // Keep the input mounted when reading so its selection survives a mode change. It takes the
+            // rest of the window, so a click anywhere below the text lands in it.
+            body-box := Rectangle {
                 vertical-stretch: root.is-checklist || root.reading ? 0 : 1;
+                min-height: root.is-checklist || root.reading ? 0px : body-input.preferred-height;
                 max-height: root.is-checklist || root.reading ? 0px : 100000px;
                 visible: !root.is-checklist && !root.reading;
-                content-height: max(self.height, body-input.preferred-height + 24px);
                 if body-input.text == "": Text {
                     x: 0;
                     y: 0;
                     text: root.read-only ? "" : "Start writing…";
                     font-size: Type.editor-body;
+                    line-height-factor: 1.25;
                     color: root.fg-muted;
                 }
                 body-input := TextInput {
-                    width: body-scroll.width;
+                    x: 0;
+                    y: 0;
+                    width: parent.width;
+                    height: parent.height;
                     text <=> root.body;
                     read-only: root.read-only;
                     font-size: Type.editor-body;
+                    line-height-factor: 1.25;
                     color: root.fg;
                     single-line: false;
                     wrap: word-wrap;
@@ -1858,25 +1952,28 @@ component NoteWorkspace inherits Rectangle {
                                 return accept;
                             }
                         }
+                        if (event.text == Key.UpArrow && self.cursor-position-byte-offset == 0) {
+                            title-input.focus();
+                            return accept;
+                        }
                         reject
                     }
-                    // Keep the caret in view as the note grows past the sheet.
+                    // Keep the caret in view as the note grows past the window.
                     cursor-position-changed(position) => {
-                        if (position.y + 40px > body-scroll.height - body-scroll.content-y) {
-                            body-scroll.content-y = min(0px, body-scroll.height - position.y - 40px);
-                        } else if (position.y < -body-scroll.content-y) {
-                            body-scroll.content-y = -position.y;
+                        if (!self.has-focus) { return; }
+                        let top = body-box.y + position.y;
+                        let line = Type.editor-body * 1.6;
+                        if (top + line + 24px > doc-scroll.height - doc-scroll.content-y) {
+                            doc-scroll.content-y = min(0px, doc-scroll.height - top - line - 24px);
+                        } else if (top - 8px < -doc-scroll.content-y) {
+                            doc-scroll.content-y = min(0px, -(top - 8px));
                         }
                     }
                 }
             }
 
             // Checklist mode: unticked items first, as the web app sorts them.
-            if root.is-checklist: list-scroll := Flickable {
-                vertical-stretch: 1;
-                content-height: max(self.height, list.preferred-height + 24px);
-                list := VerticalLayout {
-                    width: list-scroll.width;
+            if root.is-checklist: list := VerticalLayout {
                     alignment: start;
                     spacing: 8px;
                     for row in root.rows: HorizontalLayout {
@@ -1950,7 +2047,7 @@ component NoteWorkspace inherits Rectangle {
                         }
                     }
                 }
-            }
+
             // Attachments follow the body and open in the full-window viewer.
             if root.pictures.length > 0: strip := Flickable {
                 property <bool> position-actions: !root.reading && !root.is-checklist && !root.read-only
@@ -1984,21 +2081,69 @@ component NoteWorkspace inherits Rectangle {
                     }
                 }
             }
+            }
         }
 
+        // 4. Status: whether the words are safe, and how many there are.
         Rectangle { height: 1px; background: root.divider.transparentize(0.45); }
         HorizontalLayout {
-            padding-top: 11px;
-            padding-bottom: 11px;
+            padding-top: 10px;
+            padding-bottom: 10px;
             padding-left: root.document-inset;
             padding-right: root.document-inset;
+            spacing: 12px;
             Text {
+                horizontal-stretch: 1;
                 text: root.footer;
                 font-size: Type.meta;
                 font-weight: 500;
                 color: root.fg-muted;
+                overflow: elide;
                 accessible-role: text;
                 accessible-label: "Save status";
+                accessible-description: root.footer;
+            }
+            if root.stats != "": Text {
+                text: root.stats;
+                font-size: Type.meta;
+                color: root.fg-muted;
+                accessible-role: text;
+                accessible-label: root.stats;
+            }
+        }
+    }
+
+    // The overflow menu: actions used less often, kept out of reach of a stray click.
+    if root.menu-open: Rectangle {
+        TouchArea { clicked => { root.menu-open = false; } }
+        Rectangle {
+            x: parent.width - self.width - root.document-inset + root.icon-inset;
+            y: 52px;
+            width: 220px;
+            height: menu-items.preferred-height;
+            border-radius: Theme.radius-md;
+            background: Theme.surface;
+            border-width: 1px;
+            border-color: Theme.outline;
+            drop-shadow-blur: 16px;
+            drop-shadow-offset-y: 4px;
+            drop-shadow-color: #00000033;
+            accessible-role: list;
+            accessible-label: "Note actions";
+            menu-items := VerticalLayout {
+                padding: 6px;
+                spacing: 2px;
+                MenuItem {
+                    icon: root.mode == View.archive ? Icons.unarchive : Icons.archive;
+                    text: root.mode == View.archive ? "Unarchive note" : "Archive note";
+                    clicked => { root.menu-open = false; root.archive(); }
+                }
+                MenuItem {
+                    icon: Icons.trash;
+                    text: "Move to trash";
+                    danger: true;
+                    clicked => { root.menu-open = false; root.trash(); }
+                }
             }
         }
     }
@@ -2120,6 +2265,9 @@ export component AppWindow inherits Window {
     in property <bool> editor-reminder-set;
     in property <bool> editor-saved-once;
     in property <string> editor-footer;
+    // Words or ticked items in the open note, for the status line.
+    in property <string> editor-stats;
+    in-out property <bool> editor-menu-open;
     in property <bool> editor-has-color;
     in property <color> editor-color-light;
     in property <color> editor-color-dark;
@@ -2380,6 +2528,8 @@ export component AppWindow inherits Window {
                     root.naming = false;
                 } else if (root.filters-open) {
                     root.filters-open = false;
+                } else if (root.editor-menu-open) {
+                    root.editor-menu-open = false;
                 } else if (root.editor-open) {
                     root.close-editor();
                 }
@@ -2875,6 +3025,8 @@ export component AppWindow inherits Window {
             pinned: root.editor-pinned;
             reminder-set: root.editor-reminder-set;
             footer: root.editor-footer;
+            stats: root.editor-stats;
+            menu-open <=> root.editor-menu-open;
             can-act: root.editor-saved-once;
             has-color: root.editor-has-color;
             color-light: root.editor-color-light;

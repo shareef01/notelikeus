@@ -1,6 +1,11 @@
 package com.aus.notelikeus.ui.editor.components
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -267,5 +272,40 @@ class EditorBottomBarTest {
             }
         }
         onNodeWithText("Saving…").assertExists()
+    }
+
+    /**
+     * With the formatting tools pinned in the bar, a 320dp phone still shows More and the save
+     * status in full: the tools row scrolls sideways instead of pushing More off the edge.
+     */
+    @Test
+    fun `pinned tools leave More and the status on screen at 320dp`() = runComposeUiTest {
+        setContent {
+            MaterialTheme {
+                Box(Modifier.width(320.dp)) {
+                    EditorBottomBar(
+                        timestamp = timestamp,
+                        onMoreClick = {},
+                        contentColor = Color.White,
+                        toolbar = {
+                            RichTextToolbar(
+                                onBoldClick = {},
+                                onItalicClick = {},
+                                onListClick = {},
+                                onChecklistClick = {},
+                                onLinkClick = {},
+                                onAddImageClick = {},
+                                contentColor = Color.White,
+                            )
+                        },
+                    )
+                }
+            }
+        }
+        val more = onNodeWithContentDescription("More options").assertExists().getBoundsInRoot()
+        assertTrue(more.right <= 320.dp, "More ends at ${more.right}, past the 320dp bar")
+        val bold = onNodeWithContentDescription("Bold").assertExists().getBoundsInRoot()
+        assertTrue(bold.left >= 0.dp && bold.right <= more.left, "Bold sits before More, on screen")
+        onNodeWithText("Not saved yet").assertExists()
     }
 }

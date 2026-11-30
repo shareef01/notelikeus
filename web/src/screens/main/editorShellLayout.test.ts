@@ -3,6 +3,8 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   FULLSCREEN_EDITOR_SHELL_CLASS,
+  editorShellClasses,
+  editorShellKind,
   editorWritingColumnClass,
 } from '@/screens/main/editorShellLayout';
 
@@ -13,10 +15,11 @@ const editorScreen = readFileSync(
   'utf8',
 );
 
-function fullscreenShellMarkup(): string {
-  const start = editorScreen.indexOf("if (editorLayout === 'fullscreen')");
+/** The single shell every layout renders through. */
+function shellMarkup(): string {
+  const start = editorScreen.indexOf('const editorShell = (children: ReactNode) => (');
   expect(start).toBeGreaterThan(-1);
-  return editorScreen.slice(start, start + 600);
+  return editorScreen.slice(start, start + 1400);
 }
 
 describe('editorWritingColumnClass', () => {
@@ -45,23 +48,40 @@ describe('fullscreen editor shell', () => {
   });
 
   it('is the note surface itself, with no backdrop showing through beside it', () => {
-    const shell = fullscreenShellMarkup();
-
-    expect(shell).toContain('FULLSCREEN_EDITOR_SHELL_CLASS');
-    expect(shell).toContain('style={surface}');
-    // A background token here would paint over the note colour at the edges, and a side border
-    // would draw the seam the old layout was criticised for.
-    expect(shell).not.toContain('background-rgb');
-    expect(shell).not.toContain('border-x');
+    expect(editorShellClasses('fullscreen').outer).toBe(FULLSCREEN_EDITOR_SHELL_CLASS);
+    expect(editorShellClasses('fullscreen').panel).not.toMatch(/max-w-|border-x|background-rgb/);
+    expect(shellMarkup()).toContain('style={surface}');
   });
 
   /** The dialog semantics the focus trap and the overlay keyboard handling depend on. */
-  it('keeps the dialog role, label, and panel ref on the shell', () => {
-    const shell = fullscreenShellMarkup();
+  it('keeps the dialog role, label, and panel refs on the shell', () => {
+    const shell = shellMarkup();
 
-    expect(shell).toContain('ref={overlayPanelRef}');
-    expect(shell).toContain('role="dialog"');
-    expect(shell).toContain('aria-modal="true"');
-    expect(shell).toContain('aria-label="Note editor"');
+    expect(shell).toContain('ref={setShellPanel}');
+    expect(shell).toContain("role={isDialogShell ? 'dialog' : undefined}");
+    expect(shell).toContain("aria-modal={isDialogShell ? 'true' : undefined}");
+    expect(shell).toContain("aria-label={isDialogShell ? 'Note editor' : undefined}");
+    expect(editorScreen).toContain("overlayPanelRef.current = shellKind === 'phone' || shellKind === 'fullscreen' ? node : null;");
+    expect(editorScreen).toContain("floatPanelRef.current = shellKind === 'float' ? node : null;");
+  });
+});
+
+describe('one editor frame for every layout', () => {
+  /**
+   * The regression: each layout returned its own element tree (and MainScreen mounted docked and
+   * overlay editors from different branches), so switching layout remounted the note and lost the
+   * caret, selection, scroll position and undo history.
+   */
+  it('renders a single shell rather than a tree per layout', () => {
+    expect(editorScreen).not.toContain("if (editorLayout === 'fullscreen') {");
+    expect(editorScreen).not.toContain("if (editorLayout === 'dock') {");
+    expect(editorScreen.match(/data-editor-surface=""/g)?.length).toBe(1);
+  });
+
+  it('maps phones to the phone frame and desktop layouts to their own', () => {
+    expect(editorShellKind('dock', false)).toBe('phone');
+    expect(editorShellKind('dock', true)).toBe('dock');
+    expect(editorShellKind('fullscreen', true)).toBe('fullscreen');
+    expect(editorShellKind('float', true)).toBe('float');
   });
 });
