@@ -1485,6 +1485,19 @@ impl NotesService {
     /// One full sync of the signed-in account. Progress made before a failure is kept on disk, so
     /// the next sync carries on from there.
     pub fn sync_now(&mut self) -> Result<SyncSummary, String> {
+        let result = self.sync_once();
+        if result.is_err() {
+            // A run can stop on any `?` part-way through: a token refresh that fails on the network,
+            // an attachments client that cannot be built. Whatever the cloud confirmed before that
+            // (revisions, cleared queue entries) is written now, not left in memory (SDI-05). The
+            // store is whichever account is open now: after a sign-out on an ended session it is the
+            // guest's, and that save is harmless. The run's own error message is kept.
+            let _ = self.store.save(&self.state);
+        }
+        result
+    }
+
+    fn sync_once(&mut self) -> Result<SyncSummary, String> {
         let config = self.config.clone().ok_or("Sync isn't set up in this build.")?;
         let auth = self.auth()?;
         let mut session = self.session.clone().ok_or("Sign in to sync.")?;
@@ -2605,6 +2618,99 @@ mod tests {
         assert_eq!(copy.images.len(), 1);
         assert_eq!(copy.images[0].placement, None, "an unplaced picture stays unplaced");
         assert_eq!(service.image_source().bytes(&copy.id, &copy.images[0].id).unwrap(), TINY_PNG);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    // ---- SDI-05: a sync that stops part-way keeps what the cloud already confirmed ------------------
+
+    /// A stand-in Supabase on 127.0.0.1: `pull_changes` is empty, the first `apply_note_change` is
+    /// applied (revision 7) and every later one answers 401, and the token refresh drops the
+    /// connection unanswered, as a network that went away would.
+    fn flaky_supabase() -> String {
+        use std::io::{BufRead, BufReader, Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            let mut applies = 0;
+            for stream in listener.incoming() {
+                let Ok(mut stream) = stream else { continue };
+                let mut reader = BufReader::new(stream.try_clone().unwrap());
+                let mut request_line = String::new();
+                if reader.read_line(&mut request_line).is_err() {
+                    continue;
+                }
+                let mut length = 0;
+                loop {
+                    let mut header = String::new();
+                    if reader.read_line(&mut header).is_err() || header.trim().is_empty() {
+                        break;
+                    }
+                    if let Some((name, value)) = header.split_once(':')
+                        && name.eq_ignore_ascii_case("content-length")
+                    {
+                        length = value.trim().parse().unwrap_or(0);
+                    }
+                }
+                let mut body = vec![0; length];
+                let _ = reader.read_exact(&mut body);
+                let path = request_line.split_whitespace().nth(1).unwrap_or_default().to_string();
+                let (status, reply) = if path.starts_with("/auth/v1/token") {
+                    continue; // Dropped without a reply.
+                } else if path == "/rest/v1/rpc/pull_changes" {
+                    ("200 OK", r#"{"changes":[],"has_more":false,"wipe_generation":0}"#.to_string())
+                } else if path == "/rest/v1/rpc/apply_note_change" {
+                    applies += 1;
+                    if applies == 1 {
+                        ("200 OK", r#"{"status":"applied","revision":7,"server_updated_at":7000}"#.to_string())
+                    } else {
+                        ("401 Unauthorized", r#"{"code":"PGRST301","message":"JWT expired"}"#.to_string())
+                    }
+                } else {
+                    ("404 Not Found", "{}".to_string())
+                };
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{reply}",
+                    reply.len()
+                );
+            }
+        });
+        url
+    }
+
+    #[test]
+    fn a_refresh_that_fails_mid_sync_keeps_the_confirmed_pushes_on_disk() {
+        let dir = root("refresh-network-error");
+        let config = SyncConfig {
+            url: flaky_supabase(),
+            publishable_key: "sb_publishable_local_test".into(),
+            captcha_page_url: None,
+            attachments_url: None,
+        };
+        let mut service = open_with(&dir, Some(config.clone()), Box::new(TestIds(1_000)));
+        let session = Session {
+            access_token: "expired-access".into(),
+            refresh_token: Some("refresh".into()),
+            user_id: "11111111-1111-4111-8111-111111111111".into(),
+            email: None,
+            expires_at_ms: i64::MAX / 2,
+        };
+        service.signed_in(session).unwrap();
+        let first = service.create("First", "confirmed by the cloud").unwrap();
+        let second = service.create("Second", "refused: the token expired").unwrap();
+
+        // The first push lands (revision 7); the second meets 401; the refresh fails on the network.
+        let error = service.sync_now().unwrap_err();
+        assert!(!error.contains("sign in again"), "a network failure keeps the session: {error}");
+        assert_eq!(service.state.revisions.get(&first.id), Some(&7));
+
+        // What a restart (or a crash now) would load: the confirmed push is not queued again.
+        drop(service);
+        let reopened = open_with(&dir, Some(config), Box::new(TestIds(2_000)));
+        assert!(reopened.account().signed_in);
+        assert_eq!(reopened.state.revisions.get(&first.id), Some(&7), "the cloud's revision is on disk");
+        assert!(!reopened.state.pending.contains_key(&first.id), "the confirmed push is not queued again");
+        assert!(reopened.state.pending.contains_key(&second.id), "the refused one still waits");
         std::fs::remove_dir_all(dir).unwrap();
     }
 }
