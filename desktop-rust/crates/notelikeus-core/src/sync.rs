@@ -152,6 +152,19 @@ pub fn edit_note(state: &mut LocalState, id: &str, now: i64, edit: impl FnOnce(&
     Ok(())
 }
 
+/// Takes `note` into `state` under its own id as a new, never-synced note queued for upload: a
+/// guest note moving into the account it was written before signing in to (SDI-06). Keeping the id
+/// makes a retry recognisable. Refused (false), changing nothing, when the id is already used here.
+pub fn adopt_new_note(state: &mut LocalState, note: Note) -> bool {
+    let key = note.id.clone();
+    if state.notes.contains_key(&key) || state.tombstones.contains_key(&key) || state.revisions.contains_key(&key) {
+        return false;
+    }
+    state.notes.insert(key.clone(), Note { server_updated_at: None, ..note });
+    mark_pending(state, &key);
+    true
+}
+
 /// A permanent delete. The row goes now; the tombstone remembers the revision it was made against, or
 /// its authored content digest when the revision was never known (AU-07).
 pub fn delete_note(state: &mut LocalState, id: &str, now: i64) -> Result<(), SyncError> {

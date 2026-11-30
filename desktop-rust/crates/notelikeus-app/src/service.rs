@@ -336,6 +336,8 @@ pub struct NotesService {
     last_synced_at: Option<i64>,
     last_error: Option<String>,
     account_generation: u64,
+    /// How many guest notes the last sign-in moved into the account, until the UI takes it.
+    adopted_guest_notes: usize,
 }
 
 /// `%APPDATA%\<folder>`, or `NLK_RUST_DATA_DIR` when set (tests, side-by-side runs). Each front end has
@@ -402,6 +404,7 @@ impl NotesService {
             last_synced_at: None,
             last_error,
             account_generation: 0,
+            adopted_guest_notes: 0,
         })
     }
 
@@ -1422,8 +1425,16 @@ impl NotesService {
     fn signed_in(&mut self, session: Session) -> Result<AccountView, String> {
         let owner = session.user_id.clone();
         let store = Store::open(&self.root, &owner, self.protector.as_ref()).map_err(|e| e.to_string())?;
-        let state = store.load().map_err(|e| e.to_string())?;
+        let mut state = store.load().map_err(|e| e.to_string())?;
+        // Signing in from the guest notes on screen takes them along, as the web and Android clients
+        // do (SDI-06). Only from guest mode: an account switch never hands one account's notes to another.
+        let from_guest = self.session.is_none() && self.state.owner_id == GUEST;
+        let adopted = if from_guest { self.copy_guest_notes_into(&store, &mut state) } else { Vec::new() };
         self.vault.save(&session).map_err(|e| format!("Could not save the sign-in: {e}"))?;
+        // Only once the account holds them (and the sign-in is saved) do they leave the guest notes.
+        let moved = adopted.iter().filter(|(_, new)| *new).count();
+        self.release_adopted_guest_notes(adopted.into_iter().map(|(id, _)| id).collect());
+        self.adopted_guest_notes = moved;
         self.store = store;
         self.state = state;
         self.session = Some(session);
@@ -1431,6 +1442,98 @@ impl NotesService {
         self.last_error = None;
         self.account_generation = self.account_generation.saturating_add(1);
         Ok(self.account())
+    }
+
+    /// How many guest notes the last sign-in moved into the account; reading it resets it.
+    pub fn take_adopted_guest_notes(&mut self) -> usize {
+        std::mem::take(&mut self.adopted_guest_notes)
+    }
+
+    /// Copies the guest notes on screen (`self.state`, the guest's) into `account`, with their
+    /// pictures and labels, and saves it. Returns each guest note the account now holds: `(id, true)`
+    /// for one copied now, `(id, false)` for one an interrupted earlier sign-in already copied (same
+    /// id, same words). A guest note whose id the account uses for different words, or whose picture
+    /// bytes cannot be read, stays a guest note: nothing is overwritten and nothing is lost. Any
+    /// failure to save leaves the account as it was and adopts nothing; the sign-in still goes ahead.
+    fn copy_guest_notes_into(&self, store: &Store, account: &mut LocalState) -> Vec<(String, bool)> {
+        if self.state.notes.is_empty() {
+            return Vec::new();
+        }
+        let (guest_blobs, account_blobs) = (self.store.blobs(), store.blobs());
+        let mut candidate = account.clone();
+        let mut adopted = Vec::new();
+        let mut staged = Vec::new();
+        'notes: for (id, note) in &self.state.notes {
+            match candidate.notes.get(id) {
+                Some(existing) if conflict::authored_content_equal(existing, note) => {
+                    adopted.push((id.clone(), false));
+                    continue;
+                }
+                Some(_) => continue,
+                None => {}
+            }
+            let mut images = Vec::new();
+            for image in self.state.attachments.get(id).into_iter().flatten() {
+                match guest_blobs.get(&image.id) {
+                    Ok(Some(bytes)) => {
+                        if account_blobs.put_pending(&image.id, &bytes).is_err() {
+                            continue 'notes;
+                        }
+                        staged.push(image.id.clone());
+                        images.push(Attachment { location: Location::Pending, ..image.clone() });
+                    }
+                    // Already gone here: there is nothing to carry, and the words still move.
+                    Ok(None) => {}
+                    Err(_) => continue 'notes,
+                }
+            }
+            if sync::adopt_new_note(&mut candidate, note.clone()) {
+                if !images.is_empty() {
+                    candidate.attachments.insert(id.clone(), images);
+                }
+                adopted.push((id.clone(), true));
+            }
+        }
+        for label in &self.state.label_registry {
+            if !candidate.label_registry.iter().any(|known| label_key(known) == label_key(label)) {
+                candidate.label_registry.push(label.clone());
+            }
+        }
+        if !adopted.iter().any(|(_, new)| *new) {
+            return adopted;
+        }
+        if store.save(&candidate).is_err() {
+            for image in staged {
+                let _ = account_blobs.remove(&image);
+            }
+            return Vec::new();
+        }
+        *account = candidate;
+        adopted
+    }
+
+    /// Removes notes the account now holds from the guest notes, with their picture bytes. If the
+    /// guest store cannot be written they simply stay there too, and the next sign-in from guest
+    /// recognises them as already copied.
+    fn release_adopted_guest_notes(&mut self, ids: Vec<String>) {
+        if ids.is_empty() {
+            return;
+        }
+        let mut guest = self.state.clone();
+        let mut images = Vec::new();
+        for id in &ids {
+            guest.notes.remove(id);
+            guest.pending.remove(id);
+            images.extend(guest.attachments.remove(id).into_iter().flatten().map(|a| a.id));
+        }
+        if self.store.save(&guest).is_err() {
+            return;
+        }
+        self.state = guest;
+        let blobs = self.store.blobs();
+        for image in images {
+            let _ = blobs.remove(&image);
+        }
     }
 
     /// Forgets the session and shows the guest notes. The account's notes stay sealed on disk.
@@ -2016,26 +2119,28 @@ mod tests {
         let mut laptop = open_with(&dir_a, Some(config.clone()), Box::new(TestIds(1_000_000)));
         laptop.create("written as a guest", "").unwrap();
         laptop.sign_in_with_password(&email, "a-long-test-password-1").unwrap();
-        assert!(laptop.list().is_empty(), "guest notes are not merged into the account");
+        assert_eq!(laptop.take_adopted_guest_notes(), 1, "the guest note moves into the account (SDI-06)");
         laptop.create("Groceries", "milk").unwrap();
-        assert_eq!(laptop.account().waiting, 1);
+        assert_eq!(laptop.account().waiting, 2);
         let summary = laptop.sync_now().unwrap();
-        assert_eq!(summary.uploaded, 1);
+        assert_eq!(summary.uploaded, 2);
         assert_eq!(laptop.account().waiting, 0);
 
         // Another install signs in to the same account and gets the note.
         let mut desktop = open_with(&dir_b, Some(config.clone()), Box::new(TestIds(9_000_000)));
         desktop.sign_in_with_password(&email, "a-long-test-password-1").unwrap();
         desktop.sync_now().unwrap();
-        assert_eq!(desktop.list().iter().map(|n| n.title.as_str()).collect::<Vec<_>>(), ["Groceries"]);
+        let mut titles: Vec<String> = desktop.list().into_iter().map(|n| n.title).collect();
+        titles.sort();
+        assert_eq!(titles, ["Groceries", "written as a guest"]);
 
         // The sign-in survives a restart; signing out brings the guest notes back.
         drop(laptop);
         let mut laptop = open_with(&dir_a, Some(config), Box::new(TestIds(2_000_000)));
         assert!(laptop.account().signed_in);
-        assert_eq!(laptop.list().len(), 1);
+        assert_eq!(laptop.list().len(), 2);
         laptop.sign_out().unwrap();
-        assert_eq!(laptop.list().iter().map(|n| n.title.as_str()).collect::<Vec<_>>(), ["written as a guest"]);
+        assert!(laptop.list().is_empty(), "the guest note now lives in the account, not twice");
 
         std::fs::remove_dir_all(dir_a).unwrap();
         std::fs::remove_dir_all(dir_b).unwrap();
@@ -2711,6 +2816,108 @@ mod tests {
         assert_eq!(reopened.state.revisions.get(&first.id), Some(&7), "the cloud's revision is on disk");
         assert!(!reopened.state.pending.contains_key(&first.id), "the confirmed push is not queued again");
         assert!(reopened.state.pending.contains_key(&second.id), "the refused one still waits");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    // ---- SDI-06: signing in from guest takes the guest notes along ---------------------------------
+
+    fn session_for(user: &str) -> Session {
+        Session {
+            access_token: "access".into(),
+            refresh_token: Some("refresh".into()),
+            user_id: user.into(),
+            email: None,
+            expires_at_ms: i64::MAX / 2,
+        }
+    }
+
+    const ALICE: &str = "aaaaaaaa-1111-4111-8111-111111111111";
+    const BOB: &str = "bbbbbbbb-2222-4222-8222-222222222222";
+
+    #[test]
+    fn signing_in_from_guest_moves_the_guest_notes_with_their_pictures_and_labels() {
+        let dir = root("adopt-guest");
+        let mut service = open(&dir);
+        let note = service.create("Packing", "passport").unwrap();
+        let image = service.add_image(&note.id, TINY_PNG).unwrap().images[0].id.clone();
+        service.create_label("Trip").unwrap();
+        service.set_note_label(&note.id, "Trip", true).unwrap();
+
+        service.signed_in(session_for(ALICE)).unwrap();
+        assert_eq!(service.take_adopted_guest_notes(), 1);
+        assert_eq!(service.take_adopted_guest_notes(), 0, "reading it resets it");
+        let adopted = service.note(&note.id).expect("the account holds the guest note, under its own id");
+        assert_eq!((adopted.title.as_str(), adopted.labels.clone()), ("Packing", vec!["Trip".to_string()]));
+        assert!(adopted.unsynced && service.account().waiting == 1, "queued to upload as a new note");
+        assert_eq!(service.state.pending[&note.id].base_revision, None);
+        assert_eq!(service.image_source().bytes(&note.id, &image).unwrap(), TINY_PNG, "the picture came too");
+        assert!(service.label_names().contains(&"Trip".to_string()));
+
+        // After a restart the account still has it, and the guest notes no longer do.
+        drop(service);
+        let mut service = open(&dir);
+        assert!(service.note(&note.id).is_some());
+        service.sign_out().unwrap();
+        assert!(service.list().is_empty(), "moved, not copied: it is not in two places");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_sign_in_interrupted_after_the_copy_does_not_duplicate_it() {
+        let dir = root("adopt-guest-retry");
+        let mut service = open(&dir);
+        let note = service.create("Packing", "passport").unwrap();
+        let guest_copy = service.state.notes[&note.id].clone();
+        service.signed_in(session_for(ALICE)).unwrap();
+        service.sign_out().unwrap();
+        // As if the app died after saving the account and before clearing the guest notes.
+        let before = service.state.clone();
+        service.state.notes.insert(note.id.clone(), guest_copy);
+        service.commit(before).unwrap();
+        assert_eq!(service.list().len(), 1);
+
+        service.signed_in(session_for(ALICE)).unwrap();
+        assert_eq!(service.take_adopted_guest_notes(), 0, "nothing new moved");
+        assert_eq!(service.list().len(), 1, "one note in the account, not two");
+        service.sign_out().unwrap();
+        assert!(service.list().is_empty(), "the left-behind guest copy is cleared");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_guest_note_whose_id_the_account_uses_differently_stays_a_guest_note() {
+        let dir = root("adopt-guest-collision");
+        let mut service = open(&dir);
+        let note = service.create("Packing", "passport").unwrap();
+        service.signed_in(session_for(ALICE)).unwrap();
+        service.update(&note.id, "Packing", "passport, tickets").unwrap(); // The account's own version now.
+        service.sign_out().unwrap();
+        let before = service.state.clone();
+        let mut other = Note::new(note.id.parse().unwrap(), 5);
+        other.title = "Shopping".into();
+        service.state.notes.insert(note.id.clone(), other);
+        service.commit(before).unwrap();
+
+        service.signed_in(session_for(ALICE)).unwrap();
+        assert_eq!(service.take_adopted_guest_notes(), 0);
+        assert_eq!(service.note(&note.id).unwrap().content, "passport, tickets", "never overwritten");
+        service.sign_out().unwrap();
+        assert_eq!(service.list().into_iter().map(|n| n.title).collect::<Vec<_>>(), ["Shopping"], "kept, not lost");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn switching_accounts_never_moves_one_accounts_notes_into_another() {
+        let dir = root("adopt-guest-switch");
+        let mut service = open(&dir);
+        service.signed_in(session_for(ALICE)).unwrap();
+        service.create("Alice's", "private").unwrap();
+        // Bob signs in without going through the guest notes (as a refresh that changed user would).
+        service.signed_in(session_for(BOB)).unwrap();
+        assert_eq!(service.take_adopted_guest_notes(), 0);
+        assert!(service.list().is_empty(), "Bob sees none of Alice's notes");
+        service.signed_in(session_for(ALICE)).unwrap();
+        assert_eq!(service.list().len(), 1, "and Alice still has hers");
         std::fs::remove_dir_all(dir).unwrap();
     }
 }
