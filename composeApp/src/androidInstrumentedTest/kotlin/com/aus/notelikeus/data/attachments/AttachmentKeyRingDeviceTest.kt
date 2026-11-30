@@ -56,6 +56,6 @@ class AttachmentKeyRingDeviceTest {
         val sealed = protector.seal(byteArrayOf(9, 8, 7), "pic".toByteArray())
         assertArrayEquals(byteArrayOf(9, 8, 7), protector.open(sealed, "pic".toByteArray()))
         assertEquals("one key, created on first use", 1, ring.keys().size)
-        assertTrue(KeyRingAttachmentBytesProtector.canInitialise(ring.keys().single()))
+        KeyRingAttachmentBytesProtector.probeKey(ring.keys().single())
     }
 }

@@ -1,6 +1,7 @@
 package com.aus.notelikeus.data.attachments
 
 import android.content.Context
+import android.security.keystore.KeyPermanentlyInvalidatedException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
 import okio.Path.Companion.toPath
@@ -17,6 +18,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import java.io.File
+import java.security.InvalidKeyException
+import java.security.KeyStoreException
+import java.util.concurrent.atomic.AtomicInteger
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.SecretKeySpec
@@ -38,8 +42,8 @@ private class FakeKeyRing(vararg initial: SecretKey, private val newKeysDead: Bo
         (if (newKeysDead) deadKey() else freshKey()).also { keys.add(0, it); added++ }
     }
 
-    override fun removeKey(key: SecretKey) {
-        synchronized(this) { if (keys.removeIf { it === key }) removed++ }
+    override fun removeKey(key: SecretKey): Boolean = synchronized(this) {
+        keys.removeIf { it === key }.also { if (it) removed++ }
     }
 
     companion object {
@@ -50,6 +54,8 @@ private class FakeKeyRing(vararg initial: SecretKey, private val newKeysDead: Bo
          * 7 bytes is not a legal AES length, so `Cipher.init` throws as an invalidated key does.
          */
         fun deadKey(): SecretKey = SecretKeySpec(ByteArray(7), "AES")
+
+        fun isDead(key: SecretKey): Boolean = key.encoded?.size == 7
     }
 }
 
@@ -60,8 +66,8 @@ private class FakeKeyRing(vararg initial: SecretKey, private val newKeysDead: Bo
  */
 private class RacyKeyRing(first: SecretKey) : AttachmentKeyRing {
     private val slots = java.util.TreeMap<Int, SecretKey>().apply { put(0, first) }
-    @Volatile var generated = 0
-        private set
+    private val generations = AtomicInteger()
+    val generated: Int get() = generations.get()
 
     override fun keys(): List<SecretKey> = synchronized(slots) { slots.descendingMap().values.toList() }
 
@@ -70,14 +76,41 @@ private class RacyKeyRing(first: SecretKey) : AttachmentKeyRing {
         Thread.sleep(100)
         val key = FakeKeyRing.freshKey()
         synchronized(slots) { slots[generation] = key }
-        generated++
+        generations.incrementAndGet()
         return key
     }
 
-    override fun removeKey(key: SecretKey) {
-        synchronized(slots) { slots.values.removeIf { it === key } }
-    }
+    override fun removeKey(key: SecretKey): Boolean = synchronized(slots) { slots.values.removeIf { it === key } }
 }
+
+/** What AndroidKeyStore throws for an invalidated key; the fakes' dead keys throw it too. */
+private fun deadKeyFailure() = KeyPermanentlyInvalidatedException("key permanently invalidated")
+
+/**
+ * A passing Keystore failure in the shape AndroidKeyStore reports it when a cipher cannot start: a
+ * plain [InvalidKeyException] around a [KeyStoreException], the same type an invalidated key does not use.
+ */
+private fun busyKeystore() = InvalidKeyException("Keystore operation failed", KeyStoreException("TOO_MANY_OPERATIONS"))
+
+/**
+ * A protector over [ring] whose dead keys ([FakeKeyRing.deadKey]) fail the way a real invalidated key
+ * does, with [KeyPermanentlyInvalidatedException], when sealing and when probed.
+ */
+private fun ringProtector(
+    ring: AttachmentKeyRing,
+    sealWith: (SecretKey, ByteArray, ByteArray) -> ByteArray = AttachmentBytesCodec::seal,
+    probe: (SecretKey) -> Unit = KeyRingAttachmentBytesProtector::probeKey,
+) = KeyRingAttachmentBytesProtector(
+    ring,
+    sealWith = { key, plaintext, aad ->
+        if (FakeKeyRing.isDead(key)) throw deadKeyFailure()
+        sealWith(key, plaintext, aad)
+    },
+    probe = { key ->
+        if (FakeKeyRing.isDead(key)) throw deadKeyFailure()
+        probe(key)
+    },
+)
 
 /** A JPEG start-of-image marker followed by some bytes, so "is this plaintext?" is easy to see. */
 private val JPEG = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte(), 1, 2, 3, 4, 5, 6, 7, 8)
@@ -136,7 +169,7 @@ class AndroidPictureSealingTest {
 
     @Test
     fun `a staged picture is ciphertext on disk, bound to its owner and id`() = runTest {
-        val protector = KeyRingAttachmentBytesProtector(FakeKeyRing(FakeKeyRing.freshKey()))
+        val protector = ringProtector(FakeKeyRing(FakeKeyRing.freshKey()))
         val store = stagingStore(protector)
         assertNotNull(store.stage("att-1", "owner-a", null, JPEG, "image/jpeg"))
 
@@ -152,7 +185,7 @@ class AndroidPictureSealingTest {
 
     @Test
     fun `a legacy file picture is ciphertext on disk and reads back through local storage`() {
-        val protector = KeyRingAttachmentBytesProtector(FakeKeyRing(FakeKeyRing.freshKey()))
+        val protector = ringProtector(FakeKeyRing(FakeKeyRing.freshKey()))
         val storage = AndroidAttachmentLocalStorage(context, protector)
 
         val path = storage.persistImageBytes(JPEG, "jpg")
@@ -167,7 +200,7 @@ class AndroidPictureSealingTest {
 
     @Test
     fun `guest adoption re-seals the picture under the account's identity`() = runTest {
-        val protector = KeyRingAttachmentBytesProtector(FakeKeyRing(FakeKeyRing.freshKey()))
+        val protector = ringProtector(FakeKeyRing(FakeKeyRing.freshKey()))
         val store = stagingStore(protector)
         store.stage("att-1", "guest", 7L, JPEG, "image/jpeg")
 
@@ -189,7 +222,7 @@ class AndroidPictureSealingTest {
     fun `a key that cannot encrypt is retired by adding a key, and older pictures still open`() {
         val old = FakeKeyRing.freshKey()
         val ring = FakeKeyRing(old)
-        val protector = KeyRingAttachmentBytesProtector(ring)
+        val protector = ringProtector(ring)
         val before = protector.seal(JPEG, "before.jpg".toByteArray())
 
         // The newest key dies, the way an invalidated Keystore key does: it exists, but fails.
@@ -206,12 +239,12 @@ class AndroidPictureSealingTest {
 
     @Test
     fun `a lost key leaves the sealed file untouched and new pictures still work`() = runTest {
-        val store = stagingStore(KeyRingAttachmentBytesProtector(FakeKeyRing(FakeKeyRing.freshKey())))
+        val store = stagingStore(ringProtector(FakeKeyRing(FakeKeyRing.freshKey())))
         store.stage("att-1", "owner-a", null, JPEG, "image/jpeg")
         val sealedBefore = stagedFile("owner-a", "att-1").readBytes()
 
         // The alias is gone (for example a Keystore wipe), so a new key is all there is.
-        val afterLoss = KeyRingAttachmentBytesProtector(FakeKeyRing(FakeKeyRing.freshKey()))
+        val afterLoss = ringProtector(FakeKeyRing(FakeKeyRing.freshKey()))
         val storeAfterLoss = stagingStore(afterLoss)
         assertNull(storeAfterLoss.readBytes("att-1", "owner-a"))
         AttachmentAtRestMigrator.migratePendingStagingRoot(staging, afterLoss)
@@ -227,7 +260,7 @@ class AndroidPictureSealingTest {
             *Array(KeyRingAttachmentBytesProtector.MAX_KEYS) { FakeKeyRing.deadKey() },
             newKeysDead = true,
         )
-        val store = stagingStore(KeyRingAttachmentBytesProtector(ring))
+        val store = stagingStore(ringProtector(ring))
 
         repeat(20) { i -> assertNull(store.stage("att-$i", "owner-a", null, JPEG, "image/jpeg")) }
         assertFalse(stagedFile("owner-a", "att-0").exists())
@@ -251,10 +284,13 @@ class AndroidPictureSealingTest {
         val ring = RacyKeyRing(dead)
         // Both callers must have tried the dead key before either may rotate: that is the race.
         val bothFailed = java.util.concurrent.CyclicBarrier(2)
-        val protector = KeyRingAttachmentBytesProtector(ring) { key, plaintext, aad ->
-            if (key === dead) bothFailed.await(5, java.util.concurrent.TimeUnit.SECONDS)
+        val protector = KeyRingAttachmentBytesProtector(ring, sealWith = { key, plaintext, aad ->
+            if (key === dead) {
+                bothFailed.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                throw deadKeyFailure()
+            }
             AttachmentBytesCodec.seal(key, plaintext, aad)
-        }
+        })
         val start = java.util.concurrent.CountDownLatch(1)
         val sealed = arrayOfNulls<ByteArray>(2)
         val threads = (0..1).map { i ->
@@ -277,16 +313,16 @@ class AndroidPictureSealingTest {
     }
 
     @Test
-    fun `a passing Keystore error refuses that picture but changes no key`() {
+    fun `a passing Keystore error, reported as InvalidKeyException, refuses that picture but changes no key`() {
         val ring = FakeKeyRing(FakeKeyRing.freshKey())
         var failNext = true
-        val protector = KeyRingAttachmentBytesProtector(ring) { key, plaintext, aad ->
+        val protector = ringProtector(ring, sealWith = { key, plaintext, aad ->
             if (failNext) {
                 failNext = false
-                throw java.security.ProviderException("Keystore busy")
+                throw busyKeystore()
             }
             AttachmentBytesCodec.seal(key, plaintext, aad)
-        }
+        })
 
         assertTrue(runCatching { protector.seal(JPEG, "a.jpg".toByteArray()) }.isFailure)
         assertEquals("no alias spent on a passing error", 0, ring.added)
@@ -298,7 +334,7 @@ class AndroidPictureSealingTest {
     @Test
     fun `a full ring of dead keys is pruned so new pictures work again`() {
         val ring = FakeKeyRing(*Array(KeyRingAttachmentBytesProtector.MAX_KEYS) { FakeKeyRing.deadKey() })
-        val protector = KeyRingAttachmentBytesProtector(ring)
+        val protector = ringProtector(ring)
 
         val sealed = protector.seal(JPEG, "a.jpg".toByteArray())
 
@@ -311,7 +347,7 @@ class AndroidPictureSealingTest {
     fun `pruning at the cap never removes a key that still opens pictures`() {
         val healthy = List(KeyRingAttachmentBytesProtector.MAX_KEYS - 1) { FakeKeyRing.freshKey() }
         val ring = FakeKeyRing(*healthy.toTypedArray())
-        val protector = KeyRingAttachmentBytesProtector(ring)
+        val protector = ringProtector(ring)
         val old = healthy.mapIndexed { i, key -> i to AttachmentBytesCodec.seal(key, JPEG, "old-$i".toByteArray()) }
         ring.keys.add(0, FakeKeyRing.deadKey())
 
@@ -320,6 +356,61 @@ class AndroidPictureSealingTest {
         assertEquals("only the dead key went", 1, ring.removed)
         assertArrayEquals(JPEG, protector.open(fresh, "new.jpg".toByteArray()))
         old.forEach { (i, bytes) -> assertArrayEquals(JPEG, protector.open(bytes, "old-$i".toByteArray())) }
+    }
+
+    @Test
+    fun `at the cap, a working key whose probe hits a passing Keystore error is kept`() {
+        val healthy = List(KeyRingAttachmentBytesProtector.MAX_KEYS - 1) { FakeKeyRing.freshKey() }
+        val busy = healthy[2]
+        val ring = FakeKeyRing(*healthy.toTypedArray())
+        val protector = ringProtector(ring, probe = { key ->
+            if (key === busy) throw busyKeystore()
+            KeyRingAttachmentBytesProtector.probeKey(key)
+        })
+        val sealedUnderBusy = AttachmentBytesCodec.seal(busy, JPEG, "busy.jpg".toByteArray())
+        ring.keys.add(0, FakeKeyRing.deadKey())
+
+        protector.seal(JPEG, "new.jpg".toByteArray())
+
+        assertEquals("only the dead key went", 1, ring.removed)
+        assertTrue("the busy key is still in the ring", ring.keys().any { it === busy })
+        assertArrayEquals(JPEG, protector.open(sealedUnderBusy, "busy.jpg".toByteArray()))
+    }
+
+    @Test
+    fun `a key that looks dead to only one of the two probes is kept`() {
+        val healthy = List(KeyRingAttachmentBytesProtector.MAX_KEYS - 1) { FakeKeyRing.freshKey() }
+        val flaky = healthy[0]
+        var flakyProbes = 0
+        val ring = FakeKeyRing(*healthy.toTypedArray())
+        val protector = ringProtector(ring, probe = { key ->
+            if (key === flaky && flakyProbes++ == 0) throw deadKeyFailure()
+            KeyRingAttachmentBytesProtector.probeKey(key)
+        })
+        ring.keys.add(0, FakeKeyRing.deadKey())
+
+        protector.seal(JPEG, "new.jpg".toByteArray())
+
+        assertEquals(1, ring.removed)
+        assertTrue(ring.keys().any { it === flaky })
+    }
+
+    @Test
+    fun `a full ring with no key proven dead refuses the picture and deletes nothing`() {
+        val ring = FakeKeyRing(*Array(KeyRingAttachmentBytesProtector.MAX_KEYS) { FakeKeyRing.freshKey() })
+        val newest = ring.keys().first()
+        // The newest key says "permanently invalid" when sealing but passes every probe: no proof.
+        val protector = KeyRingAttachmentBytesProtector(ring, sealWith = { key, plaintext, aad ->
+            if (key === newest) throw deadKeyFailure()
+            AttachmentBytesCodec.seal(key, plaintext, aad)
+        })
+
+        val failure = runCatching { protector.seal(JPEG, "a.jpg".toByteArray()) }.exceptionOrNull()
+
+        assertTrue(failure is IllegalStateException)
+        assertTrue(failure!!.message!!, failure.message!!.contains("no key is proven permanently dead"))
+        assertEquals(0, ring.removed)
+        assertEquals(0, ring.added)
     }
 
     // --- Migrating an existing install -------------------------------------------------------
@@ -339,7 +430,7 @@ class AndroidPictureSealingTest {
 
     @Test
     fun `an existing install migrates to ciphertext without losing a picture, and a rerun changes nothing`() = runTest {
-        val protector = KeyRingAttachmentBytesProtector(FakeKeyRing(FakeKeyRing.freshKey()))
+        val protector = ringProtector(FakeKeyRing(FakeKeyRing.freshKey()))
         attachments.mkdirs()
         val legacy = (1..3).associate { i -> "legacy-$i.jpg" to JPEG + byteArrayOf(i.toByte()) }
         legacy.forEach { (name, bytes) -> File(attachments, name).writeBytes(bytes) }
@@ -375,7 +466,7 @@ class AndroidPictureSealingTest {
     fun `a picture that cannot be sealed stays where it is, readable, and is sealed on a later start`() {
         attachments.mkdirs()
         val picture = File(attachments, "legacy.jpg").apply { writeBytes(JPEG) }
-        val broken = KeyRingAttachmentBytesProtector(
+        val broken = ringProtector(
             FakeKeyRing(*Array(KeyRingAttachmentBytesProtector.MAX_KEYS) { FakeKeyRing.deadKey() }, newKeysDead = true),
         )
 
@@ -385,7 +476,7 @@ class AndroidPictureSealingTest {
         assertFalse(File(context.filesDir, "attachments-quarantine").exists())
         assertArrayEquals(JPEG, AndroidAttachmentLocalStorage(context, broken).readBytes(fileStoragePath(picture.absolutePath)))
 
-        val healthy = KeyRingAttachmentBytesProtector(FakeKeyRing(FakeKeyRing.freshKey()))
+        val healthy = ringProtector(FakeKeyRing(FakeKeyRing.freshKey()))
         AttachmentAtRestMigrator.migrateAttachmentsRoot(attachments, healthy)
         assertTrue(AttachmentBytesCodec.looksSealed(picture.readBytes()))
         assertArrayEquals(JPEG, healthy.open(picture.readBytes(), picture.name.toByteArray()))
@@ -393,7 +484,7 @@ class AndroidPictureSealingTest {
 
     @Test
     fun `a crash after publishing the ciphertext does not leave the plaintext copy behind`() {
-        val protector = KeyRingAttachmentBytesProtector(FakeKeyRing(FakeKeyRing.freshKey()))
+        val protector = ringProtector(FakeKeyRing(FakeKeyRing.freshKey()))
         attachments.mkdirs()
         // Steps 1-3 done, step 4 (delete the backup) never ran.
         File(attachments, "legacy.jpg").writeBytes(protector.seal(JPEG, "legacy.jpg".toByteArray()))
@@ -407,7 +498,7 @@ class AndroidPictureSealingTest {
 
     @Test
     fun `a backup that differs from the published file is kept, never deleted`() {
-        val protector = KeyRingAttachmentBytesProtector(FakeKeyRing(FakeKeyRing.freshKey()))
+        val protector = ringProtector(FakeKeyRing(FakeKeyRing.freshKey()))
         attachments.mkdirs()
         File(attachments, "legacy.jpg").writeBytes(protector.seal(JPEG, "legacy.jpg".toByteArray()))
         val other = JPEG + byteArrayOf(42)
@@ -420,7 +511,7 @@ class AndroidPictureSealingTest {
 
     @Test
     fun `a crash before the swap started leaves no stray ciphertext`() {
-        val protector = KeyRingAttachmentBytesProtector(FakeKeyRing(FakeKeyRing.freshKey()))
+        val protector = ringProtector(FakeKeyRing(FakeKeyRing.freshKey()))
         attachments.mkdirs()
         val picture = File(attachments, "legacy.jpg").apply { writeBytes(JPEG) }
         val stray = File(attachments, "legacy.jpg${AttachmentAtRestMigrator.TEMP_SUFFIX}")
@@ -434,7 +525,7 @@ class AndroidPictureSealingTest {
 
     @Test
     fun `pictures an earlier version quarantined are brought back and sealed`() = runTest {
-        val protector = KeyRingAttachmentBytesProtector(FakeKeyRing(FakeKeyRing.freshKey()))
+        val protector = ringProtector(FakeKeyRing(FakeKeyRing.freshKey()))
         attachments.mkdirs()
         File(context.filesDir, "attachments-quarantine").apply { mkdirs() }
             .let { File(it, "legacy.jpg.1764000000000").writeBytes(JPEG) }
