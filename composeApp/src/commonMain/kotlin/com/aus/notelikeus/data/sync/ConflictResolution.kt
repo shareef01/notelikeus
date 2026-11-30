@@ -76,7 +76,13 @@ internal object ConflictResolution {
         )
 
         companion object {
-            fun of(note: Note) = NoteFlags(note.isPinned, note.color, note.isArchived, note.isTrashed, note.reminderTimestamp)
+            fun of(note: Note) = NoteFlags(
+                isPinned = note.isPinned,
+                color = note.color,
+                isArchived = note.isArchived,
+                isTrashed = note.isTrashed,
+                reminderTimestamp = note.reminderTimestamp,
+            )
         }
     }
 
@@ -105,7 +111,14 @@ internal object ConflictResolution {
                 if (parts.size != 7 || parts[0] != "b1") return null
                 val color = parts[3].toIntOrNull() ?: return null
                 val reminder = if (parts[6].isEmpty()) null else parts[6].toLongOrNull() ?: return null
-                return SyncedBase(parts[1], NoteFlags(parts[2] == "1", color, parts[4] == "1", parts[5] == "1", reminder))
+                val flags = NoteFlags(
+                    isPinned = parts[2] == "1",
+                    color = color,
+                    isArchived = parts[4] == "1",
+                    isTrashed = parts[5] == "1",
+                    reminderTimestamp = reminder,
+                )
+                return SyncedBase(parts[1], flags)
             }
         }
     }

@@ -1076,7 +1076,7 @@ class NoteSyncEngine(
                         when (commitLocally(commitToken) {
                             innerInsert(cloudNote)
                             syncStateStore.updateSyncedTimestamps(mapOf(noteId to cloudNote.timestamp))
-                            syncStateStore.updateSyncedBases(mapOf(noteId to ConflictResolution.SyncedBase.of(cloudNote).encode()))
+                            recordSyncedBase(noteId, cloudNote)
                         }) {
                             is LocalCommitResult.Applied -> changes++
                             // The dataset that authorised this download is gone, so the run stops: every
@@ -1097,7 +1097,8 @@ class NoteSyncEngine(
                         // changed them, each flag from the side that changed it (SDI-03). Without a
                         // base the older rule stands.
                         val base = syncedBases[noteId]?.let(ConflictResolution.SyncedBase::decode)
-                        val resolution = if (base != null && ConflictResolution.isLocallyEdited(localNote, syncedTimestamp)) {
+                        val unconfirmed = ConflictResolution.isLocallyEdited(localNote, syncedTimestamp)
+                        val resolution = if (base != null && unconfirmed) {
                             ConflictResolution.mergeWithCloud(localNote, cloudNote, base)
                         } else {
                             null
@@ -1129,7 +1130,7 @@ class NoteSyncEngine(
                                 innerUpdate(merged)
                                 // The confirmed version is the cloud's; a merge on top of it is an edit.
                                 syncStateStore.updateSyncedTimestamps(mapOf(noteId to cloudNote.timestamp))
-                                syncStateStore.updateSyncedBases(mapOf(noteId to ConflictResolution.SyncedBase.of(cloudNote).encode()))
+                                recordSyncedBase(noteId, cloudNote)
                             }) {
                                 is LocalCommitResult.Applied -> {
                                     changes++
@@ -1144,7 +1145,7 @@ class NoteSyncEngine(
                             // Identical already: record the baseline so a later edit is recognised.
                             when (commitLocally(commitToken) {
                                 syncStateStore.updateSyncedTimestamps(mapOf(noteId to localNote.timestamp))
-                                syncStateStore.updateSyncedBases(mapOf(noteId to ConflictResolution.SyncedBase.of(localNote).encode()))
+                                recordSyncedBase(noteId, localNote)
                             }) {
                                 is LocalCommitResult.Applied -> Unit
                                 LocalCommitResult.StaleGeneration -> return@runCatching changes
@@ -1632,6 +1633,19 @@ class NoteSyncEngine(
     private fun List<ChecklistItem>.checklistKey(): List<Triple<Int, Boolean, String>> =
         map { Triple(it.position, it.isChecked, it.text) }.sortedBy { it.first }
 
+    /** Records [note] as the version this device and the cloud agree [noteId] is (SDI-03). */
+    private fun recordSyncedBase(noteId: Long, note: Note) {
+        syncStateStore.updateSyncedBases(mapOf(noteId to ConflictResolution.SyncedBase.of(note).encode()))
+    }
+
+    /** [recordSyncedBase] for each uploaded note the server [accepted]. */
+    private fun recordUploadedBases(accepted: Set<Long>, uploaded: List<Note>) {
+        val bases = uploaded
+            .filter { note -> note.id in accepted }
+            .associate { note -> checkNotNull(note.id) to ConflictResolution.SyncedBase.of(note).encode() }
+        syncStateStore.updateSyncedBases(bases)
+    }
+
     private suspend fun putNote(
         note: Note,
         commitToken: LocalCommitToken,
@@ -1695,9 +1709,6 @@ class NoteSyncEngine(
         // extinct dataset, and the caller's remaining tail — hydration, staged reconciliation, attachment
         // GC, the prune, the sync-meta write — is all new work for that dataset.
         val uploadedTimestamps = syncedNotes.mapNotNull { note -> note.id?.let { it to note.timestamp } }.toMap()
-        val uploadedBases = syncedNotes.mapNotNull { note ->
-            note.id?.let { it to ConflictResolution.SyncedBase.of(note).encode() }
-        }.toMap()
         return commitLocally(commitToken) {
             for ((noteId, result) in results) {
                 if (result.serverUpdatedAt != null) {
@@ -1713,9 +1724,7 @@ class NoteSyncEngine(
                 results.keys.mapNotNull { id -> uploadedTimestamps[id]?.let { id to it } }.toMap(),
             )
             // And what was uploaded is the version both now agree on (SDI-03).
-            syncStateStore.updateSyncedBases(
-                results.keys.mapNotNull { id -> uploadedBases[id]?.let { id to it } }.toMap(),
-            )
+            recordUploadedBases(results.keys, syncedNotes)
             // [syncNotesAttachments] maps one-to-one, so index i of `notes` is the pre-upload
             // snapshot of `syncedNotes[i]`: the only way to tell "the sync dropped this attachment"
             // (it was in the payload and is now gone) from "the user added this during the upload"

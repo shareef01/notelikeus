@@ -213,7 +213,7 @@ class SyncScenariosContractTest {
         fun inCloud() = cloud.notes.values.map { row ->
             describe(
                 row.title, row.content, row.labels, row.checklistItems.map { Triple(it.position, it.isChecked, it.text) },
-                row.isArchived, row.color, row.isPinned,
+                Flags(row.isArchived, row.color, row.isPinned),
             )
         }.sorted()
     }
@@ -282,25 +282,20 @@ class SyncScenariosContractTest {
         )
 
         /** A note as the fixture writes it: `title: content #label… [x] item… !archived !color=N !pinned`. */
-        fun describe(
-            title: String,
-            content: String,
-            labels: List<String>,
-            items: List<Triple<Int, Boolean, String>>,
-            archived: Boolean,
-            color: Int,
-            pinned: Boolean,
-        ) =
+        /** The flags the fixture prints, in its order: archived, colour, pinned. */
+        data class Flags(val archived: Boolean, val color: Int, val pinned: Boolean)
+
+        fun describe(title: String, content: String, labels: List<String>, items: List<Triple<Int, Boolean, String>>, flags: Flags) =
             "$title: $content" +
                 labels.sorted().joinToString("") { " #$it" } +
                 items.sortedBy { it.first }.joinToString("") { (_, checked, text) -> if (checked) " [x] $text" else " [ ] $text" } +
-                (if (archived) " !archived" else "") +
-                (if (color != 0) " !color=$color" else "") +
-                (if (pinned) " !pinned" else "")
+                (if (flags.archived) " !archived" else "") +
+                (if (flags.color != 0) " !color=${flags.color}" else "") +
+                (if (flags.pinned) " !pinned" else "")
 
         fun describe(note: Note) = describe(
             note.title, note.content, note.labels.map { it.name }, note.checklist.map { Triple(it.position, it.isChecked, it.text) },
-            note.isArchived, note.color, note.isPinned,
+            Flags(note.isArchived, note.color, note.isPinned),
         )
     }
 }
