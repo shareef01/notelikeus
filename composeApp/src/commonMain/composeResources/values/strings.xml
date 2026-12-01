@@ -74,7 +74,10 @@
     <!-- Delete confirmation -->
     <string name="delete_note_title">Delete note?</string>
     <string name="delete_notes_title">Delete %1$d notes?</string>
-    <string name="delete_permanent_message">These notes will be permanently deleted.</string>
+    <plurals name="delete_permanent_message_count">
+        <item quantity="one">This note will be permanently deleted.</item>
+        <item quantity="other">These %1$d notes will be permanently deleted.</item>
+    </plurals>
     <string name="action_delete">Delete</string>
     <string name="action_move_to_trash">Move to trash</string>
     <string name="action_cancel">Cancel</string>
@@ -124,7 +127,10 @@
     <string name="empty_trash">Empty trash</string>
     <string name="empty_trash_subtitle">Deleted notes are removed permanently</string>
     <string name="empty_trash_title">Empty trash?</string>
-    <string name="empty_trash_message">All notes in trash will be permanently deleted.</string>
+    <plurals name="empty_trash_message_count">
+        <item quantity="one">1 note will be permanently deleted.</item>
+        <item quantity="other">%1$d notes will be permanently deleted.</item>
+    </plurals>
 
     <!-- Drawer -->
     <string name="drawer_tagline">Capture what matters</string>

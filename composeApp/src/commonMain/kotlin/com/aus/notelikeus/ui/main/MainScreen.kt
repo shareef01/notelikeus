@@ -793,6 +793,9 @@ fun MainScreen(
         showEmptyTrashConfirm = showEmptyTrashConfirm,
         showPermanentDeleteConfirm = showPermanentDeleteConfirm || swipedNoteToDelete != null,
         selectedCount = if (swipedNoteToDelete != null) 1 else state.selectedNotes.size,
+        // What Empty trash deletes: the notes on screen (NoteActionsController.emptyTrash), which a
+        // search in the trash narrows.
+        trashCount = state.notes.size,
         onCloudSignOutConfirmDismiss = { showCloudSignOutConfirm = false },
         onCloudSignOut = { deleteCloudData ->
             showCloudSignOutConfirm = false
