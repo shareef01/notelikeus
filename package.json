@@ -26,6 +26,6 @@
     "test:pages-bundle-secrets": "node --test web/scripts/bundleSecrets.test.mjs"
   },
   "devDependencies": {
-    "supabase": "^3.0.0"
+    "supabase": "^3.4.0"
   }
 }
