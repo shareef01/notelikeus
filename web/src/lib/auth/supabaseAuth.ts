@@ -185,10 +185,15 @@ export async function endDeletedAccountSessionSupabase(ownerId = useAuthStore.ge
   clearLocalUserData();
 }
 
+/**
+ * Signs this browser out. Local scope (SEC-07): the server still revokes this session's refresh
+ * token, but the account's sessions on the user's other devices stay signed in, as they do when
+ * Windows and Android sign out (SEC-01). supabase-js's default, `global`, signed every device out.
+ */
 export async function signOutSupabase(): Promise<void> {
   const scope = captureOwnerScope();
   clearGuestAdoptionIntent();
-  const { error } = await getSupabaseClient().auth.signOut();
+  const { error } = await getSupabaseClient().auth.signOut({ scope: 'local' });
   if (error) throw error;
   if (!scope.isActive() && (useAuthStore.getState().user || useAuthStore.getState().guestMode)) return;
   stopNotesRealtimeSync();
