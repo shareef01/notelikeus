@@ -33,6 +33,8 @@ const AUTOSAVE_AFTER: Duration = Duration::from_millis(400);
 const TOAST_FOR: Duration = Duration::from_secs(6);
 const CARD_LABELS: usize = 3;
 const CARD_ITEMS: usize = 6;
+/// Cards built per page of the grid (PERF-01): a few screens even at the compact density.
+const GRID_PAGE: usize = 200;
 
 /// The note in the editor: `id` is `None` until a draft's first save gives it one.
 #[derive(Default)]
@@ -102,6 +104,11 @@ pub struct Controller {
     pictures: pictures::PicturesState,
     /// While the grid is being built (a picture arriving then waits for it to finish).
     refreshing: Cell<bool>,
+    /// How many cards the grid builds (PERF-01). Every built card is a live Slint component that each
+    /// frame walks, so a 10,000-note library used to build 10,000 of them: about 32 ms a frame and
+    /// 200 MiB. The grid builds a page and grows as the user scrolls towards its end; a new filter,
+    /// view or sort starts again from one page.
+    grid_limit: Cell<usize>,
 }
 
 impl Drop for Controller {
@@ -295,6 +302,7 @@ impl Controller {
             account: account::AccountState::default(),
             pictures: pictures::PicturesState::default(),
             refreshing: Cell::new(false),
+            grid_limit: Cell::new(GRID_PAGE),
         });
         ui.set_swatches(model(
             palette::NOTE_COLORS
@@ -341,6 +349,7 @@ impl Controller {
         }
         wire!(on_new_note, |c| c.new_note());
         wire!(on_open_note, |c, id| c.open_note(&id));
+        wire!(on_show_more_notes, |c| c.show_more_notes());
         wire_ui!(on_editor_edited, |c| c.edited());
         wire!(on_close_editor, |c| c.close_editor());
         wire!(on_toggle_pin, |c| c.toggle_pin());
@@ -591,6 +600,7 @@ impl Controller {
         ui.set_sort_order(sort);
         self.settings.borrow_mut().sort_order = sort;
         self.save_current_settings();
+        self.grid_limit.set(GRID_PAGE);
         if self.jobs.holds_notes() {
             self.jobs.defer(Box::new(|c| c.refresh()));
         } else {
@@ -797,8 +807,27 @@ impl Controller {
                 })
                 .collect()
         };
+        // Only the first pages are built (see `grid_limit`). Pinned notes come first in the grid, so the
+        // limit takes them first; masonry places cards in order, so a longer page never moves a card
+        // that was already on screen.
+        let limit = self.grid_limit.get().max(GRID_PAGE);
+        let mut notes = found.notes;
         if filters.scope == NoteScope::Active {
-            let (pinned, others): (Vec<_>, Vec<_>) = found.notes.into_iter().partition(|n| n.is_pinned);
+            notes.sort_by_key(|n| !n.is_pinned);
+        }
+        let more = notes.len().saturating_sub(limit);
+        notes.truncate(limit);
+        ui.set_more_notes(more as i32);
+        let found_notes = notes;
+        // Only the pictures the grid and the open editor show keep their pixels (PERF-02).
+        let mut keep: HashSet<String> =
+            found_notes.iter().filter_map(|n| n.images.first().map(|image| image.id.clone())).collect();
+        if let Some(open) = self.editing_id().and_then(|id| self.svc().note(&id)) {
+            keep.extend(open.images.iter().map(|image| image.id.clone()));
+        }
+        self.pictures.keep_thumbnails(&keep);
+        if filters.scope == NoteScope::Active {
+            let (pinned, others): (Vec<_>, Vec<_>) = found_notes.into_iter().partition(|n| n.is_pinned);
             let has_pinned = !pinned.is_empty();
             let has_other = !others.is_empty();
             ui.set_has_pinned_section(has_pinned);
@@ -806,11 +835,11 @@ impl Controller {
             ui.set_pinned_columns(model(if has_pinned { make_cols(pinned) } else { Vec::new() }));
             ui.set_columns(model(if has_other { make_cols(others) } else { Vec::new() }));
         } else {
-            let has_other = !found.notes.is_empty();
+            let has_other = !found_notes.is_empty();
             ui.set_has_pinned_section(false);
             ui.set_has_other_section(has_other);
             ui.set_pinned_columns(model(Vec::new()));
-            ui.set_columns(model(if has_other { make_cols(found.notes) } else { Vec::new() }));
+            ui.set_columns(model(if has_other { make_cols(found_notes) } else { Vec::new() }));
         }
         ui.set_note_count(shown as i32);
         ui.set_searching(filters.has_active());
@@ -889,6 +918,17 @@ impl Controller {
             }
         }
         self.state.borrow_mut().filters = filters;
+        self.grid_limit.set(GRID_PAGE);
+        self.refresh();
+    }
+
+    /// The next page of cards, when the grid is scrolled near its end or "Show more notes" is chosen.
+    pub fn show_more_notes(&self) {
+        let Some(ui) = self.ui() else { return };
+        if ui.get_more_notes() <= 0 {
+            return;
+        }
+        self.grid_limit.set(self.grid_limit.get().saturating_add(GRID_PAGE));
         self.refresh();
     }
 

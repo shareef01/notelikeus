@@ -107,6 +107,8 @@ fn the_native_window_end_to_end() {
     diagnostics_dialog_and_non_leak_check();
     cloud_wipe_banner_and_modal_shortcut_gating();
     a_windows_contrast_theme_replaces_the_palette();
+    a_large_library_builds_the_grid_a_page_at_a_time();
+    only_the_pictures_on_screen_keep_their_pixels();
 }
 
 fn failed_local_write_keeps_the_note_open_until_it_can_be_saved() {
@@ -997,4 +999,63 @@ fn a_windows_contrast_theme_replaces_the_palette() {
     assert_eq!(theme.get_background(), light_background);
     assert!(theme.get_note_tint());
     std::fs::remove_dir_all(dir).unwrap();
+}
+
+/// PERF-01: a large library builds a page of cards, not one card per note, and grows as it is asked to.
+fn a_large_library_builds_the_grid_a_page_at_a_time() {
+    let dir = temp_dir("grid-pages");
+    {
+        let mut service =
+            NotesService::open(&dir, Box::new(PlaintextKeyProtectorForTests), Box::new(SystemIds), None).unwrap();
+        for i in 0..450 {
+            service.create(&format!("Note {i:03}"), "words").unwrap();
+        }
+        let oldest = service.list().last().unwrap().id.clone();
+        service.set_pinned(&oldest, true).unwrap();
+    }
+    let (ui, _controller) = open(&dir);
+    assert_eq!(ui.get_note_count(), 450, "the count is every match");
+    assert_eq!(all_cards(&ui).len(), 200, "one page of cards is built");
+    assert_eq!(ui.get_more_notes(), 250);
+    assert_eq!(card_titles(&ui)[0], "Note 000", "the pinned note is on the first page, first");
+
+    // The "Show more notes" button sits below the cards (out of the element search's view here), and
+    // scrolling near the end calls the same callback.
+    ui.invoke_show_more_notes();
+    assert_eq!(all_cards(&ui).len(), 400);
+    let first_page: Vec<_> = card_titles(&ui).into_iter().take(5).collect();
+    ui.invoke_show_more_notes();
+    assert_eq!(all_cards(&ui).len(), 450);
+    assert_eq!(ui.get_more_notes(), 0);
+    assert_eq!(card_titles(&ui).into_iter().take(5).collect::<Vec<_>>(), first_page, "a longer page moves nothing");
+
+    // A new search starts again from one page.
+    ui.invoke_query_edited("Note".into());
+    assert_eq!(all_cards(&ui).len(), 200);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// PERF-02: decoded thumbnails are kept for the cards that are built, not for every picture shown once.
+fn only_the_pictures_on_screen_keep_their_pixels() {
+    let dir = temp_dir("thumbnail-memory");
+    {
+        let mut service =
+            NotesService::open(&dir, Box::new(PlaintextKeyProtectorForTests), Box::new(SystemIds), None).unwrap();
+        let picture = png(64, 48);
+        for i in 0..230 {
+            let id = service.create(&format!("Picture {i:03}"), "").unwrap().id;
+            service.add_image(&id, &picture).unwrap();
+        }
+    }
+    let (ui, controller) = open(&dir);
+    assert_eq!(all_cards(&ui).len(), 200);
+    assert!(all_cards(&ui).iter().all(|card| card.has_cover && card.cover.ready), "every built card shows its picture");
+    assert_eq!(controller.decoded_thumbnails_for_tests(), 200);
+    ui.invoke_show_more_notes();
+    assert_eq!(controller.decoded_thumbnails_for_tests(), 230);
+    ui.invoke_query_edited("Picture 00".into());
+    let shown = all_cards(&ui).len();
+    assert!((10..30).contains(&shown), "{shown}");
+    assert_eq!(controller.decoded_thumbnails_for_tests(), shown, "pictures no longer on a built card are let go");
+    let _ = std::fs::remove_dir_all(&dir);
 }

@@ -5,7 +5,7 @@
 //! has not got yet is fetched from the attachments Worker and kept sealed for next time.
 
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use notelikeus_app::{ImageView, NoteView};
 use notelikeus_core::attachments::{MAX_ATTACHMENT_BYTES, PlacementBody, can_preview};
@@ -36,6 +36,13 @@ impl PicturesState {
         self.thumbnails.borrow_mut().clear();
         self.viewer.borrow_mut().take();
         self.dirty.set(false);
+    }
+
+    /// Drops the decoded pixels of every picture not in `keep` (PERF-02). A thumbnail is up to
+    /// 640x640 RGBA, about 1.2 MiB, and every one ever shown used to stay in memory: 200 picture notes
+    /// held about 240 MiB. Pictures still loading, and ones that failed, hold no pixels and stay.
+    pub(super) fn keep_thumbnails(&self, keep: &HashSet<String>) {
+        self.thumbnails.borrow_mut().retain(|id, pic| !matches!(pic, Pic::Ready(_)) || keep.contains(id));
     }
 
     pub(super) fn clear_transient_failures(&self) {
@@ -220,6 +227,12 @@ impl Controller {
     }
 
     /// Adds a picture to the open note (a draft is saved first, so it has somewhere to go).
+    /// How many decoded thumbnails are held in memory, for the tests of PERF-02.
+    #[doc(hidden)]
+    pub fn decoded_thumbnails_for_tests(&self) -> usize {
+        self.pictures.thumbnails.borrow().values().filter(|pic| matches!(pic, Pic::Ready(_))).count()
+    }
+
     pub fn add_image_bytes(&self, bytes: &[u8]) {
         let Some(ui) = self.ui() else { return };
         if self.save_editor(true).is_none() {

@@ -2173,6 +2173,8 @@ export component AppWindow inherits Window {
     in property <bool> has-pinned-section: false;
     in property <bool> has-other-section: false;
     in property <int> note-count;
+    /// How many more notes match than the grid has built (PERF-01): the grid builds a page at a time.
+    in property <int> more-notes: 0;
     in property <int> count-notes;
     in property <int> count-archive;
     in property <int> count-trash;
@@ -2387,6 +2389,8 @@ export component AppWindow inherits Window {
     callback background-done();
     callback new-note();
     callback open-note(string);
+    /// Builds the next page of cards.
+    callback show-more-notes();
     callback editor-edited();
     callback close-editor();
     pure callback render-preview(string, [Picture]) -> [DocumentBlock];
@@ -2901,6 +2905,23 @@ export component AppWindow inherits Window {
                                         clicked => { root.open-note(card.id); }
                                     }
                                 }
+                            }
+
+                            // The grid builds a page of cards at a time, so a large library does not keep
+                            // thousands of cards alive (PERF-01). Scrolling near the end builds the next
+                            // page; the button does it from the keyboard or a screen reader.
+                            if root.more-notes > 0: HorizontalLayout {
+                                alignment: center;
+                                PillButton {
+                                    text: "Show more notes (" + root.more-notes + ")";
+                                    label: "Show more notes, " + root.more-notes + " not shown yet";
+                                    clicked => { root.show-more-notes(); }
+                                }
+                            }
+                        }
+                        changed content-y => {
+                            if root.more-notes > 0 && -self.content-y + self.visible-height >= self.content-height - 1200px {
+                                root.show-more-notes();
                             }
                         }
                     }
