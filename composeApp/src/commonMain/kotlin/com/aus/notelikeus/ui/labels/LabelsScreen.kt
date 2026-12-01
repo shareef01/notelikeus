@@ -220,7 +220,7 @@ private fun DeleteLabelDialog(
 }
 
 @Composable
-private fun LabelListItem(
+internal fun LabelListItem(
     label: Label,
     noteCount: Int,
     onEditClick: () -> Unit,
@@ -253,11 +253,21 @@ private fun LabelListItem(
         },
         trailingContent = {
             Row {
+                // Named, so a screen reader moving between buttons hears which label each one is for
+                // rather than a list of identical "Delete" buttons (as the Windows app names them).
                 IconButton(onClick = onEditClick) {
-                    Icon(Icons.Default.Edit, contentDescription = stringResource(Res.string.rename_label), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Icon(
+                        Icons.Default.Edit,
+                        contentDescription = stringResource(Res.string.cd_rename_label_named, label.name),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
                 IconButton(onClick = onDeleteClick) {
-                    Icon(Icons.Default.Delete, contentDescription = stringResource(Res.string.cd_delete), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Icon(
+                        Icons.Default.Delete,
+                        contentDescription = stringResource(Res.string.cd_delete_label_named, label.name),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         },
