@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Extension, useEditor, useEditorState } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Placeholder from '@tiptap/extension-placeholder';
@@ -10,11 +10,24 @@ import { MAX_NOTE_CONTENT_CHARS } from '@/lib/backup/constants';
 import { parseNoteDocument, serializeNoteDocument } from '@/lib/text/richNoteDocument';
 import { inlineAttachmentWidgets } from '@/hooks/useInlineAttachmentWidgets';
 
+// The note text of a document, worked out once per document. Every keystroke used to serialize the
+// whole note twice, once for the length limit and again for onUpdate, and a long note paid for both.
+const serializedDocs = new WeakMap<Node, string>();
+
+function serializedNoteText(doc: Node): string {
+  let text = serializedDocs.get(doc);
+  if (text === undefined) {
+    text = serializeNoteDocument(doc.toJSON());
+    serializedDocs.set(doc, text);
+  }
+  return text;
+}
+
 const lengthLimit = Extension.create({
   name: 'noteLengthLimit',
   addProseMirrorPlugins() {
     return [new Plugin({ filterTransaction: transaction => {
-      if (!transaction.docChanged || serializeNoteDocument(transaction.doc.toJSON()).length <= MAX_NOTE_CONTENT_CHARS) return true;
+      if (!transaction.docChanged || serializedNoteText(transaction.doc).length <= MAX_NOTE_CONTENT_CHARS) return true;
       useToastStore.getState().show('This note is at the text limit. Shorten it or start another note.', 'error');
       return false;
     } })];
@@ -33,6 +46,9 @@ export function useRichNoteEditor(content: string, onChange: (text: string, edit
   const lastContent = useRef(content);
   const changeRef = useRef(onChange);
   changeRef.current = onChange;
+  // Only the first content seeds the editor; later content arrives through the effect below. Parsed
+  // once: as an inline argument it was parsed again on every render, which is every keystroke.
+  const [initialDoc] = useState(() => parseNoteDocument(content));
   const editor = useEditor({
     extensions: [Extension.create({
       name: 'conversionHistoryBoundary', priority: 1100,
@@ -47,7 +63,7 @@ export function useRichNoteEditor(content: string, onChange: (text: string, edit
       trailingNode: false,
       link: { openOnClick: false, autolink: false, isAllowedUri: url => /^(https?:|mailto:)/i.test(url) },
     }), Placeholder.configure({ placeholder: 'Start writing…' }), lengthLimit, inlineAttachmentWidgets],
-    content: parseNoteDocument(content),
+    content: initialDoc,
     shouldRerenderOnTransaction: false,
     editorProps: {
       // Keep the caret clear of the sticky formatting toolbar and floating footer.
@@ -56,7 +72,7 @@ export function useRichNoteEditor(content: string, onChange: (text: string, edit
       attributes: { role: 'textbox', 'aria-label': 'Note body', 'aria-multiline': 'true', spellcheck: 'true', class: 'rich-note-body', placeholder: 'Start writing…' },
     },
     onUpdate: ({ editor: current, transaction, appendedTransactions }) => {
-      const next = serializeNoteDocument(current.getJSON());
+      const next = serializedNoteText(current.state.doc);
       if (next === lastContent.current) return;
       lastContent.current = next;
       const mapping = new Mapping();
