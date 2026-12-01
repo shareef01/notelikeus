@@ -503,7 +503,7 @@ impl Controller {
         if !self.save_now() {
             return slint::CloseRequestResponse::KeepWindowShown;
         }
-        if !self.tray_available.get() || self.jobs.holds_notes() || !self.svc().has_pending_reminders() {
+        if !self.tray_available.get() || self.jobs.holds_notes() || !self.svc().has_pending_reminders(now_millis()) {
             self.cleanup_notifications();
             let _ = slint::quit_event_loop();
             return slint::CloseRequestResponse::HideWindow;

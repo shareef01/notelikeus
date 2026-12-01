@@ -423,8 +423,14 @@ impl NotesService {
         self.state.uploads_blocked_after_wipe
     }
 
-    pub fn has_pending_reminders(&self) -> bool {
-        self.state.notes.values().any(|n| !n.is_trashed && !n.is_archived && n.reminder_timestamp.is_some())
+    /// Whether a reminder in Notes is still to come after `now` (epoch millis), which is what keeps the
+    /// app in the tray when its window closes. A reminder stays on its note after it fires (the card
+    /// shows it as overdue), so one that is already due must not count, or the app would never exit.
+    pub fn has_pending_reminders(&self, now: i64) -> bool {
+        self.state
+            .notes
+            .values()
+            .any(|n| !n.is_trashed && !n.is_archived && n.reminder_timestamp.is_some_and(|at| at > now))
     }
 
     fn switch_to(&mut self, owner: &str) -> Result<(), String> {
@@ -1904,6 +1910,25 @@ mod tests {
     fn the_service_can_move_to_a_worker_thread() {
         fn is_send<T: Send>() {}
         is_send::<NotesService>();
+    }
+
+    /// Closing the window hides the app to the tray only while a reminder is still to come. A reminder
+    /// stays on its note after it fires, so an overdue one must not keep the app running for ever.
+    #[test]
+    fn only_a_reminder_still_to_come_keeps_the_app_in_the_tray() {
+        let dir = root("pending-reminders");
+        let mut service = open(&dir);
+        let note = service.create("Dentist", "call").unwrap();
+        assert!(!service.has_pending_reminders(5_000), "no reminder set");
+
+        service.set_reminder_timestamp(&note.id, 10_000).unwrap();
+        assert!(service.has_pending_reminders(5_000), "due later");
+        assert!(!service.has_pending_reminders(10_000), "due now: the timer delivers it, nothing is left to wait for");
+        assert!(!service.has_pending_reminders(20_000), "already fired and still on the note, shown as overdue");
+
+        service.set_archived(&note.id, true).unwrap();
+        assert!(!service.has_pending_reminders(5_000), "archived notes do not remind");
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     /// A real 1x1 PNG.
