@@ -19,8 +19,23 @@ class MainDialogsPermanentDeleteTest {
     private fun dialogs(
         show: Boolean = true,
         selectedCount: Int = 1,
-        emptyTrash: Boolean = false,
-        trashCount: Int = 0,
+        onConfirm: () -> Unit = {},
+        onDismiss: () -> Unit = {},
+    ): @Composable () -> Unit = dialogs(
+        DialogState(showPermanentDelete = show, selectedCount = selectedCount),
+        onConfirm,
+        onDismiss,
+    )
+
+    private data class DialogState(
+        val showPermanentDelete: Boolean = false,
+        val selectedCount: Int = 0,
+        val showEmptyTrash: Boolean = false,
+        val trashCount: Int = 0,
+    )
+
+    private fun dialogs(
+        state: DialogState,
         onConfirm: () -> Unit = {},
         onDismiss: () -> Unit = {},
     ): @Composable () -> Unit = {
@@ -28,10 +43,10 @@ class MainDialogsPermanentDeleteTest {
             MainDialogs(
                 showCloudSignOutConfirm = false,
                 showCloudRestoreConfirm = false,
-                showEmptyTrashConfirm = emptyTrash,
-                showPermanentDeleteConfirm = show,
-                selectedCount = selectedCount,
-                trashCount = trashCount,
+                showEmptyTrashConfirm = state.showEmptyTrash,
+                showPermanentDeleteConfirm = state.showPermanentDelete,
+                selectedCount = state.selectedCount,
+                trashCount = state.trashCount,
                 onCloudSignOutConfirmDismiss = {},
                 onCloudSignOut = {},
                 onCloudRestoreConfirmDismiss = {},
@@ -65,7 +80,7 @@ class MainDialogsPermanentDeleteTest {
 
     @Test
     fun `empty trash says how many notes it deletes`() = runComposeUiTest {
-        setContent(dialogs(show = false, emptyTrash = true, trashCount = 3))
+        setContent(dialogs(DialogState(showEmptyTrash = true, trashCount = 3)))
 
         onNodeWithText("Empty trash?").assertExists()
         onNodeWithText("3 notes will be permanently deleted.").assertExists()
