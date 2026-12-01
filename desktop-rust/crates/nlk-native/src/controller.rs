@@ -63,6 +63,7 @@ enum Confirm {
     RemoveImage(String, String),
     ImportBackup(PathBuf),
     DeleteCloudData,
+    DeleteLabel(String),
 }
 
 #[derive(Default)]
@@ -247,6 +248,15 @@ fn model<T: Clone + 'static>(items: Vec<T>) -> ModelRc<T> {
 }
 
 /// Labels sorted as the web app shows them: by name, ignoring case.
+/// The Delete label confirmation's body, in Android's `delete_label_message_count` wording.
+fn delete_label_body(name: &str, count: usize) -> String {
+    match count {
+        0 => format!("No notes carry “{name}”. Only the label is deleted."),
+        1 => format!("“{name}” will be removed from 1 note. The note itself is kept."),
+        n => format!("“{name}” will be removed from {n} notes. The notes themselves are kept."),
+    }
+}
+
 fn sorted_labels(labels: &[String]) -> Vec<String> {
     let mut labels = labels.to_vec();
     labels.sort_by_key(|l| label_key(l));
@@ -390,7 +400,7 @@ impl Controller {
         wire!(on_open_labels, |c| c.open_labels());
         wire!(on_labels_created, |c, name| c.labels_created(&name));
         wire!(on_label_renamed, |c, old, new| c.label_renamed(&old, &new));
-        wire!(on_label_deleted, |c, name| c.label_deleted(&name));
+        wire!(on_label_deleted, |c, name| c.ask_delete_label(&name));
         wire!(on_toast_acted, |c| c.undo());
         wire!(on_autosave_due, |c| c.save_now());
         wire_ui!(on_toast_expired, |c| c.toast_expired());
@@ -1682,6 +1692,7 @@ impl Controller {
             Some(Confirm::RemoveImage(note, image)) => self.remove_picture(&note, &image),
             Some(Confirm::ImportBackup(path)) => self.import_backup(&path),
             Some(Confirm::DeleteCloudData) => self.delete_cloud_data_confirmed(),
+            Some(Confirm::DeleteLabel(name)) => self.label_deleted(&name),
             None => {}
         }
     }
@@ -2000,13 +2011,21 @@ impl Controller {
         }
     }
 
+    /// Deleting a label edits every note that carries it, and there is no undo, so it is asked
+    /// first, with the count, as on Android.
+    pub fn ask_delete_label(&self, name: &str) {
+        let count = self.svc().label_note_count(name);
+        let body = delete_label_body(name, count);
+        self.ask("Delete label?", &body, "Delete", Confirm::DeleteLabel(name.to_string()));
+    }
+
     pub fn label_deleted(&self, name: &str) {
         let Some(ui) = self.ui() else { return };
         let deleted = self.svc().delete_label(name);
         match deleted {
             Ok(()) => {
                 self.labels_changed(&ui);
-                self.show_toast(&format!("Label \"{name}\" deleted"), None, None);
+                self.show_toast(&format!("Label “{name}” deleted"), None, None);
             }
             Err(message) => self.show_toast(&message, None, None),
         }

@@ -772,7 +772,12 @@ fn colours_and_labels() {
     assert!(ui.get_labels_open());
     ui.invoke_label_renamed("Home".into(), "House".into());
     assert_eq!(first_card(&ui).labels.iter().map(|l| l.to_string()).collect::<Vec<_>>(), ["House"]);
+    // Deleting edits every note that carries the label, so it is confirmed first, with the count.
     press(&ui, "Delete label House");
+    assert_eq!(ui.get_confirm_title(), "Delete label?");
+    assert_eq!(ui.get_confirm_body(), "“House” will be removed from 1 note. The note itself is kept.");
+    assert_eq!(first_card(&ui).labels.row_count(), 1, "nothing is deleted before the confirmation");
+    press(&ui, "Delete");
     assert_eq!(first_card(&ui).labels.row_count(), 0);
     assert_eq!(card_titles(&ui), ["Garden"]);
     ui.set_labels_open(false);
