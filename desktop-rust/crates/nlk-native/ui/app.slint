@@ -817,6 +817,8 @@ component Sidebar inherits Rectangle {
     callback saved-deleted(string);
     callback edit-labels();
     callback open-settings();
+    public function focus-edit-labels() { edit-labels-item.focus(); }
+    public function focus-settings() { settings-item.focus(); }
     width: root.collapsed ? 72px : Theme.sidebar-width;
     background: Theme.surface;
 
@@ -943,13 +945,13 @@ component Sidebar inherits Rectangle {
                 Rectangle { height: root.collapsed ? 10px : 18px; }
                 if !root.collapsed: HorizontalLayout { padding-left: 14px; SectionLabel { text: "MANAGE"; } }
                 if !root.collapsed: Rectangle { height: 6px; }
-                NavItem {
+                edit-labels-item := NavItem {
                     icon: Icons.label;
                     label: "Edit labels";
                     compact: root.collapsed;
                     clicked => { root.edit-labels(); }
                 }
-                NavItem {
+                settings-item := NavItem {
                     icon: Icons.settings;
                     label: "Settings";
                     compact: root.collapsed;
@@ -1264,11 +1266,54 @@ component Field inherits Rectangle {
     }
 }
 
+/// One edge of a focus trap: a 1px stop that hands the focus straight back into its dialog.
+///
+/// Slint 1.19 has no modal focus scope, so Tab walks the whole window, including the library behind
+/// the scrim. A dialog puts one of these before and one after its content: Tab past the last control,
+/// or Shift+Tab before the first, lands here and `wrap` puts the focus back inside.
+component TrapEdge inherits FocusScope {
+    callback wrap();
+    width: 1px;
+    height: 1px;
+    focus-gained => { root.wrap(); }
+}
+
+/// The focusable heading of a modal surface: where the focus starts, and where it wraps to.
+/// Not a Tab stop of its own, so Tab from it goes to the first control.
+component DialogHeading inherits FocusScope {
+    in property <string> text;
+    focus-on-tab-navigation: false;
+    focus-on-click: false;
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.text;
+    public function take-focus() { root.focus(); }
+    Text {
+        width: 100%;
+        height: 100%;
+        text: root.text;
+        font-size: Type.title;
+        font-weight: 700;
+        color: Theme.on-surface;
+        wrap: word-wrap;
+    }
+}
+
 /// A dialog card, centred over a scrim. Clicking the scrim does nothing: dialogs close by their buttons.
+///
+/// The focus moves to the heading when the dialog opens, stays inside it while it is open (see
+/// `TrapEdge`), and comes back to the heading when a confirmation drawn over it (`covered`) closes.
+/// Where the focus goes when the dialog itself closes is the window's job.
 component Dialog inherits Rectangle {
     in property <string> title;
     in property <length> card-width: 440px;
+    /// True while another dialog is drawn over this one (a confirmation).
+    in property <bool> covered: false;
+    /// False for a dialog that puts the focus on one of its own controls when it opens.
+    in property <bool> focus-heading-on-open: true;
     background: Theme.scrim;
+    public function focus-heading() { heading.take-focus(); }
+    init => { if (root.focus-heading-on-open) { heading.take-focus(); } }
+    changed covered => { if (!self.covered) { heading.take-focus(); } }
     TouchArea { }
     card := Rectangle {
         x: (parent.width - self.width) / 2;
@@ -1283,17 +1328,14 @@ component Dialog inherits Rectangle {
         drop-shadow-color: #00000066;
         accessible-role: groupbox;
         accessible-label: root.title;
+        TrapEdge { x: 0; y: 0; wrap => { heading.take-focus(); } }
         content := VerticalLayout {
             padding: 24px;
             spacing: 16px;
-            Text {
-                text: root.title;
-                font-size: Type.title;
-                font-weight: 700;
-                color: Theme.on-surface;
-            }
+            heading := DialogHeading { text: root.title; }
             @children
         }
+        TrapEdge { x: 0; y: 0; wrap => { heading.take-focus(); } }
     }
 }
 
@@ -2314,6 +2356,7 @@ export component AppWindow inherits Window {
         || root.settings-open || root.diagnostics-open || root.about-open || root.delete-account-open
         || root.link-dialog-open || root.confirm-title != "";
 
+    property <int> settings-from: 0;
     property <length> min-card-w: root.view-density == 2 ? 230px : Theme.card-min-width;
     // How many card columns fit; Rust lays the cards out into that many.
     out property <int> column-count: root.view-density == 1
@@ -2427,21 +2470,30 @@ export component AppWindow inherits Window {
     changed diagnostics-open => { if (!self.diagnostics-open) { keys.focus(); } }
     changed about-open => { if (!self.about-open) { keys.focus(); } }
     changed delete-account-open => { if (!self.delete-account-open) { keys.focus(); } }
-    changed settings-open => { if (!self.settings-open) { keys.focus(); } }
+    // Settings opens from the sidebar, the account button or Ctrl+, (`settings-from` 1, 2, 0).
+    changed settings-open => {
+        if (!self.settings-open) {
+            if (root.settings-from == 1) { sidebar.focus-settings(); }
+            else if (root.settings-from == 2) { account-button.focus(); }
+            else { keys.focus(); }
+            root.settings-from = 0;
+        }
+    }
     changed signin-open => { if (!self.signin-open) { keys.focus(); } }
     changed review-open => { if (!self.review-open) { keys.focus(); } }
     changed link-dialog-open => { if (!self.link-dialog-open) { keys.focus(); } }
     changed reminder-open => { if (!self.reminder-open) { keys.focus(); } }
     changed options-open => { if (!self.options-open) { keys.focus(); } }
-    changed labels-open => { if (!self.labels-open) { keys.focus(); } }
-    changed filters-open => { if (!self.filters-open) { keys.focus(); } }
+    changed labels-open => { if (!self.labels-open) { sidebar.focus-edit-labels(); } }
+    // Back to the control that opened it, so a keyboard user carries on where they were.
+    changed filters-open => { if (!self.filters-open) { filters-pill.focus-button(); } }
     changed viewer-open => {
         if (!self.viewer-open) {
             self.viewer-zoom-index = 0;
             keys.focus();
         }
     }
-    changed confirm-title => { if (self.confirm-title == "") { keys.focus(); } }
+    changed confirm-title => { if (self.confirm-title == "" && !self.labels-open) { keys.focus(); } }
 
     public function focus-search() {
         search.focus-search();
@@ -2460,6 +2512,13 @@ export component AppWindow inherits Window {
             }
             if (!root.any-modal-open && event.modifiers.control && (event.text == "k" || event.text == "K" || event.text == "f" || event.text == "F")) {
                 search.focus-search();
+                return accept;
+            }
+            // The toast's Undo, from the keyboard: the toast's button is not a Tab stop, and it goes
+            // in six seconds.
+            if (!root.any-modal-open && root.toast-action != "" && event.modifiers.control
+                && (event.text == "z" || event.text == "Z")) {
+                root.toast-acted();
                 return accept;
             }
             if (!root.any-modal-open && event.modifiers.control && event.text == ",") {
@@ -2514,8 +2573,11 @@ export component AppWindow inherits Window {
                 } else if (root.about-open) {
                     root.about-open = false;
                 } else if (root.delete-account-open) {
-                    root.delete-account-open = false;
-                    root.delete-account-confirmation = "";
+                    // As its Cancel button: not while the deletion is under way.
+                    if (!root.deleting-account) {
+                        root.delete-account-open = false;
+                        root.delete-account-confirmation = "";
+                    }
                 } else if (root.settings-open) {
                     root.settings-open = false;
                 } else if (root.reminder-open) {
@@ -2540,7 +2602,7 @@ export component AppWindow inherits Window {
 
         HorizontalLayout {
             visible: !root.editor-open && !root.settings-open;
-            Sidebar {
+            sidebar := Sidebar {
                 view: root.view;
                 library-current: root.library-current;
                 count-notes: root.count-notes;
@@ -2564,7 +2626,10 @@ export component AppWindow inherits Window {
                 saved-applied(name) => { root.saved-applied(name); }
                 saved-deleted(name) => { root.saved-deleted(name); }
                 edit-labels => { root.open-labels(); }
-                open-settings => { root.settings-requested(); }
+                open-settings => {
+                    root.settings-from = 1;
+                    root.settings-requested();
+                }
             }
 
             VerticalLayout {
@@ -2626,20 +2691,33 @@ export component AppWindow inherits Window {
                             }
                         }
                     }
-                    Rectangle {
+                    account-button := FocusScope {
                         y: (parent.height - self.height) / 2;
                         width: 40px;
                         height: 40px;
-                        border-radius: 20px;
-                        background: avatar-touch.has-hover ? Theme.hover : Theme.surface;
-                        border-width: 1px;
-                        border-color: Theme.outline.transparentize(0.28);
                         accessible-role: button;
                         accessible-label: root.account-mode == 1 ? "Sign in to sync" : "Open account and settings";
-                        accessible-action-default => {
-                            if (root.account-mode == 1) { root.signin-opened(); }
-                            else { root.settings-requested(); }
+                        accessible-action-default => { self.activate(); }
+                        function activate() {
+                            if (root.account-mode == 1) {
+                                root.signin-opened();
+                            } else {
+                                root.settings-from = 2;
+                                root.settings-requested();
+                            }
                         }
+                        key-pressed(event) => {
+                            if (event.text == Key.Space || event.text == Key.Return) {
+                                self.activate();
+                                return accept;
+                            }
+                            reject
+                        }
+                    Rectangle {
+                        border-radius: 20px;
+                        background: avatar-touch.has-hover ? Theme.hover : Theme.surface;
+                        border-width: account-button.has-focus ? 2px : 1px;
+                        border-color: account-button.has-focus ? Theme.accent : Theme.outline.transparentize(0.28);
                         Rectangle {
                             x: (parent.width - self.width) / 2;
                             y: (parent.height - self.height) / 2;
@@ -2669,10 +2747,11 @@ export component AppWindow inherits Window {
                         avatar-touch := TouchArea {
                             mouse-cursor: pointer;
                             clicked => {
-                                if (root.account-mode == 1) { root.signin-opened(); }
-                                else { root.settings-requested(); }
+                                account-button.focus();
+                                account-button.activate();
                             }
                         }
+                    }
                     }
                 }
 
@@ -2690,7 +2769,7 @@ export component AppWindow inherits Window {
                             padding-right: 24px;
                             spacing: 10px;
                             alignment: start;
-                            PillButton {
+                            filters-pill := PillButton {
                                 y: (parent.height - self.height) / 2;
                                 height: 32px;
                                 strong: root.filter-count > 0;
@@ -2808,10 +2887,13 @@ export component AppWindow inherits Window {
                 }
 
                 // The trash's banner, as the web app's.
+                // Padded and word-wrapped rather than a fixed 56px, so the sentence is not cut off when
+                // the notes area is narrow or the text is large.
                 if root.view == View.trash && root.count-trash > 0: Rectangle {
-                    height: 56px;
                     background: Theme.danger.transparentize(0.9);
                     HorizontalLayout {
+                        padding-top: 10px;
+                        padding-bottom: 10px;
                         padding-left: 24px;
                         padding-right: 24px;
                         spacing: 16px;
@@ -2820,7 +2902,10 @@ export component AppWindow inherits Window {
                             vertical-alignment: center;
                             font-size: Type.body-small;
                             color: Theme.on-surface;
+                            wrap: word-wrap;
                             horizontal-stretch: 1;
+                            accessible-role: text;
+                            accessible-label: self.text;
                         }
                         PillButton {
                             y: (parent.height - self.height) / 2;
@@ -3087,18 +3172,29 @@ export component AppWindow inherits Window {
             HorizontalLayout {
                 spacing: 8px;
                 alignment: start;
-                for swatch[index] in root.swatches: Rectangle {
+                // A FocusScope, so the colours can be picked from the keyboard (Tab, then Space or Enter).
+                for swatch[index] in root.swatches: swatch-scope := FocusScope {
                     width: 36px;
                     height: 36px;
-                    border-radius: 18px;
-                    background: swatch.none ? transparent : (Theme.dark ? swatch.dark : swatch.light);
-                    border-width: index == root.editor-color-index ? 2px : 1px;
-                    border-color: index == root.editor-color-index ? Theme.on-surface : (swatch-touch.has-hover ? Theme.on-surface-secondary : Theme.outline);
                     accessible-role: radio-button;
                     accessible-checkable: true;
                     accessible-checked: index == root.editor-color-index;
                     accessible-label: swatch.name;
                     accessible-action-default => { root.color-picked(index, Theme.dark); }
+                    key-pressed(event) => {
+                        if (event.text == Key.Space || event.text == Key.Return) {
+                            root.color-picked(index, Theme.dark);
+                            return accept;
+                        }
+                        reject
+                    }
+                Rectangle {
+                    border-radius: 18px;
+                    background: swatch.none ? transparent : (Theme.dark ? swatch.dark : swatch.light);
+                    border-width: swatch-scope.has-focus || index == root.editor-color-index ? 2px : 1px;
+                    border-color: swatch-scope.has-focus ? Theme.accent
+                        : index == root.editor-color-index ? Theme.on-surface
+                        : (swatch-touch.has-hover ? Theme.on-surface-secondary : Theme.outline);
                     if swatch.none: Path {
                         width: 22px;
                         height: 22px;
@@ -3116,8 +3212,12 @@ export component AppWindow inherits Window {
                     }
                     swatch-touch := TouchArea {
                         mouse-cursor: pointer;
-                        clicked => { root.color-picked(index, Theme.dark); }
+                        clicked => {
+                            swatch-scope.focus();
+                            root.color-picked(index, Theme.dark);
+                        }
                     }
+                }
                 }
             }
             Rectangle { height: 1px; background: Theme.outline.transparentize(0.45); }
@@ -3238,6 +3338,7 @@ export component AppWindow inherits Window {
         }
 
         if root.link-dialog-open: Dialog {
+            focus-heading-on-open: false;
             title: "Insert link";
             card-width: 440px;
             init => { link-label-field.focus-field(); }
@@ -3292,6 +3393,7 @@ export component AppWindow inherits Window {
                 accessible-role: groupbox;
                 accessible-label: "Filters";
                 TouchArea { }
+                TrapEdge { x: 0; y: 0; wrap => { filters-heading.take-focus(); } }
                 VerticalLayout {
                     HorizontalLayout {
                         padding: 16px;
@@ -3301,13 +3403,12 @@ export component AppWindow inherits Window {
                             y: (parent.height - self.height) / 2;
                             path: Icons.filter;
                         }
-                        Text {
+                        filters-heading := DialogHeading {
+                            y: (parent.height - self.height) / 2;
+                            height: self.preferred-height;
                             text: "Filters";
-                            vertical-alignment: center;
-                            font-size: Type.title;
-                            font-weight: 700;
-                            color: Theme.on-surface;
                             horizontal-stretch: 1;
+                            init => { self.take-focus(); }
                         }
                         IconButton {
                             icon: Icons.close;
@@ -3545,10 +3646,12 @@ export component AppWindow inherits Window {
                         }
                     }
                 }
+                TrapEdge { x: 0; y: 0; wrap => { filters-heading.take-focus(); } }
             }
         }
 
         if root.labels-open: Dialog {
+            covered: root.confirm-title != "";
             title: "Edit labels";
             card-width: 460px;
             HorizontalLayout {
@@ -3871,6 +3974,7 @@ export component AppWindow inherits Window {
                             ShortcutRow { label: "New note"; keys: "Ctrl N"; }
                             ShortcutRow { label: "Search notes"; keys: "Ctrl K"; }
                             ShortcutRow { label: "Open settings"; keys: "Ctrl ,"; }
+                            ShortcutRow { label: "Undo archive or trash"; keys: "Ctrl Z"; }
                             ShortcutRow { label: "Bold / Italic / Insert link"; keys: "Ctrl B / I / L"; }
                             ShortcutRow { label: "Toggle read mode"; keys: "Ctrl E"; }
                             ShortcutRow { label: "Save and close note"; keys: "Ctrl Enter"; }
@@ -3892,6 +3996,7 @@ export component AppWindow inherits Window {
 
         // 5. Sub-sheets & modal workflows above Settings
         if root.signin-open: Dialog {
+            focus-heading-on-open: false;
             title: root.signin-step == 2 ? "Enter your code" : "Sign in to Notelikeus";
             card-width: 440px;
             if root.signin-step == 0: Text {
@@ -4003,14 +4108,13 @@ export component AppWindow inherits Window {
                 drop-shadow-color: #00000066;
                 accessible-role: groupbox;
                 accessible-label: "This note changed on two devices";
+                TrapEdge { x: 0; y: 0; wrap => { review-heading.take-focus(); } }
                 review-layout := VerticalLayout {
                     padding: 24px;
                     spacing: 12px;
-                    Text {
+                    review-heading := DialogHeading {
                         text: "This note changed on two devices";
-                        font-size: Type.title;
-                        font-weight: 700;
-                        color: Theme.on-surface;
+                        init => { self.take-focus(); }
                     }
                     Text {
                         text: "Nothing was lost. Pick what to keep. A version you don't keep goes to the trash, where you can still restore it.";
@@ -4097,10 +4201,12 @@ export component AppWindow inherits Window {
                         }
                     }
                 }
+                TrapEdge { x: 0; y: 0; wrap => { review-heading.take-focus(); } }
             }
         }
 
         if root.diagnostics-open: Dialog {
+            focus-heading-on-open: false;
             title: "Diagnostics";
             card-width: 620px;
             init => { diagnostics-export.focus-button(); }
@@ -4137,6 +4243,7 @@ export component AppWindow inherits Window {
         }
 
         if root.about-open: Dialog {
+            focus-heading-on-open: false;
             title: "About Notelikeus";
             card-width: 460px;
             init => { about-done.focus-button(); }
@@ -4388,6 +4495,7 @@ export component AppWindow inherits Window {
 
         // 7. Confirmation modal above all sheets & dialogs
         if root.confirm-title != "": Dialog {
+            focus-heading-on-open: false;
             title: root.confirm-title;
             init => { confirm-cancel.focus-button(); }
             Text {
@@ -4416,7 +4524,8 @@ export component AppWindow inherits Window {
         if root.toast-text != "": Rectangle {
             x: (parent.width - self.width) / 2;
             y: parent.height - self.height - (root.editor-open ? 64px : 32px);
-            width: toast-row.preferred-width;
+            // Never wider than the window: a long label name used to push the toast past both edges.
+            width: min(toast-row.preferred-width, parent.width - 48px);
             height: 44px;
             border-radius: 12px;
             background: Theme.on-surface;
@@ -4424,7 +4533,7 @@ export component AppWindow inherits Window {
             drop-shadow-offset-y: 4px;
             drop-shadow-color: #00000048;
             accessible-role: text;
-            accessible-label: root.toast-text;
+            accessible-label: root.toast-action == "" ? root.toast-text : root.toast-text + ". " + root.toast-action + " with Ctrl+Z";
             toast-row := HorizontalLayout {
                 padding-left: 18px;
                 padding-right: root.toast-action == "" ? 18px : 8px;
@@ -4434,6 +4543,8 @@ export component AppWindow inherits Window {
                     vertical-alignment: center;
                     font-size: Type.body;
                     color: Theme.background;
+                    overflow: elide;
+                    horizontal-stretch: 1;
                 }
                 if root.toast-action != "": Rectangle {
                     y: (parent.height - self.height) / 2;

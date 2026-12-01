@@ -4203,6 +4203,7 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "i-slint-backend-testing",
+ "i-slint-core",
  "image",
  "notelikeus-app",
  "notelikeus-core",

@@ -1097,6 +1097,13 @@ impl NotesService {
         self.commit(before)
     }
 
+    /// How many notes carry a label (any case), counting archived and trashed ones: the notes
+    /// `delete_label` would edit.
+    pub fn label_note_count(&self, name: &str) -> usize {
+        let key = label_key(name);
+        self.state.notes.values().filter(|n| n.labels.iter().any(|l| label_key(l) == key)).count()
+    }
+
     /// Deletes a label: off every note (each syncs) and out of the registry. The notes stay.
     pub fn delete_label(&mut self, name: &str) -> Result<(), String> {
         let key = label_key(name);

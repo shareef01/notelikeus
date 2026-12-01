@@ -35,5 +35,7 @@ slint-build = "=1.19.0"
 [dev-dependencies]
 # renderer-software: tests/screens.rs draws the real window headlessly (Window::take_snapshot).
 i-slint-backend-testing = { version = "=1.19.0", features = ["renderer-software"] }
+# tests/library_screens.rs reads which item has the keyboard focus (WindowInner::focus_item).
+i-slint-core = "=1.19.0"
 ureq.workspace = true
 serde_json.workspace = true
