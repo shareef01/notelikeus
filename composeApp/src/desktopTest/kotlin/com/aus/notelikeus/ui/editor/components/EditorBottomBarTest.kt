@@ -308,4 +308,54 @@ class EditorBottomBarTest {
         assertTrue(bold.left >= 0.dp && bold.right <= more.left, "Bold sits before More, on screen")
         onNodeWithText("Not saved yet").assertExists()
     }
+
+    private val tools: @androidx.compose.runtime.Composable () -> Unit = {
+        RichTextToolbar(
+            onBoldClick = {},
+            onItalicClick = {},
+            onListClick = {},
+            onChecklistClick = {},
+            onLinkClick = {},
+            contentColor = Color.White,
+        )
+    }
+
+    /** EDIT-A1: in a window too short for it, the status line gives its height to the note. */
+    @Test
+    fun `a hidden status line keeps the tools and More`() = runComposeUiTest {
+        setContent {
+            MaterialTheme {
+                EditorBottomBar(
+                    timestamp = timestamp,
+                    onMoreClick = {},
+                    contentColor = Color.White,
+                    toolbar = tools,
+                    showStatus = false,
+                )
+            }
+        }
+        onNodeWithText("Not saved yet").assertDoesNotExist()
+        onNodeWithContentDescription("Bold").assertExists()
+        onNodeWithContentDescription("More options").assertExists()
+    }
+
+    @Test
+    fun `a failed save shows its retry even with the status line hidden`() = runComposeUiTest {
+        var retried = false
+        setContent {
+            MaterialTheme {
+                EditorBottomBar(
+                    timestamp = timestamp,
+                    saveFailed = true,
+                    onRetrySave = { retried = true },
+                    onMoreClick = {},
+                    contentColor = Color.White,
+                    toolbar = tools,
+                    showStatus = false,
+                )
+            }
+        }
+        onNodeWithText("Tap to retry").performClick()
+        assertTrue(retried)
+    }
 }

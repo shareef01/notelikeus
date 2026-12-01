@@ -42,6 +42,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.toArgb
@@ -92,6 +93,23 @@ private val EditorBodyMinHeight = 280.dp
 
 /** Readable measure for large screens; content centers inside the note-colored surface. */
 private val EditorContentMaxWidth = Size.readingMeasure
+
+/**
+ * Below this much window height above the keyboard, the top bar and the status line give way to the
+ * text. The editor's fixed parts (top bar, status line, tool row, padding and system bars) take
+ * about 230dp before any line of the note; this leaves room for a few lines on top of that.
+ */
+internal val EditorChromeMinRoomAboveKeyboard = 340.dp
+
+/**
+ * Whether the editor drops its top bar and status line to keep the note visible (EDIT-A1).
+ *
+ * A phone in landscape is about 410dp tall and the keyboard takes about 260dp of it, which left the
+ * body no height at all: the caret and the typed text were off screen. Back stays on the system
+ * gesture and More stays on the tool row, and hiding the keyboard brings both bars back.
+ */
+internal fun collapseEditorChrome(keyboardUp: Boolean, roomAboveKeyboard: Dp): Boolean =
+    keyboardUp && roomAboveKeyboard < EditorChromeMinRoomAboveKeyboard
 
 @OptIn(
     ExperimentalMaterial3Api::class,
@@ -144,8 +162,15 @@ fun EditorScreen(
             state.attachments.filterNot { it.id in inlineIds }
         }
     }
-    val compactBody = !AppConfig.isDesktop &&
-        (state.attachments.isNotEmpty() || WindowInsets.ime.getBottom(LocalDensity.current) > 0)
+    val density = LocalDensity.current
+    val imeBottom = WindowInsets.ime.getBottom(density)
+    val keyboardUp = !AppConfig.isDesktop && imeBottom > 0
+    val compactBody = !AppConfig.isDesktop && (state.attachments.isNotEmpty() || keyboardUp)
+    val windowHeightPx = LocalWindowInfo.current.containerSize.height
+    val collapseChrome = collapseEditorChrome(
+        keyboardUp = keyboardUp,
+        roomAboveKeyboard = with(density) { (windowHeightPx - imeBottom).coerceAtLeast(0).toDp() },
+    )
     // Saveable, so rotating the phone does not close a dialog the user is half way through:
     // the activity is recreated on a configuration change and plain remember starts over (U-23).
     var showBottomSheet by rememberSaveable { mutableStateOf(false) }
@@ -349,7 +374,7 @@ fun EditorScreen(
             contentColor = contentColor,
             snackbarHost = { AppSnackbar(hostState = snackbarHostState) },
             topBar = {
-                CenterAlignedTopAppBar(
+                if (!collapseChrome) CenterAlignedTopAppBar(
                     colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
                         containerColor = Color.Transparent,
                         titleContentColor = contentColor,
@@ -452,6 +477,7 @@ fun EditorScreen(
                     onRetrySave = { viewModel.saveNote() },
                     onMoreClick = { showBottomSheet = true },
                     contentColor = contentColor,
+                    showStatus = !collapseChrome,
                     // Pinned in the bar (above the keyboard) rather than in the scrolling text, so
                     // formatting is in reach at the end of a long note, not only at its top.
                     // Hidden while reading, as the in-text toolbar was.
@@ -505,7 +531,7 @@ fun EditorScreen(
                         .verticalScroll(editorScroll)
                         .padding(
                             horizontal = EditorHorizontalPadding,
-                            vertical = EditorVerticalPadding
+                            vertical = if (collapseChrome) Spacing.sm else EditorVerticalPadding
                         )
                 ) {
                     BasicTextField(

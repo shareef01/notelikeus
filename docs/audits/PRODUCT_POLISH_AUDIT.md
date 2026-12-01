@@ -93,7 +93,7 @@ schema and serialization, and main's picture-placement work.
 | Windows editor | 640×480, 800×600, 1024×768, 1280×720, 1920×1080, 2560×1440; light + dark | Slint software renderer, real `AppWindow` (`editor_screens.rs`), merged tree | Essential controls inside the window; one content edge; ≤720px column. Frames inspected by eye |
 | Windows display scaling | 125–200% | Covered as logical size only (1920×1080 @200% = 960×540 is inside the tested range) | Text crispness at real DPI **not verified** |
 | Android editor | 411dp and 320dp, portrait, keyboard up | Emulator API 36, guest mode, **pre-merge build** | Caret and bottom bar above the keyboard; tools scroll at 320dp. Re-run on 2026-12-01 with the merged build (main at `4a2ef542`, `androidApp-debug.apk`, emulator API 36, 411dp portrait): status line over the pinned tools with More at the end, and with the keyboard up the caret, status and tools stay above it while typing |
-| Android editor, landscape | 2400×1080 phone in landscape, keyboard up and down | 2026-12-01, main at `56b73085`, debug APK, emulator API 36, guest mode | **Fails with the keyboard up (EDIT-A1)**: the top bar, status line and tool bar fill the space above the keyboard and no line of the note is visible, so the caret and what is typed cannot be seen ([evidence](../evidence/android-editor/landscape-keyboard.png)). Keyboard down: fine |
+| Android editor, landscape | 2400×1080 phone in landscape, keyboard up and down | 2026-12-01, main at `56b73085`, debug APK, emulator API 36, guest mode | **Fails with the keyboard up (EDIT-A1)**: the top bar, status line and tool bar fill the space above the keyboard and no line of the note is visible, so the caret and what is typed cannot be seen ([evidence](../evidence/android-editor/landscape-keyboard.png)). Keyboard down: fine. **Fixed** on 2026-12-02: with the keyboard up the top bar and status line give way, and the caret, the typed text and the next line show above the tools ([evidence](../evidence/android-editor/landscape-keyboard-fixed.png)); hiding the keyboard brings both bars back, and portrait with the keyboard up keeps them |
 | Android editor, tablet | 900dp × 1280dp (`wm size 1800x2560`, density 320) | Same build | Pass: the text column is bounded and centred; with the keyboard up the caret stays visible ([evidence](../evidence/android-editor/tablet-900dp-keyboard.png)). The tools stay at the left edge (§6) |
 | Android editor, font scale 2.0 | 411dp portrait | Same build | Pass: caret, status and tools stay above the keyboard; the status line wraps to two lines ([evidence](../evidence/android-editor/font-2x-keyboard.png)) |
 | Android editor, screen reader | 411dp portrait | Same build; accessibility tree (`uiautomator dump`) | Every control has a label: Back, Set reminder, Pin note, Archive note, Bold, Italic, Link, List, Checklist, Add image, More options; the body is an EditText labelled "Note". A live TalkBack walkthrough was **not** done: TalkBack ran, but `adb` swipes and Alt+Arrow did not move its focus on this emulator |
@@ -156,10 +156,11 @@ npx vite build --mode e2e --outDir dist-e2e && npx playwright test e2e/editor-la
   line starting with Arabic renders right-to-left as a whole.
 - On Android tablets the bottom bar spans the window while the text column centres at 720dp, so the
   tools and the text are not on one edge there.
-- **EDIT-A1 (Android, landscape with the keyboard up): no note text is visible.** On a 1080px-tall
-  phone in landscape the top bar, status line and tool bar take all the height the keyboard leaves,
-  so the editor body gets none. Open; a fix would hide or collapse the top bar and status line while
-  the keyboard is up in a short window, keeping at least a few lines of text and the caret visible.
+- **EDIT-A1 (Android, landscape with the keyboard up): fixed.** On a 1080px-tall phone in landscape
+  the top bar, status line and tool bar took all the height the keyboard left. Now, with the keyboard
+  up and less than 340dp of window above it, the top bar and status line are hidden (a failed save
+  still shows with its retry). Back stays on the system gesture and More on the tool row. Only two
+  lines of the note fit at that size, which is what the window allows with the tools kept.
 
 ---
 
@@ -176,7 +177,7 @@ and should not be read as verified:
 3. **Android**: split-screen, a hands-on TalkBack walkthrough of the new bottom bar (labels are
    verified, §3), process-death restoration, IME handling on screens other than the editor.
    Landscape, tablet and font scale 2.0 were checked on 2026-12-01 (§3); landscape with the keyboard
-   up fails (EDIT-A1, §6).
+   up failed and is fixed (EDIT-A1, §6).
 4. **Windows**: real-DPI rendering, Narrator on the overflow menu and grouped header, keyboard focus
    order through the header, packaging and installer.
 5. **Performance** measurements (startup, typing latency, large collections) before and after.

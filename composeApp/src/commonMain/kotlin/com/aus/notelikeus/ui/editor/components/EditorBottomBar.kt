@@ -102,6 +102,12 @@ fun EditorBottomBar(
      * clipping a tool.
      */
     toolbar: (@Composable () -> Unit)? = null,
+    /**
+     * False hides the status line above the pinned tools, for a window too short to give it a line
+     * (a landscape phone with the keyboard up, EDIT-A1). A failed save still shows, with its retry:
+     * the editor then holds the only copy of the note.
+     */
+    showStatus: Boolean = true,
 ) {
     val haptic = LocalHapticFeedback.current
     val editedTime = DateUtils.formatTime(timestamp)
@@ -148,7 +154,7 @@ fun EditorBottomBar(
                 .windowInsetsPadding(WindowInsets.navigationBars)
                 .padding(top = Spacing.xs)
         ) {
-            SaveStatusLines(
+            if (showStatus || saveFailed) SaveStatusLines(
                 statusText = statusText,
                 reminderLabel = reminderLabel,
                 saveFailed = saveFailed,
