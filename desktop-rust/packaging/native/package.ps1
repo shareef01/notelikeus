@@ -164,7 +164,8 @@ Your notes and saved sign-in are stored separately in %APPDATA%\NotelikeusRust. 
 that data. Inter's OFL license, dependency license texts where provided, and the full dependency
 notice list are in the licenses folder. The About screen displays the Slint attribution.
 
-Sync is configured at runtime with NLK_SUPABASE_URL and NLK_SUPABASE_KEY. This package is unsigned.
+A release package has the hosted sync service compiled in. NLK_SUPABASE_URL and NLK_SUPABASE_KEY
+set at run time override it. This package is not code-signed.
 "@
     Set-Content -LiteralPath (Join-Path $stagingPath 'README.txt') -Value $readme -Encoding utf8
 

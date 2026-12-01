@@ -1,23 +1,36 @@
-name: Rust desktop (experimental)
+name: Rust desktop
 
-# The experimental Rust core under desktop-rust/. Not a required check and not shipped: it guards the
-# core against the shared contracts/ fixtures, so the Rust client cannot drift from Kotlin and web.
+# The native Rust Windows client under desktop-rust/. The `test` job guards it against the shared
+# contracts/ fixtures, so the Rust client cannot drift from Kotlin and web. The `release` job builds
+# the installable zip for an existing release; it runs only when dispatched by hand (FM-02).
 
 on:
   push:
     branches: [main]
-    paths: ['desktop-rust/**', 'contracts/**', '.github/workflows/desktop-rust.yml']
+    paths: ['desktop-rust/**', 'contracts/**', 'gradle.properties', '.github/workflows/desktop-rust.yml']
   pull_request:
     branches: [main]
-    paths: ['desktop-rust/**', 'contracts/**', '.github/workflows/desktop-rust.yml']
+    paths: ['desktop-rust/**', 'contracts/**', 'gradle.properties', '.github/workflows/desktop-rust.yml']
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Existing release tag to build the Rust Windows package from and attach it to (e.g. v2.9.0). Leave empty to only run the tests.'
+        required: false
+        default: ''
+        type: string
+      replace_existing_asset:
+        description: 'Replace a Rust package asset that already exists on that release'
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
 
 concurrency:
-  group: desktop-rust-${{ github.ref }}
-  cancel-in-progress: true
+  group: desktop-rust-${{ github.ref }}-${{ inputs.release_tag || 'ci' }}
+  # A release run is never cancelled by a later push to main.
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 jobs:
   test:
@@ -40,6 +53,18 @@ jobs:
           rustup toolchain install stable --profile minimal --component clippy,rustfmt
           rustup default stable
           cargo --version
+
+      # The Rust app is released with the same version as Android and the Compose build, so the
+      # About screen, backups and diagnostics name the release it came from.
+      - name: Version matches gradle.properties
+        run: |
+          rust=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
+          app=$(sed -n 's/^notelikeus\.versionName=//p' ../gradle.properties | tr -d '\r')
+          echo "desktop-rust $rust, gradle.properties $app"
+          if [ -z "$rust" ] || [ "$rust" != "$app" ]; then
+            echo "::error::desktop-rust/Cargo.toml version ($rust) must equal notelikeus.versionName ($app)"
+            exit 1
+          fi
 
       - name: Format
         run: cargo fmt --all -- --check
@@ -71,3 +96,143 @@ jobs:
           name: tauri-e2e-screenshots
           path: ${{ runner.temp }}/tauri-shots
           if-no-files-found: ignore
+
+  # Builds the Rust Windows package for an EXISTING release and attaches it to that release, next to
+  # the APK and the Compose MSI. The same rules as `msi-release` in desktop.yml:
+  #
+  # Manual runs from main only, with the tag named as an input. The tag is checked out so the package
+  # is built from the released source, not from main's tip, and it is only ever read:
+  # `gh release upload` adds an asset to a release and cannot move or recreate a ref.
+  release:
+    name: Rust package for a release
+    # From main only: a dispatch from any other branch would run that branch's copy of this job,
+    # with write access.
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.release_tag != ''
+    runs-on: windows-latest
+    timeout-minutes: 60
+    # The only job in this workflow with write access, and the only one that publishes anything.
+    permissions:
+      contents: write
+    # Dispatch inputs reach the scripts only as environment variables, never pasted into a script
+    # as an expression (AUD-012).
+    env:
+      RELEASE_TAG_INPUT: ${{ inputs.release_tag }}
+      REPLACE_EXISTING_ASSET: ${{ inputs.replace_existing_asset }}
+
+    steps:
+      - name: Validate the requested release tag
+        shell: pwsh
+        run: |
+          $tag = $env:RELEASE_TAG_INPUT
+          if ([string]::IsNullOrWhiteSpace($tag)) { throw "release_tag is required" }
+          # Anchored at both ends: nothing after the version is let through.
+          if ($tag -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$') { throw "release_tag '$tag' does not look like a release tag" }
+
+      - name: Check out the released commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Under refs/tags/, so a branch that happens to share the name is never what gets built.
+          ref: refs/tags/${{ env.RELEASE_TAG_INPUT }}
+
+      - name: Prove the checkout is the tag's commit
+        shell: pwsh
+        run: |
+          $tag = $env:RELEASE_TAG_INPUT
+          $head = (git rev-parse HEAD).Trim()
+          $tagSha = (git rev-parse "$tag^{commit}").Trim()
+          Write-Host "release $tag = $tagSha, building from $head"
+          if ($head -ne $tagSha) { throw "checked out $head but $tag points at $tagSha" }
+          Add-Content -Path $env:GITHUB_ENV -Value "RELEASE_TAG=$tag"
+          Add-Content -Path $env:GITHUB_ENV -Value "RELEASE_SHA=$head"
+
+      # A tag cut before the Rust version followed gradle.properties carries 0.1.0. Refuse it rather
+      # than attach a package whose About screen names another version.
+      - name: The package version is the release's
+        shell: pwsh
+        run: |
+          $line = Get-Content desktop-rust/Cargo.toml | Where-Object { $_ -match '^version = "(.+)"$' } | Select-Object -First 1
+          if (-not $line) { throw "No version in desktop-rust/Cargo.toml" }
+          $version = ([regex]::Match($line, '^version = "(.+)"$')).Groups[1].Value
+          $expected = $env:RELEASE_TAG.Substring(1)
+          if ($version -ne $expected) { throw "desktop-rust is version $version but the release is $expected" }
+          Write-Host "desktop-rust $version matches $env:RELEASE_TAG"
+
+      - name: Install the stable toolchain
+        shell: bash
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          cargo --version
+
+      # The installed app has no environment variables and no local.properties, so the hosted backend
+      # is compiled in (option_env! in SyncConfig::from_env). Refuse to build without it rather than
+      # ship a package whose sign-in and sync are off. The same secrets the MSI and Pages builds use.
+      - name: Build the package
+        shell: pwsh
+        env:
+          NLK_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          NLK_SUPABASE_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          NLK_ATTACHMENTS_URL: ${{ secrets.VITE_ATTACHMENTS_WORKER_URL }}
+          NLK_CAPTCHA_PAGE_URL: ${{ secrets.NOTELIKEUS_CAPTCHA_PAGE_URL }}
+        run: |
+          $missing = @('NLK_SUPABASE_URL', 'NLK_SUPABASE_KEY', 'NLK_ATTACHMENTS_URL', 'NLK_CAPTCHA_PAGE_URL') |
+            Where-Object { [string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($_)) }
+          if ($missing) { throw "Missing release backend configuration: $($missing -join ', ')" }
+          ./desktop-rust/packaging/native/package.ps1
+
+      # Before anything is published: install the package as a user would, start the installed copy
+      # against a throwaway data folder, and confirm it stays up and seals its storage.
+      - name: Install the package and confirm the installed app launches
+        shell: pwsh
+        run: |
+          $zip = Get-ChildItem desktop-rust/target/native-packages/NotelikeusRust-*.zip | Select-Object -First 1
+          if (-not $zip) { throw "package.ps1 produced no zip" }
+          $unpacked = Join-Path $env:RUNNER_TEMP "rust-package"
+          Expand-Archive -LiteralPath $zip.FullName -DestinationPath $unpacked -Force
+          & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $unpacked 'install.ps1')
+          if ($LASTEXITCODE -ne 0) { throw "install.ps1 failed with exit code $LASTEXITCODE" }
+          $exe = Join-Path $env:LOCALAPPDATA 'Programs\NotelikeusRust\notelikeus.exe'
+          if (-not (Test-Path -LiteralPath $exe)) { throw "No installed executable at $exe" }
+          $env:NLK_RUST_DATA_DIR = Join-Path $env:RUNNER_TEMP "rust-data"
+          $p = Start-Process -FilePath $exe -PassThru
+          Start-Sleep -Seconds 20
+          if ($p.HasExited) { throw "The installed app exited with code $($p.ExitCode) instead of staying up." }
+          Stop-Process -Id $p.Id -Force
+          if (-not (Test-Path -LiteralPath (Join-Path $env:NLK_RUST_DATA_DIR 'data-key.protected'))) {
+            throw "The app did not create its DPAPI-protected data key."
+          }
+          Write-Host "Installed app at $exe started, created its data key and stayed up."
+
+      - name: Upload the package as a build artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-rust-${{ env.RELEASE_TAG }}
+          path: |
+            desktop-rust/target/native-packages/NotelikeusRust-*.zip
+            desktop-rust/target/native-packages/NotelikeusRust-*.zip.sha256
+
+      # Only after the package has been built AND smoke-tested. The release must already exist; an
+      # asset of the same name is a hard stop unless replace_existing_asset was set explicitly.
+      - name: Attach the package to the named release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = $env:RELEASE_TAG
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -ne 0) { throw "Release $tag does not exist; nothing was attached." }
+          $zip = (Get-ChildItem desktop-rust/target/native-packages/NotelikeusRust-*.zip | Select-Object -First 1).FullName
+          $files = @($zip, "$zip.sha256")
+          $existing = gh release view $tag --json assets --jq '.assets[].name'
+          $clash = $files | ForEach-Object { [System.IO.Path]::GetFileName($_) } | Where-Object { $existing -contains $_ }
+          if ($clash) {
+            if ($env:REPLACE_EXISTING_ASSET -ne "true") {
+              throw "Asset $($clash -join ', ') already exists on $tag. Re-run with replace_existing_asset=true if replacing it is intended."
+            }
+            Write-Host "Replacing $($clash -join ', ') on $tag (replace_existing_asset=true)"
+            gh release upload $tag @files --clobber
+          } else {
+            gh release upload $tag @files
+          }
+          if ($LASTEXITCODE -ne 0) { throw "Uploading the package to $tag failed" }
+          Write-Host "Attached $([System.IO.Path]::GetFileName($zip)) to $tag (release $env:RELEASE_SHA). The tag itself was not touched."

@@ -18,7 +18,8 @@ disagree, the workflow is right and this file needs fixing.
 | Attachments Worker | `workers/attachments/` | Manual run of `attachments-worker.yml` from `main` | Type the Worker name and bucket; `production` environment |
 | Web app | `web/` | Automatic after `Web CI` passes on a push to `main` (`cloudflare-pages.yml`) | `production` environment |
 | Android | `androidApp/`, `composeApp/` | Push a `v*` tag (`android.yml`) | None beyond the tag |
-| Windows | `composeApp/` | Manual run of `desktop.yml` from `main`, naming an existing release tag | None beyond the dispatch |
+| Windows (Rust) | `desktop-rust/` | Manual run of `desktop-rust.yml` from `main`, naming an existing release tag | None beyond the dispatch |
+| Windows (Compose MSI) | `composeApp/` | Manual run of `desktop.yml` from `main`, naming an existing release tag | None beyond the dispatch |
 | Sign-in emails, CAPTCHA | `supabase/templates/` | Manual run of `supabase-auth.yml` | Type the project ref; `production` environment |
 
 The `production` environment has one required reviewer, so each job that names it waits in GitHub
@@ -49,7 +50,8 @@ Two deploys enforce this themselves. Both the Worker deploy and the web deploy r
 hosted project. Nothing enforces it for Android and Windows: check it before tagging.
 
 **Android before Windows.** The Android tag creates the GitHub release. The Windows job attaches its
-installer to a release that already exists and fails if there is none.
+installer to a release that already exists and fails if there is none. The two Windows jobs are
+independent of each other and can run in either order.
 
 ---
 
@@ -144,6 +146,9 @@ until a reload, so the first visit after a deploy still shows the old version.
 
 1. Open a release pull request that bumps the version in all of these, as `chore(release): X.Y.Z`:
    - `gradle.properties` (`notelikeus.versionName`)
+   - `desktop-rust/Cargo.toml` (`[workspace.package] version`, the same number) and
+     `desktop-rust/Cargo.lock` (`cargo update --workspace --offline`). `desktop-rust.yml` fails
+     when the two versions differ.
    - `androidApp/build.gradle.kts` (`versionCode`, plus one)
    - `web/package.json` and `web/package-lock.json`
    - `CHANGELOG.md` and the version in `README.md`
@@ -167,6 +172,33 @@ version on a device and confirm notes are still there and a sync completes.
 ---
 
 ## 8. Windows
+
+Each release carries two Windows packages: the native Rust app (§8.1) and the Compose MSI (§8.2).
+
+### 8.1 Rust package
+
+After the Android release exists, run `desktop-rust.yml` from `main` (Actions → *Rust desktop* →
+*Run workflow*) with:
+
+- `release_tag`: the tag just released, for example `vX.Y.Z`. Left empty, the run only tests.
+- `replace_existing_asset`: leave unticked, as for the MSI.
+
+The job checks out the tag and refuses it if its `desktop-rust` version is not the release's (every
+tag up to v2.8.0 still carries 0.1.0). It compiles the hosted backend in from the same secrets the
+MSI uses, and refuses to build without them. Then it runs `desktop-rust/packaging/native/package.ps1`,
+installs the zip on the runner and starts the installed app against a throwaway data folder. Only
+after that does it attach `NotelikeusRust-X.Y.Z-x86_64-pc-windows-msvc.zip` and its `.sha256` to
+the release.
+
+The zip holds `install.ps1`, a per-user install (no administrator rights) into
+`%LOCALAPPDATA%\Programs\NotelikeusRust` with a Start menu entry and an Installed apps entry. Notes
+live in `%APPDATA%\NotelikeusRust`, apart from the Compose app's data, so both can be installed side
+by side. Nothing is copied from one to the other. **The package is not code-signed.**
+
+**Verify:** download the zip, check it against the `.sha256`, run `install.ps1`, sign in, and confirm
+a sync completes and the window stays responsive while it runs.
+
+### 8.2 Compose MSI
 
 After the Android release exists, run `desktop.yml` from `main` (Actions → *Desktop CI* →
 *Run workflow*) with:
@@ -224,7 +256,7 @@ Use a throwaway account, and two clients signed into it where a check says so.
 | Attachments Worker | `wrangler rollback` to the previous version, or check out the previous commit and deploy that. |
 | Web | Roll the Pages project back to the previous deployment in the Cloudflare dashboard, then revert the commit on `main` so the next deploy does not bring it back. |
 | Android | Mark the GitHub release as a pre-release or delete it so it is no longer the latest, and release a fixed version. Devices that already installed it keep it. |
-| Windows | Remove the MSI from the release, or replace it with `replace_existing_asset` ticked. |
+| Windows | Remove the Rust zip and its `.sha256`, or the MSI, from the release, or replace them with `replace_existing_asset` ticked. |
 
 Before a migration that drops or changes something released clients call, search the clients for
 the name first, and do not deploy if anything still calls it:
