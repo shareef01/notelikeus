@@ -360,6 +360,8 @@ Sync diagnostics shows counts and version numbers only — never note text, toke
     <string name="create_new_label">Create new label</string>
     <string name="rename_label">Rename label</string>
     <string name="delete_label_title">Delete label?</string>
+    <string name="cd_rename_label_named">Rename label %1$s</string>
+    <string name="cd_delete_label_named">Delete label %1$s</string>
     <string name="delete_label_message">This will remove this label from all your notes. The notes themselves will not be deleted.</string>
     <string name="label_name_hint">Enter label name</string>
     <string name="empty_labels_hint">No labels yet</string>
