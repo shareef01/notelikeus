@@ -37,6 +37,7 @@ Supabase stack, and the user's Pixel 7 was not used.
 | SEC-07 | Info | Web | `web/src/lib/auth/supabaseAuth.ts` (`signOutSupabase`) | Web sign-out calls `auth.signOut()` with supabase-js's default `scope: 'global'`, which ends the account's sessions on **every** device. Windows and Android (SEC-01) end only their own (`scope=local`). | Sign in on web and Android, sign out on web: Android's next refresh fails and it returns to guest mode. | Decided 2026-12-01: sign out only this device, like Windows and Android. `signOutSupabase` passes `{ scope: 'local' }`; the server still revokes this browser's refresh token. | `supabaseAuthSignOut.test.ts` (fails with the default scope) | **Fixed** |
 | SEC-08 | Info | Worker | `workers/attachments/src/cors.ts` | CORS allows any `localhost`/`127.0.0.1` origin and any `*.notelikeus.pages.dev` / `*.notelikeus-dev.pages.dev` preview. | — | **No change.** The Worker authenticates by bearer token, not cookies, and sends no `Access-Control-Allow-Credentials`, so an allowed origin gains nothing without the user's token. Preview subdomains are created only by the project's own deployments. | — | **Accepted** |
 | SEC-09 | Info | Backend (local only) | `supabase/tests/database/000-setup-test-helpers.sql` | The local database had a `tests` schema whose `SECURITY DEFINER` helpers (`create_supabase_user`, `get_supabase_user`) `anon` could execute. It is left in the persisted local volume by `supabase test db` and is not created by any migration, so it is not in a deployed project. | Catalog audit (§3). | **No change.** Never run `supabase test db` against a hosted project; it would install these helpers there. | — | **Note** |
+| SEC-10 | Info | Windows (`nlk-tauri` only, Linux builds) | `desktop-rust/Cargo.lock` | Dependabot alert 26, GHSA-wrw7-89jp-8q8g: `glib` >=0.15 <0.20 is unsound in `VariantStrIter`. `glib` 0.18.5 comes in only through Tauri's Linux GTK stack (`gtk` 0.18 under `muda`, `tao`, `wry`, `webkit2gtk`). CI builds on `windows-latest` only, the shipped Slint app does not use Tauri, and no crate calls `VariantStrIter` or `glib::` directly. | `cargo tree -i glib` in `desktop-rust`. | **No change possible yet:** the fix is `glib` 0.20, which needs Tauri to move to gtk-rs 0.20. The alert stays open rather than dismissed, so it resurfaces when an upgrade exists. Same root as the `glib` line in SEC-06. | — | **Accepted** |
 
 ---
 
@@ -218,5 +219,10 @@ added. It now waits up to 10 minutes for that snapshot (`retry-on-snapshot-warni
 1. ~~**SEC-07:** decide whether web sign-out should end other devices' sessions.~~ Decided: this device only (fixed).
 2. ~~Add a Gradle dependency advisory scan to CI (§5).~~ Done: the PR dependency review now waits
    for the Gradle snapshot (§5).
-3. Consider time-boxed sessions or an inactivity timeout in the hosted Supabase Auth settings, so a
-   token stolen from a device that never signs out also expires.
+3. Time-boxed sessions or an inactivity timeout in the hosted Supabase Auth settings, so a token
+   stolen from a device that never signs out also expires. The Auth config workflow can now set an
+   inactivity timeout (`session_inactivity_hours`, shareef01/notelikeus#538); a 90-day (2160 h)
+   timeout was dispatched to production on 2026-12-02 and is awaiting the production environment's
+   approval. Supabase offers this setting on the Pro plan only: on another plan the API answers 402
+   and nothing changes. No time box is set, so a device in regular use stays signed in.
+4. Revisit SEC-10 (`glib`) when Tauri moves to gtk-rs 0.20.
