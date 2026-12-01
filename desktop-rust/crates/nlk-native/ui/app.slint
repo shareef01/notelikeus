@@ -2656,6 +2656,8 @@ export component AppWindow inherits Window {
                         height: 40px;
                         width: density-seg.preferred-width;
                         border-radius: 12px;
+                        accessible-role: groupbox;
+                        accessible-label: "View";
                         background: Theme.dark ? Theme.surface-variant.transparentize(0.25) : Theme.surface;
                         border-width: 1px;
                         border-color: Theme.outline.transparentize(0.28);
@@ -2668,6 +2670,9 @@ export component AppWindow inherits Window {
                                 icon: Icons.list-view;
                                 label: "List view";
                                 filled: root.view-density == 1;
+                                // Which view is on, for a screen reader: the fill alone says it only by sight.
+                                accessible-checkable: true;
+                                accessible-checked: root.view-density == 1;
                                 fg-color: root.view-density == 1 ? Theme.background : Theme.on-surface-secondary;
                                 clicked => { root.density-picked(1); }
                             }
@@ -2677,6 +2682,9 @@ export component AppWindow inherits Window {
                                 icon: Icons.grid-view;
                                 label: "Grid view";
                                 filled: root.view-density == 0;
+                                // Which view is on, for a screen reader: the fill alone says it only by sight.
+                                accessible-checkable: true;
+                                accessible-checked: root.view-density == 0;
                                 fg-color: root.view-density == 0 ? Theme.background : Theme.on-surface-secondary;
                                 clicked => { root.density-picked(0); }
                             }
@@ -2686,6 +2694,9 @@ export component AppWindow inherits Window {
                                 icon: Icons.compact-view;
                                 label: "Compact view";
                                 filled: root.view-density == 2;
+                                // Which view is on, for a screen reader: the fill alone says it only by sight.
+                                accessible-checkable: true;
+                                accessible-checked: root.view-density == 2;
                                 fg-color: root.view-density == 2 ? Theme.background : Theme.on-surface-secondary;
                                 clicked => { root.density-picked(2); }
                             }
@@ -2795,6 +2806,8 @@ export component AppWindow inherits Window {
                                 height: 32px;
                                 width: sort-seg.preferred-width;
                                 border-radius: 10px;
+                                accessible-role: radio-group;
+                                accessible-label: "Sort";
                                 background: Theme.dark ? Theme.surface-variant.transparentize(0.35) : Theme.surface;
                                 border-width: 1px;
                                 border-color: Theme.outline.transparentize(0.35);

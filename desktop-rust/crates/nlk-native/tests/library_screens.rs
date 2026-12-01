@@ -169,6 +169,18 @@ fn library_dialogs_from_the_keyboard() {
     add_note(&ui, "Taxes", None);
     ui.invoke_focus_main();
 
+    // The view and sort controls say which choice is on, and what the group is.
+    assert_eq!(element(&ui, "Grid view").accessible_checked(), Some(true));
+    assert_eq!(element(&ui, "List view").accessible_checked(), Some(false));
+    press(&ui, "List view");
+    assert_eq!(element(&ui, "List view").accessible_checked(), Some(true));
+    press(&ui, "Grid view");
+    assert!(
+        ElementHandle::find_by_accessible_label(&ui, "Sort")
+            .any(|e| e.accessible_role() == Some(i_slint_backend_testing::AccessibleRole::RadioGroup))
+    );
+    assert!(ElementHandle::find_by_accessible_label(&ui, "View").next().is_some());
+
     // Edit labels: the focus starts on the heading and stays inside.
     press(&ui, "Edit labels");
     assert!(ui.get_labels_open());
