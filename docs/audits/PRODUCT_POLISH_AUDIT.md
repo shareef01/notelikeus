@@ -92,7 +92,7 @@ schema and serialization, and main's picture-placement work.
 |---|---|---|---|
 | Windows editor | 640×480, 800×600, 1024×768, 1280×720, 1920×1080, 2560×1440; light + dark | Slint software renderer, real `AppWindow` (`editor_screens.rs`), merged tree | Essential controls inside the window; one content edge; ≤720px column. Frames inspected by eye |
 | Windows display scaling | 125–200% | Covered as logical size only (1920×1080 @200% = 960×540 is inside the tested range) | Text crispness at real DPI **not verified** |
-| Android editor | 411dp and 320dp, portrait, keyboard up | Emulator API 36, guest mode, **pre-merge build** | Caret and bottom bar above the keyboard; tools scroll at 320dp. The merged build compiles and its editor tests pass, but was not re-run on the emulator |
+| Android editor | 411dp and 320dp, portrait, keyboard up | Emulator API 36, guest mode, **pre-merge build** | Caret and bottom bar above the keyboard; tools scroll at 320dp. Re-run on 2026-12-01 with the merged build (main at `4a2ef542`, `androidApp-debug.apk`, emulator API 36, 411dp portrait): status line over the pinned tools with More at the end, and with the keyboard up the caret, status and tools stay above it while typing |
 | Web editor | 1280×700 (layout switch); existing suites 320–1920 | Playwright Chromium, merged tree | Pass |
 
 Not run in this pass: Android landscape/tablet/split-screen, font scale, TalkBack; Firefox/WebKit;
@@ -165,7 +165,7 @@ and should not be read as verified:
    durability tests ran (web unit suite), but no new scenario testing was done.
 2. **Security review** (key storage, RLS, Workers/R2, CSP, logging of sensitive data, dependency
    audit).
-3. **Android**: the merged build on a device or emulator, landscape/tablet/split-screen, a TalkBack
+3. **Android**: landscape/tablet/split-screen (the merged build was re-checked in portrait on the emulator), a TalkBack
    walkthrough of the new bottom bar, font scale 2.0 with the pinned tools, process-death restoration,
    IME handling on screens other than the editor.
 4. **Windows**: real-DPI rendering, Narrator on the overflow menu and grouped header, keyboard focus
