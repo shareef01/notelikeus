@@ -14,6 +14,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import notelikeus.composeapp.generated.resources.Res
 import notelikeus.composeapp.generated.resources.*
+import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import com.aus.notelikeus.ui.components.ConfirmDialog
 import com.aus.notelikeus.ui.theme.Spacing
@@ -31,6 +32,8 @@ internal fun MainDialogs(
     showEmptyTrashConfirm: Boolean,
     showPermanentDeleteConfirm: Boolean,
     selectedCount: Int,
+    /** Notes in the trash, for the Empty trash confirmation. */
+    trashCount: Int,
     onCloudSignOutConfirmDismiss: () -> Unit,
     onCloudSignOut: (deleteCloudData: Boolean) -> Unit,
     onCloudRestoreConfirmDismiss: () -> Unit,
@@ -104,7 +107,8 @@ internal fun MainDialogs(
     if (showEmptyTrashConfirm) {
         ConfirmDialog(
             title = stringResource(Res.string.empty_trash_title),
-            message = stringResource(Res.string.empty_trash_message),
+            // Says how many, as the Windows app does: "all" alone gives no sense of what is at stake.
+            message = pluralStringResource(Res.plurals.empty_trash_message_count, trashCount, trashCount),
             confirmLabel = stringResource(Res.string.empty_trash),
             destructive = true,
             onConfirm = onConfirmEmptyTrash,
@@ -120,7 +124,8 @@ internal fun MainDialogs(
             } else {
                 stringResource(Res.string.delete_notes_title, count)
             },
-            message = stringResource(Res.string.delete_permanent_message),
+            // "These notes" under "Delete note?" disagreed with its own title for a single note.
+            message = pluralStringResource(Res.plurals.delete_permanent_message_count, count, count),
             confirmLabel = stringResource(Res.string.action_delete),
             destructive = true,
             onConfirm = onConfirmPermanentDelete,
