@@ -14,7 +14,8 @@ concurrency:
 jobs:
   dependency-review:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # Room for the snapshot wait below (up to 10 minutes) plus the review itself.
+    timeout-minutes: 20
     # Required for private repos / to post the review summary on the PR.
     permissions:
       contents: read
@@ -30,3 +31,10 @@ jobs:
           # Fail on known-vulnerable packages introduced by the PR; warn on others.
           fail-on-severity: high
           comment-summary-in-pr: on-failure
+          # Gradle dependencies reach the dependency graph only through the `dependency-submission`
+          # job in android.yml, which uploads a snapshot for the PR head about two minutes into its
+          # run. Without waiting, this review started first, logged "No snapshots were found for
+          # the head SHA" and compared npm, Cargo and Actions only, so a vulnerable Android or JVM
+          # library added in a PR was never checked until Dependabot saw it on main.
+          retry-on-snapshot-warnings: true
+          retry-on-snapshot-warnings-timeout: 600

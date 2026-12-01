@@ -204,14 +204,19 @@ e2e run rewrites `docs/evidence/web-review/`; those files were restored afterwar
 | Root tooling (`package.json`) | `npm audit` | 0 vulnerabilities |
 | Android/Kotlin (Gradle) | OSV batch query of the runtime artifacts: `sqlcipher-android` 4.20.0, `security-crypto` 1.1.0, `okio` 3.18.2, `jna` 5.19.1, `sqlite-jdbc` 3.53.4.0, `kotlinx-serialization-json` 1.12.0, `kotlinx-coroutines-core` 1.11.0, `room-runtime` 2.8.5, `work-runtime` 2.12.0, `biometric` 1.1.0, `koin-core` 4.2.2, `datastore-preferences` 1.3.0, `glance-appwidget` 1.1.1, `core-ktx` 1.19.1 | No advisories. Toolchain is current (AGP 9.4.1, Kotlin 2.4.21, Compose Multiplatform 1.12.2). `appfunctions` is an alpha (1.0.0-alpha09); `composeMaterial3` 1.12.0-alpha03 |
 
-The Gradle build has no advisory scanner of its own (the web has `scripts/dependencySecurity.test.mjs`).
-Adding OSV or OWASP dependency-check to CI would make this row repeatable.
+The Gradle build has no advisory scanner of its own (the web has `scripts/dependencySecurity.test.mjs`),
+but its resolved graph is already scanned. The `dependency-submission` job in `android.yml` uploads it
+to GitHub's dependency graph (842 Maven packages), and Dependabot raises alerts for it on main. The
+gap was on pull requests: `dependency-review.yml` ran before the PR's Gradle snapshot was uploaded,
+logged "No snapshots were found for the head SHA", and so never checked Gradle libraries that a PR
+added. It now waits up to 10 minutes for that snapshot (`retry-on-snapshot-warnings`).
 
 ---
 
 ## 6. Recommended follow-ups
 
 1. **SEC-07:** decide whether web sign-out should end other devices' sessions.
-2. Add a Gradle dependency advisory scan to CI (§5).
+2. ~~Add a Gradle dependency advisory scan to CI (§5).~~ Done: the PR dependency review now waits
+   for the Gradle snapshot (§5).
 3. Consider time-boxed sessions or an inactivity timeout in the hosted Supabase Auth settings, so a
    token stolen from a device that never signs out also expires.
