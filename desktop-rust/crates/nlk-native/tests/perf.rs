@@ -68,7 +68,7 @@ fn note(i: usize) -> Note {
          A second paragraph that the card cuts off."
     );
     n.is_pinned = i < 4;
-    if i % 5 == 0 {
+    if i.is_multiple_of(5) {
         n.checklist = vec![
             ChecklistItem { text: "First task".into(), is_checked: false, position: 0 },
             ChecklistItem { text: "Second task".into(), is_checked: true, position: 1 },
