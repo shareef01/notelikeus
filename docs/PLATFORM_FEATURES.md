@@ -1,23 +1,83 @@
 # Features by platform
 
-Moved out of the root README on 2026-11-18. The three clients share one data model (see
-[`contracts/`](../contracts/) and [BACKEND_ARCHITECTURE.md](BACKEND_ARCHITECTURE.md)); this table is
-what each one adds on top.
+Moved out of the root README on 2026-11-18 and re-verified against the code on 2026-12-01 (method and
+evidence: [audits/FEATURE_MATRIX.md](audits/FEATURE_MATRIX.md)). The clients share one data model
+(see [`contracts/`](../contracts/) and [BACKEND_ARCHITECTURE.md](BACKEND_ARCHITECTURE.md)); this page
+is what each one offers on top.
 
-| Capability | Android | Windows (Rust) | Web PWA |
-|---|:---:|:---:|:---:|
-| Works offline without an account | ✓ | ✓ | ✓ |
-| Encrypted local storage | SQLCipher, key in Android Keystore | AES-GCM, data key protected by DPAPI | WebCrypto AES-GCM in IndexedDB |
-| Rich text, checklists, labels | ✓ | ✓ | ✓ |
-| Images (stored locally first, uploaded later) | ✓ | ✓ | ✓ |
-| Conflict copies with side-by-side review | ✓ | ✓ | ✓ |
-| Reminders | System alarms | Tray (while the app runs) | Service worker |
-| Biometric app lock | BiometricPrompt | — | — |
-| Home-screen widget | Glance | — | — |
-| Sync (Supabase Postgres and Realtime) | Optional | Optional | Optional |
-| Bot protection on sign-in codes | In-app Turnstile | Browser handshake | Turnstile widget |
-| Backup import and export (`.json`, `.nlkbak`) | ✓ | ✓ | ✓ |
-| Account deletion | ✓ | ✓ | ✓ |
+**There are two Windows apps.** The native Rust/Slint client (`desktop-rust`, `nlk-native`) is the
+primary Windows client in development and is built from source. The installer attached to GitHub
+releases (`Notelikeus-<version>.msi`) is the Kotlin/Compose desktop build (`composeApp`), packaged by
+a manual run of `desktop.yml`. Both are listed below.
 
-Windows reminders fire only while the app is running; closing the window with a reminder pending
-keeps it in the tray.
+✓ available · — not available · *text* how it differs
+
+## Notes and editing
+
+| Capability | Android | Windows (Rust) | Windows (Compose MSI) | Web PWA |
+|---|:---:|:---:|:---:|:---:|
+| Works offline without an account | ✓ | ✓ | ✓ | ✓ |
+| Notes, pin, colours | ✓ | ✓ | ✓ | ✓ |
+| Rich text (bold, italic, links, bullet lists) | ✓ | ✓ | ✓ | ✓ |
+| Checklists, and converting between text and checklist | ✓ | ✓ | ✓ | ✓ |
+| Labels (create, rename, delete, filter by) | ✓ | ✓ | ✓ | ✓ |
+| Archive, trash, restore, delete forever, empty trash | ✓ | ✓ | ✓ | ✓ |
+| Pictures (stored on the device first, uploaded later) | ✓ | ✓ | ✓ | ✓ |
+| Pictures placed between paragraphs | ✓ | ✓ | ✓ | ✓ |
+| Add a picture by paste or drag-and-drop | *Share to the app* | — | — | ✓ |
+| Share or copy a note's text | Share sheet | — | Copies to the clipboard | Web Share, else clipboard |
+| Receive text or pictures shared from other apps | ✓ | — | — | — |
+| Select several notes for one action | ✓ | — | ✓ | ✓ |
+| Separate window per note | — | — | ✓ | — |
+
+Trash is emptied only by the user on every client; nothing is deleted after a set number of days.
+
+## Finding and arranging notes
+
+| Capability | Android | Windows (Rust) | Windows (Compose MSI) | Web PWA |
+|---|:---:|:---:|:---:|:---:|
+| Search with operators (`label:`, `is:pinned`, `has:reminder`, `before:`) | ✓ | ✓ | ✓ | ✓ |
+| Filters sheet (colour, label, status, date) and saved filters | ✓ | ✓ | ✓ | ✓ |
+| Smart views: Reminders, Unfinished, Unlabelled | ✓ | ✓ | ✓ | ✓ |
+| Sort: manual, newest, oldest | ✓ | ✓ | ✓ | ✓ |
+| Reorder notes by hand (manual order) | Drag | — *shows the order set elsewhere* | Drag | Drag, or Move up / down |
+| Layouts: grid, list, compact (grid columns follow the window width) | ✓ | ✓ | ✓ | ✓ |
+
+## Reminders
+
+| Capability | Android | Windows (Rust) | Windows (Compose MSI) | Web PWA |
+|---|:---:|:---:|:---:|:---:|
+| Delivery | System alarm, exact when allowed, otherwise approximate | Tray notification while the app runs | Tray notification while the app runs | Service worker, best effort |
+| Missed while the device was off or the app closed | Shown after a reboot | — *not shown later* | Shown at the next launch | Shown when the worker next wakes |
+
+Closing a Windows app's window while a reminder is still to come keeps it running in the tray. A
+reminder that has already fired does not (Windows Rust: from [#539](https://github.com/shareef01/notelikeus/pull/539)). The web cannot wake itself at an exact time: a reminder
+fires while the app or its service worker is running and is caught up the next time it starts.
+Android's notification never shows the note's text.
+
+## Accounts and sync
+
+| Capability | Android | Windows (Rust) | Windows (Compose MSI) | Web PWA |
+|---|:---:|:---:|:---:|:---:|
+| Sync (Supabase, revision-checked) | Optional | Optional | Optional | Optional |
+| When it syncs | After edits, on opening and reconnecting, and in the background (WorkManager) | After edits, at start and every 2 minutes | After edits (retried with backoff) and at start | After edits, on reconnecting, and live through Supabase Realtime |
+| Conflict copies with side-by-side review | ✓ | ✓ | ✓ | ✓ |
+| Guest notes move into the account at the first sign-in | ✓ | ✓ | ✓ | ✓ |
+| Bot protection on sign-in codes (Turnstile) | In-app page | Browser handshake | Browser handshake | Turnstile widget |
+| Sign out (this device only) | ✓ | ✓ | ✓ | ✓ |
+| Delete cloud data, then re-upload or start fresh | ✓ | ✓ | ✓ | ✓ |
+| Account deletion | ✓ | ✓ | ✓ | ✓ |
+
+## Device and data
+
+| Capability | Android | Windows (Rust) | Windows (Compose MSI) | Web PWA |
+|---|:---:|:---:|:---:|:---:|
+| Encrypted local storage | SQLCipher, key in Android Keystore | AES-GCM, data key protected by DPAPI | SQLCipher, key protected by DPAPI | WebCrypto AES-GCM in IndexedDB |
+| Backup export and import (`.nlkbak` with pictures, `.json` notes only) | ✓ | ✓ | ✓ | ✓ |
+| Themes (light, dark, system; black level; accent) | ✓ | ✓ | ✓ | ✓ |
+| Diagnostics report to copy or save | ✓ | ✓ | ✓ | ✓ |
+| Biometric app lock | BiometricPrompt | — | — | — |
+| Home-screen widget | Glance | — | — | — |
+| System assistant actions (App Functions: create, list, search, remind, archive) | ✓ | — | — | — |
+| Installable app with a "New note" shortcut | — | — | — | PWA |
+| Runs in the tray, one instance at a time | — | ✓ | ✓ | — |
