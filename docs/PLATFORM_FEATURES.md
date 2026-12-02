@@ -6,9 +6,10 @@ evidence: [audits/FEATURE_MATRIX.md](audits/FEATURE_MATRIX.md)). The clients sha
 is what each one offers on top.
 
 **There are two Windows apps.** The native Rust/Slint client (`desktop-rust`, `nlk-native`) is the
-primary Windows client in development and is built from source. The installer attached to GitHub
-releases (`Notelikeus-<version>.msi`) is the Kotlin/Compose desktop build (`composeApp`), packaged by
-a manual run of `desktop.yml`. Both are listed below.
+Windows client. From v2.9.0 it is attached to each GitHub release as
+`NotelikeusRust-<version>-x86_64-pc-windows-msvc.zip`, with a per-user `install.ps1`. Releases also
+still carry `Notelikeus-<version>.msi`, the Kotlin/Compose desktop build (`composeApp`). Both are
+listed below.
 
 ✓ available · — not available · *text* how it differs
 

@@ -286,5 +286,8 @@ cargo +stable-x86_64-pc-windows-gnu test -p notelikeus-core -p nlk-cli --all-fea
 ```
 
 CI (`.github/workflows/desktop-rust.yml`, not a required check) uses the default MSVC toolchain on `windows-latest`.
+It also checks that the workspace version equals `notelikeus.versionName` in `gradle.properties`. Dispatched with a
+`release_tag`, its `release` job builds `package.ps1` from that tag and attaches the zip to the existing release
+(`docs/DEPLOYMENT_RUNBOOK.md` §8.1).
 `Cargo.lock` pins `windows-sys` 0.59, `schannel` 0.1.27 and `native-tls` 0.2.14. Newer versions link through
 `raw-dylib`, which needs `dlltool` on the GNU toolchain.
