@@ -252,6 +252,9 @@ internal fun MainScaffold(
         val filteredNotes = state.filteredNotes
         val gridBottomPadding = paddingValues.calculateBottomPadding() + if (showFab) 80.dp else Spacing.lg
 
+        // The list (or the empty state) replaces the spinner here: that is full display.
+        ReportListDrawnWhen { !state.isLoading }
+
         if (state.isLoading) {
             Box(
                 modifier = Modifier.fillMaxSize(),
