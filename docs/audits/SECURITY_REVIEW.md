@@ -221,8 +221,11 @@ added. It now waits up to 10 minutes for that snapshot (`retry-on-snapshot-warni
    for the Gradle snapshot (§5).
 3. Time-boxed sessions or an inactivity timeout in the hosted Supabase Auth settings, so a token
    stolen from a device that never signs out also expires. The Auth config workflow can now set an
-   inactivity timeout (`session_inactivity_hours`, shareef01/notelikeus#538); a 90-day (2160 h)
-   timeout was dispatched to production on 2026-12-02 and is awaiting the production environment's
-   approval. Supabase offers this setting on the Pro plan only: on another plan the API answers 402
-   and nothing changes. No time box is set, so a device in regular use stays signed in.
+   inactivity timeout (`session_inactivity_hours`, shareef01/notelikeus#538). A 90-day (2160 h)
+   timeout was applied to production on 2026-12-02 (Actions run 46769165363) and **refused with HTTP
+   402**: the project is on Supabase's Free plan, and session limits need Pro. Supabase rejects the
+   whole patch, so nothing changed. **Open** until the project moves to Pro; then rerun the workflow
+   with `session_inactivity_hours=2160`. No time box is planned, so a device in regular use would
+   stay signed in. Until then, a stolen refresh token stays valid until that device signs out (which
+   revokes it, SEC-01).
 4. Revisit SEC-10 (`glib`) when Tauri moves to gtk-rs 0.20.
