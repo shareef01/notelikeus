@@ -93,7 +93,7 @@ pub struct Controller {
     reminder_timer: Timer,
     reminder_heartbeat: Timer,
     notification_timer: Timer,
-    /// Re-reads the Windows contrast theme every couple of seconds (src/contrast.rs).
+    /// Re-reads the Windows contrast theme and text size every couple of seconds (src/contrast.rs, src/text_scale.rs).
     contrast_timer: Timer,
     fired_reminders: RefCell<HashSet<(String, i64)>>,
     reminders_initialized: Cell<bool>,
@@ -201,6 +201,14 @@ fn view_of(note: &NoteView) -> View {
         View::Archive
     } else {
         View::Notes
+    }
+}
+
+/// Applies the Windows text-size factor (src/text_scale.rs) to every type role. Writes only on a change,
+/// so the poll does not re-lay-out an unchanged window.
+pub fn apply_text_scale(ui: &AppWindow, factor: f32) {
+    if (ui.get_text_scale() - factor).abs() > f32::EPSILON {
+        ui.set_text_scale(factor);
     }
 }
 
@@ -324,6 +332,7 @@ impl Controller {
         ui.set_theme_accent(initial_settings.accent);
         ui.set_theme_amoled(initial_settings.amoled);
         apply_contrast(ui, crate::contrast::current());
+        apply_text_scale(ui, crate::text_scale::current());
         ui.set_sort_order(initial_settings.sort_order);
         ui.set_view_density(initial_settings.view_density);
         ui.set_sidebar_collapsed(initial_settings.sidebar_collapsed);
@@ -490,12 +499,13 @@ impl Controller {
             });
         }
         if mode == Mode::Threads {
-            // Turning a contrast theme on or off, or switching between them, takes effect within two
-            // seconds without a restart.
+            // Turning a contrast theme on or off, switching between them, or moving the text-size slider
+            // takes effect within two seconds without a restart.
             let weak = controller.ui.clone();
             controller.contrast_timer.start(TimerMode::Repeated, Duration::from_secs(2), move || {
                 if let Some(ui) = weak.upgrade() {
                     apply_contrast(&ui, crate::contrast::current());
+                    apply_text_scale(&ui, crate::text_scale::current());
                 }
             });
         }

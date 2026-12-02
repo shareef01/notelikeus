@@ -98,33 +98,37 @@ export global Theme {
 
 /// Semantic type roles (docs/design/DESIGN_SYSTEM.md §3). Every `font-size` in app.slint names one of
 /// these instead of a literal, so a role changes in one place and the scale cannot drift per screen.
-/// Nothing renders below `meta` (12px) except the uppercase, tracked `overline`, matching the web and
+/// Nothing renders below `meta` (12px at 100% text size) except the uppercase, tracked `overline`, matching the web and
 /// Compose clients; the 10–11px literals this replaced were the smallest text on any platform.
 export global Type {
+    /// The Windows text-size setting (Settings → Accessibility → Text size) as a factor, 1.0–2.25,
+    /// set from Rust (src/text_scale.rs). Every role below is multiplied by it, on top of the display
+    /// scaling Slint already applies to every length, so text grows while the chrome stays put.
+    in-out property <float> scale: 1.0;
     /// Editor title: 28px semibold, as the web editor at desktop widths.
-    out property <length> editor-title: 28px;
+    out property <length> editor-title: 28px * scale;
     /// Editor body and checklist rows: the long-form reading size, as the web editor.
-    out property <length> editor-body: 17px;
-    out property <length> heading-large: 24px;
-    out property <length> heading-medium: 21px;
+    out property <length> editor-body: 17px * scale;
+    out property <length> heading-large: 24px * scale;
+    out property <length> heading-medium: 21px * scale;
     /// Dialog titles and empty-state headlines.
-    out property <length> title: 18px;
+    out property <length> title: 18px * scale;
     /// Note card title, regular and compact density.
-    out property <length> card-title: 18px;
-    out property <length> card-title-compact: 15px;
+    out property <length> card-title: 18px * scale;
+    out property <length> card-title-compact: 15px * scale;
     /// Note card body preview and checklist rows, regular and compact density.
-    out property <length> card-body: 15px;
-    out property <length> card-body-compact: 14px;
+    out property <length> card-body: 15px * scale;
+    out property <length> card-body-compact: 14px * scale;
     /// Emphasised single-line text: the brand name, the search field, a note title in a list.
-    out property <length> body-large: 15px;
+    out property <length> body-large: 15px * scale;
     /// Default UI text: navigation, buttons, menu items, dialog body.
-    out property <length> body: 14px;
+    out property <length> body: 14px * scale;
     /// Secondary descriptions under a control or row.
-    out property <length> body-small: 13px;
+    out property <length> body-small: 13px * scale;
     /// Metadata: timestamps, chips, counts, captions, keyboard hints. The floor for readable text.
-    out property <length> meta: 12px;
+    out property <length> meta: 12px * scale;
     /// Uppercase section labels with 0.9px tracking. Only for short all-caps headings.
-    out property <length> overline: 11px;
+    out property <length> overline: 11px * scale;
 }
 
 /// The web app's icons (web/src/components/icons/Icons.tsx), 24x24 Material paths.

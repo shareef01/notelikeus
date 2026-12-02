@@ -127,7 +127,8 @@ component FilterChip inherits FocusScope {
     in property <string> text;
     in property <bool> on;
     callback clicked();
-    height: 32px;
+    // Grows with its label at a larger Windows text size (Type.scale) instead of clipping it.
+    height: max(32px, chip-label.preferred-height + 14px);
     width: chip-label.preferred-width + (root.on ? 42px : 26px);
     accessible-role: checkbox;
     accessible-checkable: true;
@@ -179,7 +180,7 @@ component SegmentTab inherits FocusScope {
     in property <string> text;
     in property <bool> on;
     callback clicked();
-    height: 26px;
+    height: max(26px, seg-label.preferred-height + 8px);
     width: seg-label.preferred-width + 22px;
     accessible-role: radio-button;
     accessible-checkable: true;
@@ -245,7 +246,7 @@ component ShortcutRow inherits HorizontalLayout {
     Rectangle {
         y: (parent.height - self.height) / 2;
         width: cap.preferred-width + 14px;
-        height: 22px;
+        height: max(22px, cap.preferred-height + 6px);
         border-radius: 6px;
         background: Theme.on-surface.transparentize(0.94);
         border-width: 1px;
@@ -337,7 +338,9 @@ component PillButton inherits FocusScope {
     in property <bool> strong: false;
     in property <bool> danger: false;
     callback clicked();
-    height: 36px;
+    /// The height at 100% text size; the pill grows past it with its label (Type.scale).
+    in property <length> base-height: 36px;
+    height: max(root.base-height, label-text.preferred-height + root.base-height - 16px);
     preferred-width: pill-row.preferred-width + 28px;
     focus-on-tab-navigation: root.enabled;
     focus-on-click: root.enabled;
@@ -394,7 +397,7 @@ component ThemeOption inherits FocusScope {
     in property <int> option-count: 3;
     callback clicked();
     callback move-option(int);
-    height: 36px;
+    height: max(36px, option-label.preferred-height + 20px);
     width: option-label.preferred-width + 28px;
     public function focus-option() { root.focus(); }
     accessible-role: radio-button;
@@ -491,8 +494,10 @@ component NavItem inherits FocusScope {
     in property <bool> selected;
     in property <bool> compact: false;
     callback clicked();
-    height: 40px;
+    height: max(40px, nav-label-height + 20px);
     preferred-width: root.compact ? 40px : nav-row.preferred-width;
+    // The label's line height at the current text size, so the row grows instead of clipping it.
+    property <length> nav-label-height: Type.body * 1.25;
     accessible-role: button;
     accessible-label: label;
     accessible-action-default => { root.clicked(); }
@@ -543,8 +548,8 @@ component NavItem inherits FocusScope {
             if !root.compact && root.count > 0: Rectangle {
                 y: (parent.height - self.height) / 2;
                 width: max(22px, count-text.preferred-width + 12px);
-                height: 22px;
-                border-radius: 11px;
+                height: max(22px, count-text.preferred-height + 6px);
+                border-radius: self.height / 2;
                 background: root.selected ? Theme.accent.transparentize(0.80) : Theme.accent.transparentize(0.92);
                 count-text := Text {
                     width: parent.width;
@@ -570,9 +575,9 @@ component Chip inherits Rectangle {
     in property <string> text;
     in property <color> fg: Theme.on-surface-secondary;
     in property <color> bg: Theme.on-surface.transparentize(0.9);
-    height: 24px;
+    height: max(24px, chip-text.preferred-height + 8px);
     width: chip-text.preferred-width + 18px;
-    border-radius: 12px;
+    border-radius: self.height / 2;
     background: root.bg;
     chip-text := Text {
         width: parent.width;
@@ -669,8 +674,8 @@ component Card inherits FocusScope {
                     x: parent.width - self.width - 10px;
                     y: parent.height - self.height - 10px;
                     width: more-text.preferred-width + 14px;
-                    height: 22px;
-                    border-radius: 11px;
+                    height: max(22px, more-text.preferred-height + 6px);
+                    border-radius: self.height / 2;
                     background: #000000cc;
                     more-text := Text {
                         text: "+" + card.more-images;
@@ -724,12 +729,15 @@ component Card inherits FocusScope {
                         accessible-role: image;
                         accessible-label: card.reminder-overdue ? "Overdue reminder" : "Reminder";
                     }
+                    // Wraps rather than pushing past the card's edge when a large Windows text size leaves
+                    // the title's longest word and the time too little room on one line.
                     Text {
                         text: card.time;
                         horizontal-alignment: right;
                         font-size: Type.meta;
                         font-weight: 500;
                         color: root.fg-muted;
+                        wrap: word-wrap;
                     }
                 }
             }
@@ -854,17 +862,20 @@ component Sidebar inherits Rectangle {
                 horizontal-stretch: 1;
                 alignment: center;
                 spacing: 1px;
+                // Wrapped, so a large Windows text size breaks them onto lines inside the sidebar.
                 Text {
                     text: "Notelikeus";
                     font-size: Type.body-large;
                     font-weight: 700;
                     letter-spacing: -0.3px;
                     color: Theme.on-surface;
+                    wrap: word-wrap;
                 }
                 Text {
                     text: "Capture what matters";
                     font-size: Type.meta;
                     color: Theme.on-surface-secondary;
+                    wrap: word-wrap;
                 }
             }
         }
@@ -1109,7 +1120,7 @@ component Sidebar inherits Rectangle {
                         spacing: 6px;
                         PillButton {
                             horizontal-stretch: 1;
-                            height: 30px;
+                            base-height: 30px;
                             text: root.syncing ? "Syncing…" : "Sync now";
                             label: "Sync now";
                             enabled: !root.syncing;
@@ -1117,7 +1128,7 @@ component Sidebar inherits Rectangle {
                         }
                         PillButton {
                             horizontal-stretch: 1;
-                            height: 30px;
+                            base-height: 30px;
                             text: "Sign out";
                             clicked => { root.sign-out(); }
                         }
@@ -1140,7 +1151,8 @@ component SearchField inherits Rectangle {
     in property <bool> compact: false;
     callback edited(string);
     forward-focus: input;
-    height: 40px;
+    // Grows with the text at a larger Windows text size (Type.scale) instead of clipping it.
+    height: max(40px, Type.body * 1.25 + 20px);
     border-radius: 12px;
     background: Theme.dark ? Theme.surface-variant.transparentize(0.25) : Theme.surface;
     border-width: input.has-focus ? 1.5px : 1px;
@@ -1205,7 +1217,7 @@ component SearchField inherits Rectangle {
         if input.text == "" && !root.compact: Rectangle {
             y: (parent.height - self.height) / 2;
             width: hint.preferred-width + 14px;
-            height: 22px;
+            height: max(22px, hint.preferred-height + 6px);
             border-radius: 6px;
             background: Theme.on-surface.transparentize(0.94);
             border-width: 1px;
@@ -1232,7 +1244,7 @@ component Field inherits Rectangle {
     callback accepted();
     callback edited();
     forward-focus: input;
-    height: 40px;
+    height: max(40px, Type.body * 1.25 + 20px);
     border-radius: 10px;
     background: Theme.surface-variant;
     border-width: input.has-focus ? 1.5px : 1px;
@@ -1315,11 +1327,13 @@ component Dialog inherits Rectangle {
     init => { if (root.focus-heading-on-open) { heading.take-focus(); } }
     changed covered => { if (!self.covered) { heading.take-focus(); } }
     TouchArea { }
+    // Less margin in a short window, so a dialog at a large Windows text size keeps more of its height.
+    property <length> margin: root.height < 600px ? 16px : 40px;
     card := Rectangle {
         x: (parent.width - self.width) / 2;
-        y: max(40px, (parent.height - self.height) / 2);
+        y: max(root.margin, (parent.height - self.height) / 2);
         width: min(root.card-width, parent.width - 48px);
-        height: min(content.preferred-height, parent.height - 80px);
+        height: min(content.preferred-height, parent.height - 2 * root.margin);
         border-radius: Theme.radius-sheet;
         background: Theme.surface;
         border-width: 1px;
@@ -1329,11 +1343,20 @@ component Dialog inherits Rectangle {
         accessible-role: groupbox;
         accessible-label: root.title;
         TrapEdge { x: 0; y: 0; wrap => { heading.take-focus(); } }
-        content := VerticalLayout {
-            padding: 24px;
-            spacing: 16px;
-            heading := DialogHeading { text: root.title; }
-            @children
+        // Scrolls when the content is taller than the window (a large text size in a small window),
+        // so nothing is cut off and every button stays reachable.
+        card-scroll := ScrollView {
+            width: 100%;
+            height: 100%;
+            content-width: self.visible-width;
+            content-height: content.preferred-height;
+            content := VerticalLayout {
+                width: card-scroll.visible-width;
+                padding: 24px;
+                spacing: 16px;
+                heading := DialogHeading { text: root.title; }
+                @children
+            }
         }
         TrapEdge { x: 0; y: 0; wrap => { heading.take-focus(); } }
     }
@@ -1522,7 +1545,7 @@ component MenuItem inherits FocusScope {
     in property <string> text;
     in property <bool> danger: false;
     callback clicked();
-    height: 40px;
+    height: max(40px, Type.body * 1.25 + 20px);
     accessible-role: button;
     accessible-label: root.text;
     accessible-action-default => { root.clicked(); }
@@ -1670,7 +1693,7 @@ component NoteWorkspace inherits Rectangle {
                 }
                 if !root.is-checklist && !root.read-only && (root.body != "" || root.reading): PillButton {
                     y: (parent.height - self.height) / 2;
-                    height: 34px;
+                    base-height: 34px;
                     text: root.reading ? "Edit note" : "Read note";
                     clicked => {
                         root.menu-open = false;
@@ -2195,6 +2218,8 @@ export component AppWindow inherits Window {
     in-out property <int> theme-mode <=> Theme.mode;
     in-out property <int> theme-accent <=> Theme.accent-mode;
     in-out property <bool> theme-amoled <=> Theme.amoled;
+    /// The Windows text-size factor (src/text_scale.rs); scales every `Type` role.
+    in-out property <float> text-scale <=> Type.scale;
     in-out property <bool> sidebar-collapsed: false;
     in-out property <int> sort-order: 0; // 0 manual, 1 newest, 2 oldest.
     in-out property <int> view-density: 0; // 0 grid, 1 list, 2 compact.
@@ -2786,7 +2811,7 @@ export component AppWindow inherits Window {
                             alignment: start;
                             filters-pill := PillButton {
                                 y: (parent.height - self.height) / 2;
-                                height: 32px;
+                                base-height: 32px;
                                 strong: root.filter-count > 0;
                                 text: root.filter-count > 0 ? "Filters · " + root.filter-count : "Filters";
                                 label: "Filters";
@@ -2795,7 +2820,7 @@ export component AppWindow inherits Window {
                             }
                             if root.filters-active: PillButton {
                                 y: (parent.height - self.height) / 2;
-                                height: 32px;
+                                base-height: 32px;
                                 text: "Clear filters";
                                 clicked => { root.filters-cleared(); }
                             }
@@ -2807,7 +2832,7 @@ export component AppWindow inherits Window {
                             }
                             Rectangle {
                                 y: (parent.height - self.height) / 2;
-                                height: 32px;
+                                height: max(32px, sort-seg.preferred-height);
                                 width: sort-seg.preferred-width;
                                 border-radius: 10px;
                                 accessible-role: radio-group;
@@ -3270,7 +3295,7 @@ export component AppWindow inherits Window {
                     width: options-labels.visible-width;
                     spacing: 2px;
                     for choice in root.label-choices: Rectangle {
-                        height: 38px;
+                        height: max(38px, Type.body * 1.25 + 18px);
                         border-radius: 8px;
                         background: label-row-touch.has-hover ? Theme.hover : transparent;
                         label-row-touch := TouchArea {
@@ -3334,12 +3359,28 @@ export component AppWindow inherits Window {
                 color: Theme.on-surface-secondary;
                 wrap: word-wrap;
             }
-            HorizontalLayout {
-                spacing: 8px;
-                alignment: start;
-                PillButton { text: "In 1 hour"; clicked => { root.reminder-preset(0); } }
-                PillButton { text: "Tomorrow 9:00"; clicked => { root.reminder-preset(1); } }
-                PillButton { text: "Next week"; clicked => { root.reminder-preset(2); } }
+            // A row of presets that stacks into a column when it does not fit: a large Windows text size
+            // in a narrow window. The hidden layout keeps out of the tab order and the accessibility tree.
+            Rectangle {
+                property <bool> stacked: preset-row.preferred-width > self.width;
+                height: self.stacked ? preset-column.preferred-height : preset-row.preferred-height;
+                preset-row := HorizontalLayout {
+                    visible: !parent.stacked;
+                    width: parent.width;
+                    spacing: 8px;
+                    alignment: start;
+                    PillButton { text: "In 1 hour"; clicked => { root.reminder-preset(0); } }
+                    PillButton { text: "Tomorrow 9:00"; clicked => { root.reminder-preset(1); } }
+                    PillButton { text: "Next week"; clicked => { root.reminder-preset(2); } }
+                }
+                preset-column := VerticalLayout {
+                    visible: parent.stacked;
+                    width: parent.width;
+                    spacing: 8px;
+                    PillButton { text: "In 1 hour"; clicked => { root.reminder-preset(0); } }
+                    PillButton { text: "Tomorrow 9:00"; clicked => { root.reminder-preset(1); } }
+                    PillButton { text: "Next week"; clicked => { root.reminder-preset(2); } }
+                }
             }
             Field {
                 text <=> root.reminder-input;
@@ -3571,7 +3612,7 @@ export component AppWindow inherits Window {
                                 spacing: 4px;
                                 Rectangle {
                                     horizontal-stretch: 1;
-                                    height: 40px;
+                                    height: max(40px, Type.body * 1.25 + 20px);
                                     border-radius: Theme.radius-md;
                                     background: row.current ? Theme.surface-variant : (saved-touch.has-hover ? Theme.hover : transparent);
                                     accessible-role: button;
@@ -4583,7 +4624,7 @@ export component AppWindow inherits Window {
                 if root.toast-action != "": Rectangle {
                     y: (parent.height - self.height) / 2;
                     width: action-text.preferred-width + 20px;
-                    height: 34px;
+                    height: max(34px, action-text.preferred-height + 12px);
                     border-radius: Theme.radius-sm;
                     background: action-touch.has-hover ? Theme.background.transparentize(0.85) : transparent;
                     accessible-role: button;

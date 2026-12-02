@@ -11,6 +11,7 @@ mod document;
 pub mod images;
 pub mod instance;
 pub mod settings;
+pub mod text_scale;
 pub mod view;
 #[cfg(windows)]
 mod win_notify;
