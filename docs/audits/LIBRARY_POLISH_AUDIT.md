@@ -38,7 +38,7 @@ Fix PRs, all against `main` and ready for review:
 | LP-W07 | P2 | Windows | Trash banner, toast | The trash banner had a fixed height with unwrapped text, clipped at narrow widths; a long toast could be **wider than the window**. | 640×480, Trash view; trash a note with a long title. | Banner padded and word-wrapped with no fixed height; toast width `min(preferred, window − 48px)`, text elided. | `library_screens.rs` at 640×480: banner, Empty trash and a long toast inside the window. Frame: `windows/windows-library-trash-banner-640x480.png` | **Fixed** (#541) |
 | LP-W08 | P2 | Windows | Delete account dialog | Esc **closed Delete account while the deletion was running**, hiding its progress and outcome. | Start Delete account, press Esc. | Esc is ignored while `deleting-account` is true. | Code review; the dialog's Cancel is already disabled in that state | **Fixed** (#541) |
 | LP-W09 | P3 | Windows | Library header view and sort controls | Narrator read the three density buttons as **unrelated buttons with no state**, and the sort buttons with no group name. | Narrator on the header. | Density buttons are checkable with `accessible-checked`; the group is "View" (group box) and the sort group "Sort" (radio group). | `library_screens.rs` reads the checked state and the group labels | **Fixed** (#541) |
-| LP-W10 | P2 | Windows | `ui/theme.slint` `Type` | **Windows text size (Settings → Accessibility → Text size) is not honoured.** Every type size is a fixed px value; only display scaling applies. | Set text size to 150%: the app's text is unchanged. | Not changed. Honouring it means reading the setting, scaling `Type`, and re-checking every layout (library, settings, editor) at the larger sizes — app-wide work beyond a polish pass. | — | **Open**: follow-up proposed |
+| LP-W10 | P2 | Windows | `ui/theme.slint` `Type` | **Windows text size (Settings → Accessibility → Text size) is not honoured.** Every type size is a fixed px value; only display scaling applies. | Set text size to 150%: the app's text is unchanged. | `src/text_scale.rs` reads `TextScaleFactor` at startup and every 2 s; `Type.scale` multiplies every role. Controls that had a fixed height now grow with their label; `Dialog` scrolls when taller than the window; brand, card time and reminder presets wrap or stack instead of clipping. | `tests/text_scale_screens.rs`: at 2.0, 640×480 … 2560×1440, light and dark, the essential controls of the library, settings, About, sign-in, confirm, read view, editor and reminder dialog are inside the window (and inside the dialog card). Frames: `windows/windows-text-225-*.png` | **Fixed** (#562) |
 | LP-W11 | P3 | Windows | Settings sub-dialogs, confirmations from the library | After the Settings sub-dialogs (link, sign-in, diagnostics, about) and confirmations opened from the library, **focus returns to the window root**, not to the control that opened them. | Settings → About → Esc. | Not changed. Their openers are created inside `if`/`for` blocks, which Slint cannot reference from outside; each needs its own named restore function. Focus on the root still makes every shortcut work, and Tab starts at the top. | `library_screens.rs` covers the restores that were done | **Open**, by design limit |
 | LP-A01 | P2 | Android | `ui/main/MainDialogs.kt` | "Delete note?" said "**These notes** will be permanently deleted." for one note; "Empty trash?" said "**All notes** in trash …" with no count — and under a search in Trash it deletes only the matches (LP-A03), so "all" was wrong there. | Trash → select one note → Delete forever. | Plurals with the count: "This note will be permanently deleted." / "These 3 notes …"; "3 notes will be permanently deleted." `trashCount` is `state.notes.size`, the same list `emptyTrash()` deletes. | `MainDialogsPermanentDeleteTest` (one, several, Empty trash) | **Fixed** (#542) |
 | LP-A02 | **P1** | Android | `ui/main/MainScreen.kt` | **Back with a selection or a search left the app**, throwing the selection or search away. Esc on desktop already undid them first. | Long-press a note, press Back: the app closes. | `libraryBackFor` (`ui/main/LibraryBack.kt`) is shared by Esc and a new `PlatformBackHandler`: Back clears the selection, then the search, then leaves. | `LibraryBackTest` (3). Emulator: with a search, Back closes the keyboard, then clears the search, and the app stays; with a selection, Back clears it and the app stays | **Fixed** (#546) |
@@ -76,7 +76,9 @@ confirmations (Empty trash, Delete forever, Delete account, Delete label after L
 | `composeApp/.../ui/main/components/FilterSummaryRow.kt`, `ViewModeMenu.kt`, `ProfileSheet.kt` | Short sort label on the chip | #547 |
 | `composeApp/.../ui/main/components/MainTopAppBar.kt` | `SelectionCount` | #547 |
 | `composeApp/src/desktopTest/.../FilterSummaryRowWidthTest.kt`, `SelectionCountTest.kt` (new) | 320dp tests | #547 |
-| `docs/audits/LIBRARY_POLISH_AUDIT.md`, `docs/audits/2026-12-01/` | This report and its evidence | this PR |
+| `desktop-rust/crates/nlk-native/src/text_scale.rs` (new), `src/controller.rs`, `ui/theme.slint`, `ui/app.slint`, `Cargo.toml` | Windows text size: read, poll and scale `Type`; layouts that grow, wrap or scroll | #562 |
+| `desktop-rust/crates/nlk-native/tests/text_scale_screens.rs` (new) | Text-size test at 2.0, frames at 100–225% | #562 |
+| `docs/audits/LIBRARY_POLISH_AUDIT.md`, `docs/audits/2026-12-01/` | This report and its evidence | #548 |
 
 ---
 
@@ -86,7 +88,7 @@ confirmations (Empty trash, Delete forever, Delete account, Delete label after L
 |---|---|---|---|
 | Windows library, dialogs, settings | 640×480 … 2560×1440 (existing `screens.rs` matrix), light, dark, high contrast; Settings at 640×480 and 1280×720 | Slint software renderer on the real `AppWindow`, frames written with `NLK_SCREENSHOT_DIR` and inspected by eye | Controls inside the window at every size; banner and toast fit at 640×480. Frames in `2026-12-01/windows/` |
 | Windows keyboard and focus | Tab / Shift+Tab, Esc, Return, Space, Ctrl+Z | `library_screens.rs` dispatches key events and reads the focused item and its accessible label | As in LP-W01 … LP-W09 |
-| Windows text size | — | — | **Not honoured** (LP-W10) |
+| Windows text size | 100%, 150%, 200%, 225% at 640×480, 800×600, 1280×720, 1920×1080, 2560×1440, light and dark | `text_scale_screens.rs` with `NLK_SCREENSHOT_DIR`, frames inspected by eye | Honoured; nothing clips at 225% (LP-W10, #562) |
 | Android library | 411dp (1080×2400 @420), 320dp (`wm density 540`), tablet 800dp (`wm size 1600x2560`, `wm density 320`) | Emulator `aus_api36` (API 36), debug build, local-only data | 320dp header and selection fixed (LP-A05, LP-A06); 411dp and tablet fine |
 | Android themes | Light, dark (`cmd uimode night yes`) | Emulator | Library, drawer, Settings, Edit labels legible; no hard-coded light colours seen |
 | Android font scale | 1.0 and 2.0 (`settings put system font_scale 2.0`) at 411dp and 800dp | Emulator | Header scrolls with edge fades; cards and search ellipsize; nothing clipped without a way to reach it |
@@ -146,8 +148,8 @@ adb -s emulator-5554 shell uiautomator dump /sdcard/u.xml
 
 ## 6. Remaining limitations
 
-- **LP-W10:** Windows ignores the system text size. Needs app-wide type scaling and layout re-checks,
-  including the editor.
+- **LP-W10:** fixed in #562. The text-size slider itself was not moved during that work; the
+  registry read and the scaling were tested separately.
 - **LP-W11:** some Windows dialogs return focus to the window rather than to their opener.
 - **LP-A03:** on Android, Empty trash under a search deletes only the matches; Windows deletes all.
   The count is now shown; which behaviour is right is the owner's call.
