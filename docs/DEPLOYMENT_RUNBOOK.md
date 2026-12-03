@@ -68,13 +68,23 @@ costs seconds, not a half-applied deploy.
 | `supabase.yml` | `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD`, `SUPABASE_PROJECT_REF` (and the `STAGING_` pair for a staging run) |
 | `attachments-worker.yml` | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD`, `SUPABASE_PROJECT_REF` |
 | `cloudflare-pages.yml` | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_ATTACHMENTS_WORKER_URL`, `VITE_TURNSTILE_SITE_KEY`, `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD`, `SUPABASE_PROJECT_REF` (and `STAGING_VITE_*` for previews) |
-| `android.yml` | `ANDROID_SIGNING_KEYSTORE_BASE64`, `ANDROID_SIGNING_STORE_PASSWORD`, `ANDROID_SIGNING_KEY_ALIAS`, `ANDROID_SIGNING_KEY_PASSWORD`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_ATTACHMENTS_WORKER_URL`, `NOTELIKEUS_CAPTCHA_PAGE_URL` |
-| `desktop.yml` | `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_ATTACHMENTS_WORKER_URL`, `NOTELIKEUS_CAPTCHA_PAGE_URL` |
+| `android.yml` | `ANDROID_SIGNING_KEYSTORE_BASE64`, `ANDROID_SIGNING_STORE_PASSWORD`, `ANDROID_SIGNING_KEY_ALIAS`, `ANDROID_SIGNING_KEY_PASSWORD`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_ATTACHMENTS_WORKER_URL`, `NOTELIKEUS_CAPTCHA_PAGE_URL`; the `release` job also `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD`, `SUPABASE_PROJECT_REF` |
+| `desktop.yml` | `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_ATTACHMENTS_WORKER_URL`, `NOTELIKEUS_CAPTCHA_PAGE_URL`; `msi-release` also `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD`, `SUPABASE_PROJECT_REF` |
+| `desktop-rust.yml` | `release` only: the `VITE_*` and captcha values above and `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD`, `SUPABASE_PROJECT_REF` |
 | `supabase-auth.yml` | `SUPABASE_ACCESS_TOKEN`, `SUPABASE_PROJECT_REF`, `TURNSTILE_SECRET_KEY`, and the `SMTP_*` set |
 
-**There is no separate staging backend.** The `staging` target of `supabase.yml` and the staging
-web settings reach the production project (`docs/audit/REMAINING_WORK.md`, ENV-1). Production is the
-first real run of every migration, which is why the steps below lean on the local test suites.
+**Every release checks the database first.** The Android `release` job, `msi-release` and the Rust
+`release` job each link the hosted project and refuse to publish while a migration committed at the
+released tag is not applied (`scripts/ops/require-migrations-applied.sh`), as the web and Worker
+deploys already did. Deploy migrations before tagging.
+
+**There is no separate staging backend yet.** The web settings named staging reach the production
+project (`docs/audit/REMAINING_WORK.md`, ENV-1). Production is the first real run of every migration,
+which is why the steps below lean on the local test suites. The tools now refuse to pretend
+otherwise: `scripts/ops/setup-staging.sh` exits before any network call when given the production
+project ref, the production Worker name or the production bucket, and a `staging` dispatch of
+`supabase.yml` fails when its staging ref is the production one. Creating the staging project,
+Worker and bucket needs the owner's Supabase and Cloudflare accounts.
 
 ---
 

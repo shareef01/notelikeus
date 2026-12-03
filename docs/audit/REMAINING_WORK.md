@@ -22,6 +22,7 @@ State as of 2026-11-17 (deploy, release, alert and required-check rows re-checke
 | Attachments Worker | **Deployed** from `8000a368` (manual run 44207720652, 2026-11-18), which includes [#433](https://github.com/shareef01/notelikeus/pull/433) and [#492](https://github.com/shareef01/notelikeus/pull/492). Nothing is waiting. Pushes to `main` only run the Worker's `verify` job; deploying is a manual dispatch of `attachments-worker.yml`, and since 2026-11-18 its `deploy` job waits for approval on the `production` environment. The run confirmed every migration is applied, uploaded the service-role secret and enabled the orphan sweep. Account deletion through the live Worker was proven afterwards (§1.4). The bucket it binds is named `notelikeus-attachments-dev`, as in every deploy since 2026-10-21: that is where production attachments are, despite the name |
 | Web app (Cloudflare Pages) | **Deployed** from `4f4e340f` (run 44441603153, 2026-11-19); #494 went live on 2026-11-18. Nothing is waiting. The deploy of each later commit on `main` waits for production approval |
 | Android / Windows | Latest release **[v2.7.0](https://github.com/shareef01/notelikeus/releases/tag/v2.7.0)** (2026-11-17), from `8ca83383` ([#489](https://github.com/shareef01/notelikeus/pull/489)), with the signed APK and AAB and the Windows MSI. First release built with Kotlin 2.4 and Compose Multiplatform 1.12, and the first to migrate the local database to schema 12. Upgrade from 2.6.2 **checked on an Android emulator** (local data only); a signed-in upgrade on a Pixel 7 **syncs** afterwards (2026-11-19); the Windows MSI over 2.6.2 **keeps the notes and syncs** (2026-11-19): see §1.3 |
+| Audit pass of 2026-12-03 (NLK-01 to NLK-15) | Not merged (working tree). Fixed: native releases now check migrations (NLK-02), the Rust live tests run in CI and cannot pass without the stack (NLK-07), Windows backups fetch cloud-only pictures (NLK-08), `SECURITY.md` versions with a CI check (NLK-14), and the staging tools refuse production targets (NLK-01). See [`docs/audits/2026-12-03/REPORT.md`](../audits/2026-12-03/REPORT.md) |
 | Dependabot alerts | None open (re-checked 2026-11-17). The 11 build-classpath alerts were dismissed on 2026-10-31 (not used in shipped apps; the Kotlin Gradle plugin one as tolerable risk) |
 
 ---
@@ -65,7 +66,9 @@ Done on 2026-11-10: rewritten from the current workflows as a description of the
 | ID | Platform | Issue | Suggested fix | Size |
 |---|---|---|---|---|
 | FU-6 | Web | The Supabase refresh token is in `localStorage` | No change unless the CSP is ever loosened | none |
-| ENV-1 | Ops | There is no staging environment: `web/.env.staging`, `setup-staging.sh` and the `staging` target of `supabase.yml` all reach the production project and Worker | A second Supabase project, Worker and bucket, if production should ever stop being the first real run | medium |
+| ENV-1 | Ops | There is no staging environment. Since 2026-12-03 (NLK-01) `setup-staging.sh` and a `staging` dispatch of `supabase.yml` refuse the production project, Worker and bucket, so they no longer reach production by default; the existing `web/.env.staging` still points at production | A second Supabase project, Worker and bucket (owner accounts), then rerun `npm run setup:staging` | medium |
+| NLK-13 | Windows | Three desktop frontends: Slint (the client), Tauri (built and driven in CI) and the Kotlin MSI (still released) | Owner decision on retiring Tauri and, after a migration window, the MSI | decision |
+| NLK-15 | Repo | No LICENSE file; `CONTRIBUTING.md` invites pull requests without saying on what terms they are accepted | Owner's legal decision | decision |
 
 ---
 
