@@ -29,7 +29,7 @@ GitHub.
 |---|---|---|---|
 | NLK-01 | Staging shares production resources | **Confirmed; guarded, provisioning blocked** | `scripts/ops/setup-staging.sh` defaulted to the production Worker name (`notelikeus-attachments`) and the production bucket (`notelikeus-attachments-dev`), and accepted the production ref. See §2.1. A real staging stack needs the owner's Supabase and Cloudflare accounts (ENV-1). |
 | NLK-02 | Native releases lack a migration gate | **Confirmed; fixed** | Web (`cloudflare-pages.yml`) and Worker deploys ran `require-migrations-applied.sh`; `android.yml` `release`, `desktop.yml` `msi-release` and `desktop-rust.yml` `release` did not. §2.2. |
-| NLK-03 | Real multi-device concurrency under-verified | **Partially resolved** | `wipe-lock-race.test.sh` holds two real connections (CI). The Rust two-device test against a real stack existed but never ran anywhere (NLK-07); it now runs in CI. Two sessions writing the same note at once through the per-owner lock is still only checked by pgTAP in one session. |
+| NLK-03 | Real multi-device concurrency under-verified | **Partially resolved** | `wipe-lock-race.test.sh` holds two real connections (CI). The Rust two-device test against a real stack existed but never ran anywhere (NLK-07); it now runs in CI. `note-write-race.test.sh` now holds two real `authenticated` sessions writing the same note on the same base revision at once: one applies, the other gets the conflict carrying the winner's version (CI, with negative controls; §2.6). Still unverified: real devices on a real network. |
 | NLK-04 | Kotlin-to-Rust migration may lose data | **Partially resolved (by design)** | `desktop-rust/README.md`: the Rust app refuses to read the Kotlin SQLCipher files; the path is a Kotlin backup (`.nlkbak`/v3 JSON) imported into Rust, plus sync for signed-in notes. Imports re-mint ids and keep archived, trashed, labels, checklists and future reminders. Unsynced Kotlin edits come across only through a backup or by syncing before switching. No automatic migration; that is a product decision. |
 | NLK-05 | Rust full-state persistence may not scale | **Measured; accepted** | `PERFORMANCE.md` PERF-09: a save at 10,000 notes (4.3 MiB) takes 40–54 ms, after typing stops, under the 100 ms budget. The store is atomic with `.prev` recovery (`notelikeus-core/src/store.rs`). The evidence does not justify a storage migration. |
 | NLK-06 | Browser refresh token readable by JS | **Confirmed; accepted risk** | FU-6 in `REMAINING_WORK.md`: the Supabase session is in `localStorage`; the strict CSP is the mitigation. A backend-for-frontend would change every web auth path for a risk that needs XSS first. No change. |
@@ -105,6 +105,25 @@ secrets table says so. **Not run on GitHub:** the first real release will be the
 already ties the Rust version to `gradle.properties`, now also fails when `SECURITY.md` does not list
 the current minor line, so the next version bump cannot leave it behind. Checked locally both ways.
 
+### 2.6 NLK-03: two simultaneous writes of one note
+
+`scripts/ops/note-write-race.test.sh`, in the style of `wipe-lock-race.test.sh`, opens two real
+connections as `authenticated` with one owner's claims, so row-level security applies, and calls the
+generation-presenting `apply_note_change` a current client calls. Session A writes on base revision
+R and holds its transaction open; session B starts only once A is holding (it waits for A's
+`pg_sleep` in `pg_stat_activity`) and writes the same note on R. The test requires that A applies at
+a revision above R, that B returns `conflict` with A's revision and title in `current`, and that the
+stored row is A's content at A's revision. B blocks on the per-owner lock until A commits, then
+reads A's row and conflicts.
+
+`supabase.yml` runs it next to the wipe race, then runs it twice more against a deliberately broken
+core `apply_note_change` (restored on exit), and those runs pass only if the race checks fail:
+`NOTE_RACE_CONTROL=revision-check` makes the base-revision comparison never conflict (B overwrites
+A), and `NOTE_RACE_CONTROL=row-locks` removes both the per-owner advisory lock and the `FOR UPDATE`
+on the note row (B reads R before A commits, then overwrites A's write). Either lock alone is
+enough for one note; the advisory lock is what keeps revisions of *different* notes in commit order
+(#403), which this test does not cover.
+
 ---
 
 ## 3. Commands run
@@ -144,8 +163,6 @@ per picture.
   `STAGING_*` secrets, then regenerate `web/.env.staging` with the script.
 - **NLK-07 follow-up:** a CI job for `nlk-native/tests/live.rs`, which also needs the Worker
   (`wrangler dev`, as `account-deletion-e2e.yml` starts it) and a fixture directory.
-- **NLK-03:** a two-session test of concurrent `upsert` of one note through the per-owner lock, in the
-  style of `wipe-lock-race.test.sh`.
 - **NLK-04:** decide whether the Rust app should offer a guided "bring notes from the old Windows app"
   step (export in Kotlin, import in Rust), and say in the Kotlin app to sync or export first.
 - **NLK-09, NLK-10:** device checks listed in `REMAINING_WORK.md` §3.

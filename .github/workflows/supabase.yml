@@ -197,6 +197,17 @@ jobs:
       - name: Test that a cloud wipe waits for an in-flight note write
         run: bash scripts/ops/wipe-lock-race.test.sh
 
+      # Two real connections writing one note at once: one applies, the other conflicts (NLK-03).
+      - name: Test that two simultaneous writes of one note cannot both apply
+        run: bash scripts/ops/note-write-race.test.sh
+
+      # The same race against a deliberately broken apply_note_change, restored afterwards: the test
+      # must fail without the revision check, and without the advisory and row locks.
+      - name: Negative controls for the simultaneous-write test
+        run: |
+          NOTE_RACE_CONTROL=revision-check bash scripts/ops/note-write-race.test.sh
+          NOTE_RACE_CONTROL=row-locks bash scripts/ops/note-write-race.test.sh
+
       - name: Test the connection retry helper
         run: npm run test:retry-on-connect
 

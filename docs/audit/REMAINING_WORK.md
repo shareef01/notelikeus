@@ -77,7 +77,7 @@ Done on 2026-11-10: rewritten from the current workflows as a description of the
 - **Screen reader and font scaling** on Windows (Narrator, 200% scale).
 - **Performance with a large library**: thousands of notes, recomposition counts.
 - **F-07 on a real device**: import a large backup (hundreds of MB of images) on a low-memory Android device. The streaming path is unit-tested only.
-- **Concurrent writers** against the per-owner lock of #403: two devices saving the same account at once. pgTAP checks the lock is held until commit, not two real sessions.
+- **Concurrent writers** against the per-owner lock of #403: two devices saving the same account at once. Two real database sessions writing one note at once are covered by `scripts/ops/note-write-race.test.sh` in CI (one applies, the other conflicts; NLK-03). Not covered: real devices over a network, and revision order across different notes, which pgTAP checks in one session.
 - **Account deletion edge cases**: the request row being forgotten two hours after the auth user goes, and an upload racing the deletion. The e2e places a late object directly in R2.
 - **The required-check gates' skipped path** (#486): so far the gates have only run with their tests executing. The first pull request that touches nothing under `supabase/` or `workers/` should still show `database-tests`, `Worker verify` and `Account deletion e2e` green. The case they exist for, a failing `changes` job, has not been forced.
 - **The 2026-11-11 UI/UX audit's open checks**: Windows reminder banner while hidden, 200% scaling, multiple monitors, contrast themes and screen readers. See `docs/audits/2026-11-11/FIXES.md`.
