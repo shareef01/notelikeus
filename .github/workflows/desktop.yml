@@ -241,6 +241,34 @@ jobs:
           Add-Content -Path $env:GITHUB_ENV -Value "RELEASE_TAG=$tag"
           Add-Content -Path $env:GITHUB_ENV -Value "RELEASE_SHA=$head"
 
+      # A native client cannot be recalled once installed, so it must not ship ahead of the database
+      # it calls: the same rule the web and Worker deploys apply (NLK-02). Reads the migrations of
+      # the commit being released, so a release of an older tag is not held up by newer ones.
+      - name: Set up Node.js for the migration check
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Require every migration to be applied to the hosted database
+        shell: bash
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+        run: |
+          for name in SUPABASE_ACCESS_TOKEN SUPABASE_DB_PASSWORD SUPABASE_PROJECT_REF; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Missing GitHub secret: $name"
+              exit 1
+            fi
+          done
+          npm ci
+          npx supabase link --project-ref "$SUPABASE_PROJECT_REF"
+          bash scripts/ops/retry-on-connect.sh npx supabase migration list --linked \
+            | bash scripts/ops/require-migrations-applied.sh
+
       # See the `build` job: provision the daemon JVM instead of relying on Foojay being up.
       - name: Set up JDK 21 for the Gradle daemon
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
