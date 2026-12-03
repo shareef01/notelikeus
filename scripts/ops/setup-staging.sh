@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Bootstrap a Notelikeus *staging* stack (Supabase + R2 attachments worker).
 #
-# Warning: the Worker it deploys is named notelikeus-attachments, which is the production Worker, and
-# today the only Supabase project is production's. Unless SKIP_CLOUDFLARE=1 and SUPABASE_PROJECT_REF
-# names a separate project, this deploys the working tree to production.
+# It refuses to touch production (NLK-01): the production Supabase project ref, the production Worker
+# name (notelikeus-attachments) and the production bucket (notelikeus-attachments-dev, despite its name)
+# are all rejected, so a staging run needs its own project, Worker and bucket.
 #
 # Required environment variables:
 #   SUPABASE_ACCESS_TOKEN   — personal access token (Account → Access Tokens)
@@ -20,6 +20,9 @@
 #   SKIP_CLOUDFLARE=1       — only push Supabase migrations
 #   SKIP_SUPABASE=1         — only deploy Cloudflare worker (wrangler.toml must exist)
 #   DRY_RUN=1               — print planned steps without mutating remote state
+#   WORKER_NAME             — staging Worker name (default: notelikeus-attachments-staging)
+#   R2_BUCKET               — staging bucket (default: notelikeus-attachments-staging)
+#   PRODUCTION_SUPABASE_PROJECT_REF — the ref this script refuses (default: production's)
 #
 # Outputs (gitignored):
 #   web/.env.staging        — copy to web/.env for local smoke tests
@@ -33,7 +36,13 @@ cd "$ROOT"
 
 STAGING_WEB_ORIGIN="${STAGING_WEB_ORIGIN:-http://localhost:5173}"
 SUPABASE_URL="${SUPABASE_URL:-https://${SUPABASE_PROJECT_REF}.supabase.co}"
-R2_BUCKET="${R2_BUCKET:-notelikeus-attachments-dev}"
+R2_BUCKET="${R2_BUCKET:-notelikeus-attachments-staging}"
+WORKER_NAME="${WORKER_NAME:-notelikeus-attachments-staging}"
+# Production's identifiers. They are public (the ref is in every shipped client), and are listed here
+# only so a staging run can never reach them.
+PRODUCTION_SUPABASE_PROJECT_REF="${PRODUCTION_SUPABASE_PROJECT_REF:-ddxmubeaeeomureolvbu}"
+PRODUCTION_WORKER_NAME="notelikeus-attachments"
+PRODUCTION_R2_BUCKET="notelikeus-attachments-dev"
 WORKER_DIR="$ROOT/workers/attachments"
 
 red() { printf '\033[31m%s\033[0m\n' "$*"; }
@@ -172,10 +181,33 @@ Kotlin debug staging:
 EOF
 }
 
+refuse_production_targets() {
+  if [[ -n "${SUPABASE_PROJECT_REF:-}" && "${SUPABASE_PROJECT_REF}" == "${PRODUCTION_SUPABASE_PROJECT_REF}" ]]; then
+    red "SUPABASE_PROJECT_REF is the production project. Create a separate staging project and use its ref."
+    exit 1
+  fi
+  if [[ "${SUPABASE_URL}" == *"${PRODUCTION_SUPABASE_PROJECT_REF}"* ]]; then
+    red "SUPABASE_URL points at the production project. Staging needs its own project."
+    exit 1
+  fi
+  if [[ "${SKIP_CLOUDFLARE:-}" != "1" ]]; then
+    if [[ "${WORKER_NAME}" == "${PRODUCTION_WORKER_NAME}" ]]; then
+      red "WORKER_NAME ${WORKER_NAME} is the production Worker. Pick a staging name."
+      exit 1
+    fi
+    if [[ "${R2_BUCKET}" == "${PRODUCTION_R2_BUCKET}" ]]; then
+      red "R2_BUCKET ${R2_BUCKET} holds production attachments. Pick a staging bucket."
+      exit 1
+    fi
+  fi
+}
+
 if [[ "${SKIP_SUPABASE:-}" != "1" ]]; then
   require_env SUPABASE_ACCESS_TOKEN
   require_env SUPABASE_PROJECT_REF
 fi
+
+refuse_production_targets
 
 if [[ "${SKIP_CLOUDFLARE:-}" != "1" ]]; then
   require_env CLOUDFLARE_ACCOUNT_ID
@@ -258,7 +290,7 @@ if [[ "${SKIP_CLOUDFLARE:-}" != "1" ]]; then
   info "Cloudflare: write ${WORKER_DIR}/wrangler.toml"
   if [[ "${DRY_RUN:-}" != "1" ]]; then
     cat > "$WORKER_DIR/wrangler.toml" <<EOF
-name = "notelikeus-attachments"
+name = "${WORKER_NAME}"
 main = "src/index.ts"
 compatibility_date = "2025-09-02"
 account_id = "${CLOUDFLARE_ACCOUNT_ID}"
@@ -279,7 +311,7 @@ EOF
   if [[ "${DRY_RUN:-}" == "1" ]]; then
     info "[dry-run] wrangler secret put SUPABASE_ANON_KEY (in ${WORKER_DIR})"
     info "[dry-run] npx wrangler deploy (in ${WORKER_DIR})"
-    WORKER_URL="https://notelikeus-attachments.<account>.workers.dev"
+    WORKER_URL="https://${WORKER_NAME}.<account>.workers.dev"
   else
     deploy_log="$(mktemp)"
     (

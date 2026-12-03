@@ -1742,6 +1742,48 @@ impl Controller {
         else {
             return;
         };
+        // Pictures only the cloud has are fetched first, as on web and Android (NLK-08), off the notes
+        // worker so typing and sync carry on. Whatever cannot be fetched is counted as skipped.
+        let (source, missing, generation) = {
+            let svc = self.svc();
+            (svc.image_source(), svc.images_missing_locally(), svc.account_generation())
+        };
+        if missing.is_empty() {
+            self.write_bundle_backup(path);
+            return;
+        }
+        self.show_toast(
+            &format!(
+                "Downloading {} picture{} for the backup…",
+                missing.len(),
+                if missing.len() == 1 { "" } else { "s" }
+            ),
+            None,
+            None,
+        );
+        self.in_background(
+            move || {
+                for (note_id, image) in &missing {
+                    // A failure leaves the picture out and the export counts it. Offline or signed out,
+                    // the rest would fail the same way, so they are not tried one by one.
+                    if let Err(notelikeus_app::BackupFetchError::Unavailable(_)) =
+                        source.fetch_for_backup(note_id, image)
+                    {
+                        break;
+                    }
+                }
+            },
+            move |controller, ()| {
+                if controller.svc().account_generation() != generation {
+                    controller.show_toast("The account changed, so the backup was not saved.", None, None);
+                    return;
+                }
+                controller.write_bundle_backup(path);
+            },
+        );
+    }
+
+    fn write_bundle_backup(&self, path: std::path::PathBuf) {
         self.with_notes_in_background(
             move |service| crate::backup::export_bundle(service, &path),
             |controller, result| match result {
@@ -1756,7 +1798,7 @@ impl Controller {
                 ),
                 Ok(report) => controller.show_toast(
                     &format!(
-                        "Backup saved with {} picture{}; {} skipped because local bytes were unavailable or over the limit",
+                        "Backup saved with {} picture{}; {} skipped because they could not be downloaded or read, or are over the limit",
                         report.images_included,
                         if report.images_included == 1 { "" } else { "s" },
                         report.images_skipped

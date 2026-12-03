@@ -2,7 +2,9 @@
 //! revision-checked RPCs from `supabase/migrations`.
 //!
 //! Only for a LOCAL stack (`npx supabase start`). It creates throwaway accounts, so it refuses any URL
-//! that is not this machine. Without the variables below every test returns early and says so.
+//! that is not this machine. Without the variables below every test returns early and says so,
+//! unless NLK_REQUIRE_LIVE=1 is set: then a missing variable or an exhausted email limit fails the
+//! test, so a CI job that is meant to reach the stack cannot pass without reaching it.
 //!
 //!   NLK_TEST_SUPABASE_URL=http://127.0.0.1:54326
 //!   NLK_TEST_SUPABASE_KEY=<local anon or publishable key>
@@ -24,11 +26,24 @@ struct Live {
 }
 
 fn live() -> Option<Live> {
-    let url = std::env::var("NLK_TEST_SUPABASE_URL").ok()?;
-    let key = std::env::var("NLK_TEST_SUPABASE_KEY").ok()?;
+    let (Ok(url), Ok(key)) = (std::env::var("NLK_TEST_SUPABASE_URL"), std::env::var("NLK_TEST_SUPABASE_KEY")) else {
+        assert!(!live_required(), "NLK_REQUIRE_LIVE is set but NLK_TEST_SUPABASE_URL or NLK_TEST_SUPABASE_KEY is not");
+        return None;
+    };
     let host_ok = url.starts_with("http://127.0.0.1:") || url.starts_with("http://localhost:");
     assert!(host_ok, "live tests create accounts and only run against a local stack, not {url}");
     Some(Live { url, key })
+}
+
+/// Set in CI, where the stack is started for these tests: a skip there would be a false pass.
+fn live_required() -> bool {
+    std::env::var("NLK_REQUIRE_LIVE").is_ok_and(|v| v == "1")
+}
+
+/// Returns early with the reason, or fails when the stack is required.
+fn skip(reason: &str) {
+    assert!(!live_required(), "NLK_REQUIRE_LIVE is set, so this cannot be skipped: {reason}");
+    eprintln!("skipped: {reason}");
 }
 
 macro_rules! live_or_skip {
@@ -214,14 +229,14 @@ fn a_bad_token_is_unauthorized_and_a_refresh_gives_a_working_one() {
 fn signing_in_with_an_emailed_code() {
     let live = live_or_skip!();
     let Ok(mailpit) = std::env::var("NLK_TEST_MAILPIT_URL") else {
-        eprintln!("skipped: set NLK_TEST_MAILPIT_URL to read the emailed code");
+        skip("set NLK_TEST_MAILPIT_URL to read the emailed code");
         return;
     };
     let auth = AuthClient::new(&live.url, &live.key).unwrap();
     let email = unique("nlk-rust-otp");
     match auth.request_email_code(&email, None) {
         Err(AuthError::RateLimited) => {
-            eprintln!("skipped: the local stack's email limit (2 an hour) is used up");
+            skip("the local stack's email limit (2 an hour) is used up");
             return;
         }
         other => other.unwrap(),

@@ -54,7 +54,8 @@ pub fn export_json(service: &NotesService, path: &Path) -> Result<(), String> {
     write_file_atomically(path, &bytes, "Couldn't save the backup")
 }
 
-/// Saves a v4 ZIP bundle with local image bytes only. It does not fetch cloud-only images.
+/// Saves a v4 ZIP bundle with the image bytes on this device. It does not fetch: the controller
+/// downloads cloud-only images first (`ImageSource::fetch_for_backup`), and the rest are counted as skipped.
 pub fn export_bundle(service: &NotesService, path: &Path) -> Result<BackupExportReport, String> {
     let backup_bytes = service.export_backup_v3()?;
     let backup: Value = serde_json::from_slice(&backup_bytes).map_err(|error| error.to_string())?;
