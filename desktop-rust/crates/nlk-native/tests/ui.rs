@@ -1015,7 +1015,8 @@ fn a_large_library_builds_the_grid_a_page_at_a_time() {
         for i in 0..450 {
             service.create(&format!("Note {i:03}"), "words").unwrap();
         }
-        let oldest = service.list().last().unwrap().id.clone();
+        // Found by title: notes made in the same millisecond tie on timestamp and then sort by random id.
+        let oldest = service.list().into_iter().find(|n| n.title == "Note 000").unwrap().id;
         service.set_pinned(&oldest, true).unwrap();
     }
     let (ui, _controller) = open(&dir);
