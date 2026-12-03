@@ -172,8 +172,10 @@ per picture.
   so no Windows-only code is on their path; the Windows `test` job still builds and tests the crate.
   Proved on GitHub: run 47004933966 passed both tests against the stack; run 47006545316, with
   `NLK_TEST_ATTACHMENTS_URL` left out on purpose, failed the recovery test. Seen in passing:
-  `nlk-native/tests/ui.rs` `the_native_window_end_to_end` failed once on Windows ("the pinned note is
-  on the first page, first") and passed on the next run with no related change: a flaky test.
+  `nlk-native/tests/ui.rs` `the_native_window_end_to_end` failed on Windows in two of three runs ("the
+  pinned note is on the first page, first"): it pinned `list().last()`, and notes made in the same
+  millisecond sort by random id. [#569](https://github.com/shareef01/notelikeus/pull/569) pins
+  "Note 000" by title; run 47012626093, after it merged, passed every job.
 - **NLK-04:** decide whether the Rust app should offer a guided "bring notes from the old Windows app"
   step (export in Kotlin, import in Rust), and say in the Kotlin app to sync or export first.
 - **NLK-09, NLK-10:** device checks listed in `REMAINING_WORK.md` §3.
