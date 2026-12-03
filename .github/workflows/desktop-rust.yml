@@ -7,10 +7,10 @@ name: Rust desktop
 on:
   push:
     branches: [main]
-    paths: ['desktop-rust/**', 'contracts/**', 'gradle.properties', '.github/workflows/desktop-rust.yml']
+    paths: ['desktop-rust/**', 'contracts/**', 'supabase/migrations/**', 'supabase/config.toml', 'gradle.properties', '.github/workflows/desktop-rust.yml']
   pull_request:
     branches: [main]
-    paths: ['desktop-rust/**', 'contracts/**', 'gradle.properties', '.github/workflows/desktop-rust.yml']
+    paths: ['desktop-rust/**', 'contracts/**', 'supabase/migrations/**', 'supabase/config.toml', 'gradle.properties', '.github/workflows/desktop-rust.yml']
   workflow_dispatch:
     inputs:
       release_tag:
@@ -96,6 +96,63 @@ jobs:
           name: tauri-e2e-screenshots
           path: ${{ runner.temp }}/tauri-shots
           if-no-files-found: ignore
+
+  # The Rust client against a real local Supabase stack (Auth, PostgREST, RLS, the revision-checked
+  # RPCs from supabase/migrations): two devices converging, account isolation, token refresh and the
+  # emailed-code sign-in. NLK_REQUIRE_LIVE=1 turns every "skipped" into a failure, so this job cannot
+  # go green without reaching the stack (NLK-07). The core is platform-neutral, so Linux runs it.
+  live:
+    name: Rust core against local Supabase
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install the Supabase CLI
+        run: npm ci
+
+      - name: Install the stable toolchain
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+
+      - name: Start local Supabase stack
+        run: bash scripts/ops/retry-supabase-start.sh npx supabase start
+
+      - name: Read the local stack's keys
+        run: |
+          npx supabase status -o env > "$RUNNER_TEMP/supabase.env"
+          for name in API_URL ANON_KEY; do
+            value="$(sed -n "s/^${name}=\"\{0,1\}\([^\"]*\)\"\{0,1\}$/\1/p" "$RUNNER_TEMP/supabase.env")"
+            if [ -z "$value" ]; then
+              echo "supabase status has no $name"
+              exit 1
+            fi
+            echo "::add-mask::$value"
+            echo "$name=$value" >> "$GITHUB_ENV"
+          done
+
+      - name: Live tests
+        working-directory: desktop-rust
+        env:
+          NLK_REQUIRE_LIVE: '1'
+          NLK_TEST_MAILPIT_URL: http://127.0.0.1:54324
+        run: |
+          export NLK_TEST_SUPABASE_URL="$API_URL" NLK_TEST_SUPABASE_KEY="$ANON_KEY"
+          cargo test -p notelikeus-core --features http --locked --test live_supabase -- --test-threads=1
+
+      - name: Stop local Supabase stack
+        if: always()
+        run: npx supabase stop --no-backup
 
   # Builds the Rust Windows package for an EXISTING release and attaches it to that release, next to
   # the APK and the Compose MSI. The same rules as `msi-release` in desktop.yml:
