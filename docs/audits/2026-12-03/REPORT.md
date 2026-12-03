@@ -80,8 +80,8 @@ secrets table says so. **Not run on GitHub:** the first real release will be the
   and `supabase/config.toml`, so a migration that breaks the Rust client is caught.
 - Checked here: without the variables the suite reports `6 passed` (the false pass); with
   `NLK_REQUIRE_LIVE=1` every test fails at the new assertion. **Not run against a stack here** (no
-  Docker); the CI job is the first real run. The `nlk-native/tests/live.rs` tests still skip quietly;
-  they need the Worker as well and are left for a follow-up job.
+  Docker); the CI job is the first real run. The `nlk-native/tests/live.rs` tests follow the same
+  rule and run in their own job (§4, [#568](https://github.com/shareef01/notelikeus/pull/568)).
 
 ### 2.4 NLK-08: Windows backups fetch cloud-only pictures
 
@@ -149,7 +149,7 @@ no Docker for the database), and any workflow on GitHub.
 cargo 1.100.0): **167 passed, 0 failed, 3 ignored**, across 22 test binaries. Of the 167, the six
 `live_supabase` tests and the two `nlk-native/tests/live.rs` tests returned early because there was
 no local stack: they are counted by the harness as passed but exercised nothing here. That is the
-NLK-07 behaviour, which CI now refuses for the core tests.
+NLK-07 behaviour, which CI now refuses for the core tests and, since #568, for the native ones.
 
 The NLK-08 tests include `an_unreachable_worker_stops_the_fetch_for_every_picture`: offline or with a
 refused session, the export stops fetching after the first failure instead of waiting up to 30 s
@@ -161,8 +161,19 @@ per picture.
 
 - **ENV-1 / NLK-01:** create a staging Supabase project, Worker and bucket (owner accounts), set the
   `STAGING_*` secrets, then regenerate `web/.env.staging` with the script.
-- **NLK-07 follow-up:** a CI job for `nlk-native/tests/live.rs`, which also needs the Worker
-  (`wrangler dev`, as `account-deletion-e2e.yml` starts it) and a fixture directory.
+- **NLK-07 follow-up: done in [#568](https://github.com/shareef01/notelikeus/pull/568)** (a
+  follow-up to this pass). `nlk-native/tests/live.rs` applies the `NLK_REQUIRE_LIVE=1` rule, and the
+  `desktop-rust.yml` job `native-live` starts local Supabase and the Worker (`wrangler dev --local` on
+  127.0.0.1:8787), produces the `NLK_TEST_WEB_RECOVERY_DIR` fixture with the web e2e test that writes
+  it (`web/e2e/sync-status.spec.ts`, "a large image survives an interrupted upload…", which Web CI
+  skips because it starts no Worker), then runs both tests. The job runs on Linux: Supabase is Linux
+  containers, which the Windows runners' Docker cannot run, and separate jobs cannot reach each
+  other's localhost. The tests use Slint's headless testing backend and the plaintext key protector,
+  so no Windows-only code is on their path; the Windows `test` job still builds and tests the crate.
+  Proved on GitHub: run 47004933966 passed both tests against the stack; run 47006545316, with
+  `NLK_TEST_ATTACHMENTS_URL` left out on purpose, failed the recovery test. Seen in passing:
+  `nlk-native/tests/ui.rs` `the_native_window_end_to_end` failed once on Windows ("the pinned note is
+  on the first page, first") and passed on the next run with no related change: a flaky test.
 - **NLK-04:** decide whether the Rust app should offer a guided "bring notes from the old Windows app"
   step (export in Kotlin, import in Rust), and say in the Kotlin app to sync or export first.
 - **NLK-09, NLK-10:** device checks listed in `REMAINING_WORK.md` §3.
