@@ -222,7 +222,7 @@ Without local-stack variables, the live integration tests return early; CI runs 
 ## Native backups (2026-11-22)
 
 - **Export JSON backup** writes all local notes, including archived and trashed notes, in the v3 format. **Export backup with pictures** writes a v4 `.nlkbak` ZIP bundle whose manifest embeds the exact v3 JSON bytes.
-- Bundle export includes only picture bytes already on this device. Cloud-only, unreadable, invalid-id, or oversized images are skipped and counted; it never downloads from the Worker.
+- Bundle export first downloads, off the notes worker, any uploaded picture this device has no bytes for (as web and Android do), keeping each only when its type is a picture and its size matches the note's record. Pictures that cannot be fetched (offline, signed out), or are unreadable, invalid-id or oversized, are skipped and the toast says how many.
 - **Import backup** accepts v3 JSON and v4 `.nlkbak`. It asks before importing because every import adds copies. Note and attachment IDs are re-minted, positions are assigned after active notes, labels match case-insensitively, and reminders that have passed are cleared.
 - Bundle imports reject duplicate ZIP entry names, derive media paths from validated attachment IDs, and verify each image's declared size and SHA-256. A missing or invalid picture is skipped while its note is kept.
 - The shared limits are in `contracts/backup/import-limits.json`; JSON exports are capped at 25 MB, bundle files at 256 MB, and each picture at 10 MB.

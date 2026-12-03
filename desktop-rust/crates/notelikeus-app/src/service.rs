@@ -207,6 +207,37 @@ impl ImageSource {
         let _ = self.blobs.put_cached(image_id, &bytes);
         Ok(bytes)
     }
+
+    /// Puts an uploaded image on this device for a backup (NLK-08): fetched from the Worker when it is
+    /// not here yet, and kept only when its type is a picture and its size is the one the note records.
+    pub fn fetch_for_backup(&self, note_id: &str, image: &ImageView) -> Result<(), BackupFetchError> {
+        use BackupFetchError::{Picture, Unavailable};
+        if matches!(self.blobs.get(&image.id), Ok(Some(_))) {
+            return Ok(());
+        }
+        let (url, token) = self.worker.as_ref().ok_or(Unavailable("Sync isn't on.".into()))?;
+        let client = AttachmentsClient::new(url, token).map_err(|e| Unavailable(e.to_string()))?;
+        let bytes = client.download(note_id, &image.id).map_err(|e| match e {
+            AttachmentError::Network(_) | AttachmentError::Unauthorized => Unavailable(e.to_string()),
+            other => Picture(other.to_string()),
+        })?;
+        // A listing without a size records 0; then only the type can be checked.
+        if (image.size_bytes != 0 && bytes.len() as u64 != image.size_bytes)
+            || attachments::sniff_mime(&bytes).is_none()
+        {
+            return Err(Picture("The downloaded image does not match the one on the note.".into()));
+        }
+        self.blobs.put_cached(&image.id, &bytes).map_err(|e| Picture(e.to_string()))
+    }
+}
+
+/// Why a picture could not be fetched for a backup.
+#[derive(Debug, PartialEq, Eq)]
+pub enum BackupFetchError {
+    /// Offline, signed out or the session refused: every later fetch would fail the same way.
+    Unavailable(String),
+    /// This picture only.
+    Picture(String),
 }
 
 /// What a search shows: the notes, whether they are near misses, and what the box could not use.
@@ -555,6 +586,29 @@ impl NotesService {
             _ => None,
         };
         ImageSource { blobs: self.store.blobs(), worker }
+    }
+
+    /// Every uploaded image whose bytes are not readable on this device, with its note's id: what a
+    /// backup with pictures fetches before it is written. Pending images are always here.
+    pub fn images_missing_locally(&self) -> Vec<(String, ImageView)> {
+        let blobs = self.store.blobs();
+        self.state
+            .attachments
+            .iter()
+            .filter(|(note_id, _)| self.state.notes.contains_key(*note_id))
+            .flat_map(|(note_id, images)| images.iter().map(move |image| (note_id, image)))
+            .filter(|(_, image)| !image.is_pending() && !matches!(blobs.get(&image.id), Ok(Some(_))))
+            .map(|(note_id, image)| {
+                let view = ImageView {
+                    id: image.id.clone(),
+                    mime_type: image.mime_type.clone(),
+                    size_bytes: image.size_bytes,
+                    pending: false,
+                    placement: image.placement.clone(),
+                };
+                (note_id.clone(), view)
+            })
+            .collect()
     }
 
     /// A note's images go when the note is deleted for good: this device's copies now, the cloud's at
@@ -3150,6 +3204,105 @@ mod tests {
         assert!(!service.account().signed_in);
         assert!(service.finish_revoking().is_none(), "nothing left to end on the server");
         assert!(seen.lock().unwrap().iter().all(|s| s.path != LOGOUT));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    // ---- NLK-08: a backup with pictures fetches the ones only the cloud has ------------------------
+
+    /// A stand-in attachments Worker that answers every request with `body`.
+    fn worker_serving(body: Vec<u8>) -> String {
+        use std::io::{BufRead, BufReader, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(mut stream) = stream else { continue };
+                let mut reader = BufReader::new(stream.try_clone().unwrap());
+                loop {
+                    let mut line = String::new();
+                    if reader.read_line(&mut line).is_err() || line.trim().is_empty() {
+                        break;
+                    }
+                }
+                let head = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    body.len()
+                );
+                let _ = stream.write_all(head.as_bytes());
+                let _ = stream.write_all(&body);
+            }
+        });
+        url
+    }
+
+    /// A signed-in service whose one note has an uploaded picture this device has no bytes for.
+    fn with_cloud_only_picture(dir: &Path, worker: String) -> (NotesService, String) {
+        let config = SyncConfig { attachments_url: Some(worker), ..config_at("http://127.0.0.1:9".into()) };
+        let mut service = open_with(dir, Some(config), Box::new(TestIds(1_000)));
+        service.signed_in(session_for(ALICE)).unwrap();
+        let note = service.create("Trip", "photos").unwrap();
+        let image = service.add_image(&note.id, TINY_PNG).unwrap().images[0].id.clone();
+        if let Some(images) = service.state.attachments.get_mut(&note.id) {
+            images[0].location = Location::Uploaded { object_key: format!("owners/{ALICE}/notes/{}/{image}", note.id) };
+        }
+        service.store.blobs().remove(&image).unwrap();
+        (service, note.id)
+    }
+
+    #[test]
+    fn a_cloud_only_picture_is_fetched_and_kept_for_the_backup() {
+        let dir = root("backup-fetch");
+        let (service, note_id) = with_cloud_only_picture(&dir, worker_serving(TINY_PNG.to_vec()));
+        let missing = service.images_missing_locally();
+        assert_eq!(missing.len(), 1);
+        assert_eq!(missing[0].0, note_id);
+        assert_eq!(service.local_backup_attachments().0.len(), 0, "before: the backup would skip it");
+
+        service.image_source().fetch_for_backup(&missing[0].0, &missing[0].1).unwrap();
+        assert!(service.images_missing_locally().is_empty());
+        let (included, skipped) = service.local_backup_attachments();
+        assert_eq!((included.len(), skipped), (1, 0), "after: the backup carries it");
+        assert_eq!(included[0].bytes, TINY_PNG);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_fetched_picture_that_does_not_match_the_note_is_not_kept() {
+        for (case, body) in [("not a picture", b"%PDF-1.7 nope".to_vec()), ("wrong size", [TINY_PNG, b"x"].concat())] {
+            let dir = root("backup-fetch-mismatch");
+            let (service, _) = with_cloud_only_picture(&dir, worker_serving(body));
+            let (note_id, image) = service.images_missing_locally().remove(0);
+            assert!(
+                matches!(service.image_source().fetch_for_backup(&note_id, &image), Err(BackupFetchError::Picture(_))),
+                "{case}: only this picture"
+            );
+            assert_eq!(service.images_missing_locally().len(), 1, "{case}: nothing was kept");
+            std::fs::remove_dir_all(dir).unwrap();
+        }
+    }
+
+    #[test]
+    fn an_unreachable_worker_stops_the_fetch_for_every_picture() {
+        let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", closed.local_addr().unwrap());
+        drop(closed);
+        let dir = root("backup-fetch-offline");
+        let (service, _) = with_cloud_only_picture(&dir, url);
+        let (note_id, image) = service.images_missing_locally().remove(0);
+        assert!(matches!(
+            service.image_source().fetch_for_backup(&note_id, &image),
+            Err(BackupFetchError::Unavailable(_))
+        ));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn pending_pictures_are_never_listed_as_missing() {
+        let dir = root("backup-fetch-pending");
+        let mut service = open(&dir);
+        let note = service.create("Local", "only").unwrap();
+        service.add_image(&note.id, TINY_PNG).unwrap();
+        assert!(service.images_missing_locally().is_empty());
         std::fs::remove_dir_all(dir).unwrap();
     }
 }
