@@ -7,10 +7,10 @@ name: Rust desktop
 on:
   push:
     branches: [main]
-    paths: ['desktop-rust/**', 'contracts/**', 'supabase/migrations/**', 'supabase/config.toml', 'gradle.properties', 'SECURITY.md', '.github/workflows/desktop-rust.yml']
+    paths: ['desktop-rust/**', 'contracts/**', 'supabase/migrations/**', 'supabase/config.toml', 'workers/attachments/src/**', 'web/e2e/sync-status.spec.ts', 'gradle.properties', 'SECURITY.md', '.github/workflows/desktop-rust.yml']
   pull_request:
     branches: [main]
-    paths: ['desktop-rust/**', 'contracts/**', 'supabase/migrations/**', 'supabase/config.toml', 'gradle.properties', 'SECURITY.md', '.github/workflows/desktop-rust.yml']
+    paths: ['desktop-rust/**', 'contracts/**', 'supabase/migrations/**', 'supabase/config.toml', 'workers/attachments/src/**', 'web/e2e/sync-status.spec.ts', 'gradle.properties', 'SECURITY.md', '.github/workflows/desktop-rust.yml']
   workflow_dispatch:
     inputs:
       release_tag:
@@ -155,6 +155,125 @@ jobs:
         run: |
           export NLK_TEST_SUPABASE_URL="$API_URL" NLK_TEST_SUPABASE_KEY="$ANON_KEY"
           cargo test -p notelikeus-core --features http --locked --test live_supabase -- --test-threads=1
+
+      - name: Stop local Supabase stack
+        if: always()
+        run: npx supabase stop --no-backup
+
+  # The native window (nlk-native) against local Supabase and the attachments Worker: the emailed-code
+  # sign-in, sync and a reviewed conflict through the window's accessible labels, and a >7 MB picture
+  # uploaded by the web app that syncs down and restores from the web's backup file. NLK_REQUIRE_LIVE=1
+  # fails a missing variable instead of skipping (NLK-07).
+  #
+  # On Linux, not Windows: the Supabase stack is Linux containers, which the Windows runners' Docker
+  # cannot run, and separate jobs cannot reach each other's localhost. The tests drive the window
+  # through Slint's headless testing backend and seal data with the plaintext test protector, so no
+  # Windows-only code (DPAPI, toasts, the high-contrast query) is on their path; the `test` job builds
+  # and tests the crate on Windows.
+  native-live:
+    name: Native window against local Supabase
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            web/package-lock.json
+            workers/attachments/package-lock.json
+
+      - name: Install dependencies
+        run: |
+          npm ci
+          npm ci --prefix web
+          npm ci --prefix workers/attachments
+
+      - name: Install Playwright Chromium
+        working-directory: web
+        run: npx playwright install --with-deps chromium
+
+      # Slint's build links fontconfig and xkbcommon on Linux.
+      - name: Install Slint's system libraries
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libfontconfig1-dev libxkbcommon-dev
+
+      - name: Install the stable toolchain
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+
+      - name: Start local Supabase stack
+        run: bash scripts/ops/retry-supabase-start.sh npx supabase start
+
+      - name: Read the local stack's keys
+        run: |
+          npx supabase status -o env > "$RUNNER_TEMP/supabase.env"
+          for name in API_URL ANON_KEY SERVICE_ROLE_KEY; do
+            value="$(sed -n "s/^${name}=\"\{0,1\}\([^\"]*\)\"\{0,1\}$/\1/p" "$RUNNER_TEMP/supabase.env")"
+            if [ -z "$value" ]; then
+              echo "supabase status has no $name"
+              exit 1
+            fi
+            echo "::add-mask::$value"
+            echo "$name=$value" >> "$GITHUB_ENV"
+          done
+
+      - name: Start the Worker
+        working-directory: workers/attachments
+        run: |
+          cp wrangler.toml.example wrangler.toml
+          printf 'SUPABASE_ANON_KEY=%s\nSUPABASE_SERVICE_ROLE_KEY=%s\n' "$ANON_KEY" "$SERVICE_ROLE_KEY" > .dev.vars
+          nohup npx wrangler dev --local --ip 127.0.0.1 --port 8787 > "$RUNNER_TEMP/worker.log" 2>&1 &
+          for _ in $(seq 60); do
+            curl -s -o /dev/null http://127.0.0.1:8787/ && exit 0
+            sleep 2
+          done
+          echo "The Worker did not start"
+          exit 1
+
+      # The fixture the first native test reads: the web app uploads a >7 MB picture through the Worker,
+      # exports a complete backup and saves the picture, the account's email and the backup file.
+      # The variable makes the web test run instead of skipping; the build reads .env.e2e as in Web CI.
+      - name: Produce the web recovery fixture
+        working-directory: web
+        env:
+          VITE_ATTACHMENTS_WORKER_URL: http://127.0.0.1:8787
+        run: |
+          npm run test:e2e -- --project=chromium --retries=0 --output "$RUNNER_TEMP/web-recovery" \
+            --grep "a large image survives an interrupted upload"
+          fixture="$(dirname "$(find "$RUNNER_TEMP/web-recovery" -name recovered.nlkbak | head -n 1)")"
+          for file in original.png account-email.txt recovered.nlkbak; do
+            test -s "$fixture/$file" || { echo "The web test wrote no $file"; exit 1; }
+          done
+          echo "NLK_TEST_WEB_RECOVERY_DIR=$fixture" >> "$GITHUB_ENV"
+
+      - name: Live tests
+        working-directory: desktop-rust
+        env:
+          NLK_REQUIRE_LIVE: '1'
+          NLK_TEST_MAILPIT_URL: http://127.0.0.1:54324
+          NLK_TEST_ATTACHMENTS_URL: http://127.0.0.1:8787
+        run: |
+          export NLK_TEST_SUPABASE_URL="$API_URL" NLK_TEST_SUPABASE_KEY="$ANON_KEY"
+          cargo test -p nlk-native --all-features --locked --test live -- --test-threads=1
+
+      - name: Show the Worker log
+        if: failure()
+        run: cat "$RUNNER_TEMP/worker.log"
+
+      - name: Upload the web test's traces
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: native-live-web-traces
+          path: ${{ runner.temp }}/web-recovery
+          if-no-files-found: ignore
 
       - name: Stop local Supabase stack
         if: always()
