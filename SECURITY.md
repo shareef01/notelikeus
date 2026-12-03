@@ -2,10 +2,16 @@
 
 ## Supported Versions
 
+Fixes ship in the next release on the latest minor line. Android, Windows (both the Rust and the
+legacy Kotlin app) and the web app share one version number; the web app is always the latest build.
+
 | Version | Supported          |
 | ------- | ------------------ |
-| 2.4.x   | :white_check_mark: |
-| < 2.4   | :x:                |
+| 2.8.x   | :white_check_mark: |
+| < 2.8   | :x:                |
+
+Devices older than 2.5.0 do not understand the server's "account deleted" answer (`NL003`) and keep
+failing to sync after their account is deleted elsewhere; update them.
 
 ## Reporting a Vulnerability
 

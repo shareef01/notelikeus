@@ -7,10 +7,10 @@ name: Rust desktop
 on:
   push:
     branches: [main]
-    paths: ['desktop-rust/**', 'contracts/**', 'supabase/migrations/**', 'supabase/config.toml', 'gradle.properties', '.github/workflows/desktop-rust.yml']
+    paths: ['desktop-rust/**', 'contracts/**', 'supabase/migrations/**', 'supabase/config.toml', 'gradle.properties', 'SECURITY.md', '.github/workflows/desktop-rust.yml']
   pull_request:
     branches: [main]
-    paths: ['desktop-rust/**', 'contracts/**', 'supabase/migrations/**', 'supabase/config.toml', 'gradle.properties', '.github/workflows/desktop-rust.yml']
+    paths: ['desktop-rust/**', 'contracts/**', 'supabase/migrations/**', 'supabase/config.toml', 'gradle.properties', 'SECURITY.md', '.github/workflows/desktop-rust.yml']
   workflow_dispatch:
     inputs:
       release_tag:
@@ -63,6 +63,12 @@ jobs:
           echo "desktop-rust $rust, gradle.properties $app"
           if [ -z "$rust" ] || [ "$rust" != "$app" ]; then
             echo "::error::desktop-rust/Cargo.toml version ($rust) must equal notelikeus.versionName ($app)"
+            exit 1
+          fi
+          # SECURITY.md's supported line moves with the release (NLK-14: it said 2.4.x at 2.8.0).
+          minor="${app%.*}.x"
+          if ! grep -qF "| $minor " ../SECURITY.md; then
+            echo "::error::SECURITY.md must list $minor as the supported version"
             exit 1
           fi
 
