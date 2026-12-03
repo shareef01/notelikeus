@@ -2,14 +2,20 @@
 //! device and its review, sign out. Through the same accessible labels a screen reader uses.
 //!
 //! Only for a LOCAL stack (`npx supabase start`): it creates a throwaway account, so it refuses any URL
-//! that is not this machine. Without the variables below it returns early and says so.
+//! that is not this machine. Without the variables below it returns early and says so, unless
+//! NLK_REQUIRE_LIVE=1 is set: then a missing variable or an exhausted email limit fails the test, so
+//! the CI job that starts the stack for it cannot pass without reaching it (NLK-07).
 //!
 //!   NLK_TEST_SUPABASE_URL=http://127.0.0.1:54326
 //!   NLK_TEST_SUPABASE_KEY=<local anon or publishable key>
 //!   NLK_TEST_MAILPIT_URL=http://127.0.0.1:54324
 //!
 //! Set `NLK_TEST_WEB_RECOVERY_DIR` to the web attachment recovery test's output directory and
-//! `NLK_TEST_ATTACHMENTS_URL` to the local Worker to verify Windows sync and restore.
+//! `NLK_TEST_ATTACHMENTS_URL` to the local Worker to verify Windows sync and restore. The web e2e
+//! test "a large image survives an interrupted upload…" (`web/e2e/sync-status.spec.ts`) writes that
+//! directory: `original.png`, `account-email.txt` and `recovered.nlkbak`.
+//!
+//!   cargo test -p nlk-native --all-features --test live -- --test-threads=1
 
 use std::path::PathBuf;
 
@@ -29,14 +35,13 @@ const PASSWORD: &str = "a-long-test-password-1";
 
 #[test]
 fn a_large_web_image_syncs_and_restores_on_windows() {
-    let (Some(fixture), Ok(url), Ok(key), Ok(worker), Ok(mailpit)) = (
-        std::env::var_os("NLK_TEST_WEB_RECOVERY_DIR"),
-        std::env::var("NLK_TEST_SUPABASE_URL"),
-        std::env::var("NLK_TEST_SUPABASE_KEY"),
-        std::env::var("NLK_TEST_ATTACHMENTS_URL"),
-        std::env::var("NLK_TEST_MAILPIT_URL"),
-    ) else {
-        eprintln!("skipped: set NLK_TEST_WEB_RECOVERY_DIR and the local Supabase and Worker variables");
+    let Some([fixture, url, key, worker, mailpit]) = vars([
+        "NLK_TEST_WEB_RECOVERY_DIR",
+        "NLK_TEST_SUPABASE_URL",
+        "NLK_TEST_SUPABASE_KEY",
+        "NLK_TEST_ATTACHMENTS_URL",
+        "NLK_TEST_MAILPIT_URL",
+    ]) else {
         return;
     };
     for endpoint in [&url, &worker, &mailpit] {
@@ -83,6 +88,27 @@ fn a_large_web_image_syncs_and_restores_on_windows() {
     assert!(image_bytes == original, "the reopened Windows store contains the original image bytes");
     drop(service);
     std::fs::remove_dir_all(dir).unwrap();
+}
+
+/// The named variables, or `None` after saying which are missing (a failure under NLK_REQUIRE_LIVE).
+fn vars<const N: usize>(names: [&str; N]) -> Option<[String; N]> {
+    let missing: Vec<&str> = names.iter().copied().filter(|name| std::env::var(name).is_err()).collect();
+    if !missing.is_empty() {
+        skip(&format!("set {}", missing.join(", ")));
+        return None;
+    }
+    Some(names.map(|name| std::env::var(name).unwrap()))
+}
+
+/// Set in CI, where the stack is started for these tests: a skip there would be a false pass.
+fn live_required() -> bool {
+    std::env::var("NLK_REQUIRE_LIVE").is_ok_and(|v| v == "1")
+}
+
+/// Says why the test returns early, or fails when the stack is required.
+fn skip(reason: &str) {
+    assert!(!live_required(), "NLK_REQUIRE_LIVE is set, so this cannot be skipped: {reason}");
+    eprintln!("skipped: {reason}");
 }
 
 fn press(ui: &AppWindow, label: &str) {
@@ -141,12 +167,8 @@ impl IdSource for Clock {
 
 #[test]
 fn signing_in_syncing_and_reviewing_a_conflict_through_the_window() {
-    let (Ok(url), Ok(key), Ok(mailpit)) = (
-        std::env::var("NLK_TEST_SUPABASE_URL"),
-        std::env::var("NLK_TEST_SUPABASE_KEY"),
-        std::env::var("NLK_TEST_MAILPIT_URL"),
-    ) else {
-        eprintln!("skipped: set NLK_TEST_SUPABASE_URL, NLK_TEST_SUPABASE_KEY and NLK_TEST_MAILPIT_URL");
+    let Some([url, key, mailpit]) = vars(["NLK_TEST_SUPABASE_URL", "NLK_TEST_SUPABASE_KEY", "NLK_TEST_MAILPIT_URL"])
+    else {
         return;
     };
     assert!(
@@ -185,7 +207,7 @@ fn signing_in_syncing_and_reviewing_a_conflict_through_the_window() {
     ui.set_signin_email(email.as_str().into());
     press(&ui, "Send code");
     if ui.get_signin_error().to_lowercase().contains("too many") {
-        eprintln!("skipped: the local stack's email limit (2 an hour) is used up: {}", ui.get_signin_error());
+        skip(&format!("the local stack's email limit (2 an hour) is used up: {}", ui.get_signin_error()));
         return;
     }
     assert_eq!(ui.get_signin_step(), 2, "on to the code: {}", ui.get_signin_error());
