@@ -1,4 +1,4 @@
-//! What the window's commands do, without Tauri: open the right account's store, list, create, update
+//! What the window's commands do, without any UI: open the right account's store, list, create, update
 //! and delete notes (saving after every change), sign in with an emailed code, sync, and sign out.
 //! Kept apart from `main.rs` so it is unit-tested directly.
 //!
@@ -380,11 +380,6 @@ pub fn data_dir_named(folder: &str) -> PathBuf {
         return PathBuf::from(dir);
     }
     std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(".")).join(folder)
-}
-
-/// The Tauri experiment's folder.
-pub fn default_data_dir() -> PathBuf {
-    data_dir_named("NotelikeusRustExperimental")
 }
 
 fn check_lengths(title: &str, content: &str) -> Result<(), String> {
@@ -1953,7 +1948,7 @@ mod tests {
     }
 
     fn root(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("nlk-tauri-{name}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("nlk-app-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         dir
     }
@@ -2235,7 +2230,7 @@ mod tests {
             return;
         };
         let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
-        let email = format!("nlk-tauri-{nanos}@example.test");
+        let email = format!("nlk-app-{nanos}@example.test");
         AuthClient::new(&config.url, &config.publishable_key)
             .unwrap()
             .sign_up(&email, "a-long-test-password-1")

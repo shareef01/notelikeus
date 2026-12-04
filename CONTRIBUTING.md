@@ -31,3 +31,9 @@ A few invariants the codebase depends on, so changes that break them will not me
 - No analytics, telemetry, or tracking SDKs.
 
 Describe what you changed and how you tested it in the PR body.
+
+## Licence of contributions
+
+Notelikeus is licensed under the [GNU AGPL v3 only](LICENSE). By opening a pull request you agree that your
+contribution is licensed under the same terms, and you confirm that you wrote it or otherwise have the right to
+submit it under that licence.
