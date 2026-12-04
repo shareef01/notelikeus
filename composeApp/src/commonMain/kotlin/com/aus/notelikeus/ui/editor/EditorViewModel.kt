@@ -91,6 +91,9 @@ data class EditorState(
     val conflictCopy: Boolean = false,
 )
 
+/** Whether the body holds nothing but the `[] ` checklist shortcut just typed. */
+private fun String.isBlankExceptChecklistShortcut(): Boolean = trim() == "[]" || trim() == "[ ]"
+
 class EditorViewModel(
     private val repository: NoteRepository,
     private val reminderManager: ReminderManager,
@@ -208,7 +211,15 @@ class EditorViewModel(
         }
         persistedSnapshot = _state.value.asPersistedContent()
     }
-    private var noteId: Long? = savedStateHandle.get<Long>("noteId")?.takeIf { it != -1L }
+    /** The note the route asked for; null for a new note. */
+    private var routeNoteId: Long? = savedStateHandle.get<Long>("noteId")?.takeIf { it != -1L }
+
+    /**
+     * The note this editor is on: the route's, or the row its first save created (or a conflicted
+     * copy moved it to). Kept in [savedStateHandle] under [ADOPTED_NOTE_ID_KEY], so a restored
+     * process reopens that note instead of a blank one (UX27-16).
+     */
+    private var noteId: Long? = savedStateHandle.get<Long>(ADOPTED_NOTE_ID_KEY) ?: routeNoteId
     private var routedInitialColor: Int? =
         savedStateHandle.get<Int>("initialColor")?.takeIf { it != Int.MIN_VALUE }
 
@@ -285,10 +296,20 @@ class EditorViewModel(
      * which meant the colour picked before creating a note was silently dropped on desktop.
      */
     fun setRouteArgs(id: Long?, initialColor: Int?) {
-        if (noteId == id && routedInitialColor == initialColor) return
-        noteId = id
+        // Compared with the route, not the note: the same route applied again (a rotation, a
+        // restored process) must keep a note this editor has since saved or forked.
+        if (routeNoteId == id && routedInitialColor == initialColor) return
+        routeNoteId = id
         routedInitialColor = initialColor
+        savedStateHandle.remove<Long>(ADOPTED_NOTE_ID_KEY)
+        noteId = id
         loadNote()
+    }
+
+    /** The editor now edits row [id], which its route doesn't name. */
+    private fun adoptNoteId(id: Long) {
+        noteId = id
+        savedStateHandle[ADOPTED_NOTE_ID_KEY] = id
     }
 
     fun setInitialContent(title: String?, content: String?) {
@@ -456,9 +477,16 @@ class EditorViewModel(
         val oldValue = _state.value.contentValue
         val result = SmartTextProcessor.process(value, oldValue)
         
-        if (result.structureChanged) {
+        if (!result.structureChanged) {
+            applyEditedText(result.value)
+        } else if (value.text.isBlankExceptChecklistShortcut()) {
+            // The `[] ` shortcut starts a checklist in an empty note. Cleared first, so the trigger
+            // itself doesn't become a "[]" item.
+            _state.update { it.copy(content = "", contentValue = TextFieldValue("")) }
             convertContentToChecklist()
         } else {
+            // In a note with words it would convert every line, lossily and with no undo
+            // (UX27-17). The menu's explicit conversion is still there for that.
             applyEditedText(result.value)
         }
     }
@@ -763,6 +791,7 @@ class EditorViewModel(
             )
             // The note exists locally from here on. Adopt the id before anything can fail, so a
             // retry updates this row instead of inserting another one.
+            adoptNoteId(newId)
             _state.update {
                 it.copy(
                     id = newId,
@@ -797,6 +826,7 @@ class EditorViewModel(
                         }
                     }
                     val saved = copy.copy(id = copyId, attachments = copy.attachments.map { it.copy(noteId = copyId) })
+                    adoptNoteId(copyId)
                     loadedServerUpdatedAt = null
                     persistedSnapshot = saved.persistedContent()
                     _state.update {
@@ -1310,5 +1340,6 @@ class EditorViewModel(
 
     private companion object {
         const val TAG = "EditorViewModel"
+        const val ADOPTED_NOTE_ID_KEY = "adoptedNoteId"
     }
 }

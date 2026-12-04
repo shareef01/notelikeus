@@ -77,3 +77,36 @@ describe('useRichNoteEditor per-keystroke work (docs/audits/PERFORMANCE.md)', ()
     expect(counts.serialize).toBe(3);
   });
 });
+
+describe('useRichNoteEditor when a newer version arrives', () => {
+  function mountWith(initial: string) {
+    const state: { editor: Editor | null; show: (content: string) => void } = { editor: null, show: () => {} };
+    function Host({ content }: { content: string }) {
+      state.editor = useRichNoteEditor(content, () => {}).editor;
+      return null;
+    }
+    act(() => {
+      root = createRoot(document.createElement('div'));
+      root.render(<Host content={initial} />);
+    });
+    state.show = (content) => act(() => root!.render(<Host content={content} />));
+    return state;
+  }
+
+  it('keeps the caret where the user put it instead of throwing it to the top', () => {
+    const host = mountWith('Packing list for the trip');
+    const editor = host.editor!;
+    document.body.appendChild(editor.view.dom);
+    act(() => { editor.view.dom.focus(); editor.commands.setTextSelection(8); });
+    expect(editor.isFocused).toBe(true);
+
+    host.show('Packing list for the trip, with tickets');
+    expect(editor.state.selection.head).toBe(8);
+
+    // Clamped when the newer version is shorter.
+    act(() => { editor.commands.setTextSelection(30); });
+    host.show('Packing');
+    expect(editor.state.selection.head).toBe(editor.state.doc.content.size - 1);
+    editor.view.dom.remove();
+  });
+});

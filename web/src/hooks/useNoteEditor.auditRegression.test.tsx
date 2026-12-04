@@ -107,7 +107,7 @@ it('AUD-E11 saves an intentionally emptied existing note', async () => {
   act(() => editor.setContent(''));
   await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
   expect(editor.state.content).toBe('');
-  expect(saveNote).toHaveBeenCalledWith(expect.objectContaining({ content: '' }));
+  expect(saveNote).toHaveBeenCalledWith(expect.objectContaining({ content: '' }), expect.objectContaining({ cloud: expect.anything() }));
 
   act(() => root.unmount());
 });

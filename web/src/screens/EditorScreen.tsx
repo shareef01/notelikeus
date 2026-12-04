@@ -541,7 +541,7 @@ export function EditorScreen({ route }: EditorScreenProps) {
               onClick={editor.togglePin}
               className={`flex size-10 items-center justify-center rounded-full transition-colors ${CHROME_FOCUS} ${state.isPinned ? 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200' : 'hover:bg-brand-primary/10'}`}
               aria-pressed={state.isPinned}
-              aria-label={state.isPinned ? 'Unpin' : 'Pin'}
+              aria-label="Pin"
               title={state.isPinned ? 'Unpin note' : 'Pin note'}
             >
               <PinIcon size={20} className={state.isPinned ? 'opacity-100' : 'opacity-80'} />
@@ -551,7 +551,7 @@ export function EditorScreen({ route }: EditorScreenProps) {
               onClick={editor.toggleArchive}
               className={`flex size-10 items-center justify-center rounded-xl hover:bg-brand-primary/5 ${CHROME_FOCUS}`}
               aria-pressed={state.isArchived}
-              aria-label={state.isArchived ? 'Unarchive' : 'Archive'}
+              aria-label="Archive"
               title={state.isArchived ? 'Unarchive note' : 'Archive note'}
             >
               <ArchiveIcon size={20} className={state.isArchived ? 'opacity-100' : 'opacity-80'} />

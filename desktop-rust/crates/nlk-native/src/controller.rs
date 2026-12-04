@@ -384,7 +384,9 @@ impl Controller {
         wire!(on_color_picked, |c, index, dark| c.pick_color(index as usize, dark));
         wire!(on_label_toggled, |c, name| c.toggle_label(&name));
         wire!(on_label_created, |c, name| c.create_label_for_note(&name));
-        wire!(on_item_edited, |c, position, text| c.item_edited(position as i64, &text));
+        // Touches only the draft, like `on_editor_edited`: deferring it past a sync would let the sync's
+        // end see a clean editor and rebuild the rows from the stored text.
+        wire_ui!(on_item_edited, |c, position, text| c.item_edited(position as i64, &text));
         wire!(on_item_toggled, |c, position| c.item_toggled(position as i64));
         wire!(on_item_removed, |c, position| c.item_removed(position as i64));
         wire!(on_item_added, |c| c.item_added());

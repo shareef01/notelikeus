@@ -189,4 +189,16 @@ describe('EditorBottomBar', () => {
     expect(container.textContent).toContain('Saving…');
     cleanup();
   });
+
+  it('says which day an older edit was, and only the time for today', () => {
+    const today = render({ timestamp: Date.now() });
+    const timeOnly = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(new Date());
+    expect(today.container.textContent).toContain(`• ${timeOnly}`);
+    today.cleanup();
+
+    const old = render({ timestamp: new Date(2023, 10, 14, 15, 4).getTime() });
+    expect(old.container.textContent).toContain('2023');
+    expect(old.container.textContent).toMatch(/Nov/);
+    old.cleanup();
+  });
 });

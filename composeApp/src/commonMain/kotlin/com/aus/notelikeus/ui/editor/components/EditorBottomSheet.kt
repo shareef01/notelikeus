@@ -10,6 +10,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
@@ -48,7 +49,7 @@ fun EditorBottomSheet(
     onConvertToText: () -> Unit = {}
 ) {
     val haptic = LocalHapticFeedback.current
-    var newLabelName by remember { mutableStateOf("") }
+    var newLabelName by rememberSaveable { mutableStateOf("") }
     val isDarkTheme = isNoteColorDarkTheme()
     val colors = noteColorsForTheme(isDarkTheme)
 

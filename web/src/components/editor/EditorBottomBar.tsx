@@ -51,10 +51,15 @@ export function EditorBottomBar({
   onRetrySave,
   onMoreClick,
 }: EditorBottomBarProps) {
+  const edited = new Date(timestamp);
+  // A time alone reads as today: an edit from another day says which day.
   const editedLabel = new Intl.DateTimeFormat(undefined, {
+    ...(edited.toDateString() === new Date().toDateString()
+      ? {}
+      : { day: 'numeric', month: 'short', ...(edited.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) }),
     hour: 'numeric',
     minute: '2-digit',
-  }).format(new Date(timestamp));
+  }).format(edited);
   const reminderLabel = formatReminderLabel(reminderTimestamp);
 
   const status = noteSyncStatus({

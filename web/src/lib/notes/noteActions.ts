@@ -37,15 +37,20 @@ async function persistLocalNote(
   }
 }
 
-async function pushNote(note: Note, scope = captureOwnerScope(), removed: Note["attachments"] = []): Promise<void> {
+/** Commits the note to this device: IndexedDB first, then memory. False once the account changed. */
+async function commitLocally(note: Note, scope: ReturnType<typeof captureOwnerScope>, removed: Note["attachments"] = []): Promise<boolean> {
   scope.assertActive();
   const ownerId = scope.ownerId;
   if (ownerId) {
     // Persist-first: commit to IndexedDB before mutating memory
     await persistLocalNote(note, ownerId, { removed });
   }
-  if (!scope.isActive()) return;
+  if (!scope.isActive()) return false;
   useNotesStore.getState().upsertLocalNote(note);
+  return true;
+}
+
+async function pushRemote(note: Note, ownerId: string | null): Promise<void> {
   const currentUid = useAuthStore.getState().user?.uid;
   if (!currentUid || currentUid !== ownerId) return;
   try {
@@ -57,6 +62,10 @@ async function pushNote(note: Note, scope = captureOwnerScope(), removed: Note["
   }
 }
 
+async function pushNote(note: Note, scope = captureOwnerScope(), removed: Note["attachments"] = []): Promise<void> {
+  if (await commitLocally(note, scope, removed)) await pushRemote(note, scope.ownerId);
+}
+
 function getNote(noteId: string): Note | undefined {
   return useNotesStore.getState().notes.find((note) => note.id === noteId);
 }
@@ -65,17 +74,46 @@ function withTimestamp(note: Note, patch: Partial<Note>): Note {
   return { ...note, ...patch, timestamp: Date.now() };
 }
 
-/** Save locally and optionally push to the cloud when signed in — no React hooks. */
-export async function saveNote(note: Note): Promise<void> {
-  const scope = captureOwnerScope();
-  const sessionOwnerId = scope.ownerId;
-  const existing = getNote(note.id);
-  const toSave = note;
+/**
+ * Orders the cloud half of saves made with `saveNote(note, { cloud })`. Each save's upload starts
+ * after the previous one has finished, so an older version never reaches the cloud after a newer one.
+ */
+export interface CloudSaveQueue {
+  tail: Promise<void>;
+}
 
-  const nextIds = new Set(toSave.attachments.map(a => a.id));
+/**
+ * Save locally and push to the cloud when signed in — no React hooks.
+ *
+ * With `cloud`, the promise settles once the note is committed on this device, and the upload and
+ * picture uploads continue on that queue. The editor uses it so Back and Escape never wait on the
+ * network: the local write is what keeps the words, and the pending queue retries a failed upload.
+ */
+export async function saveNote(note: Note, options: { cloud?: CloudSaveQueue } = {}): Promise<void> {
+  const scope = captureOwnerScope();
+  const existing = getNote(note.id);
+  const nextIds = new Set(note.attachments.map(a => a.id));
   const removed = (existing?.attachments ?? []).filter(a => !nextIds.has(a.id));
-  if (existing && notesEqual(existing, toSave)) return;
-  await pushNote(toSave, scope, removed);
+  if (existing && notesEqual(existing, note)) return;
+  if (!(await commitLocally(note, scope, removed))) return;
+  const finish = () => finishCloudSave(note, scope, removed);
+  const queue = options.cloud;
+  if (!queue) return finish();
+  queue.tail = queue.tail.then(finish).catch((error) => {
+    console.warn('[Notelikeus] Upload after a save failed; the note is saved on this device:', error);
+  });
+}
+
+async function finishCloudSave(
+  note: Note,
+  scope: ReturnType<typeof captureOwnerScope>,
+  removed: Note["attachments"],
+): Promise<void> {
+  const sessionOwnerId = scope.ownerId;
+  const toSave = note;
+  // A queued upload can start after the account changed.
+  if (!scope.isActive()) return;
+  await pushRemote(toSave, sessionOwnerId);
   if (!scope.isActive()) return;
   if (removed.length && !useAuthStore.getState().user && sessionOwnerId) {
     const { releasePendingAttachment } = await import('@/lib/attachments/pendingAttachmentStore');

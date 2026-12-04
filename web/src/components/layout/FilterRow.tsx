@@ -189,7 +189,7 @@ export function FilterRow({
           ) : null}
 
           {hasActiveFilters ? (
-            <FilterChip compact label="Clear" selected onClick={onClearFilters} />
+            <FilterChip compact label="Clear" ariaLabel="Clear all filters" selected onClick={onClearFilters} />
           ) : null}
 
           {showColors ? (

@@ -2596,7 +2596,10 @@ export component AppWindow inherits Window {
                 } else if (root.review-open) {
                     root.review-open = false;
                 } else if (root.signin-open) {
-                    root.signin-cancelled();
+                    // A code being checked can't be called back: the sign-in would still land.
+                    if (!(root.signin-busy && root.signin-step == 2)) {
+                        root.signin-cancelled();
+                    }
                 } else if (root.diagnostics-open) {
                     root.diagnostics-open = false;
                 } else if (root.about-open) {
@@ -4148,6 +4151,7 @@ export component AppWindow inherits Window {
                 alignment: end;
                 PillButton {
                     text: "Cancel";
+                    enabled: !(root.signin-busy && root.signin-step == 2);
                     clicked => { root.signin-cancelled(); }
                 }
                 if root.signin-step == 0: PillButton {

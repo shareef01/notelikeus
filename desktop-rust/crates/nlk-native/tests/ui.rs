@@ -97,6 +97,8 @@ fn the_native_window_end_to_end() {
     search_views_and_saved_filters();
     reviewing_a_conflicted_copy();
     a_sync_under_an_open_draft_keeps_both_versions();
+    edits_while_a_sync_holds_the_notes();
+    escape_does_not_cancel_a_code_being_checked();
     pictures_on_notes();
     pictures_between_paragraphs();
     appearance_density_sort_and_sidebar_persistence();
@@ -837,6 +839,46 @@ fn checklists() {
     assert_eq!(rows(&ui), [(String::new(), false)]);
     press(&ui, "Back to notes");
     assert_eq!(ui.get_note_count(), 2);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+/// While a sync holds the notes, typing in a checklist row must count as an edit at once: if it waits
+/// for the sync, the end of the sync sees a clean editor and rebuilds the rows from the stored text.
+fn edits_while_a_sync_holds_the_notes() {
+    use slint::Model;
+    let dir = temp_dir("edits-under-sync");
+    let (ui, controller) = open(&dir);
+    press(&ui, "New note");
+    type_note(&ui, "Packing", "passport");
+    press(&ui, "Make a checklist");
+    let passport = ui.get_editor_rows().row_data(0).unwrap().position;
+    assert_ne!(ui.get_editor_footer(), "Saving…");
+
+    controller.while_a_sync_holds_the_notes_for_tests(|| {
+        ui.invoke_item_edited(passport, "passport and visa".into());
+        assert_eq!(ui.get_editor_footer(), "Saving…", "the row edit registered while the sync ran");
+    });
+    ui.invoke_autosave_due();
+    let stored = controller.with_service_for_tests(|s| s.list()[0].checklist[0].text.clone());
+    assert_eq!(stored, "passport and visa");
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+/// A code being checked can't be called back, so Escape and Cancel must not pretend to cancel it: the
+/// sign-in would land after the dialog closed.
+fn escape_does_not_cancel_a_code_being_checked() {
+    let dir = temp_dir("signin-escape");
+    let (ui, _controller) = open(&dir);
+    ui.set_signin_open(true);
+    ui.set_signin_step(2);
+    ui.set_signin_busy(true);
+    send_escape(&ui);
+    assert!(ui.get_signin_open(), "Escape is ignored while the code is checked");
+    let cancel = ElementHandle::find_by_accessible_label(&ui, "Cancel").next().expect("a Cancel button");
+    assert_eq!(cancel.accessible_enabled(), Some(false), "and Cancel is disabled");
+    ui.set_signin_busy(false);
+    send_escape(&ui);
+    assert!(!ui.get_signin_open(), "otherwise Escape cancels");
     std::fs::remove_dir_all(dir).unwrap();
 }
 
