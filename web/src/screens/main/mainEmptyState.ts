@@ -6,6 +6,8 @@ export interface EmptyStateCopy {
   icon: 'brand' | 'archive' | 'trash';
   showClearFilters?: boolean;
   showCreate?: boolean;
+  /** Offer recent searches: only when the list is empty because of a search (UX27-39). */
+  showRecentSearches?: boolean;
 }
 
 /**
@@ -28,6 +30,7 @@ export function getEmptyState(
       subtitle: 'Try a different search term or clear filters',
       icon: 'brand',
       showClearFilters: true,
+      showRecentSearches: true,
     };
   }
 

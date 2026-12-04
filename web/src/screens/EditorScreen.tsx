@@ -280,6 +280,14 @@ export function EditorScreen({ route }: EditorScreenProps) {
     return () => cancelAnimationFrame(id);
   }, [noteId, hasChecklist, rich.editor]);
 
+  // Set when Backspace removes a checklist's last item; the body editor takes the focus once shown.
+  const focusBodyWhenText = useRef(false);
+  useEffect(() => {
+    if (hasChecklist || !focusBodyWhenText.current || !rich.editor) return;
+    focusBodyWhenText.current = false;
+    rich.editor.commands.focus('end');
+  }, [hasChecklist, rich.editor]);
+
   const focusContentField = () => {
     if (!hasChecklist) rich.editor?.commands.focus();
   };
@@ -389,6 +397,27 @@ export function EditorScreen({ route }: EditorScreenProps) {
     },
     [shellKind, floatPanelRef, overlayPanelRef],
   );
+
+  // The dock isn't a dialog, so nothing hands the focus back when it closes: give it to the note's
+  // card, or the search field, unless the user has already put it somewhere else (UX27-36).
+  const dockCloseFocus = useRef({ shellKind, noteId: state.id });
+  dockCloseFocus.current = { shellKind, noteId: state.id ?? dockCloseFocus.current.noteId };
+  useEffect(() => {
+    const dock = dockRef;
+    return () => {
+      const { shellKind: kind, noteId: closedId } = dockCloseFocus.current;
+      if (kind !== 'dock') return;
+      const panel = dock.current;
+      requestAnimationFrame(() => {
+        const active = document.activeElement;
+        if (active && active !== document.body && active.isConnected && !panel?.contains(active)) return;
+        const card = closedId
+          ? document.querySelector<HTMLElement>(`[data-note-open="${CSS.escape(closedId)}"]`)
+          : null;
+        (card ?? document.querySelector<HTMLElement>('input[type="search"]'))?.focus();
+      });
+    };
+  }, []);
 
   const editorShell = (children: ReactNode) => (
     <div
@@ -503,6 +532,39 @@ export function EditorScreen({ route }: EditorScreenProps) {
     </div>
   ) : null;
 
+
+  if (editor.routeStatus !== 'ready') {
+    // Read-only until the note is here: nothing typed now could be saved (UX27-35).
+    return editorShell(
+      <>
+        <header className={`shrink-0 border-b border-brand-outline/40 pt-safe ${editorGutterClass}`}>
+          <div className={`flex min-h-14 w-full items-center py-1 ${writingColumnClass}`}>
+            <button
+              type="button"
+              onClick={closeEditor}
+              className={`flex size-11 shrink-0 items-center justify-center rounded-full border border-brand-outline/40 bg-true-surface-variant/50 hover:bg-brand-primary/10 ${CHROME_FOCUS}`}
+              aria-label="Back"
+              title="Back to notes"
+            >
+              <ArrowBackIcon size={20} />
+            </button>
+          </div>
+        </header>
+        <div className="flex flex-1 flex-col items-center justify-center gap-2 p-8 text-center" role="status">
+          {editor.routeStatus === 'loading' ? (
+            <p className="text-sm text-brand-secondary">Loading note…</p>
+          ) : (
+            <>
+              <p className="font-semibold">Note not found</p>
+              <p className="max-w-sm text-sm text-brand-secondary">
+                It may have been deleted, or it hasn’t synced to this device yet.
+              </p>
+            </>
+          )}
+        </div>
+      </>,
+    );
+  }
 
   return editorShell(
     <>
@@ -677,6 +739,7 @@ export function EditorScreen({ route }: EditorScreenProps) {
               onAdd={editor.addChecklistItem}
               onRemove={editor.removeChecklistItem}
               onConvertToText={editor.convertChecklistToContent}
+              onEmptied={() => { focusBodyWhenText.current = true; }}
             />
           ) : (
             <>
@@ -797,6 +860,7 @@ export function EditorScreen({ route }: EditorScreenProps) {
         onDeleteNote={() => void handleDelete()}
         onShareNote={() => void handleShareNote()}
         onExportMarkdown={handleExportMarkdown}
+        hasShareableText={Boolean(formatNoteForSharing(state.title, state.content, state.checklist))}
       />
       <LinkDialog
         open={showLinkDialog}

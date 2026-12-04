@@ -9,6 +9,8 @@ interface ChecklistEditorProps {
   onAdd: (afterId?: string) => string | void;
   onRemove: (id: string) => void;
   onConvertToText?: () => void;
+  /** Backspace removed the last item, so the note is text again: the body should take the focus. */
+  onEmptied?: () => void;
 }
 
 import { useRef, useEffect } from 'react';
@@ -20,6 +22,7 @@ export function ChecklistEditor({
   onAdd,
   onRemove,
   onConvertToText,
+  onEmptied,
 }: ChecklistEditorProps) {
   const sorted = sortChecklistItems(items);
   const inputRefs = useRef<Map<string, HTMLInputElement>>(new Map());
@@ -46,10 +49,12 @@ export function ChecklistEditor({
       pendingFocusId.current = onAdd(item.id) ?? null;
     } else if (e.key === 'Backspace' && item.text === '') {
       e.preventDefault();
-      if (index > 0) {
-        pendingFocusId.current = sorted[index - 1].id;
-      }
+      // The focus goes to the item above, or below for the first one; removing the only item makes the
+      // note text again, where the body takes it (UX27-40).
+      const neighbour = sorted[index - 1] ?? sorted[index + 1];
+      if (neighbour) pendingFocusId.current = neighbour.id;
       onRemove(item.id);
+      if (!neighbour) onEmptied?.();
     } else if (e.key === 'Escape') {
       e.stopPropagation();
     }

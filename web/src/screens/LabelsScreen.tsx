@@ -13,6 +13,7 @@ import { labelNoteCounts, noteCountText } from '@/lib/labels/labelNoteCounts';
 
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Button } from '@/components/ui/Button';
+import { isImeComposing } from '@/lib/ui/keyboard';
 
 interface LabelsScreenProps {
   onClose: () => void;
@@ -128,6 +129,7 @@ export function LabelsScreen({ onClose }: LabelsScreenProps) {
                         onChange={(e) => setEditName(e.target.value)}
                         onBlur={handleUpdate}
                         onKeyDown={(e) => {
+                          if (isImeComposing(e.nativeEvent)) return;
                           if (e.key === 'Enter') {
                             handleUpdate();
                           } else if (e.key === 'Escape') {

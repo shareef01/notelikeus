@@ -49,6 +49,24 @@ describe('useFocusTrap', () => {
     unmount();
   });
 
+  // UX27-37: Escape while an IME is composing cancels the candidate, not the dialog.
+  it('ignores Escape while an input method is composing', () => {
+    const onClose = vi.fn();
+    const unmount = mountTrap(true, onClose, true);
+
+    act(() => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, isComposing: true }));
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, keyCode: 229 }));
+    });
+    expect(onClose).not.toHaveBeenCalled();
+
+    act(() => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    expect(onClose).toHaveBeenCalledTimes(1);
+    unmount();
+  });
+
   it('does not call onClose when closeOnEscape is false', () => {
     const onClose = vi.fn();
     const unmount = mountTrap(true, onClose, false);
