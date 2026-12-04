@@ -336,6 +336,12 @@ impl Controller {
         ui.set_sort_order(initial_settings.sort_order);
         ui.set_view_density(initial_settings.view_density);
         ui.set_sidebar_collapsed(initial_settings.sidebar_collapsed);
+        if let Some(w) = initial_settings.window {
+            // Before the window is shown; main.rs then pulls it onto a monitor if that one is gone.
+            ui.window().set_position(slint::PhysicalPosition::new(w.x, w.y));
+            ui.window().set_size(slint::PhysicalSize::new(w.width, w.height));
+            ui.window().set_maximized(w.maximized);
+        }
         ui.set_app_version(env!("CARGO_PKG_VERSION").into());
 
         // While a worker holds the notes (a sync, a sign-in), service-touching requests wait in a queue
@@ -534,6 +540,7 @@ impl Controller {
         if !self.save_now() {
             return slint::CloseRequestResponse::KeepWindowShown;
         }
+        self.remember_window_geometry();
         if !self.tray_available.get() || self.jobs.holds_notes() || !self.svc().has_pending_reminders(now_millis()) {
             self.cleanup_notifications();
             let _ = slint::quit_event_loop();
@@ -550,6 +557,35 @@ impl Controller {
             ));
         }
         slint::CloseRequestResponse::HideWindow
+    }
+
+    /// Keeps where the window is for the next launch (UX27-28). Maximised, the window's own rectangle is
+    /// the screen's, so the last restored rectangle is kept under the flag.
+    fn remember_window_geometry(&self) {
+        let Some(ui) = self.ui() else { return };
+        let window = ui.window();
+        if window.is_minimized() {
+            return;
+        }
+        let previous = self.settings.borrow().window;
+        let (position, size) = (window.position(), window.size());
+        let restored = crate::settings::WindowGeometry {
+            x: position.x,
+            y: position.y,
+            width: size.width,
+            height: size.height,
+            maximized: false,
+        };
+        let geometry = match (window.is_maximized(), previous) {
+            (true, Some(previous)) => crate::settings::WindowGeometry { maximized: true, ..previous },
+            (true, None) => crate::settings::WindowGeometry { maximized: true, ..restored },
+            (false, _) => restored,
+        };
+        if geometry.width == 0 || geometry.height == 0 || previous == Some(geometry) {
+            return;
+        }
+        self.settings.borrow_mut().window = Some(geometry);
+        self.save_current_settings();
     }
 
     fn save_current_settings(&self) {

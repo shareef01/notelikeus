@@ -1047,12 +1047,30 @@ component Sidebar inherits Rectangle {
                     clicked => { root.sign-in(); }
                 }
             }
+            // Collapsed, the button carries the sync state the account area shows (UX27-32): the
+            // status as its tooltip, and a red dot and red icon on a problem.
             if root.collapsed && root.account-mode == 2: HorizontalLayout {
                 alignment: center;
-                IconButton {
-                    icon: Icons.sync;
-                    label: "Sync now";
-                    clicked => { root.sync(); }
+                Rectangle {
+                    width: collapsed-sync.width;
+                    height: collapsed-sync.height;
+                    collapsed-sync := IconButton {
+                        icon: Icons.sync;
+                        label: root.syncing ? "Syncing" : "Sync now";
+                        tip: root.syncing ? "Syncing…" : "Sync now · " + root.account-status;
+                        fg-color: root.account-problem ? Theme.danger : Theme.on-surface;
+                        clicked => { if (!root.syncing) { root.sync(); } }
+                    }
+                    if root.account-problem: Rectangle {
+                        x: parent.width - 12px;
+                        y: 4px;
+                        width: 8px;
+                        height: 8px;
+                        border-radius: 4px;
+                        background: Theme.danger;
+                        accessible-role: text;
+                        accessible-label: "Sync problem: " + root.account-status;
+                    }
                 }
             }
             if !root.collapsed && root.account-mode == 0: HorizontalLayout {
@@ -1915,6 +1933,11 @@ component NoteWorkspace inherits Rectangle {
                     accessible-label: "Title";
                     edited => { root.edited(); }
                     key-pressed(event) => {
+                        // Save and close, as in the body (UX27-30).
+                        if (event.modifiers.control && event.text == Key.Return) {
+                            root.close();
+                            return accept;
+                        }
                         if (event.text == Key.Return && !root.reading && !root.read-only) {
                             body-input.focus();
                             return accept;
@@ -2107,6 +2130,10 @@ component NoteWorkspace inherits Rectangle {
                                 accessible-label: row.text != "" ? "Edit " + row.text : "Edit empty item";
                                 edited => { root.item-edited(row.position, self.text); }
                                 key-pressed(event) => {
+                                    if (event.modifiers.control && event.text == Key.Return) {
+                                        root.close();
+                                        return accept;
+                                    }
                                     if (!root.read-only && event.text == Key.Return) {
                                         root.item-added();
                                         return accept;
@@ -2409,7 +2436,9 @@ export component AppWindow inherits Window {
     in property <string> toast-text;
     in property <string> toast-action;
 
-    property <bool> any-modal-open: root.editor-open || root.filters-open || root.viewer-open || root.signin-open
+    property <bool> any-modal-open: root.editor-open || root.dialog-open;
+    // A dialog or sheet over the window or the editor; the editor itself doesn't count (UX27-33).
+    property <bool> dialog-open: root.filters-open || root.viewer-open || root.signin-open
         || root.review-open || root.options-open || root.reminder-open || root.labels-open || root.naming
         || root.settings-open || root.diagnostics-open || root.about-open || root.delete-account-open
         || root.link-dialog-open || root.confirm-title != "";
@@ -2535,7 +2564,7 @@ export component AppWindow inherits Window {
         if (!self.settings-open) {
             if (root.settings-from == 1) { sidebar.focus-settings(); }
             else if (root.settings-from == 2) { account-button.focus(); }
-            else { keys.focus(); }
+            else { root.return-focus(); }
             root.settings-from = 0;
         }
     }
@@ -2609,7 +2638,8 @@ export component AppWindow inherits Window {
 
     keys := FocusScope {
         key-pressed(event) => {
-            if (!root.any-modal-open && event.modifiers.control && (event.text == "n" || event.text == "N")) {
+            // Ctrl+N and Ctrl+, also work from an open note: both save it first (UX27-33).
+            if (!root.dialog-open && event.modifiers.control && (event.text == "n" || event.text == "N")) {
                 root.new-note();
                 return accept;
             }
@@ -2624,7 +2654,7 @@ export component AppWindow inherits Window {
                 root.toast-acted();
                 return accept;
             }
-            if (!root.any-modal-open && event.modifiers.control && event.text == ",") {
+            if (!root.dialog-open && event.modifiers.control && event.text == ",") {
                 root.settings-requested();
                 return accept;
             }

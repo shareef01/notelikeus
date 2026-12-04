@@ -53,6 +53,16 @@ fn key(ui: &AppWindow, text: impl Into<slint::SharedString> + Clone) {
     settle(ui);
 }
 
+fn ctrl(ui: &AppWindow, text: impl Into<slint::SharedString> + Clone) {
+    ui.window().dispatch_event(WindowEvent::KeyPressed { text: Key::Control.into() });
+    key(ui, text);
+    ui.window().dispatch_event(WindowEvent::KeyReleased { text: Key::Control.into() });
+}
+
+fn has(ui: &AppWindow, label: &str) -> bool {
+    ElementHandle::find_by_accessible_label(ui, label).next().is_some()
+}
+
 fn click(ui: &AppWindow, label: &str) {
     let e = element(ui, label);
     let (p, s) = (e.absolute_position(), e.size());
@@ -130,6 +140,17 @@ fn the_focus_stays_where_the_user_is() {
     assert!(!ui.get_link_dialog_open());
     assert!(ui.get_editor_open(), "Esc closed only the dialog");
     assert_eq!(focused_label(&ui), "Note", "the note's body has the focus again");
+
+    // UX27-43: a remote change reloads a clean open note with `set_editor_body`, as here. The caret was
+    // at byte 4, the end of "Body"; in the new words byte 4 is inside "é". Typing goes in whole, at a
+    // character boundary, and nothing is lost.
+    key(&ui, Key::End);
+    ui.set_editor_body("aéé".into());
+    settle(&ui);
+    key(&ui, "!");
+    let body = ui.get_editor_body().to_string();
+    assert_eq!(body.replace('!', ""), "aéé", "the typed character went in whole: {body:?}");
+    assert_eq!(body.matches('!').count(), 1, "{body:?}");
     press(&ui, "Back to notes");
 
     // UX27-29: the Collapse button takes the focus and answers Enter.
@@ -149,5 +170,51 @@ fn the_focus_stays_where_the_user_is() {
     let ticked = element(&ui, "Red").accessible_checked();
     key(&ui, Key::Space);
     assert_ne!(element(&ui, "Red").accessible_checked(), ticked, "Space toggles the colour");
+    key(&ui, Key::Escape);
+    assert!(!ui.get_filters_open());
+
+    // UX27-30: Ctrl+Enter saves and closes from the title and from a checklist row, as from the body.
+    press(&ui, "Taxes");
+    press(&ui, "Edit note");
+    click(&ui, "Title");
+    assert_eq!(focused_label(&ui), "Title");
+    ctrl(&ui, Key::Return);
+    assert!(!ui.get_editor_open(), "Ctrl+Enter in the title closes the note");
+    press(&ui, "Taxes");
+    press(&ui, "Edit note");
+    press(&ui, "Make a checklist");
+    press(&ui, "+ List item");
+    assert_eq!(focused_label(&ui), "Edit empty item");
+    ctrl(&ui, Key::Return);
+    assert!(!ui.get_editor_open(), "Ctrl+Enter in a checklist row closes the note instead of adding an item");
+
+    // UX27-33: Ctrl+N and Ctrl+, from an open note. Both save it first; Settings comes back to the note.
+    press(&ui, "Garden");
+    press(&ui, "Edit note");
+    click(&ui, "Note");
+    ctrl(&ui, ",");
+    assert!(ui.get_settings_open(), "Ctrl+, opens Settings from a note");
+    key(&ui, Key::Escape);
+    assert!(!ui.get_settings_open());
+    assert!(ui.get_editor_open(), "the note is still open behind Settings");
+    assert_eq!(focused_label(&ui), "Note", "closing Settings puts the focus back in the note");
+    ctrl(&ui, "n");
+    assert!(ui.get_editor_open());
+    assert_eq!(ui.get_editor_title(), "", "Ctrl+N from a note starts a new one");
+    press(&ui, "Back to notes");
+
+    // UX27-32: collapsed, the Sync button still says when something is wrong.
+    ui.set_account_mode(2);
+    ui.set_account_status("Offline. 2 edits waiting to sync".into());
+    ui.set_account_problem(true);
+    click(&ui, "Collapse sidebar");
+    assert!(has(&ui, "Sync now"));
+    assert!(has(&ui, "Sync problem: Offline. 2 edits waiting to sync"), "a red dot carries the status");
+    render(&ui, "collapsed-sync-problem");
+    ui.set_account_problem(false);
+    ui.set_syncing(true);
+    settle(&ui);
+    assert!(!has(&ui, "Sync problem: Offline. 2 edits waiting to sync"));
+    assert!(has(&ui, "Syncing"), "the collapsed button says a sync is running");
     std::fs::remove_dir_all(dir).unwrap();
 }
