@@ -28,7 +28,7 @@ import org.junit.Test
 /**
  * UX27-18: the footer kept saying "Saved" while new typing waited for the 1 s autosave, because
  * [EditorState.isSavedLocally] describes the last save and no edit cleared it. An edit now sets
- * [EditorState.autosavePending] (shown as "Saving…") until a save takes it; moving the caret,
+ * [EditorViewModel.autosavePending] (shown as "Saving…") until a save takes it; moving the caret,
  * which changes nothing, does not.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -70,13 +70,13 @@ class EditorPendingEditStatusTest {
         val subject = viewModel(SavedStateHandle())
         subject.setRouteArgs(null, null)
         advanceUntilIdle()
-        assertFalse(subject.state.value.autosavePending)
+        assertFalse(subject.autosavePending.value)
 
         subject.onTitleChange("Groceries")
-        assertTrue("typed, not yet saved", subject.state.value.autosavePending)
+        assertTrue("typed, not yet saved", subject.autosavePending.value)
 
         advanceUntilIdle()
-        assertFalse("the autosave took it", subject.state.value.autosavePending)
+        assertFalse("the autosave took it", subject.autosavePending.value)
         assertEquals(7L, subject.state.value.id)
         assertTrue(subject.state.value.isSavedLocally)
     }
@@ -89,6 +89,6 @@ class EditorPendingEditStatusTest {
         advanceUntilIdle()
 
         subject.onContentValueChange(TextFieldValue("passport", selection = TextRange(3)))
-        assertFalse(subject.state.value.autosavePending)
+        assertFalse(subject.autosavePending.value)
     }
 }

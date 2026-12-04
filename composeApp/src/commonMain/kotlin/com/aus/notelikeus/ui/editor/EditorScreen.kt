@@ -127,6 +127,7 @@ fun EditorScreen(
     focusNewNoteBody: Boolean = true,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val autosavePending by viewModel.autosavePending.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val attachmentsEnabled = viewModel.isAttachmentsEnabled()
@@ -489,7 +490,7 @@ fun EditorScreen(
                 EditorBottomBar(
                     timestamp = state.timestamp,
                     reminderTimestamp = state.reminderTimestamp,
-                    isSaving = state.isSaving || state.autosavePending,
+                    isSaving = state.isSaving || autosavePending,
                     saveFailed = state.saveFailed,
                     isSavedLocally = state.isSavedLocally,
                     cloudSyncStatus = state.cloudSyncStatus,

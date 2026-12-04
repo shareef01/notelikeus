@@ -63,11 +63,6 @@ data class EditorState(
     val noteNotFound: Boolean = false,
     val isSaving: Boolean = false,
     val isSavedLocally: Boolean = false,
-    /**
-     * An edit is waiting for the autosave. [isSavedLocally] still describes the last save, so without
-     * this the footer said "Saved" over words that weren't yet (UX27-18).
-     */
-    val autosavePending: Boolean = false,
     /** The body has typing to undo or redo (UX27-20). */
     val canUndoText: Boolean = false,
     val canRedoText: Boolean = false,
@@ -128,6 +123,14 @@ class EditorViewModel(
 
     private val _state = MutableStateFlow(EditorState())
     val state: StateFlow<EditorState> = _state.asStateFlow()
+
+    /**
+     * An edit is waiting for the autosave. [EditorState.isSavedLocally] still describes the last save,
+     * so without this the footer said "Saved" over words that weren't yet (UX27-18). Kept out of
+     * [state] so an edit still changes the state once.
+     */
+    private val _autosavePending = MutableStateFlow(false)
+    val autosavePending: StateFlow<Boolean> = _autosavePending.asStateFlow()
 
     private var autosaveJob: Job? = null
     private val saveMutex = Mutex()
@@ -767,7 +770,7 @@ class EditorViewModel(
         commitToken: LocalCommitToken,
     ): PersistNoteOutcome = saveMutex.withLock {
         // This save takes every edit made so far; a later one sets the flag again.
-        _state.update { it.copy(autosavePending = false) }
+        _autosavePending.value = false
         val currentState = clampStateToSyncLimits(_state.value)
         if (currentState.isNewEmptyDraft()
         ) {
@@ -1310,8 +1313,7 @@ class EditorViewModel(
 
     private fun triggerAutosave() {
         autosaveJob?.cancel()
-        val pending = _state.value.let { !it.isNewEmptyDraft() && !isUnchangedSinceLastPersist(it) }
-        if (_state.value.autosavePending != pending) _state.update { it.copy(autosavePending = pending) }
+        _autosavePending.value = _state.value.let { !it.isNewEmptyDraft() && !isUnchangedSinceLastPersist(it) }
         // Captured HERE, synchronously, before the coroutine is even launched: the token has to
         // describe the dataset the edit originated in, which is unknowable once the debounce has
         // elapsed and the account may have moved on. Reading it inside the coroutine (or worse,
@@ -1411,7 +1413,8 @@ class EditorViewModel(
             val orphaned = staged.filterNot { it.id in stillReferenced }
             runCatching { attachmentSync?.releaseStagedAttachments(orphaned) }
         }
-        _state.update { it.copy(saveFailed = false, autosavePending = false) }
+        _state.update { it.copy(saveFailed = false) }
+        _autosavePending.value = false
     }
 
     /**
