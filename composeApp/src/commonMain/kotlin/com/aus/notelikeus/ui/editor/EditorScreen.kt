@@ -1,7 +1,7 @@
 package com.aus.notelikeus.ui.editor
 
 import androidx.compose.animation.*
-import com.aus.notelikeus.util.PlatformBackHandler
+import com.aus.notelikeus.util.PlatformPredictiveBackHandler
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
@@ -21,6 +21,7 @@ import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -29,6 +30,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -124,7 +126,7 @@ fun EditorScreen(
     isExpanded: Boolean = false,
     focusNewNoteBody: Boolean = true,
 ) {
-    val state by viewModel.state.collectAsState()
+    val state by viewModel.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val attachmentsEnabled = viewModel.isAttachmentsEnabled()
@@ -197,7 +199,13 @@ fun EditorScreen(
     // away cannot discard the edit — and when that write fails, stay: the editor is holding the
     // only copy of what the user typed, and a log line is not somewhere they can get it back from.
     // Leaving is then their explicit choice, through the discard action on the failure snackbar.
+    // One leave at a time: a second Back while the save runs is swallowed here, not passed on, or
+    // it popped the editor and then the library behind it (UX27-21).
+    var leaving by remember { mutableStateOf(false) }
+    var backProgress by remember { mutableFloatStateOf(0f) }
     fun saveThenLeave() {
+        if (leaving) return
+        leaving = true
         scope.launch {
             when (viewModel.saveLocallyAndAwait()) {
                 is LocalSaveResult.Saved, LocalSaveResult.Unchanged -> onBack()
@@ -206,12 +214,18 @@ fun EditorScreen(
                 // that is gone. The refusal is deliberate, not a write failure, so it is not
                 // reported as one — and it is not a claim that the edit was persisted.
                 LocalSaveResult.AccountChanged -> onBack()
-                is LocalSaveResult.Failed -> Unit // The snackbar below offers retry or discard.
+                is LocalSaveResult.Failed -> {
+                    // The snackbar below offers retry or discard.
+                    leaving = false
+                    backProgress = 0f
+                }
             }
         }
     }
 
-    PlatformBackHandler { saveThenLeave() }
+    // The predictive-back gesture shrinks the note as it is dragged, then saves and leaves only when
+    // committed (UX27-24); letting go restores it.
+    PlatformPredictiveBackHandler(onProgress = { backProgress = it }) { saveThenLeave() }
 
     val isNewTextNote = state.isNoteLoaded && state.id == null && state.checklist.isEmpty()
     LaunchedEffect(state.id, isNewTextNote, focusNewNoteBody, readingBody) {
@@ -230,6 +244,8 @@ fun EditorScreen(
     val reminderSetWhileRunningMsg = stringResource(Res.string.reminder_set_confirmation_while_running)
     val reminderPermissionDeniedMsg = stringResource(Res.string.reminder_permission_denied)
     val reminderMustBeFutureMsg = stringResource(Res.string.reminder_must_be_future)
+    val checklistItemRemovedMsg = stringResource(Res.string.checklist_item_removed)
+    val undoLabel = stringResource(Res.string.action_undo)
     val noteArchivedMsg = stringResource(Res.string.note_archived)
     val noteTrashedMsg = stringResource(Res.string.note_trashed)
     val noteSaveFailedMsg = stringResource(Res.string.note_save_failed_kept)
@@ -356,7 +372,11 @@ fun EditorScreen(
     val noteUnpinnedMsg = stringResource(Res.string.note_unpinned)
 
     Surface(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().graphicsLayer {
+            val scale = 1f - PREDICTIVE_BACK_SHRINK * backProgress
+            scaleX = scale
+            scaleY = scale
+        },
         color = noteColor,
         contentColor = contentColor
     ) {
@@ -469,7 +489,7 @@ fun EditorScreen(
                 EditorBottomBar(
                     timestamp = state.timestamp,
                     reminderTimestamp = state.reminderTimestamp,
-                    isSaving = state.isSaving,
+                    isSaving = state.isSaving || state.autosavePending,
                     saveFailed = state.saveFailed,
                     isSavedLocally = state.isSavedLocally,
                     cloudSyncStatus = state.cloudSyncStatus,
@@ -498,6 +518,10 @@ fun EditorScreen(
                                 // part of the note rather than a panel floating over it.
                                 surfaceColor = contentColor.copy(alpha = NoteEmphasis.Wash),
                                 returnFocusTo = bodyFocusRequester,
+                                onUndoClick = { viewModel.undoText() },
+                                onRedoClick = { viewModel.redoText() },
+                                canUndo = state.canUndoText,
+                                canRedo = state.canRedoText,
                             )
                         }
                     } else {
@@ -626,7 +650,24 @@ fun EditorScreen(
                                 viewModel.updateChecklistItem(id, text, checked)
                             },
                             onAdd = { viewModel.addChecklistItem() },
-                            onRemove = { viewModel.removeChecklistItem(it) },
+                            onRemove = { id ->
+                                // Removing an item can be taken back (UX27-20).
+                                val index = state.checklist.indexOfFirst { it.id == id }
+                                val removed = state.checklist.getOrNull(index)
+                                viewModel.removeChecklistItem(id)
+                                if (removed != null && (removed.text.isNotBlank() || removed.isChecked)) {
+                                    scope.launch {
+                                        val result = snackbarHostState.showSnackbar(
+                                            message = checklistItemRemovedMsg,
+                                            actionLabel = undoLabel,
+                                            duration = SnackbarDuration.Short,
+                                        )
+                                        if (result == SnackbarResult.ActionPerformed) {
+                                            viewModel.restoreChecklistItem(removed, index)
+                                        }
+                                    }
+                                }
+                            },
                             contentColor = contentColor
                         )
                     } else if (readingBody) {
@@ -770,10 +811,17 @@ fun EditorScreen(
                 onConfirm = { confirmReminder(it) },
                 onRemove = if (state.reminderTimestamp != null) {
                     {
-                        viewModel.clearReminder()
                         showReminderDialog = false
+                        // Confirmed once the removal is saved, as setting one is (UX27-23).
                         scope.launch {
-                            snackbarHostState.showSnackbar(reminderRemovedMsg)
+                            viewModel.clearReminder()
+                            // Unchanged: the save clearReminder started already wrote it.
+                            when (viewModel.saveLocallyAndAwait()) {
+                                is LocalSaveResult.Saved, LocalSaveResult.Unchanged ->
+                                    snackbarHostState.showSnackbar(reminderRemovedMsg)
+                                LocalSaveResult.AccountChanged -> Unit
+                                is LocalSaveResult.Failed -> Unit // Reported by the save-failure snackbar.
+                            }
                         }
                     }
                 } else null,
@@ -1077,3 +1125,6 @@ fun LinkDialog(
         }
     )
 }
+
+/** How much the note shrinks at the end of a predictive-back drag, as Material's guidance shows. */
+private const val PREDICTIVE_BACK_SHRINK = 0.1f

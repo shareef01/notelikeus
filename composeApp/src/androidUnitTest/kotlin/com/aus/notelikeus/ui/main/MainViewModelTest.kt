@@ -814,4 +814,23 @@ class MainViewModelTest {
 
         coVerify(exactly = 1) { repository.updateNote(match { it.id == 2L && it.title == "Groceries" && !it.isTrashed }, any()) }
     }
+
+    /**
+     * UX27-15: the unlock lives in the ViewModel so a rotation doesn't ask again. A new ViewModel,
+     * which is what a restored process gets, must start locked: kept in saved state, the lock could
+     * be skipped by killing the app in the background.
+     */
+    @Test
+    fun `app lock state starts locked in every new ViewModel and is kept by the one that has it`() = runTest {
+        val first = createViewModel()
+        assertFalse(first.appUnlocked)
+        assertFalse(first.appLockInitialized)
+        first.appLockInitialized = true
+        first.appUnlocked = true
+        assertTrue("kept across a recomposition such as a rotation", first.appUnlocked)
+
+        val restored = createViewModel()
+        assertFalse("a restored process asks again", restored.appUnlocked)
+        assertFalse(restored.appLockInitialized)
+    }
 }
