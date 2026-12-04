@@ -7,7 +7,7 @@ import {
 } from '@/store/editorTypes';
 import { useNoteLabels } from '@/hooks/useNoteLabels';
 import { MAX_NOTE_CONTENT_CHARS, MAX_NOTE_TITLE_CHARS } from '@/lib/backup/constants';
-import { saveNote, removeNote } from '@/lib/notes/noteActions';
+import { saveNote, removeNote, type CloudSaveQueue } from '@/lib/notes/noteActions';
 import { reserveLocalNoteId } from '@/lib/local/notesLocalRepository';
 import { captureOwnerScope } from '@/lib/local/ownerScope';
 import { markEditorSavePending, markEditorSaveSettled } from '@/lib/notes/pendingEditorSaves';
@@ -96,6 +96,8 @@ export function useNoteEditor(noteId: string | 'new' | null) {
   const draftRevision = useRef(0);
   const conversion = useRef<{before: ContentMode; after: ContentMode; undone: boolean} | null>(null);
   const saveChain = useRef<Promise<unknown>>(Promise.resolve());
+  // The uploads behind this editor's saves, in order. Saves resolve on the local write (see saveNote).
+  const cloudQueue = useRef<CloudSaveQueue>({ tail: Promise.resolve() });
   const autosaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const stateRef = useRef(state);
   /** The version this editor last loaded or wrote — tells its own echo from another device's edit. */
@@ -240,7 +242,7 @@ export function useNoteEditor(noteId: string | 'new' | null) {
       }
 
       ownerScope.current.assertActive();
-      await saveNote(note);
+      await saveNote(note, { cloud: cloudQueue.current });
       lastSavedRef.current = note;
       // Only once the copy is saved: until then the draft's own staged images are the ones to keep.
       if (forkedFrom) await releaseCopiedPendingAttachments(forkedFrom, stored ?? null);

@@ -442,10 +442,11 @@ function NoteCardImpl({
       )}
       </div>
 
-      {/* Desktop hover/focus quick actions (UX-05). 32px each: the design system's pointer minimum (§5). */}
+      {/* Desktop hover/focus quick actions (UX-05). 32px each: the design system's pointer minimum (§5).
+          Not hit-testable while invisible, so a tap on a touch tablet can't archive or delete unseen. */}
       {!isSelected && (onPinToggle || onArchive || onRestore || onTrash || onMoveUp || onMoveDown) ? (
         <div
-          className="absolute right-2 bottom-2 z-10 hidden sm:flex items-center gap-0.5 rounded-full bg-true-surface border border-brand-outline/35 p-0.5 shadow-sm opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-150 pointer-events-auto"
+          className="absolute right-2 bottom-2 z-10 hidden sm:flex items-center gap-0.5 rounded-full bg-true-surface border border-brand-outline/35 p-0.5 shadow-sm opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-150 pointer-events-none group-hover:pointer-events-auto group-focus-within:pointer-events-auto"
           role="toolbar"
           aria-label="Note quick actions"
           data-quick-actions=""

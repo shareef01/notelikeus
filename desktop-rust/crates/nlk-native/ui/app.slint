@@ -594,7 +594,20 @@ component Chip inherits Rectangle {
 component Card inherits FocusScope {
     in property <NoteCard> card;
     in property <bool> compact: false;
+    // The window wants this card focused. Taken when it turns true, or when the card is created
+    // with it already true: after a rebuild the request comes before the new cards exist.
+    in property <bool> focus-wanted;
+    callback focus-taken();
     callback clicked();
+    // Tells the window which note's card has the focus. A card destroyed by a rebuild never says it
+    // lost it, so the window can hand the focus to the new card for the same note (UX27-27).
+    callback focus-moved(has-focus: bool);
+    // Not by a card that already has it: until the next layout the old card of a rebuilt grid is still
+    // here, focused, and would use up the request meant for its replacement.
+    init => { if (root.focus-wanted && !self.has-focus) { root.focus(); root.focus-taken(); } }
+    changed focus-wanted => { if (root.focus-wanted && !self.has-focus) { root.focus(); root.focus-taken(); } }
+    focus-gained(reason) => { root.focus-moved(true); }
+    focus-lost(reason) => { root.focus-moved(false); }
     // A note colour tints the card, except under a Windows contrast theme (Theme.note-tint).
     property <bool> tinted: card.has-color && Theme.note-tint;
     property <color> fg: root.tinted ? (Theme.dark ? #ffffff : #151515) : Theme.on-surface;
@@ -978,36 +991,51 @@ component Sidebar inherits Rectangle {
             padding-top: 8px;
             spacing: 10px;
             Rectangle { height: 1px; background: Theme.outline.transparentize(0.5); }
-            Rectangle {
+            // A FocusScope, so it is a Tab stop and answers Enter and Space (UX27-29).
+            collapse-scope := FocusScope {
                 height: 40px;
-                border-radius: 12px;
-                background: collapse-touch.has-hover ? Theme.hover : transparent;
                 accessible-role: button;
                 accessible-label: root.collapsed ? "Expand sidebar" : "Collapse sidebar";
                 accessible-action-default => { root.toggle-collapsed(); }
-                HorizontalLayout {
-                    padding-left: root.collapsed ? 0px : 14px;
-                    padding-right: root.collapsed ? 0px : 12px;
-                    spacing: 10px;
-                    alignment: root.collapsed ? center : start;
-                    Icon {
-                        y: (parent.height - self.height) / 2;
-                        width: 18px;
-                        height: 18px;
-                        path: root.collapsed ? Icons.chevron-right : Icons.chevron-left;
-                        color: Theme.on-surface-secondary;
+                key-pressed(event) => {
+                    if (event.text == Key.Space || event.text == Key.Return) {
+                        root.toggle-collapsed();
+                        return accept;
                     }
-                    if !root.collapsed: Text {
-                        text: "Collapse";
-                        vertical-alignment: center;
-                        font-size: Type.body;
-                        font-weight: 500;
-                        color: Theme.on-surface-secondary;
-                    }
+                    reject
                 }
-                collapse-touch := TouchArea {
-                    mouse-cursor: pointer;
-                    clicked => { root.toggle-collapsed(); }
+                Rectangle {
+                    border-radius: 12px;
+                    background: collapse-touch.has-hover ? Theme.hover : transparent;
+                    border-width: collapse-scope.has-focus ? 2px : 0;
+                    border-color: Theme.accent;
+                    HorizontalLayout {
+                        padding-left: root.collapsed ? 0px : 14px;
+                        padding-right: root.collapsed ? 0px : 12px;
+                        spacing: 10px;
+                        alignment: root.collapsed ? center : start;
+                        Icon {
+                            y: (parent.height - self.height) / 2;
+                            width: 18px;
+                            height: 18px;
+                            path: root.collapsed ? Icons.chevron-right : Icons.chevron-left;
+                            color: Theme.on-surface-secondary;
+                        }
+                        if !root.collapsed: Text {
+                            text: "Collapse";
+                            vertical-alignment: center;
+                            font-size: Type.body;
+                            font-weight: 500;
+                            color: Theme.on-surface-secondary;
+                        }
+                    }
+                    collapse-touch := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            collapse-scope.focus();
+                            root.toggle-collapsed();
+                        }
+                    }
                 }
             }
 
@@ -1658,6 +1686,9 @@ component NoteWorkspace inherits Rectangle {
     property <bool> show-tools: !root.read-only && !root.reading;
     forward-focus: body-input;
     background: Theme.surface;
+    // Bumped by the window to give the note the focus back after a dialog closes.
+    in property <int> focus-seq;
+    changed focus-seq => { root.focus(); }
 
     changed body-sel-seq => {
         body-input.set-selection-offsets(root.body-sel-anchor, root.body-sel-focus);
@@ -2509,28 +2540,71 @@ export component AppWindow inherits Window {
         }
     }
     changed signin-open => { if (!self.signin-open) { keys.focus(); } }
-    changed review-open => { if (!self.review-open) { keys.focus(); } }
-    changed link-dialog-open => { if (!self.link-dialog-open) { keys.focus(); } }
-    changed reminder-open => { if (!self.reminder-open) { keys.focus(); } }
-    changed options-open => { if (!self.options-open) { keys.focus(); } }
+    changed review-open => { if (!self.review-open) { root.return-focus(); } }
+    changed link-dialog-open => { if (!self.link-dialog-open) { root.return-focus(); } }
+    changed reminder-open => { if (!self.reminder-open) { root.return-focus(); } }
+    changed options-open => { if (!self.options-open) { root.return-focus(); } }
     changed labels-open => { if (!self.labels-open) { sidebar.focus-edit-labels(); } }
     // Back to the control that opened it, so a keyboard user carries on where they were.
     changed filters-open => { if (!self.filters-open) { filters-pill.focus-button(); } }
     changed viewer-open => {
         if (!self.viewer-open) {
             self.viewer-zoom-index = 0;
-            keys.focus();
+            root.return-focus();
         }
     }
-    changed confirm-title => { if (self.confirm-title == "" && !self.labels-open) { keys.focus(); } }
+    changed confirm-title => { if (self.confirm-title == "" && !self.labels-open) { root.return-focus(); } }
 
     public function focus-search() {
         search.focus-search();
     }
 
-    // Back to the window after the editor closes, so the shortcuts keep working.
+    // Back to the window after the editor closes, so the shortcuts keep working; with a note open (the
+    // window restored from the tray), back to the note.
     public function focus-main() {
-        keys.focus();
+        root.return-focus();
+    }
+
+    // After a dialog over the editor closes: back to the note's words, so typing carries on (UX27-31).
+    function return-focus() {
+        if (root.editor-open && !root.editor-reading) {
+            root.editor-focus-seq += 1;
+        } else {
+            keys.focus();
+        }
+    }
+
+    // Which note's card has the focus, if one does (see Card.focus-moved).
+    property <string> focused-card-id;
+    property <string> card-focus-id;
+    property <bool> card-focus-pending;
+    // A card not built (on a later page) never takes the request: drop it rather than let the card
+    // grab the focus whenever it is built.
+    Timer {
+        interval: 250ms;
+        running: root.card-focus-pending;
+        triggered => { root.card-focus-pending = false; }
+    }
+    property <int> editor-focus-seq;
+    function card-focus-moved(id: string, on: bool) {
+        if (on) {
+            root.focused-card-id = id;
+        } else if (root.focused-card-id == id) {
+            root.focused-card-id = "";
+        }
+    }
+
+    // Focuses the card of note `id`, if it is built.
+    public function focus-card(id: string) {
+        root.card-focus-id = id;
+        root.card-focus-pending = true;
+    }
+
+    // After the grid is rebuilt: the card that had the focus is gone; give it to the new one (UX27-27).
+    public function restore-card-focus() {
+        if (root.focused-card-id != "" && !root.any-modal-open) {
+            root.focus-card(root.focused-card-id);
+        }
     }
 
     keys := FocusScope {
@@ -2596,7 +2670,10 @@ export component AppWindow inherits Window {
                 } else if (root.review-open) {
                     root.review-open = false;
                 } else if (root.signin-open) {
-                    root.signin-cancelled();
+                    // A code being checked can't be called back: the sign-in would still land.
+                    if (!(root.signin-busy && root.signin-step == 2)) {
+                        root.signin-cancelled();
+                    }
                 } else if (root.diagnostics-open) {
                     root.diagnostics-open = false;
                 } else if (root.about-open) {
@@ -2997,6 +3074,9 @@ export component AppWindow inherits Window {
                                         for card in column.cards: Card {
                                             card: card;
                                             compact: root.view-density == 2;
+                                            focus-wanted: root.card-focus-pending && root.card-focus-id == card.id;
+                                            focus-taken => { root.card-focus-pending = false; }
+                                            focus-moved(on) => { root.card-focus-moved(card.id, on); }
                                             clicked => { root.open-note(card.id); }
                                         }
                                     }
@@ -3025,6 +3105,9 @@ export component AppWindow inherits Window {
                                     for card in column.cards: Card {
                                         card: card;
                                         compact: root.view-density == 2;
+                                        focus-wanted: root.card-focus-pending && root.card-focus-id == card.id;
+                                        focus-taken => { root.card-focus-pending = false; }
+                                        focus-moved(on) => { root.card-focus-moved(card.id, on); }
                                         clicked => { root.open-note(card.id); }
                                     }
                                 }
@@ -3186,6 +3269,7 @@ export component AppWindow inherits Window {
             body-sel-anchor: root.editor-body-sel-anchor;
             body-sel-focus: root.editor-body-sel-focus;
             body-sel-seq: root.editor-body-sel-seq;
+            focus-seq: root.editor-focus-seq;
             add-image => { root.image-add-requested(); }
             open-picture(index) => { root.picture-opened(index); }
             position-picture(id, cursor) => { root.picture-positioned(id, cursor); }
@@ -3518,37 +3602,51 @@ export component AppWindow inherits Window {
                             HorizontalLayout {
                                 spacing: 8px;
                                 alignment: start;
-                                for swatch[index] in root.swatches: Rectangle {
+                                // A FocusScope, as in Note options, so the colours work from the keyboard (UX27-29).
+                                for swatch[index] in root.swatches: filter-swatch := FocusScope {
                                     property <bool> on: root.filter-colors[index];
                                     width: 34px;
                                     height: 34px;
-                                    border-radius: 17px;
-                                    background: swatch.none ? transparent : (Theme.dark ? swatch.dark : swatch.light);
-                                    border-width: self.on ? 2px : 1px;
-                                    border-color: self.on ? Theme.on-surface : Theme.outline;
                                     accessible-role: checkbox;
                                     accessible-checkable: true;
                                     accessible-checked: self.on;
                                     accessible-label: swatch.name;
                                     accessible-action-default => { root.filter-color-toggled(index); }
-                                    if swatch.none && !root.filter-colors[index]: Path {
-                                        width: 20px;
-                                        height: 20px;
-                                        viewbox-width: 24;
-                                        viewbox-height: 24;
-                                        commands: "M5 19 L19 5";
-                                        stroke: Theme.muted;
-                                        stroke-width: 2px;
+                                    key-pressed(event) => {
+                                        if (event.text == Key.Space || event.text == Key.Return) {
+                                            root.filter-color-toggled(index);
+                                            return accept;
+                                        }
+                                        reject
                                     }
-                                    if root.filter-colors[index]: Icon {
-                                        width: 16px;
-                                        height: 16px;
-                                        path: Icons.check;
-                                        color: Theme.on-surface;
-                                    }
-                                    TouchArea {
-                                        mouse-cursor: pointer;
-                                        clicked => { root.filter-color-toggled(index); }
+                                    Rectangle {
+                                        border-radius: 17px;
+                                        background: swatch.none ? transparent : (Theme.dark ? swatch.dark : swatch.light);
+                                        border-width: filter-swatch.has-focus || filter-swatch.on ? 2px : 1px;
+                                        border-color: filter-swatch.has-focus ? Theme.accent
+                                            : filter-swatch.on ? Theme.on-surface : Theme.outline;
+                                        if swatch.none && !root.filter-colors[index]: Path {
+                                            width: 20px;
+                                            height: 20px;
+                                            viewbox-width: 24;
+                                            viewbox-height: 24;
+                                            commands: "M5 19 L19 5";
+                                            stroke: Theme.muted;
+                                            stroke-width: 2px;
+                                        }
+                                        if root.filter-colors[index]: Icon {
+                                            width: 16px;
+                                            height: 16px;
+                                            path: Icons.check;
+                                            color: Theme.on-surface;
+                                        }
+                                        TouchArea {
+                                            mouse-cursor: pointer;
+                                            clicked => {
+                                                filter-swatch.focus();
+                                                root.filter-color-toggled(index);
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -4148,6 +4246,7 @@ export component AppWindow inherits Window {
                 alignment: end;
                 PillButton {
                     text: "Cancel";
+                    enabled: !(root.signin-busy && root.signin-step == 2);
                     clicked => { root.signin-cancelled(); }
                 }
                 if root.signin-step == 0: PillButton {

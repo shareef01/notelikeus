@@ -90,15 +90,18 @@ impl Controller {
         self.in_background(
             move || source.bytes(&note, &id).and_then(|bytes| images::decode(&bytes, THUMBNAIL_SIDE)),
             move |c, decoded: Result<SharedPixelBuffer<Rgba8Pixel>, String>| {
-                if c.svc().account_generation() != expected_generation {
-                    return;
-                }
-                let pic = match decoded {
-                    Ok(pixels) => Pic::Ready(Image::from_rgba8(pixels)),
-                    Err(problem) => Pic::FailedTransient(problem),
-                };
-                c.pictures.thumbnails.borrow_mut().insert(key, pic);
-                c.pictures_arrived();
+                // Reading the notes while a sync holds them would freeze the window until it ends.
+                c.when_notes_free(move |c| {
+                    if c.svc().account_generation() != expected_generation {
+                        return;
+                    }
+                    let pic = match decoded {
+                        Ok(pixels) => Pic::Ready(Image::from_rgba8(pixels)),
+                        Err(problem) => Pic::FailedTransient(problem),
+                    };
+                    c.pictures.thumbnails.borrow_mut().insert(key, pic);
+                    c.pictures_arrived();
+                });
             },
         );
         // Whatever it is now: a job that ran at once has already finished.
@@ -291,21 +294,27 @@ impl Controller {
         self.in_background(
             move || source.bytes(&note_id, &image.id).and_then(|bytes| images::decode(&bytes, VIEWER_SIDE)),
             move |c, decoded: Result<SharedPixelBuffer<Rgba8Pixel>, String>| {
-                if c.svc().account_generation() != expected_generation {
-                    return;
-                }
-                let Some(ui) = c.ui() else { return };
-                // Only if the viewer still shows this picture.
-                let current =
-                    c.pictures.viewer.borrow().as_ref().and_then(|(_, images, i)| images.get(*i).map(|a| a.id.clone()));
-                if !ui.get_viewer_open() || current.as_deref() != Some(shown.as_str()) {
-                    return;
-                }
-                let pic = match decoded {
-                    Ok(pixels) => Pic::Ready(Image::from_rgba8(pixels)),
-                    Err(problem) => Pic::FailedTransient(problem),
-                };
-                ui.set_viewer_picture(picture(&shown, Some(&pic)));
+                c.when_notes_free(move |c| {
+                    if c.svc().account_generation() != expected_generation {
+                        return;
+                    }
+                    let Some(ui) = c.ui() else { return };
+                    // Only if the viewer still shows this picture.
+                    let current = c
+                        .pictures
+                        .viewer
+                        .borrow()
+                        .as_ref()
+                        .and_then(|(_, images, i)| images.get(*i).map(|a| a.id.clone()));
+                    if !ui.get_viewer_open() || current.as_deref() != Some(shown.as_str()) {
+                        return;
+                    }
+                    let pic = match decoded {
+                        Ok(pixels) => Pic::Ready(Image::from_rgba8(pixels)),
+                        Err(problem) => Pic::FailedTransient(problem),
+                    };
+                    ui.set_viewer_picture(picture(&shown, Some(&pic)));
+                });
             },
         );
     }

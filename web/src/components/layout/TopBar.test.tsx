@@ -175,6 +175,18 @@ describe('TopBar - UX-E Search Header Stability', () => {
     cleanup();
   });
 
+  it('clearing all filters names what it does and keeps focus in the toolbar', () => {
+    const onClearFilters = vi.fn();
+    const { container, cleanup } = renderTopBar({ onClearFilters });
+    const clear = container.querySelector('button[aria-label="Clear all filters"]') as HTMLButtonElement;
+    expect(clear).toBeTruthy();
+    act(() => clear.focus());
+    act(() => clear.click());
+    expect(onClearFilters).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(container.querySelector('input[type="search"]'));
+    cleanup();
+  });
+
   it('leaves out the sort and filter row when the view has nothing to filter', () => {
     const { container, cleanup } = renderTopBar({ showFilterRow: false });
     expect(container.querySelector('[role="group"][aria-label="Filters"]')).toBeNull();

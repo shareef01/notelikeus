@@ -453,9 +453,12 @@ fun EditorScreen(
                                 onBack()
                             })
                         }) {
+                            // On an archived note the same button unarchives: say so.
                             Icon(
-                                Icons.Default.Archive,
-                                contentDescription = stringResource(Res.string.cd_archive_note),
+                                if (state.isArchived) Icons.Default.Unarchive else Icons.Default.Archive,
+                                contentDescription = stringResource(
+                                    if (state.isArchived) Res.string.cd_unarchive_note else Res.string.cd_archive_note
+                                ),
                                 modifier = Modifier.size(Size.iconLarge)
                             )
                         }

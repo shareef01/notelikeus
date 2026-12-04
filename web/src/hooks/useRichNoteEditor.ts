@@ -3,7 +3,7 @@ import { Extension, useEditor, useEditorState } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Placeholder from '@tiptap/extension-placeholder';
 import { useToastStore } from '@/store/toastStore';
-import { EditorState, Plugin } from '@tiptap/pm/state';
+import { EditorState, Plugin, TextSelection } from '@tiptap/pm/state';
 import type { Node } from '@tiptap/pm/model';
 import { Mapping } from '@tiptap/pm/transform';
 import { MAX_NOTE_CONTENT_CHARS } from '@/lib/backup/constants';
@@ -84,8 +84,13 @@ export function useRichNoteEditor(content: string, onChange: (text: string, edit
     if (!editor || content === lastContent.current) return;
     lastContent.current = content;
     // Hydration and mode changes must never enter typing history.
-    editor.view.updateState(EditorState.create({schema: editor.schema,
-      doc: editor.schema.nodeFromJSON(parseNoteDocument(content)), plugins: editor.state.plugins}));
+    const doc = editor.schema.nodeFromJSON(parseNoteDocument(content));
+    // A newer version from another device must not throw the caret of someone reading or typing in
+    // the note back to the top: keep it where it was, clamped to the new text.
+    const kept = editor.view.hasFocus() ? editor.state.selection : null;
+    const clamp = (position: number) => doc.resolve(Math.min(position, doc.content.size));
+    const selection = kept ? TextSelection.between(clamp(kept.anchor), clamp(kept.head)) : undefined;
+    editor.view.updateState(EditorState.create({schema: editor.schema, doc, selection, plugins: editor.state.plugins}));
     editor.view.dispatch(editor.state.tr.setMeta('preventUpdate', true));
   }, [content, editor]);
   const active = useEditorState({ editor, selector: ({ editor: current }) => ({

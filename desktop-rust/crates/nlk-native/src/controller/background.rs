@@ -182,6 +182,26 @@ impl Controller {
         self.show_toast("An unexpected error interrupted that action. Try again.", None, None);
     }
 
+    /// Runs `action` now, or once no worker holds the notes: a result handler that reads the notes
+    /// while a sync holds them would block the window until the sync ends.
+    pub(super) fn when_notes_free(&self, action: impl FnOnce(&Controller) + 'static) {
+        if self.jobs.holds_notes() {
+            self.jobs.defer(Box::new(action));
+        } else {
+            action(self);
+        }
+    }
+
+    /// Runs `f` as if a sync held the notes, then lets what waited run, as the end of a sync does.
+    #[doc(hidden)]
+    pub fn while_a_sync_holds_the_notes_for_tests<R>(&self, f: impl FnOnce() -> R) -> R {
+        self.jobs.holding.set(self.jobs.holding.get() + 1);
+        let result = f();
+        self.jobs.holding.set(self.jobs.holding.get() - 1);
+        self.background_done();
+        result
+    }
+
     /// Hands each finished job's result to its `done`, then runs what waited for the notes or slots.
     pub(super) fn background_done(&self) {
         let finished = std::mem::take(&mut *self.jobs.finished.lock().unwrap_or_else(|p| p.into_inner()));

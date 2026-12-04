@@ -325,7 +325,11 @@ export function TopBar({
             onLabelToggle={onLabelToggle}
             onLabelsClear={onLabelsClear}
             hasActiveFilters={hasActiveFilters}
-            onClearFilters={onClearFilters}
+            onClearFilters={() => {
+              onClearFilters();
+              // The chip disappears with the filters; keep focus in the toolbar rather than on <body>.
+              searchInputRef.current?.focus({ preventScroll: true });
+            }}
             onOpenFilters={onOpenFilters}
             filterCount={filterCount}
           />
