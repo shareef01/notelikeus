@@ -5,6 +5,12 @@ import { expect, test, type Page } from '@playwright/test';
  * emptying the trash. On main it vanished after five seconds whatever the user was doing —
  * measured at 5.3s with the pointer resting on it — and had no keyboard route at all.
  */
+
+// The trash button used here is the card's hover toolbar, a fine-pointer route: on a touch screen it
+// can't be tapped while invisible (UX27-07) and trash is reached from selection mode instead
+// (card-actions.spec.ts). So every project, the Pixel one included, runs this with a mouse.
+test.use({ hasTouch: false, isMobile: false });
+
 async function noteInTrashToast(page: Page) {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/');
