@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { isImeComposing } from '@/lib/ui/keyboard';
 
 const FOCUSABLE =
   'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -98,6 +99,7 @@ export function useFocusTrap<T extends HTMLElement>(
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
+        if (isImeComposing(event)) return;
         if (innermostTrap() !== entry) return;
         if (!closeOnEscape) {
           // Owning Escape and refusing it is the point of a non-dismissable trap: swallow the

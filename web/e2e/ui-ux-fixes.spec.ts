@@ -142,7 +142,7 @@ test('the card selection circle never covers the first title character', async (
 
 test('save feedback changes immediately while the new revision is debouncing', async ({page}) => {
   const body = page.getByRole('textbox', {name:'Note body'});
-  const status = page.locator('footer [role="status"]');
+  const status = page.getByTestId('editor-save-status');
   await body.fill('Saved revision');
   await expect(status).toContainText('Saved on this device');
   await body.fill('Pending revision');

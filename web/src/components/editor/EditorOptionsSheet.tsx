@@ -37,6 +37,8 @@ interface EditorOptionsSheetProps {
   onDeleteNote: () => void;
   onShareNote?: () => void;
   onExportMarkdown?: () => void;
+  /** Share and Markdown carry the note's words only; with none they have nothing to send (UX27-41). */
+  hasShareableText?: boolean;
 }
 
 export function EditorOptionsSheet({
@@ -53,6 +55,7 @@ export function EditorOptionsSheet({
   onDeleteNote,
   onShareNote,
   onExportMarkdown,
+  hasShareableText = true,
 }: EditorOptionsSheetProps) {
   const [newLabel, setNewLabel] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -187,7 +190,9 @@ export function EditorOptionsSheet({
               onShareNote?.();
               onClose();
             }}
-            className="flex w-full items-center min-h-12 gap-3 rounded-xl px-3 py-2 text-left text-sm text-brand-primary transition-colors hover:bg-brand-primary/5"
+            disabled={!hasShareableText}
+            aria-describedby={hasShareableText ? undefined : 'share-needs-text'}
+            className="flex w-full items-center min-h-12 gap-3 rounded-xl px-3 py-2 text-left text-sm text-brand-primary transition-colors hover:bg-brand-primary/5 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
           >
             <ShareIcon size={24} className="text-brand-muted" />
             Share note
@@ -198,11 +203,18 @@ export function EditorOptionsSheet({
               onExportMarkdown?.();
               onClose();
             }}
-            className="flex w-full items-center min-h-12 gap-3 rounded-xl px-3 py-2 text-left text-sm text-brand-primary transition-colors hover:bg-brand-primary/5"
+            disabled={!hasShareableText}
+            aria-describedby={hasShareableText ? undefined : 'share-needs-text'}
+            className="flex w-full items-center min-h-12 gap-3 rounded-xl px-3 py-2 text-left text-sm text-brand-primary transition-colors hover:bg-brand-primary/5 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
           >
             <DownloadIcon size={24} className="text-brand-muted" />
             Download as Markdown (.md)
           </button>
+          {hasShareableText ? null : (
+            <p id="share-needs-text" className="px-3 pb-1 text-xs text-brand-muted">
+              Add a title or some text to share or download this note. Pictures aren’t included.
+            </p>
+          )}
           <button
             type="button"
             onClick={() => setConfirmDelete(true)}

@@ -109,8 +109,8 @@ class EditorProcessDeathTest {
         subject.setRouteArgs(9L, null)
         advanceUntilIdle()
 
-        // Only the id: fields typed earlier in this editor are still merged over a loaded note
-        // (the per-field edit flags are never reset), recorded as UX27-44.
+        // UX27-44: the title typed into the previous note is not merged over the one now open.
         assertEquals(9L, subject.state.value.id)
+        assertEquals("Other", subject.state.value.title)
     }
 }

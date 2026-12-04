@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { isFocusTrapOpen } from '@/hooks/useFocusTrap';
+import { isImeComposing } from '@/lib/ui/keyboard';
 
 export function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -40,6 +41,7 @@ export function useShortcuts(bindings: ShortcutBinding[], options?: ShortcutOpti
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
       if (ignoreWhileModalOpen && isFocusTrapOpen()) return;
+      if (isImeComposing(event)) return;
       for (const binding of latest.current) {
         if (event.key.toLowerCase() !== binding.key.toLowerCase()) continue;
         if (binding.ctrlOrMeta) {

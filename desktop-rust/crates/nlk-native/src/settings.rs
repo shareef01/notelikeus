@@ -36,6 +36,19 @@ pub struct AppSettings {
     pub sort_order: i32,
     pub view_density: i32,
     pub sidebar_collapsed: bool,
+    /// Where the window was when it last closed, in physical pixels (UX27-28). `None` before the first
+    /// close: the window opens at its default size.
+    pub window: Option<WindowGeometry>,
+}
+
+/// The window's restored (not maximised) rectangle, and whether it was maximised over it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WindowGeometry {
+    pub x: i32,
+    pub y: i32,
+    pub width: u32,
+    pub height: u32,
+    pub maximized: bool,
 }
 
 impl Default for AppSettings {
@@ -47,6 +60,7 @@ impl Default for AppSettings {
             sort_order: SORT_MANUAL,
             view_density: DENSITY_GRID,
             sidebar_collapsed: false,
+            window: None,
         }
     }
 }
@@ -99,7 +113,20 @@ pub fn load_settings(root: &Path) -> AppSettings {
         sort_order,
         view_density,
         sidebar_collapsed: settings.get("sidebarCollapsed").and_then(Value::as_bool).unwrap_or(false),
+        window: settings.get("window").and_then(window_geometry),
     }
+}
+
+fn window_geometry(value: &Value) -> Option<WindowGeometry> {
+    let int = |key: &str| value.get(key).and_then(Value::as_i64);
+    let size = |key: &str| int(key).and_then(|n| u32::try_from(n).ok()).filter(|n| *n > 0);
+    Some(WindowGeometry {
+        x: i32::try_from(int("x")?).ok()?,
+        y: i32::try_from(int("y")?).ok()?,
+        width: size("width")?,
+        height: size("height")?,
+        maximized: value.get("maximized").and_then(Value::as_bool).unwrap_or(false),
+    })
 }
 
 pub fn save_settings(root: &Path, settings: &AppSettings) -> Result<(), String> {
@@ -131,6 +158,9 @@ pub fn save_settings(root: &Path, settings: &AppSettings) -> Result<(), String> 
         "sortOrder": sort_order,
         "viewDensity": view_density,
         "sidebarCollapsed": settings.sidebar_collapsed,
+        "window": settings.window.map(|w| json!({
+            "x": w.x, "y": w.y, "width": w.width, "height": w.height, "maximized": w.maximized,
+        })),
     }))
     .map_err(|error| format!("Couldn't save settings: {error}"))?;
     let path = settings_path_in(root);
@@ -159,4 +189,37 @@ pub fn save_theme_mode(mode: i32) -> Result<(), String> {
     let mut current = load_settings(&root);
     current.theme_mode = mode;
     save_settings(&root, &current)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn dir(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("nlk-settings-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        dir
+    }
+
+    #[test]
+    fn the_window_geometry_survives_a_restart() {
+        let root = dir("geometry");
+        let window = Some(WindowGeometry { x: -1200, y: 40, width: 1100, height: 760, maximized: true });
+        save_settings(&root, &AppSettings { sidebar_collapsed: true, window, ..AppSettings::default() }).unwrap();
+        let loaded = load_settings(&root);
+        assert_eq!(loaded.window, window);
+        assert!(loaded.sidebar_collapsed);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_settings_file_without_geometry_or_with_a_broken_one_opens_at_the_default_size() {
+        let root = dir("no-geometry");
+        fs::create_dir_all(&root).unwrap();
+        fs::write(settings_path_in(&root), br#"{"themeMode":"dark"}"#).unwrap();
+        assert_eq!(load_settings(&root).window, None);
+        fs::write(settings_path_in(&root), br#"{"window":{"x":0,"y":0,"width":0,"height":600}}"#).unwrap();
+        assert_eq!(load_settings(&root).window, None, "a zero width is not a window");
+        fs::remove_dir_all(root).unwrap();
+    }
 }

@@ -19,6 +19,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
@@ -146,26 +147,33 @@ fun NoteStaggeredGrid(
                     .scale(dragScale)
                     .shadow(dragElevation, MaterialTheme.shapes.large)
                 if (columns == 1) {
+                    // The gesture is keyed on the note, not its index: each step of the drag moves
+                    // the note to a new index, and a key that changes restarts the gesture, which
+                    // stopped the drag after one step and never committed the order (UX27-19).
+                    val currentIndex by rememberUpdatedState(index)
+                    val lastIndex by rememberUpdatedState(notes.lastIndex)
+                    val moveNote by rememberUpdatedState(onMoveNote)
+                    val reorderComplete by rememberUpdatedState(onReorderComplete)
                     val reorderDragModifier = if (canReorder) {
-                        Modifier.pointerInput(index, notes.size) {
+                        Modifier.pointerInput(note.id ?: note.timestamp) {
                             detectDragGestures(
                                 onDragStart = {
-                                    draggingIndex = index
+                                    draggingIndex = currentIndex
                                     dragOffset = 0f
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 },
                                 onDrag = { _, dragAmount ->
-                                    if (draggingIndex != index) return@detectDragGestures
+                                    if (draggingIndex < 0) return@detectDragGestures
                                     dragOffset += dragAmount.y
                                     when {
-                                        dragOffset > reorderThresholdPx && draggingIndex < notes.lastIndex -> {
-                                            onMoveNote(draggingIndex, draggingIndex + 1)
+                                        dragOffset > reorderThresholdPx && draggingIndex < lastIndex -> {
+                                            moveNote(draggingIndex, draggingIndex + 1)
                                             draggingIndex++
                                             dragOffset = 0f
                                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         }
                                         dragOffset < -reorderThresholdPx && draggingIndex > 0 -> {
-                                            onMoveNote(draggingIndex, draggingIndex - 1)
+                                            moveNote(draggingIndex, draggingIndex - 1)
                                             draggingIndex--
                                             dragOffset = 0f
                                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -175,12 +183,12 @@ fun NoteStaggeredGrid(
                                 onDragEnd = {
                                     draggingIndex = -1
                                     dragOffset = 0f
-                                    onReorderComplete()
+                                    reorderComplete()
                                 },
                                 onDragCancel = {
                                     draggingIndex = -1
                                     dragOffset = 0f
-                                    onReorderComplete()
+                                    reorderComplete()
                                 }
                             )
                         }

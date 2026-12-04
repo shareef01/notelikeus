@@ -61,6 +61,7 @@ import { useIsTabletUp } from '@/hooks/useMediaQuery';
 import { useShortcuts } from '@/hooks/useShortcuts';
 import { CHROME_FOCUS } from '@/lib/ui/focusStyles';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { SearchResultsAnnouncer } from '@/components/notes/SearchResultsAnnouncer';
 
 const EditorScreen = lazy(() =>
   import('@/screens/EditorScreen').then((module) => ({ default: module.EditorScreen })),
@@ -486,6 +487,7 @@ export function MainScreen() {
               viewColumns === 1 ? 'max-w-3xl' : 'max-w-board'
             }`}
           >
+            <SearchResultsAnnouncer query={searchText} count={filteredNotes.length} loading={isLoading} />
             {(() => {
               // Both channels go through the formatter, not just the blocking one: either can
               // carry a value that came out of a thrown object, and `[object Object]` is not a
@@ -569,7 +571,7 @@ export function MainScreen() {
                       message={emptyState.message}
                       subtitle={emptyState.subtitle}
                       icon={emptyState.icon}
-                      recentSearches={recentSearches}
+                      recentSearches={emptyState.showRecentSearches ? recentSearches : []}
                       onRecentSearchClick={(query) => {
                         setSearchQuery(query);
                         addRecentSearch(query);

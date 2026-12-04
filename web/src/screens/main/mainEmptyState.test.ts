@@ -34,3 +34,14 @@ describe('Archive and Trash empty states', () => {
     expect(trash.subtitle).not.toMatch(/permanent/i);
   });
 });
+
+// UX27-39: recent searches belong under "No matching notes", and nowhere a search isn't the reason.
+describe('recent searches in the empty state', () => {
+  it('are offered only when a search emptied the list', () => {
+    expect(getEmptyState('active', false, true).showRecentSearches).toBe(true);
+    expect(getEmptyState('active', true, true).showRecentSearches).toBe(true);
+    expect(getEmptyState('trashed', false, false).showRecentSearches).toBeFalsy();
+    expect(getEmptyState('archived', false, false).showRecentSearches).toBeFalsy();
+    expect(getEmptyState('active', true, false).showRecentSearches).toBeFalsy();
+  });
+});

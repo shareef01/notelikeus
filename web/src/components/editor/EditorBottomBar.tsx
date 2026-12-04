@@ -1,4 +1,6 @@
-import { NOTE_SYNC_LABELS, noteSyncStatus, showsEditedTime } from '@/lib/sync/noteSyncStatus';
+import { NOTE_SYNC_LABELS, noteSyncStatus, showsEditedTime, type NoteSyncStatus } from '@/lib/sync/noteSyncStatus';
+
+const ANNOUNCED_STATUSES: ReadonlySet<NoteSyncStatus> = new Set(['save-failed', 'offline', 'sync-failed']);
 
 /** The footer sits on the note's own colour, so its focus ring follows the text colour. */
 const FOOTER_FOCUS =
@@ -75,13 +77,17 @@ export function EditorBottomBar({
   const label = NOTE_SYNC_LABELS[status];
   const statusText = showsEditedTime(status) ? `${label} • ${editedLabel}` : label;
   const isError = status === 'save-failed';
+  // Read out only what needs the user: "Saving…" then "Synced" after every pause in typing was noise
+  // (UX27-42). The label on screen still shows every state.
+  const announcement = ANNOUNCED_STATUSES.has(status) ? label : '';
 
   return (
     <footer
       className={`relative z-10 flex w-full shrink-0 items-center justify-between gap-2 pb-safe-action pt-2 ${className}`}
       style={{ color: contentColor }}
     >
-      <div className="min-w-0 flex-1 text-left text-xs font-medium sm:text-[13px]" role="status" aria-live="polite">
+      <p className="sr-only" role="status" aria-live="polite">{announcement}</p>
+      <div className="min-w-0 flex-1 text-left text-xs font-medium sm:text-[13px]" data-testid="editor-save-status">
         {isError ? (
           <div className="flex items-center justify-start gap-1 text-red-700 dark:text-red-400">
             <span>{statusText}</span>

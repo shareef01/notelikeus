@@ -1,5 +1,8 @@
 package com.aus.notelikeus.ui.main
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.aus.notelikeus.data.backup.BackupBundleOperations
@@ -102,6 +105,14 @@ class MainViewModel(
     private var notesLoaded = false
     private val pendingHiddenIds = mutableSetOf<Long>()
     private var filterGeneration = 0
+
+    /**
+     * App lock state, here rather than in the composition so a rotation doesn't ask again
+     * (UX27-15). Deliberately not saved state: a ViewModel does not outlive its process, so a
+     * restored process starts locked and asks, as it must.
+     */
+    var appUnlocked by mutableStateOf(false)
+    var appLockInitialized by mutableStateOf(false)
 
     init {
         observeScope(_state.value.query.scope)

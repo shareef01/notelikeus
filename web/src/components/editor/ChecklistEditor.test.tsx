@@ -181,3 +181,58 @@ describe('UX-G — Checklist keyboard ergonomics', () => {
     container.remove();
   });
 });
+
+// UX27-40: Backspace on the first or only item dropped the focus to <body>.
+describe('ChecklistEditor focus after Backspace removes an item', () => {
+  function mount(items: ChecklistItem[], onEmptied = vi.fn()) {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    let current = items;
+    const render = () =>
+      root.render(
+        createElement(ChecklistEditor, {
+          items: current,
+          contentColor: '#000000',
+          onUpdate: vi.fn(),
+          onAdd: vi.fn(),
+          onRemove: (id: string) => {
+            current = current.filter((item) => item.id !== id);
+            render();
+          },
+          onEmptied,
+        }),
+      );
+    act(render);
+    const backspaceOn = (index: number) => {
+      const input = container.querySelectorAll<HTMLInputElement>('input[type="text"]')[index];
+      input.focus();
+      act(() => {
+        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', bubbles: true }));
+      });
+    };
+    const done = () => {
+      act(() => root.unmount());
+      container.remove();
+    };
+    return { container, backspaceOn, done, onEmptied };
+  }
+
+  it('the first item hands the focus to the one below', () => {
+    const { container, backspaceOn, done } = mount([
+      { id: 'a', text: '', isChecked: false, position: 0 },
+      { id: 'b', text: 'Milk', isChecked: false, position: 1 },
+    ]);
+    backspaceOn(0);
+    expect(document.activeElement).toBe(container.querySelector('input[type="text"]'));
+    expect((document.activeElement as HTMLInputElement).value).toBe('Milk');
+    done();
+  });
+
+  it('the only item asks for the body to take the focus', () => {
+    const { backspaceOn, done, onEmptied } = mount([{ id: 'a', text: '', isChecked: false, position: 0 }]);
+    backspaceOn(0);
+    expect(onEmptied).toHaveBeenCalledTimes(1);
+    done();
+  });
+});

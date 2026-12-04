@@ -14,6 +14,10 @@ fn fit_initial_window_to_work_area(window: &slint::Window) {
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::{GetWindowRect, SWP_NOACTIVATE, SWP_NOZORDER, SetWindowPos};
 
+    // A maximised window's rectangle overhangs the work area by its frame; leave it maximised.
+    if window.is_maximized() {
+        return;
+    }
     let handle = window.window_handle();
     let Ok(handle) = handle.window_handle() else { return };
     let RawWindowHandle::Win32(handle) = handle.as_raw() else { return };
@@ -34,11 +38,16 @@ fn fit_initial_window_to_work_area(window: &slint::Window) {
     let height = rect.bottom - rect.top;
     let fit_width = width.min(work.right - work.left);
     let fit_height = height.min(work.bottom - work.top);
-    if fit_width <= 0 || fit_height <= 0 || (fit_width == width && fit_height == height) {
+    if fit_width <= 0 || fit_height <= 0 {
         return;
     }
+    // Also pulls in a window restored at a position on a monitor that is no longer there (UX27-28):
+    // MonitorFromWindow picked the nearest one.
     let x = rect.left.clamp(work.left, work.right - fit_width);
     let y = rect.top.clamp(work.top, work.bottom - fit_height);
+    if (x, y, fit_width, fit_height) == (rect.left, rect.top, width, height) {
+        return;
+    }
     // Win32 measures the outer window and monitor work area in display pixels, including the frame.
     unsafe { SetWindowPos(hwnd, std::ptr::null_mut(), x, y, fit_width, fit_height, SWP_NOACTIVATE | SWP_NOZORDER) };
 }

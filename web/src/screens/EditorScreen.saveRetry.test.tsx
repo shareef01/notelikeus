@@ -25,6 +25,7 @@ describe('UX-A — EditorScreen save failure retry banner', () => {
     const mockFlushSave = vi.fn().mockResolvedValue({ status: 'saved' });
 
     vi.spyOn(noteEditorHook, 'useNoteEditor').mockReturnValue({
+      routeStatus: 'ready',
       state: {
         id: 'note-1',
         title: 'Draft Note',
@@ -101,6 +102,7 @@ describe('UX-A — EditorScreen save failure retry banner', () => {
     const mockFlushSave = vi.fn().mockResolvedValue({ status: 'failed' });
 
     vi.spyOn(noteEditorHook, 'useNoteEditor').mockReturnValue({
+      routeStatus: 'ready',
       state: {
         id: 'note-1',
         title: 'Draft Note',
@@ -174,6 +176,7 @@ describe('UX-A — EditorScreen save failure retry banner', () => {
     const mockFlushSave = vi.fn().mockResolvedValue({ status: 'saved' });
 
     vi.spyOn(noteEditorHook, 'useNoteEditor').mockReturnValue({
+      routeStatus: 'ready',
       state: {
         id: 'note-1',
         title: 'Draft Note',
@@ -246,6 +249,7 @@ describe('UX-A — EditorScreen save failure retry banner', () => {
     const flushSaveMock = vi.fn().mockResolvedValue({ status: 'saved', noteId: 'note-conflict-1' });
 
     vi.spyOn(noteEditorHook, 'useNoteEditor').mockReturnValue({
+      routeStatus: 'ready',
       state: {
         id: 'note-conflict-1',
         title: 'Meeting Notes (conflicted copy)',
@@ -321,6 +325,7 @@ describe('UX-A — EditorScreen save failure retry banner', () => {
     const flushSaveMock = vi.fn().mockResolvedValue({ status: 'failed', error: new Error('IndexedDB full') });
 
     vi.spyOn(noteEditorHook, 'useNoteEditor').mockReturnValue({
+      routeStatus: 'ready',
       state: {
         id: 'note-conflict-failed',
         title: 'Meeting Notes (conflicted copy)',
@@ -396,6 +401,7 @@ describe('UX-A — EditorScreen save failure retry banner', () => {
     const flushSaveMock = vi.fn().mockResolvedValue({ status: 'unchanged' });
 
     vi.spyOn(noteEditorHook, 'useNoteEditor').mockReturnValue({
+      routeStatus: 'ready',
       state: {
         id: 'note-conflict-unchanged',
         title: 'Meeting Notes (conflicted copy)',
@@ -471,6 +477,7 @@ describe('UX-A — EditorScreen save failure retry banner', () => {
     const flushSaveMock = vi.fn().mockResolvedValue({ status: 'saved', noteId: 'forked-new-note-id' });
 
     vi.spyOn(noteEditorHook, 'useNoteEditor').mockReturnValue({
+      routeStatus: 'ready',
       state: {
         id: 'initial-stale-id',
         title: 'Conflicted Draft',
@@ -551,6 +558,7 @@ describe('UX-A — EditorScreen save failure retry banner', () => {
     );
 
     vi.spyOn(noteEditorHook, 'useNoteEditor').mockReturnValue({
+      routeStatus: 'ready',
       state: {
         id: 'note-rapid-clicks',
         title: 'Rapid Click Note',
