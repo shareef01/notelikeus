@@ -785,6 +785,10 @@ impl Controller {
             }
         }
         self.refreshing.set(false);
+        // The build replaced every card; the one that had the focus gets it back (UX27-27).
+        if let Some(ui) = self.ui() {
+            ui.invoke_restore_card_focus();
+        }
     }
 
     fn build_grid(&self) {
@@ -1210,16 +1214,22 @@ impl Controller {
         let Some(ui) = self.ui() else { return };
         self.editor_dirty_hint.set(false);
         let is_checklist = !note.checklist.is_empty();
+        let base = DraftBase::of(note);
+        let same_words = self.state.borrow().editing.as_ref().is_some_and(|e| e.base == base);
         if let Some(editing) = self.state.borrow_mut().editing.as_mut() {
             editing.dirty = false;
             editing.is_checklist = is_checklist;
             editing.checklist = note.checklist.clone();
-            editing.base = DraftBase::of(note);
+            editing.base = base;
         }
-        ui.set_editor_title(note.title.as_str().into());
-        ui.set_editor_body(note.content.as_str().into());
         self.show_note_details(&ui, note);
-        self.show_rows(&ui, None);
+        // Every sync reloads the open note. With the same words, rebuilding the rows would only take
+        // the focus and caret out of the checklist (UX27-27).
+        if !same_words {
+            ui.set_editor_title(note.title.as_str().into());
+            ui.set_editor_body(note.content.as_str().into());
+            self.show_rows(&ui, None);
+        }
     }
 
     pub fn new_note(&self) {
@@ -1566,7 +1576,7 @@ impl Controller {
     fn close_sheet(&self) {
         self.editor_dirty_hint.set(false);
         let mut state = self.state.borrow_mut();
-        state.editing = None;
+        let closed = state.editing.take().and_then(|editing| editing.id);
         state.link_selection = None;
         drop(state);
         if let Some(ui) = self.ui() {
@@ -1577,6 +1587,10 @@ impl Controller {
             ui.invoke_focus_main();
         }
         self.refresh();
+        // Back on the card the user opened, so the keyboard carries on from there (UX27-34).
+        if let (Some(ui), Some(id)) = (self.ui(), closed) {
+            ui.invoke_focus_card(id.as_str().into());
+        }
     }
 
     pub fn close_editor(&self) {

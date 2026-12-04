@@ -46,6 +46,9 @@ Each fix has a test that failed before the change (negative control run where no
 | UX27-11 | P2 | Android | On an archived note the toolbar's "Archive note" button actually unarchives it, under a label and icon saying the opposite. `ui/editor/EditorScreen.kt:436` | Unarchive icon and "Unarchive note" description when the note is archived | **Not compiled here** (Gradle); CI |
 | UX27-12 | P3 | Android | Checklist rows had no `key`, and ticking re-sorts the list, so focus and selection stayed with the slot and typing could go into another item. `ui/editor/components/ChecklistUI.kt:45` | `key(itemId)` around each row | **Not compiled here**; CI |
 | UX27-13 | P3 | Android | A half-typed new label name was lost on rotation, though the sheet itself reopens. `EditorBottomSheet.kt:51` | `rememberSaveable` | **Not compiled here**; CI |
+| UX27-27 | P2 | Windows | Every refresh (each 120 s sync, each picture that loads) rebuilt the whole grid, so a keyboard-focused card lost the focus to nothing; and every sync rebuilt an unchanged open note's checklist rows, taking the focus and caret out of the row. `controller.rs:826`, `:1209` | Each card tells the window when it gains or loses the focus (`focus-gained`/`focus-lost`). A card destroyed by a rebuild never says it lost it, so after `refresh()` the window hands the focus to the new card for the same note. Reloading the open note leaves the title, body and rows alone when the stored words equal the editor's base. Sidebar rows still rebuild (not fixed here) | New `tests/focus_screens.rs`; **negative control:** without the restore call in `refresh()` it fails ("a refresh keeps the focused card focused"). The row-reload skip is traced, not tested: it is reached only through a signed-in sync |
+| UX27-29 | P2 | Windows | The sidebar's Collapse/Expand button and the Filters sheet's colour swatches were `Rectangle` + `TouchArea`: not Tab stops, no Enter or Space. `ui/app.slint:981`, `:3521` | Both are `FocusScope`s with Enter/Space and an accent focus ring, like the Options dialog's swatches; a click also gives them the focus. The sheet's saved-filter rows are still not focusable (the sidebar has them as keyboard-reachable rows) | `focus_screens.rs`: Enter on the focused Expand button and Space on a focused swatch; frames reviewed |
+| UX27-34 | P3 | Windows | Closing the editor left the focus on the window rather than the card the user had opened | `close_sheet` asks for that note's card after the grid is rebuilt. The request waits for the new card to be created (the grid builds cards at the next layout) and expires after 250 ms, so a card on a later page can't take the focus when it is built later | `focus_screens.rs`: failed before (`""`), passes after |
 | UX27-16 | **P1** | Android | **A new note reopened blank after process death.** The id from the first autosave was never written to `SavedStateHandle`, and the restored route (still "new note") was applied again, so the editor showed an empty draft and the saved words sat in the library as another note. The conflict copy had the same gap. `EditorViewModel.kt:211`, `:288`, `:760`, `:799` | The editor keeps the row it moved onto (first save or conflicted copy) in the handle under `adoptedNoteId` and opens it on restore. `setRouteArgs` compares with the route's own id, so the same route applied again (rotation, restore) keeps that note, while a route to another note still switches and clears it. Typing from the last second before death (the autosave debounce) is still lost | New `EditorProcessDeathTest` (3 tests: restored process, route re-applied, route to another note). **Not run here** (Gradle); CI `:composeApp:testDebugUnitTest` |
 | UX27-17 | **P1** | Android | **Typing `[] ` turned the whole note into a checklist**, lossily and with no undo: every line trimmed, blank lines dropped, the trigger kept as a literal `[]` item (the old text was converted), and converting back dropped the ticks. `SmartTextProcessor.kt:61`, `EditorViewModel.kt:478`, `:1145` | The shortcut now only starts a checklist in an otherwise empty note, with one empty item and no `[]` item. In a note with words the text stays as typed; converting the whole note remains an explicit menu action | New `EditorChecklistShortcutTest` (2 tests). **Not run here**; CI |
 
@@ -72,14 +75,11 @@ Each fix has a test that failed before the change (negative control run where no
 | UX27-24 | P3 | Android | The editor's `BackHandler` disables the predictive-back preview | `PredictiveBackHandler` |
 | UX27-25 | P3 | Android | `collectAsState` in the editor and `App.kt` keeps collecting in the background | `collectAsStateWithLifecycle` |
 | UX27-26 | P3 | Android | Add item does not focus the new row; Enter adds a newline instead of an item (web adds an item) | Focus the new row; `ImeAction.Next` → add |
-| UX27-27 | P2 | Windows | Every 120 s sync and every thumbnail arrival rebuilds the whole grid, sidebar and open checklist, so a keyboard-focused card or sidebar row loses focus | Skip `reload_open_note` when the base is unchanged; update models in place; batch thumbnail arrivals |
 | UX27-28 | P2 | Windows | Window size, position and maximised state are not remembered (sidebar collapse is) | Geometry fields in `AppSettings`, saved on close |
-| UX27-29 | P2 | Windows | Sidebar Collapse/Expand and the Filters sheet's colour swatches are not keyboard-reachable | `FocusScope` with Enter/Space, as the Options dialog's swatches |
 | UX27-30 | P2 | Windows | "Save and close: Ctrl Enter" works only in the body, not the title or a checklist row | Handle Ctrl+Enter at the window level while the editor is open |
 | UX27-31 | P2 | Windows | Closing Insert link, Reminder or Options returns focus to the window, not the editor | Refocus the body (or the opener) when the editor is open |
 | UX27-32 | P2 | Windows | With the sidebar collapsed, only a fixed "Sync now" button is left: no syncing, pending, failed or offline state | Bind its label and tooltip to the status; badge on a problem |
 | UX27-33 | P3 | Windows | Ctrl+N and Ctrl+, are ignored while a note is open | Exclude `editor-open` from that gate (`new_note` already saves) |
-| UX27-34 | P3 | Windows | After closing the editor or restoring the window, focus goes to the window, not the card | Remember the opened id and refocus its card |
 | UX27-35 | P2 | Web | Opening a note that is not loaded (stale `?note=` link, reminder) shows an editable blank editor whose typing is never saved | Read-only "Loading note…" / "Note not found" until the route has loaded |
 | UX27-36 | P2 | Web | Closing a docked editor drops focus to `<body>` | Focus the note's card, falling back to search |
 | UX27-37 | P2 | Web | Escape and Enter handlers don't check `isComposing` (suspected; IME and browser dependent) | Return early on `isComposing \|\| keyCode === 229` |
@@ -99,6 +99,8 @@ Each fix has a test that failed before the change (negative control run where no
 | Rust compile | `cargo check -p nlk-native` | passes |
 | Native unit tests | `cargo test -p nlk-native --lib` | 33 passed |
 | Native window tests | `cargo test -p nlk-native --test ui` | passed (one test function running every scenario, two new ones added) |
+| Native focus tests | `cargo test -p nlk-native --test focus_screens` (new) | passed; frames written with `NLK_SCREENSHOT_DIR` and reviewed |
+| All native tests | `cargo test -p nlk-native` | every binary passed (`library_screens`, `editor_screens`, `screens`, `text_scale_screens` unchanged and green) |
 | Web typecheck | `npm run typecheck` | clean |
 | Web lint | `npm run lint` | 0 errors; the warnings were already there |
 | Web unit tests | `npx vitest run` | **1,575 passed** (1,571 before this pass, plus 4 new) |
@@ -118,7 +120,7 @@ and the console had no errors.
 ## 5. Files changed
 
 - Windows: `nlk-native/src/controller.rs`, `controller/background.rs`, `controller/pictures.rs`,
-  `controller/account.rs`, `ui/app.slint`, `tests/ui.rs`
+  `controller/account.rs`, `ui/app.slint`, `tests/ui.rs`, `tests/focus_screens.rs` (new)
 - Web: `lib/notes/noteActions.ts`, `hooks/useNoteEditor.ts`, `hooks/useRichNoteEditor.ts`,
   `components/notes/NoteCard.tsx`, `components/layout/FilterRow.tsx`, `components/layout/TopBar.tsx`,
   `components/editor/EditorBottomBar.tsx`, `screens/EditorScreen.tsx`, and their tests
@@ -130,6 +132,6 @@ and the console had no errors.
 ## 6. Suggested order for what is open
 
 1. Run the Android tests in CI for UX27-11 to -17, then UX27-18 and UX27-44.
-2. Windows focus stability (UX27-27), which also fixes most of UX27-34.
+2. The remaining Windows keyboard items (UX27-30, -33) and sidebar rows keeping the focus across a refresh.
 3. Web UX27-35 and -38.
 4. The keyboard items on Windows (UX27-29 to -31) and the remaining P3s.
