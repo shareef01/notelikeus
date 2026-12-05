@@ -162,6 +162,7 @@ until a reload, so the first visit after a deploy still shows the old version.
    - `androidApp/build.gradle.kts` (`versionCode`, plus one)
    - `web/package.json` and `web/package-lock.json`
    - `CHANGELOG.md` and the version in `README.md`
+   - `SECURITY.md` (the supported `X.Y.x` line). `desktop-rust.yml` fails when it is missing.
 2. Merge it, then confirm migrations and the Worker are deployed (§4, §5).
 3. Tag the merged commit and push the tag:
 
