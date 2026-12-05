@@ -19,7 +19,7 @@ disagree, the workflow is right and this file needs fixing.
 | Web app | `web/` | Automatic after `Web CI` passes on a push to `main` (`cloudflare-pages.yml`) | `production` environment |
 | Android | `androidApp/`, `composeApp/` | Push a `v*` tag (`android.yml`) | None beyond the tag |
 | Windows (Rust) | `desktop-rust/` | Manual run of `desktop-rust.yml` from `main`, naming an existing release tag | None beyond the dispatch |
-| Windows (Compose MSI) | `composeApp/` | Manual run of `desktop.yml` from `main`, naming an existing release tag | None beyond the dispatch |
+| Windows (Compose MSI) | `composeApp/` | Retired: v2.9.0 was the last release with an MSI (NLK-13, §8.2) | — |
 | Sign-in emails, CAPTCHA | `supabase/templates/` | Manual run of `supabase-auth.yml` | Type the project ref; `production` environment |
 
 The `production` environment has one required reviewer, so each job that names it waits in GitHub
@@ -69,12 +69,12 @@ costs seconds, not a half-applied deploy.
 | `attachments-worker.yml` | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD`, `SUPABASE_PROJECT_REF` |
 | `cloudflare-pages.yml` | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_ATTACHMENTS_WORKER_URL`, `VITE_TURNSTILE_SITE_KEY`, `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD`, `SUPABASE_PROJECT_REF` (and `STAGING_VITE_*` for previews) |
 | `android.yml` | `ANDROID_SIGNING_KEYSTORE_BASE64`, `ANDROID_SIGNING_STORE_PASSWORD`, `ANDROID_SIGNING_KEY_ALIAS`, `ANDROID_SIGNING_KEY_PASSWORD`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_ATTACHMENTS_WORKER_URL`, `NOTELIKEUS_CAPTCHA_PAGE_URL`; the `release` job also `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD`, `SUPABASE_PROJECT_REF` |
-| `desktop.yml` | `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_ATTACHMENTS_WORKER_URL`, `NOTELIKEUS_CAPTCHA_PAGE_URL`; `msi-release` also `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD`, `SUPABASE_PROJECT_REF` |
+| `desktop.yml` | `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_ATTACHMENTS_WORKER_URL`, `NOTELIKEUS_CAPTCHA_PAGE_URL` |
 | `desktop-rust.yml` | `release` only: the `VITE_*` and captcha values above and `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD`, `SUPABASE_PROJECT_REF` |
 | `supabase-auth.yml` | `SUPABASE_ACCESS_TOKEN`, `SUPABASE_PROJECT_REF`, `TURNSTILE_SECRET_KEY`, and the `SMTP_*` set |
 
-**Every release checks the database first.** The Android `release` job, `msi-release` and the Rust
-`release` job each link the hosted project and refuse to publish while a migration committed at the
+**Every release checks the database first.** The Android `release` job and the Rust `release` job
+each link the hosted project and refuse to publish while a migration committed at the
 released tag is not applied (`scripts/ops/require-migrations-applied.sh`), as the web and Worker
 deploys already did. Deploy migrations before tagging.
 
@@ -184,7 +184,8 @@ version on a device and confirm notes are still there and a sync completes.
 
 ## 8. Windows
 
-Each release carries two Windows packages: the native Rust app (§8.1) and the Compose MSI (§8.2).
+Each release carries one Windows package, the native Rust app (§8.1). The Compose MSI was released up
+to v2.9.0 (§8.2).
 
 ### 8.1 Rust package
 
@@ -192,11 +193,12 @@ After the Android release exists, run `desktop-rust.yml` from `main` (Actions �
 *Run workflow*) with:
 
 - `release_tag`: the tag just released, for example `vX.Y.Z`. Left empty, the run only tests.
-- `replace_existing_asset`: leave unticked, as for the MSI.
+- `replace_existing_asset`: leave unticked. Tick it only to replace a package already attached to that
+  release; without it, an existing package of the same name stops the job.
 
 The job checks out the tag and refuses it if its `desktop-rust` version is not the release's (every
 tag up to v2.8.0 still carries 0.1.0). It compiles the hosted backend in from the same secrets the
-MSI uses, and refuses to build without them. Then it runs `desktop-rust/packaging/native/package.ps1`,
+MSI used, and refuses to build without them. Then it runs `desktop-rust/packaging/native/package.ps1`,
 installs the zip on the runner and starts the installed app against a throwaway data folder. Only
 after that does it attach `NotelikeusRust-X.Y.Z-x86_64-pc-windows-msvc.zip` and its `.sha256` to
 the release.
@@ -209,24 +211,12 @@ by side. Nothing is copied from one to the other. **The package is not code-sign
 **Verify:** download the zip, check it against the `.sha256`, run `install.ps1`, sign in, and confirm
 a sync completes and the window stays responsive while it runs.
 
-### 8.2 Compose MSI
+### 8.2 Compose MSI (retired)
 
-After the Android release exists, run `desktop.yml` from `main` (Actions → *Desktop CI* →
-*Run workflow*) with:
-
-- `release_tag`: the tag just released, for example `vX.Y.Z`.
-- `replace_existing_asset`: leave unticked. Tick it only to replace an installer already attached
-  to that release; without it, an existing installer of the same name stops the job.
-
-The job builds the installer from the tagged source, not from the tip of `main`, and attaches the
-MSI to the existing release.
-
-**The MSI is not code-signed.** The v2.6.2 installer was checked on 2026-11-06 and Windows reported
-`NotSigned`; the workflow has no signing step. Do not describe the installer as signed until a
-trusted signing identity and a verify step exist. Android signing is separate and does verify.
-
-**Verify:** install the MSI on Windows, sign in, and confirm a sync completes and the window stays
-responsive while it runs.
+v2.9.0 was the last release with `Notelikeus-<version>.msi` (NLK-13), and `desktop.yml` no longer
+has the job that attached it. The Rust app keeps its own notes, so MSI users move theirs by signing in
+and syncing, or by choosing **Export backup from this device** in the MSI's settings and **Import** in
+the Rust app's settings.
 
 ---
 
@@ -267,7 +257,7 @@ Use a throwaway account, and two clients signed into it where a check says so.
 | Attachments Worker | `wrangler rollback` to the previous version, or check out the previous commit and deploy that. |
 | Web | Roll the Pages project back to the previous deployment in the Cloudflare dashboard, then revert the commit on `main` so the next deploy does not bring it back. |
 | Android | Mark the GitHub release as a pre-release or delete it so it is no longer the latest, and release a fixed version. Devices that already installed it keep it. |
-| Windows | Remove the Rust zip and its `.sha256`, or the MSI, from the release, or replace them with `replace_existing_asset` ticked. |
+| Windows | Remove the Rust zip and its `.sha256` from the release, or replace them with `replace_existing_asset` ticked. |
 
 Before a migration that drops or changes something released clients call, search the clients for
 the name first, and do not deploy if anything still calls it:

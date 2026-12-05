@@ -3,22 +3,10 @@ name: Desktop CI
 on:
   push:
     branches: [main]
-    # Tag pushes keep the app-image checks honest on the released source. Packaging the installer
-    # is manual by design - dispatch this workflow from main with the release tag as input.
+    # Tag pushes keep the app-image checks honest on the released source.
     tags: ['v*']
   pull_request:
     branches: [main]
-  workflow_dispatch:
-    inputs:
-      release_tag:
-        description: 'Existing release tag to build the MSI from and attach it to (e.g. v2.0.0)'
-        required: true
-        type: string
-      replace_existing_asset:
-        description: 'Replace an MSI asset that already exists on that release'
-        required: false
-        default: false
-        type: boolean
 
 permissions:
   contents: read
@@ -118,7 +106,8 @@ jobs:
   # jlink builds its runtime from the `modules` list in composeApp/build.gradle.kts, and anything
   # missing there fails only once the app is installed. That is how the packaged build lost
   # java.net.http — no HttpClient, so sign-in and every Supabase RPC died — while CI stayed
-  # green. Windows because the MSI is the only desktop format shipped.
+  # green. The MSI is no longer released after v2.9.0 (NLK-13); the job stays while the Kotlin desktop
+  # target is still built.
   package:
     runs-on: windows-latest
     timeout-minutes: 45
@@ -190,198 +179,3 @@ jobs:
           }
           Stop-Process -Id $p.Id -Force
           Write-Host "Packaged app started and stayed up."
-
-  # Packages the Windows installer for an EXISTING release and attaches it to that release.
-  #
-  # Manual runs from main only. A release tag points at a commit cut before this workflow existed,
-  # so nothing can be dispatched on that tag - the run has to come from main (this file) with the
-  # tag named as an input, and that tag is then checked out so the installer is built from the
-  # released source rather than from main's tip. The tag is only ever read: `gh release upload`
-  # adds an asset to a release and cannot move or recreate a ref.
-  msi-release:
-    # From main only, as the comment above says: a dispatch from any other branch would run that
-    # branch's own copy of this job, with write access.
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
-    runs-on: windows-latest
-    timeout-minutes: 60
-    # The only job in this workflow with write access, and the only one that publishes anything.
-    permissions:
-      contents: write
-    # The dispatch inputs reach the scripts below only as environment variables. `${{ inputs.* }}`
-    # inside a script pastes the text into the script itself, so a crafted tag ran as PowerShell in
-    # this write-access job before the check below ever saw it (AUD-012).
-    env:
-      RELEASE_TAG_INPUT: ${{ inputs.release_tag }}
-      REPLACE_EXISTING_ASSET: ${{ inputs.replace_existing_asset }}
-
-    steps:
-      - name: Validate the requested release tag
-        shell: pwsh
-        run: |
-          $tag = $env:RELEASE_TAG_INPUT
-          if ([string]::IsNullOrWhiteSpace($tag)) { throw "release_tag is required" }
-          # Anchored at both ends: nothing after the version is let through.
-          if ($tag -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$') { throw "release_tag '$tag' does not look like a release tag" }
-
-      # The released source, not main's tip: the installer must correspond to the release commit.
-      - name: Check out the released commit
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          # Under refs/tags/, so a branch that happens to share the name is never what gets built.
-          ref: refs/tags/${{ env.RELEASE_TAG_INPUT }}
-
-      - name: Prove the checkout is the tag's commit
-        shell: pwsh
-        run: |
-          $tag = $env:RELEASE_TAG_INPUT
-          $head = (git rev-parse HEAD).Trim()
-          $tagSha = (git rev-parse "$tag^{commit}").Trim()
-          Write-Host "release $tag = $tagSha · building from $head"
-          if ($head -ne $tagSha) { throw "checked out $head but $tag points at $tagSha" }
-          Add-Content -Path $env:GITHUB_ENV -Value "RELEASE_TAG=$tag"
-          Add-Content -Path $env:GITHUB_ENV -Value "RELEASE_SHA=$head"
-
-      # A native client cannot be recalled once installed, so it must not ship ahead of the database
-      # it calls: the same rule the web and Worker deploys apply (NLK-02). Reads the migrations of
-      # the commit being released, so a release of an older tag is not held up by newer ones.
-      - name: Set up Node.js for the migration check
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: package-lock.json
-
-      - name: Require every migration to be applied to the hosted database
-        shell: bash
-        env:
-          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
-          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
-        run: |
-          for name in SUPABASE_ACCESS_TOKEN SUPABASE_DB_PASSWORD SUPABASE_PROJECT_REF; do
-            if [ -z "${!name}" ]; then
-              echo "::error::Missing GitHub secret: $name"
-              exit 1
-            fi
-          done
-          npm ci
-          npx supabase link --project-ref "$SUPABASE_PROJECT_REF"
-          bash scripts/ops/retry-on-connect.sh npx supabase migration list --linked \
-            | bash scripts/ops/require-migrations-applied.sh
-
-      # See the `build` job: provision the daemon JVM instead of relying on Foojay being up.
-      - name: Set up JDK 21 for the Gradle daemon
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: 21
-
-      - name: Set up JDK 17 for the build
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: 17
-
-      - name: Point Gradle at the provisioned JDK 21
-        shell: bash
-        run: echo "GRADLE_OPTS=-Dorg.gradle.java.installations.paths=${JAVA_HOME_21_X64}" >> "$GITHUB_ENV"
-
-      # See the `build` job. Read-only: the release job restores the cache main's CI wrote and
-      # never writes an entry of its own.
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
-        with:
-          cache-provider: basic
-          cache-read-only: true
-
-      - name: Install WiX (jpackage needs it to build an MSI)
-        shell: pwsh
-        run: choco install wixtoolset --no-progress -y
-
-      # The installed app has no environment variables and no local.properties, so the hosted
-      # backend is compiled in here (CompiledBackendConfig). packageMsi refuses to run without it
-      # (verifyReleaseBackendConfig) rather than ship an installer whose sign-in and sync are off.
-      # The same secrets the Pages build uses.
-      - name: Build the app image and the MSI
-        env:
-          NOTELIKEUS_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
-          NOTELIKEUS_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
-          NOTELIKEUS_ATTACHMENTS_WORKER_URL: ${{ secrets.VITE_ATTACHMENTS_WORKER_URL }}
-          # The web app's Turnstile page, e.g. https://<pages host>/captcha.html (D30).
-          NOTELIKEUS_CAPTCHA_PAGE_URL: ${{ secrets.NOTELIKEUS_CAPTCHA_PAGE_URL }}
-        run: |
-          ./gradlew.bat :composeApp:createDistributable --stacktrace
-          ./gradlew.bat :composeApp:packageMsi --stacktrace
-
-      - name: Verify the jlink runtime carries the modules cloud sync needs
-        shell: pwsh
-        run: |
-          $release = "composeApp/build/compose/binaries/main/app/Notelikeus/runtime/release"
-          if (-not (Test-Path $release)) { throw "No runtime image at $release" }
-          $modules = (Get-Content $release | Select-String '^MODULES=').ToString()
-          # jdk.httpserver: the loopback listener for the sign-in CAPTCHA token (D30). Startup never
-          # touches it, so the launch check below cannot catch its absence.
-          $missing = @('java.net.http', 'jdk.unsupported', 'java.naming', 'jdk.crypto.ec', 'java.management', 'jdk.httpserver') |
-            Where-Object { $modules -notmatch [regex]::Escape($_) }
-          if ($missing) { throw "jlink runtime is missing: $($missing -join ', ')" }
-          Write-Host "All required modules present."
-
-      # Before anything is published: install the MSI and confirm the installed copy stays up.
-      - name: Install the MSI and confirm the installed app launches
-        shell: pwsh
-        run: |
-          $msi = Get-ChildItem composeApp/build/compose/binaries/main/msi/*.msi -ErrorAction SilentlyContinue | Select-Object -First 1
-          if (-not $msi) { throw "jpackage produced no MSI" }
-          Write-Host "Installing $($msi.Name)"
-          $log = Join-Path $env:RUNNER_TEMP "msi-install.log"
-          $p = Start-Process msiexec.exe -Wait -PassThru -ArgumentList @("/i", "`"$($msi.FullName)`"", "/qn", "/norestart", "/l*v", "`"$log`"")
-          if ($p.ExitCode -ne 0) {
-            Get-Content $log -Tail 80 -ErrorAction SilentlyContinue
-            throw "msiexec failed with exit code $($p.ExitCode)"
-          }
-          $dir = Get-ChildItem "C:\Program Files" -Directory -Filter "Notelikeus*" -ErrorAction SilentlyContinue | Select-Object -First 1
-          if (-not $dir) { throw "No install directory under C:\Program Files" }
-          $exe = Get-ChildItem $dir.FullName -Filter "*.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
-          if (-not $exe) { throw "No executable under $($dir.FullName)" }
-          $out = Join-Path $env:RUNNER_TEMP "installed-stdout.log"
-          $err = Join-Path $env:RUNNER_TEMP "installed-stderr.log"
-          $q = Start-Process -FilePath $exe.FullName -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
-          Start-Sleep -Seconds 30
-          if ($q.HasExited) {
-            Write-Host "--- stdout ---"; Get-Content $out -ErrorAction SilentlyContinue
-            Write-Host "--- stderr ---"; Get-Content $err -ErrorAction SilentlyContinue
-            throw "The installed app exited with code $($q.ExitCode) instead of staying up."
-          }
-          Stop-Process -Id $q.Id -Force
-          Write-Host "Installed app at $($exe.FullName) started and stayed up."
-
-      - name: Upload the MSI as a build artifact
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: windows-msi-${{ env.RELEASE_TAG }}
-          path: composeApp/build/compose/binaries/main/msi/*.msi
-
-      # Only after the installer has been built AND smoke-tested. The release must already exist;
-      # an asset of the same name is a hard stop unless replace_existing_asset was set explicitly.
-      - name: Attach the MSI to the named release
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          $tag = $env:RELEASE_TAG
-          gh release view $tag *> $null
-          if ($LASTEXITCODE -ne 0) { throw "Release $tag does not exist; nothing was attached." }
-          $msi = (Get-ChildItem composeApp/build/compose/binaries/main/msi/*.msi | Select-Object -First 1).FullName
-          $name = [System.IO.Path]::GetFileName($msi)
-          $existing = gh release view $tag --json assets --jq '.assets[].name'
-          if ($existing -contains $name) {
-            if ($env:REPLACE_EXISTING_ASSET -ne "true") {
-              throw "Asset $name already exists on $tag. Re-run with replace_existing_asset=true if replacing it is intended."
-            }
-            Write-Host "Replacing $name on $tag (replace_existing_asset=true)"
-            gh release upload $tag $msi --clobber
-          } else {
-            gh release upload $tag $msi
-          }
-          if ($LASTEXITCODE -ne 0) { throw "Uploading $name to $tag failed" }
-          Write-Host "Attached $name to $tag (release $env:RELEASE_SHA) - the tag itself was not touched."
