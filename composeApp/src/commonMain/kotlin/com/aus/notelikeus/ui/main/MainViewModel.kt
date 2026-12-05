@@ -683,7 +683,12 @@ class MainViewModel(
 
         val item = fullNotes.removeAt(fromFull)
         fullNotes.add(toFull, item)
-        _state.update { it.copy(notes = fullNotes) }
+        // The drag's next step reads its indices from filteredNotes before the query pass below
+        // has rebuilt it, so the same move is applied to it here; reading the old list moved other
+        // notes on every step after the first.
+        val visible = filtered.toMutableList()
+        visible.add(toIndex, visible.removeAt(fromIndex))
+        _state.update { it.copy(notes = fullNotes, filteredNotes = visible) }
         recompute()
     }
 
