@@ -4,6 +4,9 @@ All notable changes to Notelikeus are documented here.
 
 ## [Unreleased]
 
+### Removed
+- **The Windows MSI is no longer released.** The native Windows app (`NotelikeusRust-<version>-x86_64-pc-windows-msvc.zip`) is the only Windows download. To move notes from the MSI, see the 2.9.0 notes.
+
 ## [2.9.0] — 2026-12-05
 
 ### Added
