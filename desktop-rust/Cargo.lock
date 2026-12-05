@@ -2963,14 +2963,14 @@ dependencies = [
 
 [[package]]
 name = "nlk-cli"
-version = "2.8.0"
+version = "2.9.0"
 dependencies = [
  "notelikeus-core",
 ]
 
 [[package]]
 name = "nlk-native"
-version = "2.8.0"
+version = "2.9.0"
 dependencies = [
  "chrono",
  "i-slint-backend-testing",
@@ -3002,7 +3002,7 @@ dependencies = [
 
 [[package]]
 name = "notelikeus-app"
-version = "2.8.0"
+version = "2.9.0"
 dependencies = [
  "chrono",
  "notelikeus-core",
@@ -3012,7 +3012,7 @@ dependencies = [
 
 [[package]]
 name = "notelikeus-core"
-version = "2.8.0"
+version = "2.9.0"
 dependencies = [
  "aes-gcm",
  "getrandom 0.2.17",
