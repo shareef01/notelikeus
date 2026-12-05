@@ -4,6 +4,8 @@ All notable changes to Notelikeus are documented here.
 
 ## [Unreleased]
 
+## [2.9.0] — 2026-12-05
+
 ### Added
 - **Word count in the Windows editor**, and "2 of 5 done" for a checklist, beside the save status.
 - **Tooltips on the Windows app's icon buttons**, with shortcuts where there is one (Bold, Ctrl+B).
@@ -17,6 +19,12 @@ All notable changes to Notelikeus are documented here.
 
 ### Fixed
 - **Changing the editor layout on the web (Dock, Full screen, Float) keeps your place.** The cursor jumped to the start and Ctrl+Z could no longer undo what you had just typed.
+- **Typing is never lost to a sync.** On Windows, checklist typing during a sync was no longer reverted, and the window no longer freezes while a sync runs and a picture loads. On Android, a new note no longer reopens blank after the app was closed in the background.
+- **Back and Escape on the web close a note at once**, instead of waiting for the cloud upload.
+- **An edit from another device keeps your cursor where it was**, on the web and Android.
+- **Undo and redo for a note's text on Android**, Enter in a checklist row adds the next item, and a removed item can be brought back.
+- **Windows keyboard use:** focus returns to where you were after closing a note or dialog; Ctrl+Enter, Ctrl+N and Ctrl+, work from an open note; the window reopens where you left it.
+- **A link to a note that isn't there** shows "Note not found" on the web instead of a blank editor.
 
 ## [2.8.0] — 2026-11-25
 
