@@ -11,6 +11,7 @@ State as of 2026-11-17 (deploy, release, alert and required-check rows re-checke
 | Cloud wipe and other devices | Fixed, merged in [#370](https://github.com/shareef01/notelikeus/pull/370) on 2026-10-26: a server-side wipe generation every write must present, so a stale device cannot upload its copy back |
 | F-14 (restore overwrote newer edits), FU-4, FU-7, FU-8 | Fixed. F-14, FU-4 and FU-8 in #370; FU-7 (`dependency-submission` in `android.yml`) earlier |
 | FU-5 | Already implemented; the finding was corrected in `AUDIT_REPORT.md` |
+| Licence and contributor terms (NLK-15) | Decided on 2026-12-05: the project is licensed under `AGPL-3.0-only` (`LICENSE`, the README, the Rust workspace), and `CONTRIBUTING.md` says contributions come in under the same licence |
 | Revision order and stored-byte quota (audit of 2026-11-02) | Fixed, merged in [#403](https://github.com/shareef01/notelikeus/pull/403): revisions are ordered per owner, and quota counts bytes still in storage |
 | No way to delete an account | Fixed, merged in [#404](https://github.com/shareef01/notelikeus/pull/404) on web, Android and Windows. [#405](https://github.com/shareef01/notelikeus/pull/405) runs it end to end in CI (`account-deletion-e2e.yml`) against local Auth, Postgres and R2 |
 | Expanded repository audit of 2026-11-05 (AUD-E01 to E13) | Its report records all thirteen as fixed, and the fixes are on `main` (`e9e85932`, `9c3dcc33`); not re-checked item by item here. See [`docs/audits/2026-11-05/REPORT.md`](../audits/2026-11-05/REPORT.md) |
@@ -68,8 +69,7 @@ Done on 2026-11-10: rewritten from the current workflows as a description of the
 |---|---|---|---|---|
 | FU-6 | Web | The Supabase refresh token is in `localStorage` | No change unless the CSP is ever loosened | none |
 | ENV-1 | Ops | There is no staging environment. Since 2026-12-03 (NLK-01) `setup-staging.sh` and a `staging` dispatch of `supabase.yml` refuse the production project, Worker and bucket, so they no longer reach production by default; the existing `web/.env.staging` still points at production | A second Supabase project, Worker and bucket (owner accounts), then rerun `npm run setup:staging` | medium |
-| NLK-13 | Windows | Three desktop frontends: Slint (the client), Tauri (built and driven in CI) and the Kotlin MSI (still released) | Owner decision on retiring Tauri and, after a migration window, the MSI | decision |
-| NLK-15 | Repo | No LICENSE file; `CONTRIBUTING.md` invites pull requests without saying on what terms they are accepted | Owner's legal decision | decision |
+| NLK-13 | Windows | Two desktop frontends remain: Slint (the client) and the Kotlin MSI. The owner decided on 2026-12-05 to retire both other frontends: Tauri (`nlk-tauri`) is removed, and the MSI goes after a migration window | Set the MSI's last release and tell its users to move to the Slint app, then stop `desktop.yml`'s MSI packaging | medium |
 
 ---
 
