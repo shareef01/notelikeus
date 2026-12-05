@@ -69,7 +69,7 @@ Done on 2026-11-10: rewritten from the current workflows as a description of the
 |---|---|---|---|---|
 | FU-6 | Web | The Supabase refresh token is in `localStorage` | No change unless the CSP is ever loosened | none |
 | ENV-1 | Ops | There is no staging environment. Since 2026-12-03 (NLK-01) `setup-staging.sh` and a `staging` dispatch of `supabase.yml` refuse the production project, Worker and bucket, so they no longer reach production by default; the existing `web/.env.staging` still points at production | A second Supabase project, Worker and bucket (owner accounts), then rerun `npm run setup:staging` | medium |
-| NLK-13 | Windows | Two desktop frontends remain: Slint (the client) and the Kotlin MSI. The owner decided on 2026-12-05 to retire both other frontends: Tauri (`nlk-tauri`) is removed, and the MSI goes after a migration window | Set the MSI's last release and tell its users to move to the Slint app, then stop `desktop.yml`'s MSI packaging | medium |
+| NLK-13 | Windows | Two desktop frontends remain: Slint (the client) and the Kotlin MSI. The owner decided on 2026-12-05 to retire both other frontends: Tauri (`nlk-tauri`) is removed, and the MSI goes after a migration window. **v2.9.0 is the MSI's last release** (decided 2026-12-05); its changelog tells MSI users how to move their notes. v2.8.0 shipped no Windows package at all, so v2.9.0 must carry both the MSI and the Rust zip | Release v2.9.0 with both Windows packages (dispatch `desktop.yml` and `desktop-rust.yml` with its tag). After it ships, remove `desktop.yml`'s `msi-release` job | small |
 
 ---
 

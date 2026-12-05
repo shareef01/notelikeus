@@ -12,6 +12,9 @@ All notable changes to Notelikeus are documented here.
 - **A tidier Windows note workspace.** One bar holds Back, Read, the formatting tools, Reminder, Colour and Pin; Archive and Move to trash are in a More menu, and the duplicate Add image button is gone. The title, labels, text and pictures scroll together, so a long title or a small window no longer squeezes the writing area to a few lines. Header, text and status line share one edge, body text has more line spacing, and labels wrap onto more lines. In a narrow window the formatting tools move to a second row.
 - **The Android editor's formatting tools stay at the bottom of the screen**, above the keyboard, instead of scrolling away at the top of a long note. On a narrow phone they scroll sideways.
 
+### Deprecated
+- **2.9.0 is the last release with the Windows MSI** (`Notelikeus-<version>.msi`, the older Kotlin desktop app). From 2.10.0 only the native Windows app is released: `NotelikeusRust-<version>-x86_64-pc-windows-msvc.zip`, installed with its `install.ps1`. The new app keeps its own notes, so move them first. If you're signed in, install the new app, sign in and let it sync. If you use the MSI without an account, your notes are only on this PC: in the MSI's settings choose **Export backup from this device**, then in the new app's settings choose **Import** and pick that file.
+
 ### Fixed
 - **Changing the editor layout on the web (Dock, Full screen, Float) keeps your place.** The cursor jumped to the start and Ctrl+Z could no longer undo what you had just typed.
 
