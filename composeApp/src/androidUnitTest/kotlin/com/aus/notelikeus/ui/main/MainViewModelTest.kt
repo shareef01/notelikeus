@@ -353,6 +353,39 @@ class MainViewModelTest {
         }, any()) }
     }
 
+    /**
+     * A drag past several cards calls previewMoveNote once per card, faster than the query pass
+     * that rebuilds filteredNotes. Each step read its indices from the list before the previous
+     * step, so the second and later steps moved other notes: on a Pixel 7, dragging the last card up
+     * three places left it where it was and swapped the two notes above it.
+     */
+    @Test
+    fun `a drag past several cards moves the dragged note, step after step`() = runTest {
+        val notes = listOf("A", "B", "C", "D", "E").mapIndexed { i, title ->
+            Note(id = i + 1L, title = title, content = "", timestamp = 0L, color = 0, position = i)
+        }
+        every { repository.getActiveNotes() } returns flowOf(notes)
+        coEvery { repository.updateNotePositions(any(), any()) } returns LocalCommitResult.Applied(Unit)
+        // Holds every query pass open, as a fast drag outruns them on the device.
+        val background = StandardTestDispatcher(testScheduler)
+        viewModel = createViewModel(background)
+        testScheduler.advanceUntilIdle()
+
+        viewModel.previewMoveNote(4, 3)
+        viewModel.previewMoveNote(3, 2)
+        viewModel.previewMoveNote(2, 1)
+
+        assertEquals(listOf("A", "E", "B", "C", "D"), viewModel.state.value.filteredNotes.map { it.title })
+        testScheduler.advanceUntilIdle()
+        assertEquals(listOf("A", "E", "B", "C", "D"), viewModel.state.value.filteredNotes.map { it.title })
+
+        viewModel.commitNoteOrder()
+        testScheduler.advanceUntilIdle()
+        coVerify { repository.updateNotePositions(match { ordered ->
+            ordered.map { it.title } == listOf("A", "E", "B", "C", "D")
+        }, any()) }
+    }
+
     @Test
     fun `undoLastAction bumps list revision for restored swipe cards`() = runTest {
         val note = Note(
