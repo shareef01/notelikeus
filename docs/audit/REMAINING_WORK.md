@@ -11,6 +11,7 @@ State as of 2026-11-17 (deploy, release, alert and required-check rows re-checke
 | Cloud wipe and other devices | Fixed, merged in [#370](https://github.com/shareef01/notelikeus/pull/370) on 2026-10-26: a server-side wipe generation every write must present, so a stale device cannot upload its copy back |
 | F-14 (restore overwrote newer edits), FU-4, FU-7, FU-8 | Fixed. F-14, FU-4 and FU-8 in #370; FU-7 (`dependency-submission` in `android.yml`) earlier |
 | FU-5 | Already implemented; the finding was corrected in `AUDIT_REPORT.md` |
+| Desktop frontends (NLK-13) | Settled: Tauri was removed on 2026-12-05 ([#574](https://github.com/shareef01/notelikeus/pull/574)), and [v2.9.0](https://github.com/shareef01/notelikeus/releases/tag/v2.9.0) was the Kotlin MSI's last release; `desktop.yml` no longer has the job that attached it. The native Rust app is the only Windows client released |
 | Licence and contributor terms (NLK-15) | Decided on 2026-12-05: the project is licensed under `AGPL-3.0-only` (`LICENSE`, the README, the Rust workspace), and `CONTRIBUTING.md` says contributions come in under the same licence |
 | Revision order and stored-byte quota (audit of 2026-11-02) | Fixed, merged in [#403](https://github.com/shareef01/notelikeus/pull/403): revisions are ordered per owner, and quota counts bytes still in storage |
 | No way to delete an account | Fixed, merged in [#404](https://github.com/shareef01/notelikeus/pull/404) on web, Android and Windows. [#405](https://github.com/shareef01/notelikeus/pull/405) runs it end to end in CI (`account-deletion-e2e.yml`) against local Auth, Postgres and R2 |
@@ -69,7 +70,6 @@ Done on 2026-11-10: rewritten from the current workflows as a description of the
 |---|---|---|---|---|
 | FU-6 | Web | The Supabase refresh token is in `localStorage` | No change unless the CSP is ever loosened | none |
 | ENV-1 | Ops | There is no staging environment. Since 2026-12-03 (NLK-01) `setup-staging.sh` and a `staging` dispatch of `supabase.yml` refuse the production project, Worker and bucket, so they no longer reach production by default; the existing `web/.env.staging` still points at production | A second Supabase project, Worker and bucket (owner accounts), then rerun `npm run setup:staging` | medium |
-| NLK-13 | Windows | Two desktop frontends remain: Slint (the client) and the Kotlin MSI. The owner decided on 2026-12-05 to retire both other frontends: Tauri (`nlk-tauri`) is removed, and the MSI goes after a migration window. **v2.9.0 is the MSI's last release** (decided 2026-12-05); its changelog tells MSI users how to move their notes. v2.8.0 shipped no Windows package at all, so v2.9.0 must carry both the MSI and the Rust zip | Release v2.9.0 with both Windows packages (dispatch `desktop.yml` and `desktop-rust.yml` with its tag). After it ships, remove `desktop.yml`'s `msi-release` job | small |
 
 ---
 

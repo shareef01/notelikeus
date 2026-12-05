@@ -259,7 +259,7 @@ jobs:
         run: npx supabase stop --no-backup
 
   # Builds the Rust Windows package for an EXISTING release and attaches it to that release, next to
-  # the APK and the Compose MSI. The same rules as `msi-release` in desktop.yml:
+  # the APK. The same rules as the retired MSI job in desktop.yml (last used for v2.9.0):
   #
   # Manual runs from main only, with the tag named as an input. The tag is checked out so the package
   # is built from the released source, not from main's tip, and it is only ever read:
