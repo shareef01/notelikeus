@@ -683,13 +683,15 @@ class MainViewModel(
 
         val item = fullNotes.removeAt(fromFull)
         fullNotes.add(toFull, item)
-        // The drag's next step reads its indices from filteredNotes before the query pass below
-        // has rebuilt it, so the same move is applied to it here; reading the old list moved other
-        // notes on every step after the first.
+        // The drag's next step reads its indices from filteredNotes, so the same move is applied to
+        // it here. No query pass is run: manual order sorts by the stored position, which the drag
+        // only writes on the drop, so a pass would put the card back and the next step would move
+        // another note. Reordering is allowed only in manual order with no filters, so this list is
+        // the pass's answer anyway; bumping the generation discards any pass still in flight.
         val visible = filtered.toMutableList()
         visible.add(toIndex, visible.removeAt(fromIndex))
+        filterGeneration++
         _state.update { it.copy(notes = fullNotes, filteredNotes = visible) }
-        recompute()
     }
 
     fun commitNoteOrder() {
