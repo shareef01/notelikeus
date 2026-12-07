@@ -260,10 +260,15 @@ function NoteCardImpl({
         isSelected
           ? 'ring-2 ring-brand-primary ring-offset-2 ring-offset-true-surface'
           : note.color === 0
-            ? 'border border-brand-outline/35 hover:border-brand-outline/75'
+            ? 'border border-brand-outline/35 hover:border-brand-outline/75 dark:border-brand-outline/60 [.amoled_&]:border-brand-outline/75'
             : ''
+      } ${
+        // On dark themes an uncoloured card shared the page's surface colour, so only a faint
+        // hairline (about 1.08:1) marked its edge. It sits one step up, as Compose lifts cards off
+        // its background; pure black keeps black cards and leans on the stronger outline instead.
+        note.color === 0 ? 'bg-true-surface dark:bg-true-surface-variant [.amoled_&]:bg-true-surface' : ''
       }`}
-      style={surface}
+      style={note.color === 0 ? { color: surface.color } : surface}
     >
       {/* Stretch control — keeps nested buttons valid (no role=button wrapping buttons). */}
       <button

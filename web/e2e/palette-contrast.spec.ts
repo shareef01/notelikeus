@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { createNoteWithTitle } from './helpers/newNote';
+import { createEmptyNote } from '../src/types/note';
 
 /**
  * The palette check the hardening phase asks for: dark, AMOLED and note colours, measured as painted
@@ -170,5 +171,56 @@ for (const [name, theme] of Object.entries(THEMES)) {
       const ratio = contrastRatio(rgbOf(swatch.border), pageBg);
       expect(ratio, `"${swatch.label}" outline in ${name}`).toBeGreaterThanOrEqual(3);
     }
+  });
+}
+
+/**
+ * An uncoloured card used the page's own surface colour with a 35% hairline, about 1.08:1 against
+ * the page on dark themes: the card's edge disappeared and its text floated. Dark themes now raise
+ * the card fill, and pure black keeps black cards with a stronger outline.
+ */
+const DARK_CARD_THEMES = {
+  dark: THEMES.dark,
+  amoled: THEMES.amoled,
+  midnight: { base: 'dark', accent: 'blue', amoled: false },
+} as const;
+
+for (const [name, theme] of Object.entries(DARK_CARD_THEMES)) {
+  test(`an uncoloured card's edge stands out from the page in the ${name} theme`, async ({ page }) => {
+    await page.addInitScript((t) => {
+      localStorage.setItem('notelikeus-settings', JSON.stringify({ state: { theme: t }, version: 1 }));
+    }, theme as unknown as object);
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Continue without an account' }).click();
+    await page.evaluate((note) => {
+      (window as any).__NOTELIKEUS_NOTES_STORE__.getState().setNotes([note]);
+    }, createEmptyNote({ id: 'edge-card', localId: 1, title: 'Edge', content: 'Plain card', position: 0 }));
+    const card = page.locator('[data-note-id="edge-card"]');
+    await expect(card).toBeVisible();
+    const painted = await card.evaluate((el) => {
+      let behind = el.parentElement;
+      while (behind && /rgba\(0, 0, 0, 0\)|transparent/.test(getComputedStyle(behind).backgroundColor)) {
+        behind = behind.parentElement;
+      }
+      const style = getComputedStyle(el);
+      // Paint the border over the card's own fill, as the browser does, and read the pixel back:
+      // computed colours can come back as oklab() with alpha.
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 1;
+      const ctx = canvas.getContext('2d')!;
+      const pixel = (...layers: string[]) => {
+        ctx.clearRect(0, 0, 1, 1);
+        for (const layer of layers) {
+          ctx.fillStyle = layer;
+          ctx.fillRect(0, 0, 1, 1);
+        }
+        return Array.from(ctx.getImageData(0, 0, 1, 1).data.subarray(0, 3));
+      };
+      return {
+        page: pixel(behind ? getComputedStyle(behind).backgroundColor : 'rgb(0, 0, 0)'),
+        edge: pixel(style.backgroundColor, style.borderTopColor),
+      };
+    });
+    expect(contrastRatio(painted.edge, painted.page), `card edge in ${name}`).toBeGreaterThanOrEqual(1.2);
   });
 }
