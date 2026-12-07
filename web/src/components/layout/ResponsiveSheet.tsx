@@ -1,6 +1,7 @@
-import type { ReactNode } from 'react';
+import { useEffect, useReducer, type ReactNode } from 'react';
 import { useBodyScrollLock } from '@/hooks/useBodyScrollLock';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
+import { useIsTabletUp } from '@/hooks/useMediaQuery';
 
 interface ResponsiveSheetProps {
   open: boolean;
@@ -11,9 +12,14 @@ interface ResponsiveSheetProps {
   maxHeightClass?: string;
   /** When false, Escape is not handled by this sheet (e.g. nested confirm dialog). */
   closeOnEscape?: boolean;
+  /**
+   * The control that opened it. From tablet width up the sheet then drops down from it as a menu,
+   * over a clear backdrop, instead of a centred modal behind a full-page blur.
+   */
+  anchor?: HTMLElement | null;
 }
 
-/** Bottom sheet on mobile; centered modal on tablet and desktop. */
+/** Bottom sheet on mobile; centered modal on tablet and desktop, or a menu under `anchor`. */
 export function ResponsiveSheet({
   open,
   onClose,
@@ -22,11 +28,45 @@ export function ResponsiveSheet({
   maxWidthClass = 'md:max-w-lg',
   maxHeightClass = 'max-h-[92vh] md:max-h-[85vh]',
   closeOnEscape = true,
+  anchor = null,
 }: ResponsiveSheetProps) {
   const panelRef = useFocusTrap<HTMLDivElement>(open, onClose, { closeOnEscape });
   useBodyScrollLock(open);
+  const isTabletUp = useIsTabletUp();
+  // The lock above hides the page's scrollbar after the first render, which moves a right-aligned
+  // (RTL) button sideways: measure the anchor again once it has.
+  const [, remeasure] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => {
+    if (open && anchor) remeasure();
+  }, [open, anchor]);
 
   if (!open) return null;
+
+  if (anchor && isTabletUp) {
+    // The page cannot scroll while this is open, so the button stays where it was measured.
+    const box = anchor.getBoundingClientRect();
+    const rtl = getComputedStyle(anchor).direction === 'rtl';
+    const top = box.bottom + 8;
+    return (
+      <>
+        <div className="fixed inset-0 z-50" onClick={onClose} aria-hidden />
+        <div
+          ref={panelRef}
+          className="fixed z-50 w-[min(24rem,calc(100vw-1rem))] overflow-y-auto rounded-note border border-brand-outline/35 bg-true-surface py-2 dark:border-brand-outline/60 dark:bg-true-surface-variant shadow-elevated animate-in fade-in zoom-in-95 duration-150"
+          style={{
+            top,
+            maxHeight: `calc(100dvh - ${top + 16}px)`,
+            ...(rtl ? { right: Math.max(8, window.innerWidth - box.right) } : { left: Math.max(8, box.left) }),
+          }}
+          role="dialog"
+          aria-modal="true"
+          aria-label={ariaLabel}
+        >
+          {children}
+        </div>
+      </>
+    );
+  }
 
   return (
     <>

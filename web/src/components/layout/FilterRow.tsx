@@ -1,7 +1,7 @@
 import { ColorSwatchRow } from '@/components/layout/ColorSwatch';
 import { ChevronRightIcon, FilterIcon, SortIcon } from '@/components/icons/Icons';
 import type { Label } from '@/types/label';
-import type { ReactNode } from 'react';
+import type { MouseEvent, ReactNode } from 'react';
 import { CHROME_FOCUS } from '@/lib/ui/focusStyles';
 import { useOverflowHint } from '@/hooks/useOverflowHint';
 
@@ -41,7 +41,7 @@ function ScrollCue({ target, visible }: { target: React.RefObject<HTMLElement | 
 interface FilterChipProps {
   label: string;
   selected?: boolean;
-  onClick?: () => void;
+  onClick?: (event: MouseEvent<HTMLButtonElement>) => void;
   disabled?: boolean;
   leading?: ReactNode;
   trailing?: ReactNode;
@@ -91,7 +91,8 @@ const SORT_LABELS = {
 
 interface FilterRowProps {
   sortOrder: 'manual' | 'newest' | 'oldest';
-  onSortOrderClick: () => void;
+  /** Gets the Sort button, so a wide screen can open the menu under it. */
+  onSortOrderClick: (anchor: HTMLElement) => void;
   /** When true, search overrides sort order (D14 relevance) — sort chip is disabled. */
   sortDisabled?: boolean;
   /** Colours narrowing the list; several can be on at once (NL-04). */
@@ -158,7 +159,7 @@ export function FilterRow({
             compact
             label={sortLabel}
             selected={true}
-            onClick={onSortOrderClick}
+            onClick={(event) => onSortOrderClick(event.currentTarget)}
             disabled={sortDisabled}
             ariaLabel={
               sortDisabled

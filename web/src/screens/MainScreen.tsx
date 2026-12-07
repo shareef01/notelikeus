@@ -269,7 +269,11 @@ export function MainScreen() {
     return () => window.removeEventListener('scroll', handleScroll);
   }, [setListScrolled]);
 
-  const openSortSheet = () => openDialogs({ sortSheet: true });
+  const [sortAnchor, setSortAnchor] = useState<HTMLElement | null>(null);
+  const openSortSheet = (anchor: HTMLElement) => {
+    setSortAnchor(anchor);
+    openDialogs({ sortSheet: true });
+  };
 
   const {
     archiveNote,
@@ -688,6 +692,7 @@ export function MainScreen() {
       <MainDialogs
         open={dialogs}
         onOpenChange={openDialogs}
+        sortAnchor={sortAnchor}
         settingsOpen={settingsOpen}
         onCloseSettings={closeSettings}
         noteCount={notes.length}

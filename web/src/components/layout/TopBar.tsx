@@ -26,7 +26,7 @@ interface TopBarProps {
   currentFilter: NoteFilter;
   listScrolled: boolean;
   sortOrder: 'manual' | 'newest' | 'oldest';
-  onSortOrderClick: () => void;
+  onSortOrderClick: (anchor: HTMLElement) => void;
   selectedColors: readonly number[];
   onColorToggle: (argb: number) => void;
   onColorsClear: () => void;
