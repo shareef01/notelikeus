@@ -27,7 +27,7 @@ fun NoteGridPreviewLight() {
                 onNoteLongClick = {},
                 onSwipeToArchive = {},
                 onSwipeToTrash = {},
-                onMoveNote = { _, _ -> },
+                onMoveNote = { _, _ -> true },
                 searchQuery = ""
             )
         }
@@ -49,7 +49,7 @@ fun NoteGridPreviewDark() {
                 onNoteLongClick = {},
                 onSwipeToArchive = {},
                 onSwipeToTrash = {},
-                onMoveNote = { _, _ -> },
+                onMoveNote = { _, _ -> true },
                 searchQuery = ""
             )
         }

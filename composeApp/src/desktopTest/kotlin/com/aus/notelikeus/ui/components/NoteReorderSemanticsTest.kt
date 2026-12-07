@@ -5,8 +5,12 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.unit.dp
 import com.aus.notelikeus.domain.model.Note
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -44,7 +48,7 @@ class NoteReorderSemanticsTest {
                     onNoteLongClick = {},
                     onSwipeToArchive = {},
                     onSwipeToTrash = {},
-                    onMoveNote = { _, _ -> },
+                    onMoveNote = { _, _ -> true },
                     columns = 1,
                     allowReorder = true
                 )
@@ -77,7 +81,7 @@ class NoteReorderSemanticsTest {
                     onNoteLongClick = {},
                     onSwipeToArchive = {},
                     onSwipeToTrash = {},
-                    onMoveNote = { from, to -> moves += from to to },
+                    onMoveNote = { from, to -> moves += from to to; true },
                     onReorderComplete = { completed++ },
                     columns = 1,
                     allowReorder = true
@@ -98,6 +102,46 @@ class NoteReorderSemanticsTest {
         assertEquals(1, completed)
     }
 
+    /**
+     * Pinned and unpinned notes do not trade places, so the move into the pinned section is
+     * refused. The drag used to count it anyway and then took the pinned note above for the one
+     * being dragged: carrying on upwards moved the two pinned notes past each other.
+     */
+    @Test
+    fun `a drag into the pinned section moves nothing past it`() = runComposeUiTest {
+        val notes = notes().mapIndexed { i, note -> note.copy(isPinned = i < 2) }
+        val moves = mutableListOf<Pair<Int, Int>>()
+        setContent {
+            MaterialTheme {
+                NoteStaggeredGrid(
+                    notes = notes,
+                    selectedNotes = emptySet(),
+                    onNoteClick = {},
+                    onNoteLongClick = {},
+                    onSwipeToArchive = {},
+                    onSwipeToTrash = {},
+                    onMoveNote = { from, to ->
+                        moves += from to to
+                        notes[from].isPinned == notes[to].isPinned
+                    },
+                    columns = 1,
+                    allowReorder = true
+                )
+            }
+        }
+
+        onAllNodesWithContentDescription("Reorder note", useUnmergedTree = true)[2]
+            .performTouchInput {
+                down(center)
+                // Past the touch slop, then past the 72dp step threshold twice.
+                repeat(40) { moveBy(Offset(0f, -5.dp.toPx())) }
+                up()
+            }
+
+        assertTrue(moves.isNotEmpty(), "the drag never reached a step")
+        assertTrue(moves.all { it == 2 to 1 }, "moves: $moves")
+    }
+
     @Test
     fun `an automatic sort offers the switch instead of a move`() = runComposeUiTest {
         var blocked = 0
@@ -110,7 +154,7 @@ class NoteReorderSemanticsTest {
                     onNoteLongClick = {},
                     onSwipeToArchive = {},
                     onSwipeToTrash = {},
-                    onMoveNote = { _, _ -> },
+                    onMoveNote = { _, _ -> true },
                     columns = 1,
                     allowReorder = false,
                     onReorderBlocked = { blocked++ }
@@ -146,7 +190,7 @@ class NoteReorderSemanticsTest {
                     onNoteLongClick = {},
                     onSwipeToArchive = {},
                     onSwipeToTrash = {},
-                    onMoveNote = { _, _ -> },
+                    onMoveNote = { _, _ -> true },
                     columns = 1,
                     allowReorder = false,
                     onReorderBlocked = null
