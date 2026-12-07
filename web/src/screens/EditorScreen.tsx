@@ -726,11 +726,6 @@ export function EditorScreen({ route }: EditorScreenProps) {
             </div>
           ) : null}
 
-          {(editor.canUndoConversion || editor.canRedoConversion) && <button type="button"
-            className={`mt-3 self-start rounded-note px-3 py-2 text-sm text-brand-primary ${CHROME_FOCUS}`}
-            onClick={() => editor.canUndoConversion ? editor.undoConversion() : editor.redoConversion()}>
-            {editor.canUndoConversion ? 'Undo conversion' : 'Redo conversion'}
-          </button>}
           {hasChecklist ? (
             <ChecklistEditor
               items={state.checklist}
@@ -841,6 +836,11 @@ export function EditorScreen({ route }: EditorScreenProps) {
             contentColor={contentColor}
             reminderTimestamp={state.reminderTimestamp}
             onRetrySave={() => void handleRetrySave()}
+            conversion={editor.canUndoConversion
+              ? { label: 'Undo conversion', onClick: () => editor.undoConversion() }
+              : editor.canRedoConversion
+                ? { label: 'Redo conversion', onClick: () => editor.redoConversion() }
+                : null}
             onMoreClick={() => setShowOptions(true)}
           />
         </div>
