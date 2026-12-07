@@ -1,4 +1,4 @@
-import { CARD_MIN_PX } from '@/components/notes/NoteStaggeredGrid';
+import { boardGridStyle, CARD_MIN_PX } from '@/components/notes/NoteStaggeredGrid';
 import type { ViewColumns } from '@/store/uiStore';
 
 interface NotesLoadingGridProps {
@@ -21,31 +21,21 @@ export function NotesLoadingGrid({ viewPreference }: NotesLoadingGridProps) {
         ? 'gap-1.5'
         : 'gap-2 sm:gap-2.5';
   const cardMin = isList ? 0 : CARD_MIN_PX[viewPreference as 2 | 3];
-  const columnGapPx = 16;
 
   return (
     <div
       className={`w-full px-shell pb-24 pt-2 ${
         isList
           ? `mx-auto grid max-w-content grid-cols-1 ${gapClass}`
-          : 'mx-auto max-w-board'
+          : 'mx-auto grid max-w-board items-start'
       }`}
-      style={
-        isList
-          ? undefined
-          : {
-              columnWidth: cardMin,
-              columnGap: columnGapPx,
-            }
-      }
+      style={isList ? undefined : boardGridStyle(cardMin)}
       aria-hidden
     >
       {Array.from({ length: count }, (_, index) => (
         <div
           key={index}
-          className={`animate-pulse rounded-note bg-true-surface-variant/60 ${
-            isList ? '' : 'mb-4 break-inside-avoid'
-          }`}
+          className="animate-pulse rounded-note bg-true-surface-variant/60"
           style={{ height: SKELETON_HEIGHT[viewPreference] }}
         />
       ))}
