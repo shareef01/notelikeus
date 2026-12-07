@@ -471,10 +471,11 @@ test.describe('Scalability & Progressive Grid Validation', () => {
       `[Thumbnail Init] Cached URLs: ${initialMetrics.cachedUrls}, Active Refs: ${initialMetrics.activeRefs}, DOM Nodes: ${initialMetrics.domNodes}`,
     );
 
-    // Progressively scroll through 500+ cards
+    // Progressively scroll through 500+ cards. The cap is a scroll budget, not a performance
+    // bound: image cards are ~450px tall, so 500 cards in rows of three need ~75,000px.
     let mountedCards = await page.locator('[data-note-open]').count();
     let scrollStep = 0;
-    while (mountedCards < 500 && scrollStep < 35) {
+    while (mountedCards < 500 && scrollStep < 60) {
       scrollStep += 1;
       await page.evaluate(() => window.scrollBy(0, 1800));
       await page.waitForTimeout(100);

@@ -41,8 +41,9 @@ interface NoteStaggeredGridProps {
 }
 
 /**
- * Grid/dense pack with CSS columns (masonry-like). List is a single readable column.
- * Column widths differ enough that List / Grid / Compact feel like real size options.
+ * Grid/dense lay cards out in rows, so they read left to right in list order. CSS columns filled
+ * each column top to bottom first, which put the second note under the first. List is a single
+ * readable column. Column widths differ enough that List / Grid / Compact feel like real size options.
  *
  * Comfortable and compact views retain readable card widths instead of squeezing
  * five narrow columns into a desktop board. Loading uses the same column metrics.
@@ -53,6 +54,15 @@ export const CARD_MIN_PX: Record<2 | 3, number> = {
   /** Compact multi-column board */
   3: 260,
 };
+
+export const BOARD_GAP_PX = 16;
+
+export function boardGridStyle(cardMin: number): React.CSSProperties {
+  return {
+    gridTemplateColumns: `repeat(auto-fill, minmax(min(${cardMin}px, 100%), 1fr))`,
+    gap: BOARD_GAP_PX,
+  };
+}
 
 const DENSITY: Record<ViewColumns, NoteCardDensity> = {
   1: 'list',
@@ -170,7 +180,7 @@ export function NoteStaggeredGrid({
     () => buildBoardItems(notes, sortOrder, searchQuery, groupByDate),
     [notes, sortOrder, searchQuery, groupByDate],
   );
-  // Section boundaries change how CSS columns balance. Use them on large collections.
+  // Each section starts a new row of the board. Use them on large collections only.
   const windowBoard = boardItems.length > WINDOWED_BOARD_THRESHOLD
     && typeof IntersectionObserver !== 'undefined';
 
@@ -405,13 +415,7 @@ export function NoteStaggeredGrid({
         // Space above every group but the first. The header used to carry `first:pt-0`, but it
         // is always its wrapper's first child, so no header had space above it and "Today" sat
         // against the last pinned card.
-        <div
-          key={item.key}
-          className={`[&:not(:first-child)]:pt-2 ${
-            isList ? 'col-span-full' : 'mb-2 w-full break-inside-avoid'
-          }`}
-          style={isList ? undefined : { columnSpan: 'all' }}
-        >
+        <div key={item.key} className="col-span-full [&:not(:first-child)]:pt-2">
           <NoteSectionHeader title={item.title} />
         </div>
       );
@@ -445,7 +449,7 @@ export function NoteStaggeredGrid({
       <div
         key={note.id}
         data-board-index={windowBoard ? index : undefined}
-        className={`min-w-0 ${isList ? '' : 'mb-4 break-inside-avoid'}`}
+        className="min-w-0"
         style={windowBoard ? undefined : CARD_CONTENT_VISIBILITY_STYLE[viewPreference]}
       >
         {renderCard(note)}
@@ -453,8 +457,9 @@ export function NoteStaggeredGrid({
     );
   };
 
-  const columnStyle = { columnWidth: cardMin, columnGap: 16 };
+  const boardStyle = boardGridStyle(cardMin);
   const listLayout = 'grid grid-cols-1 gap-2.5 sm:gap-3';
+  const boardLayout = 'grid';
   return (
     <div
       ref={gridRef}
@@ -466,9 +471,9 @@ export function NoteStaggeredGrid({
       className={`w-full px-shell pb-24 pt-2 ${
         isList
           ? `mx-auto max-w-content ${windowBoard ? 'flex flex-col gap-2.5 sm:gap-3' : listLayout}`
-          : 'mx-auto max-w-board'
+          : `mx-auto max-w-board ${windowBoard ? 'flex flex-col gap-4' : boardLayout}`
       }`}
-      style={isList || windowBoard ? undefined : columnStyle}
+      style={isList || windowBoard ? undefined : boardStyle}
     >
       {windowBoard
         ? Array.from({ length: Math.ceil(visibleItems.length / WINDOWED_SECTION_SIZE) }, (_, section) => {
@@ -476,8 +481,8 @@ export function NoteStaggeredGrid({
             return (
               <WindowedBoardSection
                 key={`${queryKey}:${start}`}
-                className={isList ? listLayout : 'flow-root'}
-                style={isList ? undefined : columnStyle}
+                className={isList ? listLayout : boardLayout}
+                style={isList ? undefined : boardStyle}
               >
                 {() => visibleItems.slice(start, start + WINDOWED_SECTION_SIZE).map(renderItem)}
               </WindowedBoardSection>
@@ -488,8 +493,7 @@ export function NoteStaggeredGrid({
         <div
           ref={sentinelRef}
           data-sentinel="notes-grid"
-          className={isList ? 'col-span-full h-8 w-full' : 'h-8 w-full break-inside-avoid'}
-          style={isList ? undefined : { columnSpan: 'all' }}
+          className="col-span-full h-8 w-full"
           aria-hidden="true"
         />
       ) : null}
