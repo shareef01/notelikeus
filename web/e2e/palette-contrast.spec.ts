@@ -192,6 +192,8 @@ for (const [name, theme] of Object.entries(DARK_CARD_THEMES)) {
     }, theme as unknown as object);
     await page.goto('/');
     await page.getByRole('button', { name: 'Continue without an account' }).click();
+    // Guest start-up replaces the notes with IndexedDB's; inject after that read.
+    await page.waitForFunction(() => (window as any).__NOTELIKEUS_NOTES_STORE__?.getState().status === 'ready');
     await page.evaluate((note) => {
       (window as any).__NOTELIKEUS_NOTES_STORE__.getState().setNotes([note]);
     }, createEmptyNote({ id: 'edge-card', localId: 1, title: 'Edge', content: 'Plain card', position: 0 }));
