@@ -194,22 +194,24 @@ fun NoteStaggeredGrid(
                             // announces a control its user has no way to operate. Same calls the
                             // drag makes, one step at a time; onReorderComplete persists.
                             .semantics {
+                                // Only moves that can happen are offered, and each reports whether
+                                // it did, so a screen reader never announces a move that was refused.
                                 customActions = buildList {
-                                    if (index > 0) {
+                                    if (canTakePlace(notes, index, index - 1)) {
                                         add(
                                             CustomAccessibilityAction(moveUpLabel) {
-                                                onMoveNote(index, index - 1)
+                                                val moved = onMoveNote(index, index - 1)
                                                 onReorderComplete()
-                                                true
+                                                moved
                                             }
                                         )
                                     }
-                                    if (index < notes.lastIndex) {
+                                    if (canTakePlace(notes, index, index + 1)) {
                                         add(
                                             CustomAccessibilityAction(moveDownLabel) {
-                                                onMoveNote(index, index + 1)
+                                                val moved = onMoveNote(index, index + 1)
                                                 onReorderComplete()
-                                                true
+                                                moved
                                             }
                                         )
                                     }
@@ -294,6 +296,10 @@ private fun reorderStep(offset: Float, threshold: Float, index: Int, lastIndex: 
     offset < -threshold && index > 0 -> -1
     else -> 0
 }
+
+/** Whether the note at [from] can take [to]'s place: [to] is in the list, on the same side of the pinned split. */
+private fun canTakePlace(notes: List<Note>, from: Int, to: Int): Boolean =
+    to in notes.indices && notes[from].isPinned == notes[to].isPinned
 
 @Composable
 private fun noteListCard(
