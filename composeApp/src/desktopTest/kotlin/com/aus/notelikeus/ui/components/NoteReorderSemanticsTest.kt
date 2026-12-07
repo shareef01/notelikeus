@@ -14,6 +14,7 @@ import androidx.compose.ui.unit.dp
 import com.aus.notelikeus.domain.model.Note
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
@@ -100,6 +101,60 @@ class NoteReorderSemanticsTest {
         // Positions are persisted on completion, so a keyboard move that skipped it would look
         // right until the next launch and then snap back.
         assertEquals(1, completed)
+    }
+
+    /** Pinned and unpinned notes do not trade places, so the split is an end like the list's own. */
+    @Test
+    fun `no move action is offered across the pinned split`() = runComposeUiTest {
+        setContent {
+            MaterialTheme {
+                NoteStaggeredGrid(
+                    notes = notes().mapIndexed { i, note -> note.copy(isPinned = i < 2) },
+                    selectedNotes = emptySet(),
+                    onNoteClick = {},
+                    onNoteLongClick = {},
+                    onSwipeToArchive = {},
+                    onSwipeToTrash = {},
+                    onMoveNote = { _, _ -> true },
+                    columns = 1,
+                    allowReorder = true
+                )
+            }
+        }
+
+        val cards = onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.CustomActions))
+            .fetchSemanticsNodes()
+            .map { node -> customActionLabels(node).filter { it == "Move up" || it == "Move down" } }
+            .filter { it.isNotEmpty() }
+
+        // The unpinned note is alone below the split, so it has no move to offer at all.
+        assertEquals(listOf(listOf("Move down"), listOf("Move up")), cards)
+    }
+
+    @Test
+    fun `a move action reports a move that was refused`() = runComposeUiTest {
+        setContent {
+            MaterialTheme {
+                NoteStaggeredGrid(
+                    notes = notes(),
+                    selectedNotes = emptySet(),
+                    onNoteClick = {},
+                    onNoteLongClick = {},
+                    onSwipeToArchive = {},
+                    onSwipeToTrash = {},
+                    onMoveNote = { _, _ -> false },
+                    columns = 1,
+                    allowReorder = true
+                )
+            }
+        }
+
+        val first = onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.CustomActions))
+            .fetchSemanticsNodes()
+            .first { node -> customActionLabels(node).contains("Move down") }
+        val moveDown = first.config[SemanticsActions.CustomActions].first { it.label == "Move down" }
+
+        assertFalse(moveDown.action?.invoke() == true)
     }
 
     /**
