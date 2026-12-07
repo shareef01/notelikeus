@@ -459,7 +459,7 @@ export function NoteStaggeredGrid({
 
   const boardStyle = boardGridStyle(cardMin);
   const listLayout = 'grid grid-cols-1 gap-2.5 sm:gap-3';
-  const boardLayout = 'grid items-start';
+  const boardLayout = 'grid';
   return (
     <div
       ref={gridRef}

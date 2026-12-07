@@ -248,12 +248,14 @@ function NoteCardImpl({
   return (
     <article
       data-note-id={note.id}
-      className={`group relative flex h-auto w-full overflow-hidden rounded-note text-left transition-all duration-150 hover:shadow-card-hover ${
+      // Board cards fill their grid row, so a row matches its tallest card while a row of
+      // one-liners stays short. A fixed minimum height turned every one-line note into a 160px box.
+      className={`group relative flex w-full overflow-hidden rounded-note text-left transition-all duration-150 hover:shadow-card-hover ${
         isList
-          ? 'flex-row items-stretch gap-0'
+          ? 'h-auto flex-row items-stretch gap-0'
           : isDense
-            ? 'min-h-32 flex-col p-4'
-            : 'min-h-40 flex-col p-5'
+            ? 'h-full flex-col p-4'
+            : 'h-full flex-col p-5'
       } ${showReorderHandle ? (isList ? 'pl-9' : 'pl-11') : ''} ${
         isSelected
           ? 'ring-2 ring-brand-primary ring-offset-2 ring-offset-true-surface'
