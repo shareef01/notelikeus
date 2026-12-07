@@ -23,6 +23,8 @@ interface EditorBottomBarProps {
   contentColor: string;
   reminderTimestamp?: number | null;
   onRetrySave?: () => void;
+  /** "Undo conversion" or "Redo conversion": here so it can come and go without moving the note. */
+  conversion?: { label: string; onClick: () => void } | null;
   onMoreClick: () => void;
 }
 
@@ -51,6 +53,7 @@ export function EditorBottomBar({
   contentColor,
   reminderTimestamp = null,
   onRetrySave,
+  conversion = null,
   onMoreClick,
 }: EditorBottomBarProps) {
   const edited = new Date(timestamp);
@@ -110,7 +113,16 @@ export function EditorBottomBar({
           <div className="mt-0.5 font-semibold opacity-90">{reminderLabel}</div>
         ) : null}
       </div>
-      <div className="ml-3 flex shrink-0 justify-end">
+      <div className="ml-3 flex shrink-0 justify-end gap-1">
+        {conversion ? (
+          <button
+            type="button"
+            onClick={conversion.onClick}
+            className={`min-h-10 rounded-xl px-2.5 text-xs font-semibold hover:bg-[color-mix(in_srgb,currentColor_10%,transparent)] ${FOOTER_FOCUS}`}
+          >
+            {conversion.label}
+          </button>
+        ) : null}
         <button
           type="button"
           onClick={onMoreClick}

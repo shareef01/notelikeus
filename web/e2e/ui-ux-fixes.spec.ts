@@ -151,3 +151,17 @@ test('save feedback changes immediately while the new revision is debouncing', a
   await expect(status).toHaveText('Saving…', {timeout:500});
   await expect(status).toContainText('Saved on this device');
 });
+
+test('typing the first checklist item leaves the list where it was', async ({ page }) => {
+  // "Undo conversion" sat between the title and the list and vanished on the first edit, so the
+  // list jumped up and a tap meant for one checkbox landed on the item below it.
+  await page.getByRole('button', { name: '+ Add checklist', exact: true }).click();
+  const firstItem = page.getByPlaceholder('List item').first();
+  await expect(firstItem).toBeVisible();
+  const before = (await firstItem.boundingBox())!;
+  await firstItem.fill('Book flights');
+  await firstItem.press('Enter');
+  await page.getByPlaceholder('List item').nth(1).fill('Pack bags');
+  const after = (await firstItem.boundingBox())!;
+  expect(after.y).toBeCloseTo(before.y, 0);
+});
