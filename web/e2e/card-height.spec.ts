@@ -11,6 +11,8 @@ async function showNotes(page: Page, viewColumns: 1 | 2 | 3, bodies: string[]) {
   }, viewColumns);
   await page.goto('/');
   await page.getByRole('button', { name: 'Continue without an account' }).click();
+  // Guest start-up replaces the notes with IndexedDB's; inject after that read.
+  await page.waitForFunction(() => (window as any).__NOTELIKEUS_NOTES_STORE__?.getState().status === 'ready');
   const notes = bodies.map((content, index) =>
     createEmptyNote({ id: `height-${index}`, localId: index + 1, content, timestamp: Date.now() - index * 60_000, position: index }),
   );

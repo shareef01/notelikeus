@@ -57,9 +57,18 @@ export const CARD_MIN_PX: Record<2 | 3, number> = {
 
 export const BOARD_GAP_PX = 16;
 
+/**
+ * How far a card may shrink so a board still shows two columns. Beside the open sidebar a tablet
+ * leaves about 513px, where the full minimum gave Grid one full-width column: it looked like List.
+ */
+const CARD_FLOOR_RATIO = 0.75;
+
 export function boardGridStyle(cardMin: number): React.CSSProperties {
+  // Up to two columns' worth of room, a card gives way down to the floor rather than drop to one
+  // column; a phone, narrower than two floors, still gets one full-width card.
+  const track = `max(${cardMin * CARD_FLOOR_RATIO}px, min(${cardMin}px, calc((100% - ${BOARD_GAP_PX}px) / 2)))`;
   return {
-    gridTemplateColumns: `repeat(auto-fill, minmax(min(${cardMin}px, 100%), 1fr))`,
+    gridTemplateColumns: `repeat(auto-fill, minmax(min(${track}, 100%), 1fr))`,
     gap: BOARD_GAP_PX,
   };
 }
