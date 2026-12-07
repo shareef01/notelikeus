@@ -643,7 +643,7 @@ export function EditorScreen({ route }: EditorScreenProps) {
           focusContentField();
         }}
       >
-        <div className={['flex w-full flex-col', writingColumnClass].filter(Boolean).join(' ')}>
+        <div className={['flex w-full flex-1 flex-col', writingColumnClass].filter(Boolean).join(' ')}>
           {state.conflictCopy || isConflictedCopyTitle(state.title) ? (
             <div
               role="status"
@@ -775,7 +775,7 @@ export function EditorScreen({ route }: EditorScreenProps) {
 
               <EditorContent
                 editor={rich.editor}
-                className={`mt-4 ${state.attachments.length ? 'has-note-attachments' : ''}`}
+                className={`mt-4 flex flex-col ${state.attachments.length ? 'has-note-attachments' : 'flex-1'}`}
                 style={{ color: contentColor }}
               />
 
