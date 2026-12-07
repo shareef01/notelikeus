@@ -668,18 +668,19 @@ class MainViewModel(
 
     // ---- manual reorder ----
 
-    fun previewMoveNote(fromIndex: Int, toIndex: Int) {
+    /** Returns whether the note moved: pinned and unpinned notes do not trade places. */
+    fun previewMoveNote(fromIndex: Int, toIndex: Int): Boolean {
         val filtered = _state.value.filteredNotes
-        if (fromIndex !in filtered.indices || toIndex !in filtered.indices) return
-        if (filtered[fromIndex].isPinned != filtered[toIndex].isPinned) return
+        if (fromIndex !in filtered.indices || toIndex !in filtered.indices) return false
+        if (filtered[fromIndex].isPinned != filtered[toIndex].isPinned) return false
 
-        val fromId = filtered[fromIndex].id ?: return
-        val toId = filtered[toIndex].id ?: return
+        val fromId = filtered[fromIndex].id ?: return false
+        val toId = filtered[toIndex].id ?: return false
 
         val fullNotes = _state.value.notes.toMutableList()
         val fromFull = fullNotes.indexOfFirst { it.id == fromId }
         val toFull = fullNotes.indexOfFirst { it.id == toId }
-        if (fromFull < 0 || toFull < 0) return
+        if (fromFull < 0 || toFull < 0) return false
 
         val item = fullNotes.removeAt(fromFull)
         fullNotes.add(toFull, item)
@@ -692,6 +693,7 @@ class MainViewModel(
         visible.add(toIndex, visible.removeAt(fromIndex))
         filterGeneration++
         _state.update { it.copy(notes = fullNotes, filteredNotes = visible) }
+        return true
     }
 
     fun commitNoteOrder() {

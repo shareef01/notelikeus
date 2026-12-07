@@ -29,6 +29,8 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -126,5 +128,20 @@ class MainViewModelReorderTest {
 
         assertEquals(moved, viewModel.state.value.filteredNotes.map { it.title })
         assertEquals(moved, viewModel.state.value.notes.map { it.title })
+    }
+
+    /** The drag follows only a move that happened, so a refused one has to say so. */
+    @Test
+    fun `a move between pinned and unpinned notes is refused and reported`() = runTest {
+        val notes = listOf("A", "B", "C").mapIndexed { i, title ->
+            Note(id = i + 1L, title = title, content = "", timestamp = 0L, color = 0, position = i, isPinned = i < 2)
+        }
+        every { repository.getActiveNotes() } returns flowOf(notes)
+        val viewModel = createViewModel()
+
+        assertFalse(viewModel.previewMoveNote(2, 1))
+        assertEquals(listOf("A", "B", "C"), viewModel.state.value.filteredNotes.map { it.title })
+        assertTrue(viewModel.previewMoveNote(1, 0))
+        assertEquals(listOf("B", "A", "C"), viewModel.state.value.filteredNotes.map { it.title })
     }
 }

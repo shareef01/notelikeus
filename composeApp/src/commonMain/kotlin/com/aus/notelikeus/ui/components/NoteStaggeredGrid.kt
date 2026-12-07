@@ -48,7 +48,7 @@ fun NoteStaggeredGrid(
     onNoteLongClick: (Note) -> Unit,
     onSwipeToArchive: (Note) -> Unit,
     onSwipeToTrash: (Note) -> Unit,
-    onMoveNote: (Int, Int) -> Unit,
+    onMoveNote: (Int, Int) -> Boolean,
     onReorderComplete: () -> Unit = {},
     onLabelClick: ((Long) -> Unit)? = null,
     onConflictReview: ((Long) -> Unit)? = null,
@@ -165,19 +165,17 @@ fun NoteStaggeredGrid(
                                 onDrag = { _, dragAmount ->
                                     if (draggingIndex < 0) return@detectDragGestures
                                     dragOffset += dragAmount.y
-                                    when {
-                                        dragOffset > reorderThresholdPx && draggingIndex < lastIndex -> {
-                                            moveNote(draggingIndex, draggingIndex + 1)
-                                            draggingIndex++
-                                            dragOffset = 0f
+                                    // A refused move (pinned and unpinned notes do not trade
+                                    // places) leaves the note where it was, so the index only
+                                    // follows a move that happened; counting a refused one made
+                                    // the next step move the note above instead.
+                                    val step = reorderStep(dragOffset, reorderThresholdPx, draggingIndex, lastIndex)
+                                    if (step != 0) {
+                                        if (moveNote(draggingIndex, draggingIndex + step)) {
+                                            draggingIndex += step
                                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         }
-                                        dragOffset < -reorderThresholdPx && draggingIndex > 0 -> {
-                                            moveNote(draggingIndex, draggingIndex - 1)
-                                            draggingIndex--
-                                            dragOffset = 0f
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        }
+                                        dragOffset = 0f
                                     }
                                 },
                                 onDragEnd = {
@@ -288,6 +286,13 @@ fun NoteStaggeredGrid(
             }
         }
     }
+}
+
+/** The step a reorder drag has travelled far enough for: 1 down, -1 up, 0 none yet. */
+private fun reorderStep(offset: Float, threshold: Float, index: Int, lastIndex: Int): Int = when {
+    offset > threshold && index < lastIndex -> 1
+    offset < -threshold && index > 0 -> -1
+    else -> 0
 }
 
 @Composable
