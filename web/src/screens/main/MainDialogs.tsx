@@ -34,6 +34,8 @@ interface MainDialogsProps {
   onOpenChange: (next: Partial<MainDialogState>) => void;
   settingsOpen: boolean;
   onCloseSettings: () => void;
+  /** Where Settings is drawn: the notes' place, so the sidebar stays beside it. */
+  settingsContainer?: HTMLElement | null;
 
   noteCount: number;
   trashedCount: number;
@@ -92,6 +94,7 @@ export function MainDialogs({
   onOpenChange,
   settingsOpen,
   onCloseSettings,
+  settingsContainer = null,
   noteCount,
   trashedCount,
   selectedCount,
@@ -129,6 +132,7 @@ export function MainDialogs({
       <ProfileSheet
         open={settingsOpen}
         onClose={onCloseSettings}
+        container={settingsContainer}
         noteCount={noteCount}
         viewColumns={viewColumns}
         sortOrder={sortOrder}

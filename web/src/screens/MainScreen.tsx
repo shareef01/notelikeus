@@ -45,6 +45,7 @@ import { useSettingsStore } from '@/store/settingsStore';
 import { useUiStore } from '@/store/uiStore';
 
 import type { Note, NoteFilter } from '@/types/note';
+import { labelNameKey } from '@/types/label';
 import { MainDialogs, NO_DIALOGS_OPEN, type MainDialogState } from '@/screens/main/MainDialogs';
 import { useSettingsRoute } from '@/screens/main/useSettingsRoute';
 import { getEmptyState } from '@/screens/main/mainEmptyState';
@@ -82,6 +83,7 @@ const DiagnosticsDialog = lazy(() =>
 export function MainScreen() {
   useEditorHistory();
   const { settingsOpen, openSettings, closeSettings } = useSettingsRoute();
+  const [settingsSlot, setSettingsSlot] = useState<HTMLDivElement | null>(null);
 
   const searchInputRef = useRef<HTMLInputElement>(null);
 
@@ -158,10 +160,34 @@ export function MainScreen() {
     unreadableNoteIds,
   } = useNotes();
 
-  const usedColors = useMemo(
-    () => [...new Set(notes.filter((note) => note.color !== 0).map((note) => note.color))],
-    [notes],
+  // The chips offer what the notes in this pile use. Offering the whole library's put Blue and
+  // Travel above an Archive with nothing blue or labelled, and each led to an empty list.
+  const pileNotes = useMemo(
+    () =>
+      notes.filter((note) =>
+        filters.filter === 'trashed'
+          ? note.isTrashed
+          : !note.isTrashed && note.isArchived === (filters.filter === 'archived'),
+      ),
+    [notes, filters.filter],
   );
+  const usedColors = useMemo(
+    () => [...new Set(pileNotes.filter((note) => note.color !== 0).map((note) => note.color))],
+    [pileNotes],
+  );
+  // Selected labels stay offered, so a filter carried over from another pile can be cleared, and
+  // Notes also offers labels no note has yet: one just created is filterable straight away (F15).
+  const chipLabels = useMemo(() => {
+    const keysOf = (list: Note[]) =>
+      new Set(list.flatMap((note) => note.labels.map((label) => labelNameKey(label.name))));
+    const inPile = keysOf(pileNotes);
+    const onAnyNote = keysOf(notes);
+    const selected = new Set((filters.labelNames ?? []).map(labelNameKey));
+    return labels.filter((label) => {
+      const key = labelNameKey(label.name);
+      return inPile.has(key) || selected.has(key) || (filters.filter === 'active' && !onAnyNote.has(key));
+    });
+  }, [pileNotes, notes, labels, filters.labelNames, filters.filter]);
 
   const navCounts = useMemo(
     () => ({
@@ -203,6 +229,7 @@ export function MainScreen() {
   const offerManualSort = switchingSortWouldAllowReorder(filters);
 
   const handleNavigateFilter = (filter: NoteFilter) => {
+    closeSettings({ keepFocus: true });
     clearSelection();
     // Leaving a smart view for a Library pile leaves its query behind too, as native's
     // destinations do; anything else typed in the box stays.
@@ -217,6 +244,7 @@ export function MainScreen() {
   const handleSmartView = (id: SmartViewId) => {
     const view = SMART_VIEWS.find((candidate) => candidate.id === id);
     if (!view) return;
+    closeSettings({ keepFocus: true });
     clearSelection();
     useNotesStore.getState().setFilters({
       ...clearedFilters(),
@@ -230,6 +258,7 @@ export function MainScreen() {
    * likes to look at lists, not which list this is, so it stays as it is.
    */
   const handleApplySavedFilter = (saved: SavedFilter) => {
+    closeSettings({ keepFocus: true });
     clearSelection();
     useNotesStore.getState().setFilters({ ...saved.query });
   };
@@ -382,11 +411,7 @@ export function MainScreen() {
 
   return (
     <>
-      <div
-        className="flex min-h-screen w-full bg-true-surface"
-        style={settingsOpen ? { visibility: 'hidden' } : undefined}
-        inert={settingsOpen}
-      >
+      <div className="flex min-h-screen w-full bg-true-surface">
 
       <SideDrawer
         open={drawerOpen}
@@ -408,11 +433,17 @@ export function MainScreen() {
         onApplySavedFilter={handleApplySavedFilter}
         onDeleteSavedFilter={deleteSavedFilter}
         onOpenSettings={() => { setDrawerOpen(false); openSettings(); }}
+        settingsActive={settingsOpen}
 
       />
 
-      <div className="flex min-h-screen min-w-0 flex-1">
+      {/* Settings takes the notes' place, so the sidebar it was opened from stays beside it. The
+          notes stay laid out underneath, only hidden, so closing Settings returns to the same
+          scroll position. On a phone the drawer is closed and Settings covers the screen. */}
+      <div className="relative flex min-h-screen min-w-0 flex-1">
         <div
+          style={settingsOpen ? { visibility: 'hidden' } : undefined}
+          inert={settingsOpen}
           className={`flex min-w-0 flex-1 flex-col transition-[max-width] duration-300 ease-out ${
             dockedEditor
               ? 'max-w-[min(26rem,38%)] border-r border-brand-outline/60 xl:max-w-[min(30rem,36%)]'
@@ -433,7 +464,7 @@ export function MainScreen() {
           onColorToggle={(argb) => updateFilters({ colors: toggleColor(filters.colors ?? [], argb) })}
           onColorsClear={() => updateFilters({ colors: [] })}
           usedColors={usedColors}
-          labels={labels}
+          labels={chipLabels}
           selectedLabelNames={filters.labelNames ?? []}
           onLabelToggle={(name) => updateFilters({ labelNames: toggleValue(filters.labelNames ?? [], name) })}
           onLabelsClear={() => updateFilters({ labelNames: [] })}
@@ -653,7 +684,10 @@ export function MainScreen() {
         {activeEditor ? (
           // Keep the same editor mounted when its presentation changes. The dock stays one
           // viewport tall so its controls remain in reach while the library scrolls.
-          <div className={dockedEditor
+          <div
+            style={settingsOpen ? { visibility: 'hidden' } : undefined}
+            inert={settingsOpen}
+            className={dockedEditor
             ? 'sticky top-0 h-dvh min-w-0 flex-1 self-start bg-true-surface'
             : 'contents'}>
             <ErrorBoundary
@@ -671,6 +705,7 @@ export function MainScreen() {
           </div>
         ) : null}
 
+        {settingsOpen ? <div ref={setSettingsSlot} className="absolute inset-0" /> : null}
       </div>
       </div>
 
@@ -695,6 +730,7 @@ export function MainScreen() {
         sortAnchor={sortAnchor}
         settingsOpen={settingsOpen}
         onCloseSettings={closeSettings}
+        settingsContainer={settingsSlot}
         noteCount={notes.length}
         trashedCount={navCounts.trashed}
         selectedCount={selectedNoteIds.length}
