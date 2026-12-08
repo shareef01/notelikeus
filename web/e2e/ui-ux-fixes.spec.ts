@@ -165,3 +165,20 @@ test('typing the first checklist item leaves the list where it was', async ({ pa
   const after = (await firstItem.boundingBox())!;
   expect(after.y).toBeCloseTo(before.y, 0);
 });
+
+// The body's min(60vh, 32rem) floor plus the title, toolbar and bottom padding overflowed the
+// editor's scroller by a few pixels, so an empty note showed a scrollbar with nothing to scroll.
+test('an empty note has nothing to scroll', async ({ page }) => {
+  const body = page.getByRole('textbox', { name: 'Note body' });
+  await expect(body).toBeVisible();
+  for (const [width, height] of [[1280, 720], [1280, 768], [1280, 900], [768, 1024], [390, 844]]) {
+    await page.setViewportSize({ width, height });
+    const overflow = await body.evaluate((el) => {
+      let scroller = el.parentElement;
+      while (scroller && getComputedStyle(scroller).overflowY !== 'auto') scroller = scroller.parentElement;
+      return scroller!.scrollHeight - scroller!.clientHeight;
+    });
+    expect(overflow, `overflow at ${width}x${height}`).toBeLessThanOrEqual(0);
+  }
+  await expect(page.getByRole('button', { name: '+ Add checklist', exact: true })).toBeInViewport();
+});
