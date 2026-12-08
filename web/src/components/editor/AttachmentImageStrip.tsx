@@ -42,8 +42,10 @@ export function AttachmentImageStrip({
     <div className="mt-5 flex flex-col gap-3 empty:hidden">
       {attachments.map((attachment, index) => {
         const slot = inlineSlots.get(attachment.id);
-        // Keyed by note too, so the state below starts over for a different note's picture.
-        const key = `${noteId}:${attachment.id}`;
+        // Keyed by the attachment alone. Its id is a fresh UUID that no other note's picture shares,
+        // while noteId goes from 'draft' to the note's id on a new note's first save: keyed by that,
+        // the preview remounted mid-view and an open viewer dropped back to fit.
+        const key = attachment.id;
         const preview = <AttachmentPreview
           key={key}
           noteId={noteId}
