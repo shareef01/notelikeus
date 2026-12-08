@@ -297,10 +297,11 @@ function NoteCardImpl({
           className={`absolute ${isList ? 'left-2.5' : 'right-2.5'} top-2.5 z-10 flex size-6 items-center justify-center rounded-full pointer-events-auto transition-all ${CHROME_FOCUS} ${
             isSelected
               ? 'bg-brand-primary text-true-surface opacity-100 shadow-sm'
-              : // pointer-coarse: a touch device has no hover, and this checkbox is the only way into
-                // selection mode — pin, archive and trash all sit behind it. Hover-reveal alone
-                // left it invisible for every phone user, with the actions unreachable.
-                'pointer-coarse:opacity-100 opacity-0 group-hover:opacity-100 focus:opacity-100 group-focus-within:opacity-100 bg-true-surface/85 text-brand-muted hover:text-brand-primary hover:bg-true-surface shadow-sm border border-brand-outline/40'
+              : // pointer-coarse: a touch device has no hover. Showing the circle on every card all
+                // the time was clutter for a mode most visits never enter; long press starts
+                // selecting, as on Android, and from then on (data-selecting on the grid) every
+                // card shows its circle so the rest can be added with a tap.
+                'pointer-coarse:in-data-selecting:opacity-100 opacity-0 group-hover:opacity-100 focus:opacity-100 group-focus-within:opacity-100 bg-true-surface/85 text-brand-muted hover:text-brand-primary hover:bg-true-surface shadow-sm border border-brand-outline/40'
           }`}
         >
           {isSelected ? (
