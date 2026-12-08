@@ -18,9 +18,49 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Pull requests start this workflow whatever they touch, so the required checks always report: a
+  # workflow that a path filter never starts leaves a required check pending forever. This job decides
+  # whether the Kotlin work is needed. It is skipped only when every changed file is outside the
+  # Gradle build's inputs (the web app, Worker, Cloudflare config, Rust desktop app, Supabase, docs,
+  # top-level Markdown and other workflows). Anything else, a new top-level file included, runs it.
+  # Pushes, tags, schedules and dispatches always run.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.filter.outputs.run }}
+
+    steps:
+      - name: Checkout
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Decide whether this change needs the Kotlin checks
+        id: filter
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" != "pull_request" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git diff --name-only "$BASE_SHA...$HEAD_SHA" > changed.txt
+          outside='^(web/|workers/|cloudflare/|desktop-rust/|supabase/|docs/|screenshots/|[^/]+\.md$|\.github/workflows/)'
+          if grep -qvE "$outside" changed.txt || grep -qxF '.github/workflows/desktop.yml' changed.txt; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "No Kotlin build inputs changed; the Kotlin checks are skipped." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
   build:
-    # Named so branch protection can require it: Android CI has a job with the same id.
-    name: Desktop build
+    # `Desktop build` itself is the name of the gate job at the end of this file.
+    name: Desktop build (run)
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -69,6 +109,9 @@ jobs:
   # Linux CI uses IdentitySecureBlobStore stand-ins and keeps BundledSQLiteDriver by default.
   # Windows is where Crypt32 DPAPI and the JDBC SQLCipher default actually ship — exercise them.
   windows-crypto:
+    name: windows-crypto (run)
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: windows-latest
     timeout-minutes: 40
 
@@ -109,6 +152,9 @@ jobs:
   # green. The MSI is no longer released after v2.9.0 (NLK-13); the job stays while the Kotlin desktop
   # target is still built.
   package:
+    name: package (run)
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: windows-latest
     timeout-minutes: 45
 
@@ -179,3 +225,40 @@ jobs:
           }
           Stop-Process -Id $p.Id -Force
           Write-Host "Packaged app started and stayed up."
+
+  # The required checks (`Desktop build`, `windows-crypto`, `package`).
+  # A skipped job satisfies a required check, and a job is also skipped when `changes` fails, so the
+  # required names belong to this job: it always runs, and passes only when the work passed, or
+  # `changes` succeeded and said it was not needed. A skipped matrix job would also report one
+  # unexpanded name, which is why the matrix names live here too.
+  required-checks:
+    name: ${{ matrix.check }}
+    needs: [changes, build, windows-crypto, package]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - check: Desktop build
+            result: ${{ needs.build.result }}
+          - check: windows-crypto
+            result: ${{ needs.windows-crypto.result }}
+          - check: package
+            result: ${{ needs.package.result }}
+    steps:
+      - name: Require the checks to have passed or been correctly skipped
+        env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          SHOULD_RUN: ${{ needs.changes.outputs.run }}
+          CHECK_RESULT: ${{ matrix.result }}
+        run: |
+          echo "changes: $CHANGES_RESULT (run=$SHOULD_RUN), checks: $CHECK_RESULT"
+          test "$CHANGES_RESULT" = success
+          if [ "$SHOULD_RUN" = "true" ]; then
+            test "$CHECK_RESULT" = success
+          else
+            test "$SHOULD_RUN" = "false"
+            test "$CHECK_RESULT" = skipped
+          fi

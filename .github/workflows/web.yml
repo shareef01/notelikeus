@@ -69,15 +69,17 @@ jobs:
         working-directory: .
         run: node cloudflare/scripts/verify-headers-parity.mjs
 
-  # Each browser project gets its own local Supabase and still runs one worker.
+  # Each browser project is split into two shards by spec file. Every shard gets its own local
+  # Supabase and still runs one worker, so the suite's no-parallelism assumption holds per shard.
   e2e_projects:
-    name: Web e2e (${{ matrix.project }})
+    name: Web e2e (${{ matrix.project }} ${{ matrix.shard }}/2)
     runs-on: ubuntu-latest
     timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
         project: [chromium, mobile-chrome]
+        shard: [1, 2]
 
     steps:
       - name: Checkout
@@ -110,14 +112,16 @@ jobs:
 
       # The database suite is shared by both browsers and runs once on a fresh database.
       - name: Run pgTAP database tests
-        if: matrix.project == 'chromium'
+        if: matrix.project == 'chromium' && matrix.shard == 1
         run: npm run supabase:test
 
       - name: Run Playwright E2E
         working-directory: web
-        run: npm run test:e2e -- --project=${{ matrix.project }}
+        run: npm run test:e2e -- --project=${{ matrix.project }} --shard=${{ matrix.shard }}/2
 
+      # A separate config with one spec, so it runs once per project, on the shard without pgTAP.
       - name: Check isolated UI recovery surfaces
+        if: matrix.shard == 2
         working-directory: web
         run: npx playwright test --config playwright.surfaces.config.ts --project=${{ matrix.project }}
 
@@ -125,7 +129,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: playwright-e2e-traces-${{ matrix.project }}
+          name: playwright-e2e-traces-${{ matrix.project }}-shard-${{ matrix.shard }}
           path: web/test-results/
 
       - name: Stop local Supabase
@@ -141,7 +145,7 @@ jobs:
     needs: e2e_projects
     if: always()
     steps:
-      - name: Require both browser projects to pass
+      - name: Require every browser shard to pass
         env:
           E2E_RESULT: ${{ needs.e2e_projects.result }}
         run: |
