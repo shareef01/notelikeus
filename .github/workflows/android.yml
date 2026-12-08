@@ -153,6 +153,11 @@ jobs:
       #    silently drifted out of sync with the composables it tests and stopped compiling. Compiling
       #    it here catches that without needing an emulator.
       #  - lintDebug and assembleDebug.
+      - name: TEMP diagnostic - is the Robolectric native runtime jar in the restored cache?
+        run: |
+          find ~/.gradle/caches/modules-2/files-2.1/org.robolectric/nativeruntime-dist-compat -name '*.jar' -ls || echo "jar directory absent"
+          touch "$RUNNER_TEMP/before-gradle"
+
       - name: Detekt, unit tests, instrumented-test compile, lint and debug APK
         run: >
           ./gradlew --continue --stacktrace
@@ -163,6 +168,12 @@ jobs:
           :androidApp:compileDebugAndroidTestSources
           :androidApp:lintDebug
           :androidApp:assembleDebug
+
+      - name: TEMP diagnostic - did Gradle download the native runtime jar in this run?
+        if: always()
+        run: |
+          echo "Files written under the jar's cache directory during the Gradle step (empty = no download):"
+          find ~/.gradle/caches/modules-2/files-2.1/org.robolectric/nativeruntime-dist-compat -newer "$RUNNER_TEMP/before-gradle" -name '*.jar' -ls || true
 
       - name: Upload detekt reports
         if: always()
