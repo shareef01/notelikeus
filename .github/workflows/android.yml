@@ -99,14 +99,23 @@ jobs:
         # PackageAndroidArtifact could run out of memory despite the override above.
         run: echo "GRADLE_OPTS=${GRADLE_OPTS} -Dorg.gradle.java.installations.paths=${JAVA_HOME_21_X64}" >> "$GITHUB_ENV"
 
+      # Only this job saves the Gradle cache. An actions/cache entry can never be updated once saved, and
+      # all three Gradle jobs used to share this key: whichever finished first saved it. That was
+      # dependency-submission, which resolves the dependency graph but downloads no jars, so after the
+      # Robolectric 4.18.1 bump the entry never held nativeruntime-dist-compat-1.0.20.jar. Every run
+      # then fetched it from Maven Central, and two 429s in a row failed the unit tests on PR #587.
+      # The `gradle-build-` prefix starts a fresh entry, seeded from the old ones by the second
+      # restore key so the first save does not have to download everything.
       - name: Cache Gradle
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
-          restore-keys: gradle-${{ runner.os }}-
+          key: gradle-build-${{ runner.os }}-${{ hashFiles('**/*.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            gradle-build-${{ runner.os }}-
+            gradle-${{ runner.os }}-
 
       # Robolectric fetches android-all-instrumented SDK jars directly from Maven Central into
       # ~/.m2/repository outside Gradle's cache. Caching them avoids HTTP 429 rate-limit failures
@@ -348,24 +357,17 @@ jobs:
         # PackageAndroidArtifact could run out of memory despite the override above.
         run: echo "GRADLE_OPTS=${GRADLE_OPTS} -Dorg.gradle.java.installations.paths=${JAVA_HOME_21_X64}" >> "$GITHUB_ENV"
 
-      - name: Cache Gradle
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      # Restore only: `build` alone saves this cache (see the comment there).
+      - name: Restore Gradle cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
-          restore-keys: gradle-${{ runner.os }}-
-
-      # Robolectric fetches android-all-instrumented SDK jars directly from Maven Central into
-      # ~/.m2/repository outside Gradle's cache. Caching them avoids HTTP 429 rate-limit failures
-      # on shared runners.
-      - name: Cache Robolectric SDK jars
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.m2/repository/org/robolectric
-          key: robolectric-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
-          restore-keys: robolectric-${{ runner.os }}-
+          key: gradle-build-${{ runner.os }}-${{ hashFiles('**/*.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            gradle-build-${{ runner.os }}-
+            gradle-${{ runner.os }}-
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
@@ -509,24 +511,17 @@ jobs:
         shell: bash
         run: echo "GRADLE_OPTS=${GRADLE_OPTS} -Dorg.gradle.java.installations.paths=${JAVA_HOME_21_X64}" >> "$GITHUB_ENV"
 
-      - name: Cache Gradle
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      # Restore only: `build` alone saves this cache (see the comment there).
+      - name: Restore Gradle cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
-          restore-keys: gradle-${{ runner.os }}-
-
-      # Robolectric fetches android-all-instrumented SDK jars directly from Maven Central into
-      # ~/.m2/repository outside Gradle's cache. Caching them avoids HTTP 429 rate-limit failures
-      # on shared runners.
-      - name: Cache Robolectric SDK jars
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.m2/repository/org/robolectric
-          key: robolectric-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
-          restore-keys: robolectric-${{ runner.os }}-
+          key: gradle-build-${{ runner.os }}-${{ hashFiles('**/*.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            gradle-build-${{ runner.os }}-
+            gradle-${{ runner.os }}-
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
