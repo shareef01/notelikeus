@@ -17,8 +17,51 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Pull requests start this workflow whatever they touch, so the required checks always report: a
+  # workflow that a path filter never starts leaves a required check pending forever. This job decides
+  # whether the Kotlin work is needed. It is skipped only when every changed file is outside the
+  # Gradle build's inputs (the web app, Worker, Cloudflare config, Rust desktop app, Supabase, docs,
+  # top-level Markdown and other workflows). Anything else, a new top-level file included, runs it.
+  # Pushes, tags, schedules and dispatches always run.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.filter.outputs.run }}
+
+    steps:
+      - name: Checkout
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Decide whether this change needs the Kotlin checks
+        id: filter
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" != "pull_request" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git diff --name-only "$BASE_SHA...$HEAD_SHA" > changed.txt
+          outside='^(web/|workers/|cloudflare/|desktop-rust/|supabase/|docs/|screenshots/|[^/]+\.md$|\.github/workflows/)'
+          if grep -qvE "$outside" changed.txt || grep -qxF '.github/workflows/codeql.yml' changed.txt; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "No Kotlin build inputs changed; the Kotlin checks are skipped." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  # The java-kotlin leg is a required check, so it always runs and reports under its own name; when
+  # `changes` says no Kotlin input moved, its steps are skipped and it passes having analysed nothing.
+  # If `changes` fails, both legs are skipped and the required check stays pending, never passing.
+  # javascript-typescript always runs.
   analyze:
     name: Analyze (${{ matrix.language }})
+    needs: changes
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -35,11 +78,16 @@ jobs:
           - language: java-kotlin
             build-mode: manual
 
+    env:
+      SKIP: ${{ matrix.language == 'java-kotlin' && needs.changes.outputs.run != 'true' }}
+
     steps:
       - name: Checkout
+        if: env.SKIP != 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Initialize CodeQL
+        if: env.SKIP != 'true'
         uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           languages: ${{ matrix.language }}
@@ -48,19 +96,20 @@ jobs:
           queries: security-extended
 
       - name: Set up JDK (Kotlin / Java)
-        if: matrix.language == 'java-kotlin'
+        if: matrix.language == 'java-kotlin' && env.SKIP != 'true'
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: 21
 
       - name: Build Kotlin targets for CodeQL
-        if: matrix.language == 'java-kotlin'
+        if: matrix.language == 'java-kotlin' && env.SKIP != 'true'
         run: |
           chmod +x gradlew
           ./gradlew :composeApp:compileKotlinDesktop :composeApp:compileDebugKotlinAndroid --no-daemon
 
       - name: Perform CodeQL analysis
+        if: env.SKIP != 'true'
         uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           category: "/language:${{ matrix.language }}"
