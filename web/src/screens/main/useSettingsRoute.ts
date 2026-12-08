@@ -40,8 +40,10 @@ export function useSettingsRoute() {
     setSettingsOpen(true);
   }
 
-  function closeSettings() {
+  /** keepFocus: closed by going somewhere else, so focus stays on what was pressed. */
+  function closeSettings({ keepFocus = false }: { keepFocus?: boolean } = {}) {
     if (!isSettingsPath()) return;
+    if (keepFocus) opener.current = null;
     if (window.history.state?.[HISTORY_KEY]) {
       window.history.back();
     } else {

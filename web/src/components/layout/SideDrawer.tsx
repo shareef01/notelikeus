@@ -36,6 +36,8 @@ interface SideDrawerProps {
   onEditLabels?: () => void;
   navCounts?: { active: number; archived: number; trashed: number };
   onOpenSettings?: () => void;
+  /** Settings is showing, so it, not the list behind it, is the current page. */
+  settingsActive?: boolean;
   /** The smart view on screen, if any; the Library row it lives under is then not the current page. */
   currentSmartView?: SmartViewId | null;
   onSmartView?: (view: SmartViewId) => void;
@@ -172,6 +174,7 @@ export function SideDrawer({
   onEditLabels,
   navCounts,
   onOpenSettings,
+  settingsActive = false,
   currentSmartView = null,
   onSmartView,
   smartViewCounts,
@@ -259,7 +262,7 @@ export function SideDrawer({
         }`}>
           <NavSection>
             {NAV_ITEMS.map(({ filter, label, Icon }) => {
-              const active = currentFilter === filter && currentSmartView == null && currentSavedFilter == null;
+              const active = !settingsActive && currentFilter === filter && currentSmartView == null && currentSavedFilter == null;
               const count = navCounts?.[filter];
               return (
                 <NavButton
@@ -286,7 +289,7 @@ export function SideDrawer({
           {onSmartView ? (
             <NavSection title={showCollapsed ? undefined : 'Views'} divided>
               {SMART_VIEWS.map(({ id, label }) => {
-                const active = currentSmartView === id;
+                const active = !settingsActive && currentSmartView === id;
                 const count = smartViewCounts?.[id];
                 const Icon = SMART_VIEW_ICONS[id];
                 return (
@@ -318,7 +321,7 @@ export function SideDrawer({
             <NavSection title={showCollapsed ? undefined : 'Saved'} divided>
               <ul className="flex flex-col gap-1">
                 {savedFilters.map((saved) => {
-                  const active = currentSavedFilter === saved.name;
+                  const active = !settingsActive && currentSavedFilter === saved.name;
                   return (
                     <li key={saved.name} className="flex items-center gap-1">
                       <div className="min-w-0 flex-1">
@@ -374,6 +377,8 @@ export function SideDrawer({
                   }}
                   icon={<SettingsIcon size={22} />}
                   label="Settings"
+                  active={settingsActive}
+                  ariaCurrent={settingsActive ? 'page' : undefined}
                 />
               ) : null}
             </NavSection>
