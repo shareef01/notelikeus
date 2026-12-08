@@ -45,6 +45,7 @@ import { useSettingsStore } from '@/store/settingsStore';
 import { useUiStore } from '@/store/uiStore';
 
 import type { Note, NoteFilter } from '@/types/note';
+import { labelNameKey } from '@/types/label';
 import { MainDialogs, NO_DIALOGS_OPEN, type MainDialogState } from '@/screens/main/MainDialogs';
 import { useSettingsRoute } from '@/screens/main/useSettingsRoute';
 import { getEmptyState } from '@/screens/main/mainEmptyState';
@@ -159,10 +160,34 @@ export function MainScreen() {
     unreadableNoteIds,
   } = useNotes();
 
-  const usedColors = useMemo(
-    () => [...new Set(notes.filter((note) => note.color !== 0).map((note) => note.color))],
-    [notes],
+  // The chips offer what the notes in this pile use. Offering the whole library's put Blue and
+  // Travel above an Archive with nothing blue or labelled, and each led to an empty list.
+  const pileNotes = useMemo(
+    () =>
+      notes.filter((note) =>
+        filters.filter === 'trashed'
+          ? note.isTrashed
+          : !note.isTrashed && note.isArchived === (filters.filter === 'archived'),
+      ),
+    [notes, filters.filter],
   );
+  const usedColors = useMemo(
+    () => [...new Set(pileNotes.filter((note) => note.color !== 0).map((note) => note.color))],
+    [pileNotes],
+  );
+  // Selected labels stay offered, so a filter carried over from another pile can be cleared, and
+  // Notes also offers labels no note has yet: one just created is filterable straight away (F15).
+  const chipLabels = useMemo(() => {
+    const keysOf = (list: Note[]) =>
+      new Set(list.flatMap((note) => note.labels.map((label) => labelNameKey(label.name))));
+    const inPile = keysOf(pileNotes);
+    const onAnyNote = keysOf(notes);
+    const selected = new Set((filters.labelNames ?? []).map(labelNameKey));
+    return labels.filter((label) => {
+      const key = labelNameKey(label.name);
+      return inPile.has(key) || selected.has(key) || (filters.filter === 'active' && !onAnyNote.has(key));
+    });
+  }, [pileNotes, notes, labels, filters.labelNames, filters.filter]);
 
   const navCounts = useMemo(
     () => ({
@@ -439,7 +464,7 @@ export function MainScreen() {
           onColorToggle={(argb) => updateFilters({ colors: toggleColor(filters.colors ?? [], argb) })}
           onColorsClear={() => updateFilters({ colors: [] })}
           usedColors={usedColors}
-          labels={labels}
+          labels={chipLabels}
           selectedLabelNames={filters.labelNames ?? []}
           onLabelToggle={(name) => updateFilters({ labelNames: toggleValue(filters.labelNames ?? [], name) })}
           onLabelsClear={() => updateFilters({ labelNames: [] })}
