@@ -228,3 +228,110 @@ fn attachment_blobs_reject_traversal_segments() {
     }
     fs::remove_dir_all(root).unwrap();
 }
+
+fn files_starting_with(dir: &std::path::Path, prefix: &str) -> Vec<PathBuf> {
+    fs::read_dir(dir)
+        .unwrap()
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|path| path.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with(prefix)))
+        .collect()
+}
+
+#[test]
+fn a_save_never_rotates_an_unreadable_current_file_over_the_good_backup() {
+    let root = temp_root("rotate-corrupt");
+    let p = PlaintextKeyProtectorForTests;
+    let store = Store::open(&root, "owner", &p).unwrap();
+    store.save(&state_with("owner", "first")).unwrap();
+    store.save(&state_with("owner", "second")).unwrap();
+    // Damaged after it was read (or a quarantine at load failed): the next save must not make it `.prev`.
+    fs::write(store.state_path(), b"damaged-after-load").unwrap();
+    store.save(&state_with("owner", "third")).unwrap();
+
+    let dir = store.state_path().parent().unwrap().to_path_buf();
+    let quarantined = files_starting_with(&dir, "state.nlkr.corrupt-");
+    assert_eq!(quarantined.len(), 1, "the damaged file is kept aside, not destroyed");
+    assert_eq!(fs::read(&quarantined[0]).unwrap(), b"damaged-after-load");
+    // The backup is still a readable version: damage the current file and it is what loads.
+    fs::write(store.state_path(), b"torn").unwrap();
+    assert_eq!(store.load().unwrap().notes["1"].content, "first");
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn a_failed_replacement_leaves_the_current_file_and_no_temp_files() {
+    let root = temp_root("failed-replace");
+    let p = PlaintextKeyProtectorForTests;
+    let store = Store::open(&root, "owner", &p).unwrap();
+    store.save(&state_with("owner", "kept")).unwrap();
+    let dir = store.state_path().parent().unwrap().to_path_buf();
+    // A directory where the backup goes makes the rotation fail, like a locked or denied file.
+    fs::create_dir(dir.join("state.nlkr.prev")).unwrap();
+    assert!(store.save(&state_with("owner", "lost?")).is_err(), "a failed rotation is reported");
+    assert_eq!(store.load().unwrap().notes["1"].content, "kept");
+    assert!(files_starting_with(&dir, "state.nlkr").iter().all(|p| !p.to_string_lossy().ends_with(".tmp")));
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn an_interrupted_save_leaves_a_temp_file_that_does_not_affect_loading() {
+    let root = temp_root("interrupted");
+    let p = PlaintextKeyProtectorForTests;
+    let store = Store::open(&root, "owner", &p).unwrap();
+    store.save(&state_with("owner", "durable")).unwrap();
+    let dir = store.state_path().parent().unwrap().to_path_buf();
+    // Process killed mid-write: a half-written temp file is left beside the real one.
+    fs::write(dir.join("state.nlkr.999.0.tmp"), b"half-writ").unwrap();
+    assert_eq!(store.load().unwrap().notes["1"].content, "durable");
+    store.save(&state_with("owner", "next")).unwrap();
+    assert_eq!(store.load().unwrap().notes["1"].content, "next");
+    fs::remove_dir_all(root).unwrap();
+}
+
+/// Save and load latency by library size (NLK-A09). Run in release:
+/// `cargo test -p notelikeus-core --release --test store -- --ignored --nocapture save_latency`
+#[test]
+#[ignore = "performance measurement; run explicitly in release"]
+fn save_latency_by_library_size() {
+    use std::time::{Duration, Instant};
+    let p = PlaintextKeyProtectorForTests;
+    println!("\n| notes | file KiB | save median ms | save p95 ms | save max ms | load ms |");
+    println!("|---:|---:|---:|---:|---:|---:|");
+    for count in [100usize, 1_000, 10_000, 50_000] {
+        let root = temp_root(&format!("perf-{count}"));
+        let store = Store::open(&root, "owner", &p).unwrap();
+        let mut state = LocalState { owner_id: "owner".into(), ..Default::default() };
+        for i in 0..count {
+            let mut note = Note::new(i as i64 + 1, 1_700_000_000_000 + i as i64);
+            note.title = format!("Note {i}");
+            note.content =
+                format!("Line one of note {i}\nSecond line with a few more words to be realistic.\n- [ ] task {i}");
+            state.notes.insert(note.id.clone(), note);
+        }
+        store.save(&state).unwrap();
+        let runs = if count >= 50_000 { 7 } else { 21 };
+        let mut times: Vec<Duration> = (0..runs)
+            .map(|_| {
+                let t = Instant::now();
+                store.save(&state).unwrap();
+                t.elapsed()
+            })
+            .collect();
+        times.sort();
+        let t = Instant::now();
+        assert_eq!(store.load().unwrap().notes.len(), count);
+        let load = t.elapsed();
+        let kib = fs::metadata(store.state_path()).unwrap().len() / 1024;
+        let ms = |d: Duration| format!("{:.1}", d.as_secs_f64() * 1000.0);
+        let p95 = times[((times.len() as f64) * 0.95).ceil() as usize - 1];
+        println!(
+            "| {count} | {kib} | {} | {} | {} | {} |",
+            ms(times[times.len() / 2]),
+            ms(p95),
+            ms(*times.last().unwrap()),
+            ms(load)
+        );
+        fs::remove_dir_all(root).unwrap();
+    }
+}
