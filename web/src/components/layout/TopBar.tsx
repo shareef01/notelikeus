@@ -241,7 +241,7 @@ export function TopBar({
                   value={searchQuery}
                   onChange={(event) => onSearchQueryChange(event.target.value)}
                   placeholder={SEARCH_PLACEHOLDERS[currentFilter]}
-                  className="min-w-0 flex-1 bg-transparent pl-9 pr-3 text-base text-brand-primary outline-none placeholder:text-brand-muted focus:outline-none focus:ring-0 sm:pl-10 sm:pr-4"
+                  className="min-w-0 flex-1 text-ellipsis bg-transparent pl-9 pr-3 text-base text-brand-primary outline-none placeholder:text-brand-muted focus:outline-none focus:ring-0 sm:pl-10 sm:pr-4"
                   aria-label={SEARCH_PLACEHOLDERS[currentFilter]}
                 />
 
