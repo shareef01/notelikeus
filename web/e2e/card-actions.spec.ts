@@ -76,3 +76,24 @@ test('on a fine pointer the checkbox stays hover-revealed', async ({ browser }) 
   expect(await checkbox.evaluate((el) => Number(getComputedStyle(el).opacity))).toBeGreaterThan(0.9);
   await context.close();
 });
+
+// The checkbox ran the long-press handler, which only adds to the selection, so a ticked
+// checkbox stayed ticked however often it was clicked. Shift-click shared the same path.
+test('a ticked checkbox unticks when clicked again, and shift-click toggles too', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, hasTouch: false });
+  const page = await notesScreen(context, 'Toggle me');
+  const card = page.getByRole('button', { name: 'Toggle me' }).first();
+  const checkbox = page.getByRole('checkbox', { name: 'Select Toggle me' });
+
+  await card.hover();
+  await checkbox.click();
+  await expect(checkbox).toHaveAttribute('aria-checked', 'true');
+  await checkbox.click();
+  await expect(checkbox).toHaveAttribute('aria-checked', 'false');
+
+  await card.click({ modifiers: ['Shift'] });
+  await expect(checkbox).toHaveAttribute('aria-checked', 'true');
+  await card.click({ modifiers: ['Shift'] });
+  await expect(checkbox).toHaveAttribute('aria-checked', 'false');
+  await context.close();
+});

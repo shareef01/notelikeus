@@ -644,6 +644,7 @@ export function MainScreen() {
                         sortOrder={listFilters.sortOrder ?? 'manual'}
                         onNoteClick={handleNoteClick}
                         onNoteLongPress={handleNoteLongPress}
+                        onNoteToggleSelect={(note) => toggleNoteSelection(note.id)}
                         selectedNoteIds={selectedNoteIds}
                         selectionMode={selectionMode}
                         onLabelClick={showLabel}
