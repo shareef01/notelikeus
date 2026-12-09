@@ -427,7 +427,7 @@ jobs:
       # it calls: the same rule the web and Worker deploys apply (NLK-02). Reads the migrations of
       # the commit being released, so a release of an older tag is not held up by newer ones.
       - name: Set up Node.js for the migration check
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: npm
