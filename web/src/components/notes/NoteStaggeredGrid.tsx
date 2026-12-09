@@ -24,6 +24,7 @@ interface NoteStaggeredGridProps {
   sortOrder?: 'manual' | 'newest' | 'oldest';
   onNoteClick: (note: Note) => void;
   onNoteLongPress: (note: Note) => void;
+  onNoteToggleSelect: (note: Note) => void;
   selectedNoteIds: string[];
   selectionMode: boolean;
   onLabelClick?: (labelName: string) => void;
@@ -84,6 +85,7 @@ const REORDER_THRESHOLD_PX = 72;
 interface NoteHandlers {
   open: () => void;
   longPress: () => void;
+  toggleSelect: () => void;
   pin: () => void;
   archive: () => void;
   restore: () => void;
@@ -161,6 +163,7 @@ export function NoteStaggeredGrid({
   sortOrder = 'manual',
   onNoteClick,
   onNoteLongPress,
+  onNoteToggleSelect,
   selectedNoteIds,
   selectionMode,
   onLabelClick,
@@ -256,8 +259,8 @@ export function NoteStaggeredGrid({
   // list, measured at 0.9 s on a 4x-throttled CPU. Each note now keeps one set of handlers for its
   // lifetime, and they call whatever the latest props are, so a card re-renders only when its own
   // note or its own state changes.
-  const latest = useRef({ notes, onNoteClick, onNoteLongPress, onLabelClick, listActions, onMoveNoteBy });
-  latest.current = { notes, onNoteClick, onNoteLongPress, onLabelClick, listActions, onMoveNoteBy };
+  const latest = useRef({ notes, onNoteClick, onNoteLongPress, onNoteToggleSelect, onLabelClick, listActions, onMoveNoteBy });
+  latest.current = { notes, onNoteClick, onNoteLongPress, onNoteToggleSelect, onLabelClick, listActions, onMoveNoteBy };
   const handlerCache = useRef(new Map<string, NoteHandlers>());
   const handlersFor = (noteId: string): NoteHandlers => {
     const cached = handlerCache.current.get(noteId);
@@ -277,6 +280,7 @@ export function NoteStaggeredGrid({
     const created: NoteHandlers = {
       open: withNote((note) => latest.current.onNoteClick(note)),
       longPress: withNote((note) => latest.current.onNoteLongPress(note)),
+      toggleSelect: withNote((note) => latest.current.onNoteToggleSelect(note)),
       pin: withNote((note) => latest.current.listActions?.onPinToggle?.(note)),
       archive: leavingList((note) => latest.current.listActions?.onArchive(note)),
       restore: leavingList((note) => latest.current.listActions?.onRestore(note)),
@@ -316,7 +320,7 @@ export function NoteStaggeredGrid({
       density,
       onClick: handlers.open,
       onLongPress: handlers.longPress,
-      onToggleSelect: handlers.longPress,
+      onToggleSelect: handlers.toggleSelect,
       onLabelClick: onLabelClick ? labelClick : undefined,
       searchQuery,
       isSelected: selectedSet.has(note.id),
