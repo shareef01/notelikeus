@@ -20,10 +20,10 @@ The brief asked for eleven separate documents. Most of them already exist as can
 No production data, accounts, databases or deployments were touched. Nothing was pushed or
 committed.
 
-**Environment limits.** Windows 11 Pro, Rust stable MSVC, Node 24.16. Docker Desktop is installed but
-its daemon was not running, so there was no local Supabase stack: pgTAP, the live Rust tests, the
-account-deletion e2e and the Playwright suite (which asserts a local stack before it starts) were not
-run here. Gradle was not run (the loopback limit recorded in `REMAINING_WORK.md` §3). No device,
+**Environment limits.** Windows 11 Pro, Rust stable MSVC, Node 24.16. In the first pass Docker's
+daemon was not running; the second pass (§2b) started it and ran pgTAP, the live Rust tests and the
+chromium Playwright project against a local stack. The account-deletion e2e (it needs the Worker and
+local R2) and the webkit Playwright project were not run here. Gradle was not run (the loopback limit recorded in `REMAINING_WORK.md` §3). No device,
 emulator or signing certificate was used.
 
 ---
@@ -45,6 +45,8 @@ emulator or signing certificate was used.
 | NLK-A11 | Pending picture blobs not synced to disk | Medium | **New; fixed.** §2.1. |
 | NLK-A12 | Rust dependencies never scanned; `serde_json` with open advisories | Medium | **New; fixed.** §2.3. |
 | NLK-A13 | Open Dependabot alert #29, Guava `GHSA-xxph-c9ww-hj94` (high), manifest `settings.gradle.kts` | Low | **Open; owner triage.** On the Gradle settings/plugin classpath, like the build-classpath alerts dismissed on 2026-10-31. Not changed: Gradle cannot run on this machine to prove a bump. |
+| NLK-A14 | Sync tests were all hand-picked histories | Low | **New; randomized test added.** §2b. |
+| NLK-A15 | Search placeholder cut mid-word at 320 px | Low | **New; fixed.** §2b. |
 
 ---
 
@@ -136,6 +138,69 @@ vulnerability.
 
 ---
 
+## 2b. Second pass: the areas the first one did not reach
+
+**Local stack.** Docker Desktop was started for this pass. Windows had reserved TCP 54292–54491
+(`netsh int ipv4 show excludedportrange`), which covers every port in `supabase/config.toml`, so the
+stack ran from a scratch copy of `supabase/` with the ports moved to 563xx. The repository config is
+unchanged. Only the well-known local demo keys were used.
+
+### Database (brief §6)
+
+Checked on the schema the migrations actually produce (`supabase db reset`, then catalog queries):
+
+- All seven `public` tables have row-level security; every policy is `authenticated`-only and scoped
+  to `owner_id = auth.uid()`. `anon` has no table privilege and can execute no function in `public`.
+- Direct writes are refused: `notes`, `note_tombstones`, `note_attachments`, `account_sync_state`
+  and `account_deletion_requests` carry `sync_mutation_guard`, which raises `42501` unless the
+  transaction-local `notelikeus.sync_mutation` is on. Only the RPCs turn it on. Over PostgREST,
+  `rpc/set_config` and `rpc/begin_sync_mutation` return 404 and a `notelikeus_internal` profile 406, so
+  a client cannot turn it on. Wipe-generation and account-deletion fences are `BEFORE` triggers on the
+  same tables.
+- **Info:** `tests.create_supabase_user` and two siblings are `SECURITY DEFINER` over `auth` and
+  executable by `anon`. They are created only by `supabase/tests/database/000-setup-test-helpers.sql`,
+  never by a migration, and `tests` is not an exposed schema, so they cannot reach production.
+- **Info:** `notelikeus_internal.notes_account_usage` (`SECURITY DEFINER`, a trigger function) pins
+  `search_path=public` without a trailing `pg_temp`. A trigger function cannot be called directly and
+  API roles cannot create temporary tables, so there is no path to exploit it; not changed.
+
+### Sync (brief §5): randomized histories, NLK-A14
+
+The 14 scenarios in `tests/sync_scenarios.rs` are hand-picked. New:
+`random_histories_converge_without_losing_or_duplicating_words`, with no new dependency: 400 seeded
+histories of three devices creating, editing, deleting and syncing while the server goes offline and
+loses replies, then everyone reconnects and syncs to quiescence. It requires that:
+
+- every device equals the cloud (convergence);
+- every edit was in the cloud at some point, unless its own author replaced or deleted those words
+  first (no silent loss, including words moved to a conflicted copy);
+- no words appear twice (retries create no duplicates).
+
+`NLK_SEED=<n>` replays one seed with a trace. All 400 pass. **Negative control:** making a no-base
+conflict keep the cloud's version instead of forking (`conflict.rs` `merge_with_cloud`) fails this
+test at seed 1, **while all 14 hand-written scenarios still pass**. The first failure seen while
+writing it (seed 27) was the test's own bookkeeping, not the engine: the words had moved to a
+conflicted copy that the same device then edited and deleted.
+
+### Contracts (brief §11)
+
+Every fixture in `contracts/` is exercised by each client, with two documented exceptions:
+`sync/inbound-resolution.json` is Kotlin and Rust only, because the web reaches the same end states
+through pending-push markers (`contracts/README.md:30`). Only Kotlin asserts
+`backup/v4-bundle-manifest.json`; the web and Rust readers run the real `.nlkbak` bundles, and Rust
+refuses a newer `formatVersion` in its own test (`nlk-native/src/backup.rs:580`). No action.
+
+### UI (brief §10), NLK-A15
+
+Reviewed the screenshots the e2e capture spec takes of the current build (desktop light and dark,
+tablet, 390 px and 320 px) and checked the result in the browser. Light and dark are consistent, and
+the editor shows "Saved on this device". One defect: at 320 px the search placeholder was cut
+mid-word ("Search note") with no ellipsis, so it read as a typo. `TopBar.tsx` gives the input
+`text-ellipsis`; at 320 px it now reads "Search tr…" on the Trash screen, and the page still does not
+scroll sideways. Low. Not reviewed: Android and the Windows window (no device or emulator here).
+
+---
+
 ## 3. Store save latency (NLK-A09)
 
 `cargo test -p notelikeus-core --release --test store -- --ignored --nocapture save_latency`, this
@@ -174,6 +239,10 @@ here: no user library near that size is known, and the change is a storage-forma
 | `npm run test:setup-staging`, `test:retry-on-connect`, `test:pages-bundle-secrets` | passed |
 | `bash scripts/ops/require-migrations-applied.test.sh` | passed |
 | `desktop-rust.yml` parsed with `yaml`; `package.ps1` parsed with the PowerShell parser | no errors |
+| `supabase db reset`, then `supabase test db` (local stack, ports moved to 563xx) | 42 files, 520 tests: PASS |
+| `NLK_REQUIRE_LIVE=1 cargo test -p notelikeus-core --features http --test live_supabase` | 6 passed against the stack (two devices converging, account isolation, refresh, emailed code) |
+| `cargo test -p notelikeus-core --test sync_scenarios` | 15 passed, including 400 random histories; the negative control fails only the new test |
+| `VITE_SUPABASE_URL=http://127.0.0.1:56326 npm run test:e2e -- --project=chromium` | 194 passed, 4 skipped (9.4 min). Built before the `TopBar.tsx` class change; that change was checked in the browser at 320 px and by `npm run typecheck`, `npm run lint` and the layout unit tests (49 passed) |
 | `cargo audit` before / after the `serde_json` update | 3 vulnerabilities / 0 vulnerabilities, 11 warnings |
 | `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo test --workspace --locked` after the update | clean; 173 passed, 0 failed, 4 ignored |
 | `packaging/native/package.ps1` (full LTO release build, no certificate) | built `NotelikeusRust-2.9.0-x86_64-pc-windows-msvc.zip`; `sbom.cdx.json` is in the zip and beside it, CycloneDX 1.5, 353 components; README says "not code-signed". Needed `RUSTC_WRAPPER=` for this process: the user-level `sccache` wrapper fails on this crate with "filename or extension is too long" (os error 206), unrelated to this change |
