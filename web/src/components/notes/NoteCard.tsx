@@ -300,8 +300,9 @@ function NoteCardImpl({
               : // pointer-coarse: a touch device has no hover. Showing the circle on every card all
                 // the time was clutter for a mode most visits never enter; long press starts
                 // selecting, as on Android, and from then on (data-selecting on the grid) every
-                // card shows its circle so the rest can be added with a tap.
-                'pointer-coarse:in-data-selecting:opacity-100 opacity-0 group-hover:opacity-100 focus:opacity-100 group-focus-within:opacity-100 bg-true-surface/85 text-brand-muted hover:text-brand-primary hover:bg-true-surface shadow-sm border border-brand-outline/40'
+                // card shows its circle so the rest can be added with a tap. Until then the hidden
+                // circle lets taps through to the card, or a tap near the corner started selecting.
+                'pointer-coarse:pointer-events-none pointer-coarse:in-data-selecting:pointer-events-auto pointer-coarse:in-data-selecting:opacity-100 opacity-0 group-hover:opacity-100 focus:opacity-100 group-focus-within:opacity-100 bg-true-surface/85 text-brand-muted hover:text-brand-primary hover:bg-true-surface shadow-sm border border-brand-outline/40'
           }`}
         >
           {isSelected ? (
