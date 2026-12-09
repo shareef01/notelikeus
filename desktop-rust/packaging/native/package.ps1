@@ -80,7 +80,33 @@ try {
     if (-not (Test-Path -LiteralPath $buildPath -PathType Leaf)) { throw 'The release executable was not produced.' }
     New-Item -ItemType Directory -Path $outputRoot -Force | Out-Null
     New-Item -ItemType Directory -Path $stagingPath | Out-Null
-    Copy-Item -LiteralPath $buildPath -Destination (Join-Path $stagingPath 'notelikeus.exe')
+    $stagedExe = Join-Path $stagingPath 'notelikeus.exe'
+    Copy-Item -LiteralPath $buildPath -Destination $stagedExe
+
+    # Authenticode (NLK-A04). Signs only when a certificate is supplied: NLK_SIGN_PFX_PATH and
+    # NLK_SIGN_PFX_PASSWORD (CI decodes them from secrets). NLK_REQUIRE_SIGNING=1 makes a missing
+    # certificate an error, so a release that must be signed cannot ship unsigned by accident.
+    $signed = $false
+    $pfxPath = $env:NLK_SIGN_PFX_PATH
+    if (-not [string]::IsNullOrWhiteSpace($pfxPath)) {
+        if (-not (Test-Path -LiteralPath $pfxPath -PathType Leaf)) { throw "NLK_SIGN_PFX_PATH does not name a file." }
+        $signtool = Get-ChildItem -Path "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" -ErrorAction SilentlyContinue |
+            Sort-Object { [version]$_.Directory.Parent.Name } -Descending | Select-Object -First 1
+        if (-not $signtool) { throw 'signtool.exe was not found in the Windows SDK.' }
+        $timestampUrl = if ($env:NLK_SIGN_TIMESTAMP_URL) { $env:NLK_SIGN_TIMESTAMP_URL } else { 'http://timestamp.digicert.com' }
+        & $signtool.FullName sign /fd SHA256 /td SHA256 /tr $timestampUrl /f $pfxPath /p $env:NLK_SIGN_PFX_PASSWORD /d 'Notelikeus' $stagedExe | Out-Host
+        if ($LASTEXITCODE -ne 0) { throw 'Signing notelikeus.exe failed.' }
+        & $signtool.FullName verify /pa /all $stagedExe | Out-Host
+        if ($LASTEXITCODE -ne 0) { throw 'The signature on notelikeus.exe does not verify.' }
+        $signature = Get-AuthenticodeSignature -LiteralPath $stagedExe
+        if ($signature.Status -ne 'Valid' -or $null -eq $signature.TimeStamperCertificate) {
+            throw "notelikeus.exe signature status is $($signature.Status); a timestamped valid signature is required."
+        }
+        Write-Host "Signed by $($signature.SignerCertificate.Subject), timestamped by $($signature.TimeStamperCertificate.Subject)"
+        $signed = $true
+    } elseif ($env:NLK_REQUIRE_SIGNING -eq '1') {
+        throw 'NLK_REQUIRE_SIGNING=1 but no signing certificate was supplied (NLK_SIGN_PFX_PATH).'
+    }
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'install.ps1') -Destination $stagingPath
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'uninstall.ps1') -Destination $stagingPath
     Set-Content -LiteralPath (Join-Path $stagingPath 'version.txt') -Value $package.version -NoNewline -Encoding utf8
@@ -146,6 +172,32 @@ try {
     }
     Set-Content -LiteralPath (Join-Path $licensesRoot 'THIRD-PARTY-NOTICES.txt') -Value $noticeLines -Encoding utf8
 
+    # CycloneDX SBOM of the compiled crate graph (NLK-A04), from the same metadata as the notices.
+    $components = foreach ($id in $dependencyIds) {
+        $dep = $packagesById[$id]
+        if ($null -eq $dep -or $null -eq $dep.source) { continue }
+        $component = [ordered]@{
+            type    = 'library'
+            name    = $dep.name
+            version = $dep.version
+            purl    = "pkg:cargo/$($dep.name)@$($dep.version)"
+        }
+        if ($dep.license) { $component.licenses = @(@{ expression = $dep.license }) }
+        $component
+    }
+    $sbom = [ordered]@{
+        bomFormat    = 'CycloneDX'
+        specVersion  = '1.5'
+        version      = 1
+        metadata     = [ordered]@{
+            component = [ordered]@{ type = 'application'; name = 'notelikeus'; version = $package.version; purl = "pkg:cargo/nlk-native@$($package.version)" }
+        }
+        components   = @($components)
+    }
+    $sbomJson = $sbom | ConvertTo-Json -Depth 8
+    # Without a byte-order mark under Windows PowerShell 5 too, so JSON tools read it.
+    [IO.File]::WriteAllText((Join-Path $stagingPath 'sbom.cdx.json'), $sbomJson, [Text.UTF8Encoding]::new($false))
+
     $projectLicense = Join-Path $repoRoot 'LICENSE'
     if (Test-Path -LiteralPath $projectLicense -PathType Leaf) {
         Copy-Item -LiteralPath $projectLicense -Destination (Join-Path $licensesRoot 'Notelikeus-License.txt')
@@ -165,7 +217,8 @@ that data. Inter's OFL license, dependency license texts where provided, and the
 notice list are in the licenses folder. The About screen displays the Slint attribution.
 
 A release package has the hosted sync service compiled in. NLK_SUPABASE_URL and NLK_SUPABASE_KEY
-set at run time override it. This package is not code-signed.
+set at run time override it. $(if ($signed) { 'notelikeus.exe carries an Authenticode signature.' } else { 'This package is not code-signed.' })
+sbom.cdx.json lists the compiled dependencies (CycloneDX).
 "@
     Set-Content -LiteralPath (Join-Path $stagingPath 'README.txt') -Value $readme -Encoding utf8
 
@@ -177,6 +230,7 @@ set at run time override it. This package is not code-signed.
     $hash = (Get-FileHash -LiteralPath $outputPath -Algorithm SHA256).Hash
     $checksumPath = "$outputPath.sha256"
     Set-Content -LiteralPath $checksumPath -Value ("{0}  {1}" -f $hash.ToLowerInvariant(), (Split-Path -Leaf $outputPath)) -Encoding ascii
+    Copy-Item -LiteralPath (Join-Path $stagingPath 'sbom.cdx.json') -Destination "$outputPath.cdx.json" -Force
     Write-Host "Package: $outputPath"
     Write-Host "Checksum: $checksumPath"
     Write-Host "SHA-256: $hash"

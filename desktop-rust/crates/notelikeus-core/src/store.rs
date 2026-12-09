@@ -238,8 +238,9 @@ impl Store {
             },
             Err(current_error) => match self.read_file(PREVIOUS_FILE) {
                 Ok(Some(state)) => {
-                    let corrupt_name = format!("{STATE_FILE}.corrupt-{}", now_epoch_ms());
-                    let _ = fs::rename(self.dir.join(STATE_FILE), self.dir.join(corrupt_name));
+                    // A failed quarantine is not fatal here: `save` re-checks the current file and
+                    // refuses to write until the damaged one is set aside.
+                    let _ = self.quarantine_current();
                     Ok(state)
                 }
                 _ => Err(current_error),
@@ -247,8 +248,28 @@ impl Store {
         }
     }
 
-    /// Seals and writes `state`: temp file, flush to disk, safely rotate the old file to `.prev`,
-    /// then rename into place.
+    /// Moves the current file aside as `state.nlkr.corrupt-<ms>`, keeping its bytes for recovery.
+    fn quarantine_current(&self) -> Result<(), Error> {
+        let corrupt = self.dir.join(format!("{STATE_FILE}.corrupt-{}", now_epoch_ms()));
+        fs::rename(self.dir.join(STATE_FILE), corrupt)?;
+        sync_dir(&self.dir)
+    }
+
+    /// Whether the current file is a sealed state of this account. Only authenticates; does not parse.
+    fn current_is_authentic(&self, current: &Path) -> Result<bool, Error> {
+        match crypto::open(&self.key, &self.aad(), &fs::read(current)?) {
+            Ok(mut plain) => {
+                crypto::wipe(&mut plain);
+                Ok(true)
+            }
+            Err(_) => Ok(false),
+        }
+    }
+
+    /// Seals and writes `state`: temp file synced to disk, the old file copied (and synced) to `.prev`,
+    /// then renamed into place and the folder synced. When this returns `Ok` the new version is on
+    /// disk. A current file that does not authenticate is never rotated into `.prev` (that would
+    /// replace the last good backup); it is quarantined instead, and the save fails if it cannot be.
     pub fn save(&self, state: &LocalState) -> Result<(), Error> {
         if state.owner_id != self.owner_id {
             return Err(Error::InvalidInput("state belongs to another account".into()));
@@ -265,9 +286,26 @@ impl Store {
         let temp = self.dir.join(format!("{STATE_FILE}.{}.{seq}.tmp", std::process::id()));
         write_temp(&temp, &sealed)?;
 
-        if current.exists() {
+        let rotate = current.exists()
+            && match self.current_is_authentic(&current) {
+                Ok(true) => true,
+                Ok(false) => match self.quarantine_current() {
+                    Ok(()) => false,
+                    Err(err) => {
+                        let _ = fs::remove_file(&temp);
+                        return Err(err);
+                    }
+                },
+                Err(err) => {
+                    let _ = fs::remove_file(&temp);
+                    return Err(err);
+                }
+            };
+        if rotate {
             let prev_temp = self.dir.join(format!("{PREVIOUS_FILE}.{}.{seq}.tmp", std::process::id()));
-            if let Err(err) = fs::copy(&current, &prev_temp) {
+            if let Err(err) = fs::copy(&current, &prev_temp)
+                .and_then(|_| fs::OpenOptions::new().write(true).open(&prev_temp)?.sync_all())
+            {
                 let _ = fs::remove_file(&prev_temp);
                 let _ = fs::remove_file(&temp);
                 return Err(err.into());
@@ -282,7 +320,7 @@ impl Store {
             let _ = fs::remove_file(&temp);
             return Err(err.into());
         }
-        Ok(())
+        sync_dir(&self.dir)
     }
 
     /// The account's sealed image files.
@@ -472,7 +510,8 @@ fn write_temp(temp: &Path, bytes: &[u8]) -> Result<(), Error> {
     let write_res = (|| -> std::io::Result<()> {
         let mut file = fs::OpenOptions::new().write(true).create_new(true).open(temp)?;
         file.write_all(bytes)?;
-        file.flush()?;
+        // `flush` is a no-op for `File`; the bytes must be on disk before the rename publishes them.
+        file.sync_all()?;
         Ok(())
     })();
     if let Err(err) = write_res {
@@ -491,5 +530,15 @@ fn write_atomically(dir: &Path, target: &Path, bytes: &[u8]) -> Result<(), Error
         let _ = fs::remove_file(&temp);
         return Err(err.into());
     }
+    sync_dir(dir)
+}
+
+/// Makes a rename in `dir` durable. POSIX needs the folder synced; on Windows NTFS journals the
+/// rename itself and a folder cannot be opened as a file without extra flags, so there is nothing to do.
+pub(crate) fn sync_dir(dir: &Path) -> Result<(), Error> {
+    #[cfg(unix)]
+    fs::File::open(dir)?.sync_all()?;
+    #[cfg(not(unix))]
+    let _ = dir;
     Ok(())
 }

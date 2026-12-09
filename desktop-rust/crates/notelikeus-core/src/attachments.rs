@@ -301,7 +301,11 @@ impl Blobs {
         let sealed = crypto::seal(&self.key, &self.aad(id), bytes)?;
         let seq = BLOB_TEMP_SEQ.fetch_add(1, Ordering::Relaxed);
         let temp = parent.join(format!("{id}.{}.{seq}.tmp", std::process::id()));
-        if let Err(err) = fs::File::create(&temp).and_then(|mut f| f.write_all(&sealed)) {
+        // A pending image is the only copy until it uploads: on disk before the rename publishes it.
+        if let Err(err) = fs::File::create(&temp).and_then(|mut f| {
+            f.write_all(&sealed)?;
+            f.sync_all()
+        }) {
             let _ = fs::remove_file(&temp);
             return Err(err.into());
         }
@@ -309,7 +313,7 @@ impl Blobs {
             let _ = fs::remove_file(&temp);
             return Err(err.into());
         }
-        Ok(())
+        crate::store::sync_dir(parent)
     }
 
     fn read(&self, id: &str, cached: bool) -> Result<Option<Vec<u8>>, Error> {

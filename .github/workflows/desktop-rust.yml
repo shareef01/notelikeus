@@ -82,6 +82,26 @@ jobs:
       - name: Test
         run: cargo test --workspace --all-features --locked
 
+  # RustSec advisories for Cargo.lock (NLK-A12): no other check covered the Rust dependencies, and
+  # serde_json 1.0.154 shipped with three open advisories. Fails on a vulnerability; unmaintained and
+  # yanked crates are reported as warnings.
+  audit:
+    name: Rust dependency advisories
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: desktop-rust
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install cargo-audit
+        run: cargo install cargo-audit --locked --version 0.23.0
+
+      - name: Audit Cargo.lock
+        run: cargo audit
+
   # The Rust client against a real local Supabase stack (Auth, PostgREST, RLS, the revision-checked
   # RPCs from supabase/migrations): two devices converging, account isolation, token refresh and the
   # emailed-code sign-in. NLK_REQUIRE_LIVE=1 turns every "skipped" into a failure, so this job cannot
@@ -274,6 +294,9 @@ jobs:
     # The only job in this workflow with write access, and the only one that publishes anything.
     permissions:
       contents: write
+      # Build-provenance attestation of the published package (NLK-A04).
+      id-token: write
+      attestations: write
     # Dispatch inputs reach the scripts only as environment variables, never pasted into a script
     # as an expression (AUD-012).
     env:
@@ -356,6 +379,9 @@ jobs:
       # The installed app has no environment variables and no local.properties, so the hosted backend
       # is compiled in (option_env! in SyncConfig::from_env). Refuse to build without it rather than
       # ship a package whose sign-in and sync are off. The same secrets the MSI and Pages builds use.
+      # Authenticode signing turns on when WINDOWS_SIGNING_PFX_BASE64 and WINDOWS_SIGNING_PFX_PASSWORD
+      # exist (NLK-A04); the repository variable REQUIRE_WINDOWS_SIGNING=true makes them mandatory.
+      # The certificate is written to the runner's temp folder only for the build and removed after.
       - name: Build the package
         shell: pwsh
         env:
@@ -363,11 +389,24 @@ jobs:
           NLK_SUPABASE_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
           NLK_ATTACHMENTS_URL: ${{ secrets.VITE_ATTACHMENTS_WORKER_URL }}
           NLK_CAPTCHA_PAGE_URL: ${{ secrets.NOTELIKEUS_CAPTCHA_PAGE_URL }}
+          SIGNING_PFX_BASE64: ${{ secrets.WINDOWS_SIGNING_PFX_BASE64 }}
+          NLK_SIGN_PFX_PASSWORD: ${{ secrets.WINDOWS_SIGNING_PFX_PASSWORD }}
+          NLK_REQUIRE_SIGNING: ${{ vars.REQUIRE_WINDOWS_SIGNING == 'true' && '1' || '0' }}
         run: |
           $missing = @('NLK_SUPABASE_URL', 'NLK_SUPABASE_KEY', 'NLK_ATTACHMENTS_URL', 'NLK_CAPTCHA_PAGE_URL') |
             Where-Object { [string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($_)) }
           if ($missing) { throw "Missing release backend configuration: $($missing -join ', ')" }
-          ./desktop-rust/packaging/native/package.ps1
+          $pfx = $null
+          if (-not [string]::IsNullOrWhiteSpace($env:SIGNING_PFX_BASE64)) {
+            $pfx = Join-Path $env:RUNNER_TEMP "signing-$([guid]::NewGuid().ToString('N')).pfx"
+            [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:SIGNING_PFX_BASE64))
+            $env:NLK_SIGN_PFX_PATH = $pfx
+          }
+          try {
+            ./desktop-rust/packaging/native/package.ps1
+          } finally {
+            if ($pfx) { Remove-Item -LiteralPath $pfx -Force -ErrorAction SilentlyContinue }
+          }
 
       # Before anything is published: install the package as a user would, start the installed copy
       # against a throwaway data folder, and confirm it stays up and seals its storage.
@@ -399,6 +438,14 @@ jobs:
           path: |
             desktop-rust/target/native-packages/NotelikeusRust-*.zip
             desktop-rust/target/native-packages/NotelikeusRust-*.zip.sha256
+            desktop-rust/target/native-packages/NotelikeusRust-*.zip.cdx.json
+
+      # Signed SLSA provenance tying the zip to this workflow run and commit. Verify a download with
+      # `gh attestation verify NotelikeusRust-<v>-<target>.zip --repo shareef01/notelikeus`.
+      - name: Attest the package's build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: desktop-rust/target/native-packages/NotelikeusRust-*.zip
 
       # Only after the package has been built AND smoke-tested. The release must already exist; an
       # asset of the same name is a hard stop unless replace_existing_asset was set explicitly.
@@ -411,7 +458,7 @@ jobs:
           gh release view $tag *> $null
           if ($LASTEXITCODE -ne 0) { throw "Release $tag does not exist; nothing was attached." }
           $zip = (Get-ChildItem desktop-rust/target/native-packages/NotelikeusRust-*.zip | Select-Object -First 1).FullName
-          $files = @($zip, "$zip.sha256")
+          $files = @($zip, "$zip.sha256", "$zip.cdx.json")
           $existing = gh release view $tag --json assets --jq '.assets[].name'
           $clash = $files | ForEach-Object { [System.IO.Path]::GetFileName($_) } | Where-Object { $existing -contains $_ }
           if ($clash) {
