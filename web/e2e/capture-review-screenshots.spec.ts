@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { selectNote } from './helpers/selectNote';
 import { mkdirSync } from 'node:fs';
 import { leaveEditor, openNewNote, typeNewNoteTitle } from './helpers/newNote';
 
@@ -105,8 +106,7 @@ test('capture complete visual verification screenshots', async ({ page }) => {
   await page.waitForTimeout(300);
 
   // 8. Multi-selection Mode
-  const firstCheckbox = page.locator('article[data-note-id] button[role="checkbox"]').first();
-  await firstCheckbox.click();
+  await selectNote(page, 'Select');
   await page.waitForTimeout(300);
   await page.screenshot({ path: join(outputDir, '07-desktop-multi-selection-1440x900.png') });
   await page.getByRole('button', { name: 'Clear selection' }).click();

@@ -1,5 +1,6 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { createNoteWithTitle } from './helpers/newNote';
+import { selectNote } from './helpers/selectNote';
 
 /**
  * The irreversible path: permanent deletion.
@@ -25,8 +26,7 @@ async function guestWithTrashedNotes(context: BrowserContext, titles: string[]):
   for (const title of titles) await createNoteWithTitle(page, title);
 
   for (const title of titles) {
-    await page.getByRole('checkbox', { name: title, exact: false }).first().click({ force: true });
-    await page.waitForTimeout(700);
+    await selectNote(page, title);
     await page.getByRole('button', { name: 'Move to trash', exact: true }).first().click();
     await page.waitForTimeout(1_400);
     const clear = page.getByRole('button', { name: 'Clear selection', exact: true });

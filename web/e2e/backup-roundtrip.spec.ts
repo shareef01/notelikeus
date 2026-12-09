@@ -1,5 +1,6 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import fs from 'node:fs';
+import { selectNote } from './helpers/selectNote';
 
 /**
  * Backup round trip, both formats.
@@ -33,8 +34,7 @@ async function guestWithPinnedNote(context: BrowserContext): Promise<Page> {
   else await page.keyboard.press('Escape');
   await page.waitForTimeout(1_300);
 
-  await page.getByRole('checkbox', { name: 'BACKUP note', exact: false }).first().click({ force: true });
-  await page.waitForTimeout(700);
+  await selectNote(page, 'BACKUP note');
   await page.getByRole('button', { name: 'Pin', exact: true }).first().click();
   await page.waitForTimeout(1_200);
   const clear = page.getByRole('button', { name: 'Clear selection', exact: true });

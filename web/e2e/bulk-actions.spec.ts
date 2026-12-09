@@ -1,5 +1,6 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { createNoteWithTitle } from './helpers/newNote';
+import { selectNote } from './helpers/selectNote';
 
 /**
  * Journey I — bulk actions.
@@ -31,10 +32,7 @@ const cardTitles = (page: Page): Promise<string[]> =>
       .filter((t) => /BULK|KEEP/.test(t)),
   );
 
-const select = async (page: Page, fragment: string) => {
-  await page.getByRole('checkbox', { name: fragment, exact: false }).first().click({ force: true });
-  await page.waitForTimeout(700);
-};
+const select = (page: Page, fragment: string) => selectNote(page, fragment);
 
 const selectedCount = (page: Page): Promise<string | null> =>
   page.evaluate(() => (document.body.innerText.match(/(\d+)\s*selected/i) || [null])[0]);
