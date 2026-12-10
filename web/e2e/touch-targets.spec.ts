@@ -107,8 +107,11 @@ test('the editor options sheet is measured too — it holds the reminder flow', 
     for (const el of document.querySelectorAll('button, input')) {
       const name = (el.textContent || el.getAttribute('aria-label') || '').trim();
       if (!want.has(name) && el.getAttribute('aria-label') !== 'Reminder date and time') continue;
-      const after = getComputedStyle(el, '::after');
-      out.push({ name, target: Number.parseFloat(after.height) || 0 });
+      // Buttons are enlarged by an ::after box; an input draws none, so its own box is the target.
+      const target = el instanceof HTMLInputElement
+        ? el.getBoundingClientRect().height
+        : Number.parseFloat(getComputedStyle(el, '::after').height) || 0;
+      out.push({ name, target });
     }
     return out;
   });

@@ -2,6 +2,9 @@ import { expect, test, type Page } from '@playwright/test';
 import type { Note } from '../src/types/note';
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+// Native touch scrolling is driven through CDP, which only Chromium has. Decided before the page
+// is created, because Firefox refuses `isMobile`.
+test.skip(({ browserName }) => browserName !== 'chromium', 'touch scrolling needs CDP');
 
 async function swipeUp(page: Page, x: number, y: number, distance = 220) {
   const cdp = await page.context().newCDPSession(page);

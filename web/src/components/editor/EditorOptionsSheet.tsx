@@ -170,7 +170,8 @@ export function EditorOptionsSheet({
             value={formatReminderInputValue(reminderTimestamp)}
             onChange={(event) => handleReminderInput(event.target.value)}
             aria-label="Reminder date and time"
-            className={`tap-target tap-target-y mt-4 w-full rounded-note border border-brand-outline bg-true-surface-variant px-3 py-2 text-sm ${INPUT_FOCUS}`}
+            // An <input> draws no ::after, so the tap-target helpers cannot enlarge it: the box itself is 44px.
+            className={`mt-4 min-h-11 w-full rounded-note border border-brand-outline bg-true-surface-variant px-3 py-2 text-sm ${INPUT_FOCUS}`}
           />
           {reminderTimestamp != null ? (
             <button

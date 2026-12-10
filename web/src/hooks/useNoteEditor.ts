@@ -558,6 +558,14 @@ export function useNoteEditor(noteId: string | 'new' | null) {
         useToastStore.getState().show('Choose a future date and time', 'error');
         return;
       }
+      // Safari in an ordinary iPhone or iPad tab has no notifications at all, so there is no site
+      // setting to point to; the app gets them once it is added to the Home Screen.
+      if (!('Notification' in window)) {
+        useToastStore
+          .getState()
+          .show('This browser can’t show reminders. On iPhone or iPad, add Notelikeus to your Home Screen first.', 'error');
+        return;
+      }
       const granted = await requestNotificationPermission();
       if (!granted) {
         // Says where the switch is: once denied, the browser never asks again, so a bare
