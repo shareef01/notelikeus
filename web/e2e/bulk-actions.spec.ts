@@ -1,6 +1,7 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { createNoteWithTitle } from './helpers/newNote';
 import { selectNote } from './helpers/selectNote';
+import { phoneContext } from './helpers/phoneContext';
 
 /**
  * Journey I — bulk actions.
@@ -38,7 +39,7 @@ const selectedCount = (page: Page): Promise<string | null> =>
   page.evaluate(() => (document.body.innerText.match(/(\d+)\s*selected/i) || [null])[0]);
 
 const newTouch = (browser: import('@playwright/test').Browser) =>
-  browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  phoneContext(browser);
 
 test('the selection bar counts what is selected, and the toggle names its own state', async ({ browser }) => {
   const context = await newTouch(browser);

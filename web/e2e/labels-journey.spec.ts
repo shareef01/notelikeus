@@ -1,5 +1,6 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { createNoteWithTitle } from './helpers/newNote';
+import { phoneContext } from './helpers/phoneContext';
 
 /**
  * Journey G — labels: create, filter, and the consequence of deleting.
@@ -57,7 +58,7 @@ const closeLabels = async (page: Page) => {
 };
 
 const newGuest = (browser: import('@playwright/test').Browser) =>
-  browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  phoneContext(browser);
 
 test('a label created before any note uses it is filterable straight away', async ({ browser }) => {
   const context = await newGuest(browser);

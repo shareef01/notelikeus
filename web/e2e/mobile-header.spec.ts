@@ -15,7 +15,8 @@ test('the filter rows scroll away on a phone while search stays pinned', async (
     createEmptyNote({ id: `scroll-${index}`, localId: index + 1, title: `Note ${index + 1}`, content: 'Body text.', position: index })));
   const filters = page.getByRole('group', { name: 'Filters' });
   await expect(filters).toBeInViewport();
-  await page.mouse.wheel(0, 600);
+  // A page scroll rather than the mouse wheel, which mobile WebKit does not have.
+  await page.evaluate(() => window.scrollBy(0, 600));
   await expect(page.locator('[data-note-id="scroll-0"]')).not.toBeInViewport();
   await expect(page.getByRole('searchbox').or(page.getByRole('textbox', { name: /search/i })).first()).toBeInViewport();
   await expect(filters).not.toBeInViewport();

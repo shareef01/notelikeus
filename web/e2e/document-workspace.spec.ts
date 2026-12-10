@@ -37,7 +37,7 @@ test('settings is a reloadable destination with Back, Forward and persistent pre
   await expect(settings).toHaveCount(0);
 });
 
-test('an image opens fitted, zooms and pans, and returns to the note', async ({ page }, info) => {
+test('an image opens fitted, zooms and pans, and returns to the note', async ({ page, browserName }, info) => {
   await openNewNote(page);
   await typeNewNoteTitle(page, 'A field journal');
   const body = page.getByRole('textbox', { name: 'Note body' });
@@ -85,7 +85,8 @@ test('an image opens fitted, zooms and pans, and returns to the note', async ({ 
   const bounds = (await canvas.boundingBox())!;
   const x = Math.round(bounds.x + bounds.width / 2);
   const y = Math.round(bounds.y + bounds.height / 2);
-  if (info.project.name === 'mobile-chrome') {
+  // Phone projects are named `mobile-*`; real touch events need CDP, which only Chromium has.
+  if (info.project.name.startsWith('mobile-') && browserName === 'chromium') {
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - 105 }] });
@@ -98,6 +99,9 @@ test('an image opens fitted, zooms and pans, and returns to the note', async ({ 
     await page.mouse.up();
   }
   await expect.poll(() => canvas.evaluate((element) => element.scrollTop)).toBeGreaterThan(midScroll + 30);
+  // The click that ends a drag must not reach the note behind the modal (React bubbles it out of the
+  // portal to the editor, which focused its body).
+  expect(await viewer.evaluate((dialog) => dialog.contains(document.activeElement)), 'focus stays in the viewer').toBe(true);
 
   await canvas.focus();
   const panned = await canvas.evaluate((element) => element.scrollTop);
@@ -131,7 +135,7 @@ test('an image opens fitted, zooms and pans, and returns to the note', async ({ 
 });
 
 test('switching editor layout keeps an unsaved draft in the same editor', async ({ page }, info) => {
-  test.skip(info.project.name === 'mobile-chrome');
+  test.skip(info.project.name.startsWith('mobile-'), 'layouts are a desktop control');
   await openNewNote(page);
   await typeNewNoteTitle(page, 'Draft in progress');
   const body = page.getByRole('textbox', { name: 'Note body' });

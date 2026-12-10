@@ -147,8 +147,11 @@ test.describe('Scalability & Progressive Grid Validation', () => {
     console.log(`[2,000 List Return to Top] Cards: ${await cards.count()}`);
   });
 
-  test('large mobile List lets a touch drag cross sections without swiping the card', async ({ page }, testInfo) => {
-    test.skip(testInfo.project.name !== 'mobile-chrome', 'Exercises touch on a narrow viewport');
+  test('large mobile List lets a touch drag cross sections without swiping the card', async ({ page, browserName }, testInfo) => {
+    test.skip(
+      !(testInfo.project.name.startsWith('mobile-') && browserName === 'chromium'),
+      'Exercises touch through CDP on a narrow Chromium viewport',
+    );
     await enterGuestWithNotes(page, 2_000);
     await page.getByRole('radio', { name: 'List — one column', exact: true }).click();
     await page.setViewportSize({ width: 390, height: 844 });

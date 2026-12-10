@@ -4,7 +4,7 @@ import { createEmptyNote } from '../src/types/note';
 // On desktop the sort menu opened as a modal in the middle of the screen, behind a full-page blur,
 // far from the Sort button that opened it. From tablet width up it now drops down from that button.
 test('the sort menu opens under its button on desktop, without blurring the page', async ({ page }, info) => {
-  test.skip(info.project.use.isMobile === true, 'phones keep the bottom sheet');
+  test.skip(info.project.name.startsWith('mobile-'), 'phones keep the bottom sheet');
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/');
   await page.getByRole('button', { name: 'Continue without an account' }).click();

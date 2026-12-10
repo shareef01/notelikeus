@@ -1,4 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { phoneContext } from './helpers/phoneContext';
 
 /**
  * Attaching an image on a touch device.
@@ -31,7 +32,7 @@ const PNG = Buffer.from(
 );
 
 const newTouch = (browser: import('@playwright/test').Browser) =>
-  browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  phoneContext(browser);
 
 test('a touch user can see and use the attach control', async ({ browser }) => {
   const context = await newTouch(browser);

@@ -24,6 +24,19 @@ export default defineConfig({
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
     { name: 'mobile-chrome', use: { ...devices['Pixel 5'] } },
+    // Safari's engine: iOS home-screen installs and macOS Safari run WebKit.
+    { name: 'webkit', use: { ...devices['Desktop Safari'] } },
+    { name: 'mobile-safari', use: { ...devices['iPhone 13'] } },
+    { name: 'firefox', use: { ...devices['Desktop Firefox'] } },
+    // Playwright's Firefox has no `isMobile`, so this is Gecko at a phone viewport with touch: it
+    // covers layout and touch input, not Firefox for Android's user agent or viewport-meta handling.
+    {
+      name: 'mobile-firefox',
+      use: { browserName: 'firefox', viewport: devices['Pixel 5'].viewport, hasTouch: true },
+    },
+    // Branded Microsoft Edge (Blink, like chromium), installed by `playwright install msedge`.
+    { name: 'edge', use: { ...devices['Desktop Edge'], channel: 'msedge' } },
+    { name: 'mobile-edge', use: { ...devices['Pixel 5'], channel: 'msedge' } },
   ],
   webServer: {
     command: 'npm run preview -- --outDir dist-e2e --port 4173 --host 127.0.0.1',
