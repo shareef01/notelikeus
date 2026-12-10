@@ -17,13 +17,14 @@ the reference for their areas:
 The brief asked for eleven separate documents. Most of them already exist as canonical files
 (table above), so this pass adds one report and one checkpoint instead of copies that would drift.
 
-No production data, accounts, databases or deployments were touched. Nothing was pushed or
-committed.
+No production data, accounts, databases or deployments were touched. The work is on the
+`audit/2026-12-09` branch (pull request 592); nothing was merged or deployed.
 
 **Environment limits.** Windows 11 Pro, Rust stable MSVC, Node 24.16. In the first pass Docker's
 daemon was not running; the second pass (§2b) started it and ran pgTAP, the live Rust tests and the
-chromium Playwright project against a local stack. The account-deletion e2e (it needs the Worker and
-local R2) and the webkit Playwright project were not run here. Gradle was not run (the loopback limit recorded in `REMAINING_WORK.md` §3). No device,
+chromium Playwright project against a local stack. A third pass (§2c) ran the account-deletion e2e
+(Worker and local R2) and the WebKit, Firefox and mobile projects. Microsoft Edge is not installed here,
+so the two Edge projects run first in CI. Gradle was not run (the loopback limit recorded in `REMAINING_WORK.md` §3). No device,
 emulator or signing certificate was used.
 
 ---
@@ -47,6 +48,13 @@ emulator or signing certificate was used.
 | NLK-A13 | Open Dependabot alert #29, Guava `GHSA-xxph-c9ww-hj94` (high), manifest `settings.gradle.kts` | Low | **Open; owner triage.** On the Gradle settings/plugin classpath, like the build-classpath alerts dismissed on 2026-10-31. Not changed: Gradle cannot run on this machine to prove a bump. |
 | NLK-A14 | Sync tests were all hand-picked histories | Low | **New; randomized test added.** §2b. |
 | NLK-A15 | Search placeholder cut mid-word at 320 px | Low | **New; fixed.** §2b. |
+| NLK-A16 | Safari: closing a dialog opened by a click left focus on `<body>` or a container | Medium | **New; fixed.** §2c. |
+| NLK-A17 | Safari: image viewer zoom, reset and pan keys stopped after any click in it | Low | **New; fixed.** §2c. |
+| NLK-A18 | All browsers: ending a drag in the image viewer focused the note body behind the modal | Medium | **New; fixed.** §2c. |
+| NLK-A19 | Safari: the reading position jumped when notes were added, pinned or removed above it | Medium | **New; fixed.** §2c. |
+| NLK-A20 | All browsers: the reminder date field never got its 44 px touch target | Low | **New; fixed.** §2c. |
+| NLK-A21 | iPhone Safari tab: reminders blamed a site setting that does not exist | Low | **New; fixed.** §2c. |
+| NLK-A22 | Firefox: a push left pending by a dropped connection blocked every later sync ("Syncing…" for good) | Medium | **New; fixed.** §2c. |
 
 ---
 
@@ -201,6 +209,84 @@ scroll sideways. Low. Not reviewed: Android and the Windows window (no device or
 
 ---
 
+## 2c. Third pass: account deletion, and the e2e suite on every engine
+
+**Account-deletion e2e** (`scripts/ops/account-deletion-e2e.mjs`, local Supabase, `wrangler dev
+--test-scheduled`, local R2): all 36 checks pass. Two harness defects kept it from running on Windows,
+neither a product issue: `npx` is `npx.cmd`, which `spawnSync` starts only through a shell; and the
+synchronous wrangler calls blocked the event loop for about 15 s, so fetch reused a keep-alive socket
+the Worker had closed and the DELETE failed with ECONNRESET (reproduced alone: a fetch, a 15 s
+`spawnSync`, another fetch). The helper is now asynchronous.
+
+**Browser matrix.** CI ran `chromium` and `mobile-chrome` only. `playwright.config.ts` and
+`web.yml` now have eight projects: `chromium`, `mobile-chrome`, `webkit` (Desktop Safari),
+`mobile-safari` (iPhone 13), `firefox`, `mobile-firefox`, `edge`, `mobile-edge`. Each is split into two
+shards, so 16 jobs instead of 4. The WebKit and Firefox builds were downloaded here with the owner's
+approval. Limits worth knowing: Playwright's Firefox has no `isMobile`, so `mobile-firefox` is Gecko at
+a phone viewport with touch, not Firefox for Android; Edge is Blink like `chromium`; Samsung Internet
+cannot be driven by Playwright at all and was not added.
+
+The first WebKit run failed 18 tests. Six were app defects:
+
+- **NLK-A16.** Safari does not focus a clicked button; it focuses the nearest focusable ancestor or
+  `<body>`. `useFocusTrap` and the settings route remembered `document.activeElement`, so closing the
+  reminder picker, the options sheet, the sort menu or settings left keyboard and screen-reader users
+  at the top of the page. `focusOrigin()` now prefers the control just pressed when the browser focused
+  it or something containing it; a key press clears that, so surfaces opened from the keyboard keep
+  real focus. Two unit tests, the first failing before the fix.
+- **NLK-A17.** For the same reason a click in the image viewer sent focus to `<body>`, out of reach of
+  the dialog's key handler. The dialog takes focus (`tabIndex={-1}`), and the canvas pans by the arrow
+  keys itself: after a mouse drag WebKit stopped scrolling it with them.
+- **NLK-A18.** React bubbles events out of portals: the click that ends a drag in the viewer reached
+  the editor's "click empty space to focus the body" handler, which focused the note behind the modal.
+  Failed on Chromium too. The handler now ignores clicks outside its own DOM.
+- **NLK-A19.** The grid relied on CSS scroll anchoring, which Safari does not ship. It now keeps the
+  first visible card in place itself after each change to the list; where the browser already
+  anchored, the card has not moved and nothing is corrected (Chromium passes unchanged).
+- **NLK-A20.** The reminder field's 44 px target came from an `::after` box, which `<input>` never
+  draws; Chromium passed only because `getComputedStyle` reports undrawn pseudo-elements. The field is
+  now `min-h-11` itself, and the test measures its box.
+- **NLK-A21.** Safari in an ordinary iPhone tab has no Notification API. Setting a reminder said
+  "Notifications are blocked for this site. Allow them in your browser's site settings", a setting
+  that does not exist there. It now says to add Notelikeus to the Home Screen. New e2e test, failing
+  before the fix.
+
+The other failures were test defects, fixed in the tests: CDP touch in Chromium-only specs now skips
+elsewhere; WebKit reports colours as `oklab()`, now converted through a canvas; the body placeholder
+check measured `::placeholder` on a contenteditable `div`, which means nothing (Chromium returned the
+text colour, so the hint's contrast was never actually checked) and now measures the hint's `::before`;
+two specs injected notes before guest start-up finished reading IndexedDB; the save-failure spec could
+lose a race with the 1 s autosave; `mouse.wheel` does not exist in mobile WebKit; specs that named
+`mobile-chrome` as "the phone" now match any `mobile-*` project; and a shared `phoneContext` helper
+leaves out `isMobile` on Firefox.
+
+Firefox and mobile Firefox then failed two tests each:
+
+- **NLK-A22.** After an edit made offline, the editor never left "Syncing…". The push sent while
+  offline stayed pending in Firefox (Chromium fails it at once), and pushes run one after another, so
+  every later push, including the one the `online` event starts, waited behind it. A real connection
+  that drops mid-request can hang the same way. The Supabase client's fetch (`offlineAwareFetch`) now
+  fails a request at once while the browser reports no connection and fails those still waiting when
+  it loses one; the lost-reply case was already handled (`pendingPushes.ts`: a retry finding its own
+  words in the cloud makes no copy). Three unit tests; the e2e test that found it passes on Firefox,
+  mobile Firefox, Chromium and both WebKit projects.
+- Test-only: headless Firefox never settles `Notification.requestPermission()` (still pending after
+  5 s; a real user's answer settles it), so the one unstubbed-permission test skips there; and in
+  mobile Firefox a keystroke could land after text inserted next, fixed by waiting between the two.
+
+Re-running the reminders spec on WebKit found a defect of this pass: a test skipped for a missing
+Notification API left its browser context open, and the leaked contexts slowed later tests into
+timeouts. The context is now closed before the skip (the spec ran in 2.1 min instead of 4.9). WebKit
+on this machine still stretches the spec's fixed waits (a 1.2 s wait measured 2.5 to 4.7 s), so it is
+marked slow there, with every assertion unchanged.
+
+**Results here, final build:** chromium 195 passed; mobile-chrome 182; webkit 174 and mobile-safari
+171 before the last fixes, then every failing spec re-run and passing; firefox 175 and mobile-firefox
+171 before their fixes, likewise. The isolated UI-surfaces spec passes on the four new local projects
+(12 each). `edge` and `mobile-edge` have not run anywhere yet.
+
+---
+
 ## 3. Store save latency (NLK-A09)
 
 `cargo test -p notelikeus-core --release --test store -- --ignored --nocapture save_latency`, this
@@ -243,6 +329,10 @@ here: no user library near that size is known, and the change is a storage-forma
 | `NLK_REQUIRE_LIVE=1 cargo test -p notelikeus-core --features http --test live_supabase` | 6 passed against the stack (two devices converging, account isolation, refresh, emailed code) |
 | `cargo test -p notelikeus-core --test sync_scenarios` | 15 passed, including 400 random histories; the negative control fails only the new test |
 | `VITE_SUPABASE_URL=http://127.0.0.1:56326 npm run test:e2e -- --project=chromium` | 194 passed, 4 skipped (9.4 min). Built before the `TopBar.tsx` class change; that change was checked in the browser at 320 px and by `npm run typecheck`, `npm run lint` and the layout unit tests (49 passed) |
+| `node scripts/ops/account-deletion-e2e.mjs` (local stack, `wrangler dev --test-scheduled`, local R2) | 36 checks passed, after the Windows fixes in §2c |
+| `npx playwright test --project=<p>` for chromium, mobile-chrome, webkit, mobile-safari, firefox, mobile-firefox | chromium 195 passed / 0 failed; mobile-chrome 182 / 0; webkit 174 / 1 and mobile-safari 171 / 2 (fixed, re-run passing); firefox 175 / 2 and mobile-firefox 171 / 2 (fixed, re-run passing) |
+| `npx playwright test -c playwright.surfaces.config.ts` on webkit, mobile-safari, firefox, mobile-firefox | 48 passed |
+| `npm test` (web, Vitest) after §2c | 200 files, 1,598 tests passed; typecheck and lint clean (29 existing warnings) |
 | `cargo audit` before / after the `serde_json` update | 3 vulnerabilities / 0 vulnerabilities, 11 warnings |
 | `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo test --workspace --locked` after the update | clean; 173 passed, 0 failed, 4 ignored |
 | `packaging/native/package.ps1` (full LTO release build, no certificate) | built `NotelikeusRust-2.9.0-x86_64-pc-windows-msvc.zip`; `sbom.cdx.json` is in the zip and beside it, CycloneDX 1.5, 353 components; README says "not code-signed". Needed `RUSTC_WRAPPER=` for this process: the user-level `sccache` wrapper fails on this crate with "filename or extension is too long" (os error 206), unrelated to this change |

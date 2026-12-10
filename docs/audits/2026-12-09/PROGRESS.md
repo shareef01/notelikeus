@@ -26,6 +26,7 @@ Resume from here rather than restarting. Findings and evidence are in [`REPORT.m
 | A01, A05, A06, A07, A08, A10 | Re-checked; verdicts in `REPORT.md` §1 |
 | Second pass (§2b): database catalog audit, 400-seed randomized sync test with a negative control, contract coverage, UI screenshots and the 320 px placeholder fix | Done |
 | pgTAP (520), live Rust (6), chromium e2e (194) against a local stack | Passed |
+| Third pass (§2c): account-deletion e2e (36 checks), e2e on WebKit, mobile Safari, Firefox and mobile Firefox; A16 to A22 fixed; CI matrix 2 → 8 projects | Done |
 | Baseline: Rust fmt/clippy/tests, web typecheck/lint/Vitest/build, Worker typecheck/lint/tests, ops script tests | Run; results in `REPORT.md` §4 |
 
 ## Not done (next actions, in order)
@@ -33,9 +34,8 @@ Resume from here rather than restarting. Findings and evidence are in [`REPORT.m
 1. **Signing with a real certificate** (owner): add `WINDOWS_SIGNING_PFX_BASE64`,
    `WINDOWS_SIGNING_PFX_PASSWORD`, then set the repository variable `REQUIRE_WINDOWS_SIGNING=true`.
    The first signed release is the first run of that branch.
-2. **Not run yet even with Docker:** the account-deletion e2e (needs the Worker and local R2) and the
-   webkit Playwright project. Windows reserves TCP 54292–54491 on this machine, so the stack needs the
-   ports moved (see `REPORT.md` §2b) or `net stop winnat` / `net start winnat` as administrator.
+2. **Edge projects** (`edge`, `mobile-edge`): Microsoft Edge is not installed here, so their first run
+   is CI on pull request 592. Fix whatever it reports there.
 3. **Triage Dependabot alert #29** (Guava, Gradle classpath; NLK-A13).
 4. **Not reached:** the Android lifecycle matrix (§9 of the brief; needs Gradle and a device) and a
    visual pass of the Windows and Android apps (§10). The 2026-12-04 UI pass is the latest for them.
