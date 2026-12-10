@@ -158,9 +158,14 @@ test('a guest image follows its paragraph through edits, reload and removal from
   await typeNewNoteTitle(page, title);
   const body = page.getByRole('textbox', { name: 'Note body' });
   await body.pressSequentially('First');
+  // Keystrokes and insertText are different input paths; in Gecko the last key could land after
+  // the inserted text ("Firs 🧭" / "Secondt"), so each step waits for the one before.
+  await expect(body).toHaveText('First');
   await page.keyboard.insertText(' 🧭');
+  await expect(body).toHaveText('First 🧭');
   await page.keyboard.press('Enter');
   await page.keyboard.insertText('Second');
+  await expect(body.locator(':scope > p')).toHaveText(['First 🧭', 'Second']);
   const png = await page.evaluate(() => {
     const canvas = document.createElement('canvas');
     const context = canvas.getContext('2d')!;

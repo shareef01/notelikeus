@@ -32,6 +32,10 @@ import { phoneContext } from './helpers/phoneContext';
  *   asleep. The app tells users as much: "Web reminders are best-effort. They can be delayed or missed if
  *   the browser is fully closed or inactive."
  */
+// These tests chain about 13 s of fixed waits; WebKit stretched them (a 1.2 s wait measured 2.5 to
+// 4.7 s, a click 9.4 s) past 60 s with every assertion passing.
+test.slow(({ browserName }) => browserName === 'webkit', 'WebKit runs the fixed waits slowly');
+
 const GRANT_NOTIFICATIONS = () => {
   // Replaces the API headless Chromium cannot supply, and nothing else.
   Object.defineProperty(Notification, 'permission', { configurable: true, get: () => 'granted' });
@@ -50,7 +54,11 @@ async function editorWithNote(context: BrowserContext, stub: boolean): Promise<P
   await page.waitForTimeout(1_200);
   // Safari in an ordinary iPhone tab has no Notification API, so no reminder can be set there; the
   // test below covers what the user is told instead.
-  if (stub) test.skip(!(await page.evaluate(() => 'Notification' in window)), 'no Notification API in this browser');
+  // Closed first: a skip throws, and the context would outlive the test and slow the ones after it.
+  if (stub && !(await page.evaluate(() => 'Notification' in window))) {
+    await context.close();
+    test.skip(true, 'no Notification API in this browser');
+  }
   return page;
 }
 
@@ -184,7 +192,10 @@ test('a reminder survives a reload the way guest notes do', async ({ browser }) 
   await context.close();
 });
 
-test('unstubbed, the app refuses without permission and says why', async ({ browser }) => {
+test('unstubbed, the app refuses without permission and says why', async ({ browser, browserName }) => {
+  // Headless Firefox holds requestPermission() open for a prompt nobody can answer (measured: still
+  // pending after 5 s); a real user's answer settles it. Chromium and WebKit answer at once.
+  test.skip(browserName === 'firefox', 'headless Firefox never answers the permission prompt');
   // No stub here: this is the real browser state, and the check the stub must not be hiding.
   const context = await touch(browser);
   const page = await editorWithNote(context, false);
