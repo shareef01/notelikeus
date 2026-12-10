@@ -4,7 +4,8 @@ Resume from here rather than restarting. Findings and evidence are in [`REPORT.m
 
 ## State
 
-- Branch `audit/2026-12-09` from `main` at `35e82ac3`, open as PR #592.
+- First pass: branch `audit/2026-12-09`, squash-merged as PR #592 (`02e89bec`). Second and third passes:
+  `audit/2026-12-09-followup`, from `main` after that merge.
 - Changed files:
   - `desktop-rust/crates/notelikeus-core/src/store.rs` (sync to disk, authenticate before rotation, quarantine or fail)
   - `desktop-rust/crates/notelikeus-core/src/attachments.rs` (blob writes synced)
@@ -35,7 +36,7 @@ Resume from here rather than restarting. Findings and evidence are in [`REPORT.m
    `WINDOWS_SIGNING_PFX_PASSWORD`, then set the repository variable `REQUIRE_WINDOWS_SIGNING=true`.
    The first signed release is the first run of that branch.
 2. **Edge projects** (`edge`, `mobile-edge`): Microsoft Edge is not installed here, so their first run
-   is CI on pull request 592. Fix whatever it reports there.
+   is CI on the follow-up pull request. Fix whatever it reports there.
 3. **Triage Dependabot alert #29** (Guava, Gradle classpath; NLK-A13).
 4. **Not reached:** the Android lifecycle matrix (§9 of the brief; needs Gradle and a device) and a
    visual pass of the Windows and Android apps (§10). The 2026-12-04 UI pass is the latest for them.

@@ -18,7 +18,8 @@ The brief asked for eleven separate documents. Most of them already exist as can
 (table above), so this pass adds one report and one checkpoint instead of copies that would drift.
 
 No production data, accounts, databases or deployments were touched. The work is on the
-`audit/2026-12-09` branch (pull request 592); nothing was merged or deployed.
+first pass was squash-merged as pull request 592; the second and third passes are on
+`audit/2026-12-09-followup`, not merged. Nothing was deployed.
 
 **Environment limits.** Windows 11 Pro, Rust stable MSVC, Node 24.16. In the first pass Docker's
 daemon was not running; the second pass (§2b) started it and ran pgTAP, the live Rust tests and the
