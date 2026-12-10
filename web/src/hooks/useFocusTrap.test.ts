@@ -213,4 +213,54 @@ describe('useFocusTrap', () => {
     });
     container.remove();
   });
+
+  // Safari does not focus a button that is clicked, so the trigger is not document.activeElement.
+  it('gives focus back to a pressed trigger that the browser did not focus', () => {
+    const trigger = document.createElement('button');
+    trigger.textContent = 'More options';
+    document.body.appendChild(trigger);
+    (document.activeElement as HTMLElement | null)?.blur();
+    trigger.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    expect(document.activeElement).toBe(document.body);
+
+    const unmount = mountTrap(true, vi.fn());
+    unmount();
+
+    expect(document.activeElement).toBe(trigger);
+    trigger.remove();
+  });
+
+  // Safari instead focuses the nearest focusable ancestor, such as a toolbar with tabIndex=-1.
+  it('gives focus back to the pressed trigger, not the container the browser focused instead', () => {
+    const toolbar = document.createElement('div');
+    toolbar.tabIndex = -1;
+    const trigger = document.createElement('button');
+    toolbar.appendChild(trigger);
+    document.body.appendChild(toolbar);
+    trigger.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    toolbar.focus();
+
+    const unmount = mountTrap(true, vi.fn());
+    unmount();
+
+    expect(document.activeElement).toBe(trigger);
+    toolbar.remove();
+  });
+
+  it('uses real focus for a surface opened from the keyboard after an earlier press', () => {
+    const toolbar = document.createElement('div');
+    toolbar.tabIndex = -1;
+    const pressed = document.createElement('button');
+    toolbar.appendChild(pressed);
+    document.body.appendChild(toolbar);
+    pressed.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    toolbar.focus();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', bubbles: true }));
+
+    const unmount = mountTrap(true, vi.fn());
+    unmount();
+
+    expect(document.activeElement).toBe(toolbar);
+    toolbar.remove();
+  });
 });

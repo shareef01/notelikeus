@@ -633,6 +633,8 @@ export function EditorScreen({ route }: EditorScreenProps) {
         }}
         onClick={(event) => {
           const target = event.target as HTMLElement;
+          // React bubbles clicks out of portals: one in the image viewer would focus the body behind it.
+          if (!event.currentTarget.contains(target)) return;
           if (
             target.closest(
               'input, textarea, [contenteditable], button, a, [aria-label="Text formatting"], [role="toolbar"]',
