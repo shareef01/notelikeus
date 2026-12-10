@@ -78,7 +78,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        project: [chromium, mobile-chrome]
+        project: [chromium, mobile-chrome, webkit, mobile-safari, firefox, mobile-firefox, edge, mobile-edge]
         shard: [1, 2]
 
     steps:
@@ -99,9 +99,13 @@ jobs:
         working-directory: web
         run: npm ci
 
-      - name: Install Playwright Chromium
+      # mobile-chrome is Chromium with a phone profile; webkit and mobile-safari run WebKit; edge is
+      # the branded Microsoft Edge build.
+      - name: Install the Playwright browser
         working-directory: web
-        run: npx playwright install --with-deps chromium
+        env:
+          BROWSER: ${{ (matrix.project == 'webkit' || matrix.project == 'mobile-safari') && 'webkit' || (matrix.project == 'firefox' || matrix.project == 'mobile-firefox') && 'firefox' || (matrix.project == 'edge' || matrix.project == 'mobile-edge') && 'msedge' || 'chromium' }}
+        run: npx playwright install --with-deps "$BROWSER"
 
       - name: Start local Supabase
         run: bash scripts/ops/retry-supabase-start.sh npx supabase start

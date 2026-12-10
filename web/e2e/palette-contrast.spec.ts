@@ -137,15 +137,29 @@ for (const [name, theme] of Object.entries(THEMES)) {
 
     for (const field of ['Note title', 'Note body']) {
       const painted = await page.getByRole('textbox', { name: field }).first().evaluate((el) => {
-        const placeholder = getComputedStyle(el, '::placeholder');
+        // The body is a contenteditable div, where ::placeholder means nothing (Chromium answered with
+        // the text colour, WebKit with an unused rule): its hint is the empty paragraph's ::before.
+        const hint = el.querySelector('p.is-editor-empty');
+        const placeholder = el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement || !hint
+          ? getComputedStyle(el, '::placeholder')
+          : getComputedStyle(hint, '::before');
         let surface = el.parentElement;
         while (surface && /rgba\(0, 0, 0, 0\)|transparent/.test(getComputedStyle(surface).backgroundColor)) {
           surface = surface.parentElement;
         }
+        // WebKit reports colours in the space they were written in (oklab here); painting one pixel
+        // turns any CSS colour into sRGB bytes.
+        const srgb = (css: string) => {
+          const ctx = document.createElement('canvas').getContext('2d')!;
+          ctx.fillStyle = css;
+          ctx.fillRect(0, 0, 1, 1);
+          const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+          return `rgba(${r}, ${g}, ${b}, ${a / 255})`;
+        };
         return {
-          color: placeholder.color,
+          color: srgb(placeholder.color),
           opacity: Number(placeholder.opacity),
-          background: surface ? getComputedStyle(surface).backgroundColor : 'rgb(255, 255, 255)',
+          background: srgb(surface ? getComputedStyle(surface).backgroundColor : 'rgb(255, 255, 255)'),
         };
       });
       // Tailwind's base styles give ::placeholder a half-transparent currentColor, so the colour's

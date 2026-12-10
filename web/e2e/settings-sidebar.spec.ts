@@ -4,7 +4,7 @@ import { expect, test } from '@playwright/test';
 // Archive and the other destinations keep it. From tablet width up it now takes the notes' place
 // beside the sidebar, and the sidebar still navigates.
 test('Settings keeps the sidebar on desktop, and the sidebar still navigates', async ({ page }, info) => {
-  test.skip(info.project.use.isMobile === true, 'phones have no standing sidebar');
+  test.skip(info.project.name.startsWith('mobile-'), 'phones have no standing sidebar');
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/');
   await page.getByRole('button', { name: 'Continue without an account' }).click();
