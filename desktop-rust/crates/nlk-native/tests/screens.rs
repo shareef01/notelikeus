@@ -194,6 +194,46 @@ fn the_window_renders_at_every_reviewed_size_scale_and_theme() {
     inside(&ui, "Picture 1 of 1", 1280, 720);
     inside(&ui, "Next stop: the trail.", 1280, 720);
     save(&reading, "windows-inline-picture-read-1280x720");
+    press(&ui, "Back to notes");
 
-    std::fs::remove_dir_all(dir).unwrap();
+    // The guest-notes question after sign-in (AUD-11): three choices, none destructive-styled, all in
+    // the window at the smallest size. Set as `offer_guest_notes` sets it; the decision logic itself is
+    // covered by notelikeus-app's guest tests.
+    ui.set_confirm_title("Notes from guest mode".into());
+    ui.set_confirm_body("This device has 2 notes and 1 picture written without an account. Import them into this account (they will sync to your other devices), or keep them separate on this device (shown again after you sign out). Nothing is uploaded unless you import.".into());
+    ui.set_confirm_action("Import guest notes".into());
+    ui.set_confirm_secondary("Keep separate".into());
+    ui.set_confirm_danger(false);
+    ui.set_confirm_cancel_text("Not now".into());
+    for (w, h) in [(640, 480), (1280, 720)] {
+        let frame = render(&ui, w, h);
+        for label in ["Import guest notes", "Keep separate", "Not now"] {
+            inside(&ui, label, w, h);
+        }
+        save(&frame, &format!("guest-notes-dialog-{w}x{h}"));
+    }
+    ui.invoke_confirm_cancelled();
+    assert_eq!(ui.get_confirm_title(), "", "Not now closes the question without deciding");
+
+    // A complete backup in progress: the toast shows how far it is and offers Cancel.
+    ui.set_toast_text("Backing up pictures from the cloud: 3 of 12".into());
+    ui.set_toast_action("Cancel".into());
+    let frame = render(&ui, 640, 480);
+    save(&frame, "backup-progress-toast-640x480");
+    ui.set_toast_text("".into());
+    ui.set_toast_action("".into());
+
+    remove_test_dir(dir);
+}
+
+/// Removes a test folder while a notes service's writer thread may still be finishing a save into it.
+fn remove_test_dir(dir: impl AsRef<std::path::Path>) {
+    for _ in 0..200 {
+        match std::fs::remove_dir_all(dir.as_ref()) {
+            Ok(()) => return,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return,
+            Err(_) => std::thread::sleep(std::time::Duration::from_millis(5)),
+        }
+    }
+    panic!("could not remove {}", dir.as_ref().display());
 }

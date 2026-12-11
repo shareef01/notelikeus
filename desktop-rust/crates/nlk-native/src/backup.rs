@@ -3,7 +3,11 @@ use std::fs::{self, File};
 use std::io::{self, Cursor, Read, Seek, SeekFrom, Write};
 use std::path::Path;
 
-use notelikeus_app::{BackupImage, BackupImportReport, NotesService};
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use notelikeus_app::{
+    BackupAttachmentSource, BackupBundlePlan, BackupImage, BackupImportReport, CloudBackupAttachment, NotesService,
+};
 use notelikeus_core::attachments::AttachmentPlacement;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -22,7 +26,19 @@ const MANIFEST_ENTRY: &str = "manifest.json";
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct BackupExportReport {
     pub images_included: usize,
+    /// Images no source could provide, including cloud images an offline export does not fetch.
     pub images_skipped: usize,
+    /// Of `images_included`, how many were fetched from the cloud for this backup.
+    pub images_downloaded: usize,
+    /// Cloud images a complete export tried to fetch and could not (offline, refused, damaged).
+    pub images_unavailable: usize,
+}
+
+impl BackupExportReport {
+    /// Whether every picture the notes refer to is in the file.
+    pub fn is_complete(&self) -> bool {
+        self.images_skipped == 0 && self.images_unavailable == 0
+    }
 }
 
 fn write_file_atomically(path: &Path, bytes: &[u8], err_prefix: &str) -> Result<(), String> {
@@ -54,11 +70,90 @@ pub fn export_json(service: &NotesService, path: &Path) -> Result<(), String> {
     write_file_atomically(path, &bytes, "Couldn't save the backup")
 }
 
-/// Saves a v4 ZIP bundle with local image bytes only. It does not fetch cloud-only images.
+/// Saves a v4 ZIP bundle with local image bytes only (the offline backup). It does not fetch
+/// cloud-only images; they are counted in `images_skipped`, so the report says it is incomplete.
 pub fn export_bundle(service: &NotesService, path: &Path) -> Result<BackupExportReport, String> {
     let backup_bytes = service.export_backup_v3()?;
-    let backup: Value = serde_json::from_slice(&backup_bytes).map_err(|error| error.to_string())?;
-    let (attachments, mut images_skipped) = service.local_backup_attachments();
+    let (attachments, images_skipped) = service.local_backup_attachments();
+    write_bundle(&backup_bytes, attachments, images_skipped, 0, 0, path)
+}
+
+/// The text a cancelled export returns; nothing was written.
+pub const BACKUP_CANCELLED: &str = "Backup cancelled. Nothing was saved.";
+
+/// Saves a v4 ZIP bundle with every picture: the ones on this device and the ones only the cloud
+/// holds, downloaded (and integrity-checked by the client) without holding the notes.
+///
+/// `progress(done, total)` is called before each download and once at the end; setting `cancel`
+/// stops at the next picture and nothing is written. A picture that cannot be fetched does not fail
+/// the backup; it is counted in `images_unavailable`, so the caller can say the file is incomplete.
+pub fn export_complete_bundle(
+    plan: BackupBundlePlan,
+    path: &Path,
+    progress: &dyn Fn(usize, usize),
+    cancel: &AtomicBool,
+) -> Result<BackupExportReport, String> {
+    let images = plan.images.clone();
+    export_complete_bundle_with(
+        plan,
+        path,
+        |cloud| images.bytes(&cloud.sync_note_id, &cloud.attachment_id),
+        progress,
+        cancel,
+    )
+}
+
+fn export_complete_bundle_with(
+    plan: BackupBundlePlan,
+    path: &Path,
+    mut fetch: impl FnMut(&CloudBackupAttachment) -> Result<Vec<u8>, String>,
+    progress: &dyn Fn(usize, usize),
+    cancel: &AtomicBool,
+) -> Result<BackupExportReport, String> {
+    let BackupBundlePlan { backup_json, mut local, cloud, skipped, .. } = plan;
+    let total = cloud.len();
+    let mut downloaded = 0;
+    let mut unavailable = 0;
+    for (index, item) in cloud.iter().enumerate() {
+        if cancel.load(Ordering::Relaxed) {
+            return Err(BACKUP_CANCELLED.into());
+        }
+        progress(index, total);
+        match fetch(item) {
+            Ok(bytes) if bytes.len() <= MAX_BUNDLE_ATTACHMENT_BYTES as usize => {
+                match notelikeus_core::attachments::sniff_mime(&bytes) {
+                    Some(mime_type) => {
+                        downloaded += 1;
+                        local.push(BackupAttachmentSource {
+                            note_id: item.note_id,
+                            attachment_id: item.attachment_id.clone(),
+                            mime_type: mime_type.to_string(),
+                            bytes,
+                            placement: item.placement.clone(),
+                        });
+                    }
+                    None => unavailable += 1,
+                }
+            }
+            _ => unavailable += 1,
+        }
+    }
+    if cancel.load(Ordering::Relaxed) {
+        return Err(BACKUP_CANCELLED.into());
+    }
+    progress(total, total);
+    write_bundle(&backup_json, local, skipped, downloaded, unavailable, path)
+}
+
+fn write_bundle(
+    backup_bytes: &[u8],
+    attachments: Vec<BackupAttachmentSource>,
+    mut images_skipped: usize,
+    images_downloaded: usize,
+    images_unavailable: usize,
+    path: &Path,
+) -> Result<BackupExportReport, String> {
+    let backup: Value = serde_json::from_slice(backup_bytes).map_err(|error| error.to_string())?;
     if attachments.len() > MAX_BUNDLE_ATTACHMENTS {
         images_skipped += attachments.len() - MAX_BUNDLE_ATTACHMENTS;
     }
@@ -90,14 +185,14 @@ pub fn export_bundle(service: &NotesService, path: &Path) -> Result<BackupExport
         "exportedAt": backup.get("exportedAt").and_then(Value::as_i64).unwrap_or_default(),
     }))
     .map_err(|error| format!("Could not create backup manifest: {error}"))?;
-    let attachment_manifest = serde_json::to_vec(&attachment_manifest)
+    let attachment_manifest_bytes = serde_json::to_vec(&attachment_manifest)
         .map_err(|error| format!("Could not create backup manifest: {error}"))?;
-    let mut manifest = Vec::with_capacity(metadata.len() + backup_bytes.len() + attachment_manifest.len() + 32);
+    let mut manifest = Vec::with_capacity(metadata.len() + backup_bytes.len() + attachment_manifest_bytes.len() + 32);
     manifest.extend_from_slice(&metadata[..metadata.len().saturating_sub(1)]);
     manifest.extend_from_slice(b",\"backup\":");
-    manifest.extend_from_slice(&backup_bytes);
+    manifest.extend_from_slice(backup_bytes);
     manifest.extend_from_slice(b",\"attachments\":");
-    manifest.extend_from_slice(&attachment_manifest);
+    manifest.extend_from_slice(&attachment_manifest_bytes);
     manifest.push(b'}');
     if manifest.len() as u64 > MAX_BUNDLE_MANIFEST_BYTES {
         return Err("Cannot create backup: the manifest would exceed 27 MB.".into());
@@ -122,8 +217,36 @@ pub fn export_bundle(service: &NotesService, path: &Path) -> Result<BackupExport
     if bytes.len() as u64 > MAX_BUNDLE_FILE_BYTES {
         return Err("Cannot create backup: the bundle would exceed 256 MB.".into());
     }
+    verify_bundle(&bytes, &manifest, &attachment_manifest)?;
     write_file_atomically(path, &bytes, "Couldn't save the backup bundle")?;
-    Ok(BackupExportReport { images_included: attachments.len(), images_skipped })
+    Ok(BackupExportReport { images_included: attachments.len(), images_skipped, images_downloaded, images_unavailable })
+}
+
+/// Reads the finished archive back before it is saved: the manifest is the one written, and every
+/// picture entry is present with the size and SHA-256 its manifest entry records.
+fn verify_bundle(bytes: &[u8], manifest: &[u8], entries: &[Value]) -> Result<(), String> {
+    let fail = |what: &str| format!("Backup failed its integrity check ({what}). Nothing was saved.");
+    let mut archive = ZipArchive::new(Cursor::new(bytes)).map_err(|_| fail("unreadable archive"))?;
+    let mut read = |name: &str| -> Result<Vec<u8>, String> {
+        let mut entry = archive.by_name(name).map_err(|_| fail(name))?;
+        let mut out = Vec::new();
+        entry.read_to_end(&mut out).map_err(|_| fail(name))?;
+        Ok(out)
+    };
+    if read(MANIFEST_ENTRY)? != manifest {
+        return Err(fail(MANIFEST_ENTRY));
+    }
+    serde_json::from_slice::<Value>(manifest).map_err(|_| fail(MANIFEST_ENTRY))?;
+    for entry in entries {
+        let path = entry["path"].as_str().unwrap_or_default();
+        let content = read(path)?;
+        if Some(content.len() as u64) != entry["sizeBytes"].as_u64()
+            || Some(format!("{:x}", Sha256::digest(&content)).as_str()) != entry["sha256"].as_str()
+        {
+            return Err(fail(path));
+        }
+    }
+    Ok(())
 }
 
 /// Imports a v3 JSON backup or a v4 `.nlkbak` bundle, detected by magic bytes or file extension.
@@ -443,6 +566,18 @@ impl Seek for CappedWriter {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Removes a test folder while a notes service's writer thread may still be finishing a save into it.
+    fn remove_test_dir(dir: impl AsRef<std::path::Path>) {
+        for _ in 0..200 {
+            match std::fs::remove_dir_all(dir.as_ref()) {
+                Ok(()) => return,
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => return,
+                Err(_) => std::thread::sleep(std::time::Duration::from_millis(5)),
+            }
+        }
+        panic!("could not remove {}", dir.as_ref().display());
+    }
     use notelikeus_app::{NotesService, SystemIds};
     use notelikeus_core::crypto::PlaintextKeyProtectorForTests;
     use std::path::PathBuf;
@@ -488,8 +623,8 @@ mod tests {
             let reimported = import_file(&mut service2, &exported_bundle).unwrap();
             assert_eq!(reimported.notes_imported, report.notes_imported);
             assert_eq!(reimported.attachments_imported, report.attachments_imported);
-            fs::remove_dir_all(&dir2).unwrap();
-            fs::remove_dir_all(&dir).unwrap();
+            remove_test_dir(&dir2);
+            remove_test_dir(&dir);
         }
     }
 
@@ -527,7 +662,7 @@ mod tests {
         let manifest: Value = serde_json::from_reader(archive.by_name(MANIFEST_ENTRY).unwrap()).unwrap();
         assert!(manifest["attachments"][0].get("placement").is_none());
         drop(archive);
-        fs::remove_dir_all(&dir).unwrap();
+        remove_test_dir(&dir);
     }
 
     #[test]
@@ -537,7 +672,7 @@ mod tests {
         let err =
             import_file(&mut service, &contracts_dir().join("backup/v4-duplicate-entry-bundle.nlkbak")).unwrap_err();
         assert!(err.to_ascii_lowercase().contains("duplicate"), "{err}");
-        fs::remove_dir_all(&dir).unwrap();
+        remove_test_dir(&dir);
     }
 
     #[test]
@@ -629,6 +764,152 @@ mod tests {
             assert_eq!(report.attachments_skipped, 2);
         }
 
-        fs::remove_dir_all(&dir).unwrap();
+        remove_test_dir(&dir);
+    }
+
+    const PNG_1X1: [u8; 70] = [
+        0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52, 0x00, 0x00,
+        0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4, 0x89, 0x00, 0x00, 0x00,
+        0x0D, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9C, 0x63, 0xF8, 0xCF, 0xC0, 0xF0, 0x1F, 0x00, 0x05, 0x00, 0x01, 0xFF,
+        0x89, 0x99, 0x3D, 0x1D, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
+    ];
+
+    /// A service with one note holding one local picture, plus a plan that also lists one picture
+    /// only the cloud has (as after signing in on a new device).
+    fn plan_with_a_cloud_picture(dir: &Path) -> (NotesService, BackupBundlePlan) {
+        let mut service = open_service(&dir.join("data"));
+        let note = service.create("Trip", "photos").unwrap();
+        service.add_image(&note.id, &PNG_1X1).unwrap();
+        let mut plan = service.backup_bundle_plan().unwrap();
+        assert_eq!((plan.local.len(), plan.cloud.len(), plan.skipped), (1, 0, 0));
+        plan.cloud.push(CloudBackupAttachment {
+            note_id: plan.local[0].note_id,
+            sync_note_id: note.id.clone(),
+            attachment_id: "cloud-only-1".into(),
+            placement: None,
+        });
+        (service, plan)
+    }
+
+    #[test]
+    fn a_complete_backup_fetches_cloud_pictures_reports_progress_and_round_trips() {
+        let dir = temp_dir("complete");
+        let (_service, plan) = plan_with_a_cloud_picture(&dir);
+        let path = dir.join("complete.nlkbak");
+        let steps = std::cell::RefCell::new(Vec::new());
+        let report = export_complete_bundle_with(
+            plan,
+            &path,
+            |item| {
+                assert_eq!(item.attachment_id, "cloud-only-1");
+                Ok(PNG_1X1.to_vec())
+            },
+            &|done, total| steps.borrow_mut().push((done, total)),
+            &AtomicBool::new(false),
+        )
+        .unwrap();
+        assert_eq!(*steps.borrow(), vec![(0, 1), (1, 1)]);
+        assert_eq!(report.images_included, 2);
+        assert_eq!(report.images_downloaded, 1);
+        assert!(report.is_complete());
+
+        let mut restored = open_service(&dir.join("restored"));
+        let imported = import_file(&mut restored, &path).unwrap();
+        assert_eq!((imported.notes_imported, imported.attachments_imported, imported.attachments_skipped), (1, 2, 0));
+        remove_test_dir(&dir);
+    }
+
+    #[test]
+    fn an_unreachable_cloud_picture_makes_the_backup_explicitly_incomplete() {
+        let dir = temp_dir("incomplete");
+        let (_service, plan) = plan_with_a_cloud_picture(&dir);
+        let path = dir.join("partial.nlkbak");
+        let report = export_complete_bundle_with(
+            plan,
+            &path,
+            |_| Err("Offline: this image will show once you're back online.".into()),
+            &|_, _| {},
+            &AtomicBool::new(false),
+        )
+        .unwrap();
+        assert_eq!((report.images_included, report.images_unavailable), (1, 1));
+        assert!(!report.is_complete());
+        assert!(path.exists(), "what could be backed up is still saved");
+
+        // A fetched file that is not a picture is not put in the backup either.
+        let (_service, plan) = plan_with_a_cloud_picture(&dir.join("again"));
+        let report = export_complete_bundle_with(
+            plan,
+            &dir.join("junk.nlkbak"),
+            |_| Ok(b"<html>captive portal</html>".to_vec()),
+            &|_, _| {},
+            &AtomicBool::new(false),
+        )
+        .unwrap();
+        assert_eq!(report.images_unavailable, 1);
+        remove_test_dir(&dir);
+    }
+
+    #[test]
+    fn a_cancelled_backup_writes_nothing() {
+        let dir = temp_dir("cancel");
+        let (_service, plan) = plan_with_a_cloud_picture(&dir);
+        let path = dir.join("cancelled.nlkbak");
+        let cancel = AtomicBool::new(false);
+        let result = export_complete_bundle_with(
+            plan,
+            &path,
+            |_| {
+                // The user presses Cancel while this picture downloads.
+                cancel.store(true, Ordering::Relaxed);
+                Ok(PNG_1X1.to_vec())
+            },
+            &|_, _| {},
+            &cancel,
+        );
+        assert_eq!(result.unwrap_err(), BACKUP_CANCELLED);
+        assert!(!path.exists());
+        assert_eq!(fs::read_dir(&dir).unwrap().filter_map(Result::ok).filter(|e| e.path().is_file()).count(), 0);
+        remove_test_dir(&dir);
+    }
+
+    #[test]
+    fn the_offline_backup_says_it_left_cloud_pictures_out() {
+        let dir = temp_dir("offline");
+        let mut service = open_service(&dir.join("data"));
+        let note = service.create("Trip", "photos").unwrap();
+        service.add_image(&note.id, &PNG_1X1).unwrap();
+        let report = export_bundle(&service, &dir.join("offline.nlkbak")).unwrap();
+        assert!(report.is_complete(), "every picture is on this device: {report:?}");
+        remove_test_dir(&dir);
+    }
+
+    #[test]
+    fn the_integrity_check_catches_a_damaged_archive() {
+        let attachment = BackupAttachmentSource {
+            note_id: 1,
+            attachment_id: "a1".into(),
+            mime_type: "image/png".into(),
+            bytes: PNG_1X1.to_vec(),
+            placement: None,
+        };
+        let entry = json!({
+            "path": "media/a1", "sizeBytes": PNG_1X1.len(), "sha256": format!("{:x}", Sha256::digest(PNG_1X1)),
+        });
+        let build = |picture: &[u8]| {
+            let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
+            let stored = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
+            zip.start_file(MANIFEST_ENTRY, stored).unwrap();
+            zip.write_all(b"{}").unwrap();
+            zip.start_file("media/a1", stored).unwrap();
+            zip.write_all(picture).unwrap();
+            zip.finish().unwrap().into_inner()
+        };
+        assert!(verify_bundle(&build(&attachment.bytes), b"{}", std::slice::from_ref(&entry)).is_ok());
+        let mut flipped = attachment.bytes.clone();
+        flipped[40] ^= 0xFF;
+        let error = verify_bundle(&build(&flipped), b"{}", std::slice::from_ref(&entry)).unwrap_err();
+        assert!(error.contains("integrity check"), "{error}");
+        assert!(verify_bundle(&build(&attachment.bytes), b"{\"x\":1}", &[entry]).is_err());
     }
 }

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { handleAttachmentRequest, type WorkerEnv } from './index';
 import type { RateLimiterBinding } from './auth';
+import { resetMissingLimiterReportForTests } from './rateLimit';
 
 const USER_A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 
@@ -77,6 +78,24 @@ function get(headers: Record<string, string> = {}) {
  * an in-isolate counter the limit is not reset by the next request landing elsewhere.
  */
 describe('attachment worker rate limiting', () => {
+  it('reports a missing limiter once per isolate for proxied requests', async () => {
+    resetMissingLimiterReportForTests();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await get({ 'CF-Connecting-IP': '203.0.113.7' });
+    await get({ 'CF-Connecting-IP': '203.0.113.8' });
+    const reports = warn.mock.calls.filter((call) => String(call[0]).includes('Rate limiting is off'));
+    expect(reports).toHaveLength(1);
+    warn.mockRestore();
+  });
+
+  it('stays quiet about a missing limiter in local development', async () => {
+    resetMissingLimiterReportForTests();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await get();
+    expect(warn.mock.calls.some((call) => String(call[0]).includes('Rate limiting is off'))).toBe(false);
+    warn.mockRestore();
+  });
+
   it('does nothing when no limiter is bound', async () => {
     const response = await get({ 'CF-Connecting-IP': '203.0.113.7' });
     expect(response.status).toBe(404);

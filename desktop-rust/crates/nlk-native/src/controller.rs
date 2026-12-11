@@ -30,6 +30,13 @@ use crate::{
 };
 
 const AUTOSAVE_AFTER: Duration = Duration::from_millis(400);
+/// How often the footer re-checks a save the background writer has not finished.
+const PERSIST_POLL: Duration = Duration::from_millis(150);
+/// How long quitting waits for the writer before refusing to quit.
+const EXIT_FLUSH_WAIT: Duration = Duration::from_secs(15);
+/// How long leaving the editor waits for the disk before letting a slow (not failed) save finish
+/// in the background.
+const LEAVE_EDITOR_WAIT: Duration = Duration::from_millis(400);
 const TOAST_FOR: Duration = Duration::from_secs(6);
 const CARD_LABELS: usize = 3;
 const CARD_ITEMS: usize = 6;
@@ -58,6 +65,8 @@ enum Confirm {
     SignOut,
     RemoveImage(String, String),
     ImportBackup(PathBuf),
+    /// After sign-in: import the guest notes (accept) or keep them separate (secondary).
+    GuestNotes,
     DeleteCloudData,
 }
 
@@ -82,8 +91,17 @@ pub struct Controller {
     settings: RefCell<crate::settings::AppSettings>,
     editor_dirty_hint: Cell<bool>,
     tray_available: Cell<bool>,
+    #[cfg_attr(not(windows), allow(dead_code))] // read only by the Windows tray notice
     tray_explained: Cell<bool>,
     autosave: Timer,
+    /// Runs while the background writer has not yet put the latest save on disk.
+    persist_poll: Timer,
+    /// The edit time the editor footer reports once the disk has it.
+    persist_saved_at: Cell<Option<i64>>,
+    /// The write error already shown in a toast, so a retrying failure is announced once.
+    persist_error_shown: RefCell<Option<String>>,
+    /// Set while a complete backup runs: the toast's action then cancels it.
+    backup_cancel: RefCell<Option<Arc<std::sync::atomic::AtomicBool>>>,
     toast: Timer,
     reminder_timer: Timer,
     reminder_heartbeat: Timer,
@@ -273,6 +291,10 @@ impl Controller {
             tray_available: Cell::new(false),
             tray_explained: Cell::new(false),
             autosave: Timer::default(),
+            persist_poll: Timer::default(),
+            persist_saved_at: Cell::new(None),
+            persist_error_shown: RefCell::new(None),
+            backup_cancel: RefCell::new(None),
             toast: Timer::default(),
             reminder_timer: Timer::default(),
             reminder_heartbeat: Timer::default(),
@@ -343,6 +365,7 @@ impl Controller {
         wire!(on_empty_trash, |c| c.ask_empty_trash());
         wire!(on_confirm_accepted, |c| c.confirm_accepted());
         wire_ui!(on_confirm_cancelled, |c| c.confirm_cancelled());
+        wire!(on_confirm_secondary_chosen, |c| c.confirm_secondary_chosen());
         wire!(on_view_selected, |c, view| c.select_view(view));
         wire!(on_open_options, |c| c.open_options());
         wire!(on_color_picked, |c, index, dark| c.pick_color(index as usize, dark));
@@ -376,6 +399,7 @@ impl Controller {
         wire!(on_label_deleted, |c, name| c.label_deleted(&name));
         wire!(on_toast_acted, |c| c.undo());
         wire!(on_autosave_due, |c| c.save_now());
+        wire_ui!(on_persistence_poll_due, |c| c.poll_persistence());
         wire_ui!(on_toast_expired, |c| c.toast_expired());
         wire!(on_columns_changed, |c, _count| c.refresh());
         wire!(on_query_edited, |c, query| c.search_edited(&query));
@@ -496,6 +520,9 @@ impl Controller {
             return slint::CloseRequestResponse::KeepWindowShown;
         }
         if !self.tray_available.get() || self.jobs.holds_notes() || !self.svc().has_pending_reminders() {
+            if !self.jobs.holds_notes() && !self.flush_for_exit() {
+                return slint::CloseRequestResponse::KeepWindowShown;
+            }
             self.cleanup_notifications();
             let _ = slint::quit_event_loop();
             return slint::CloseRequestResponse::HideWindow;
@@ -1137,7 +1164,7 @@ impl Controller {
     }
 
     pub fn new_note(&self) {
-        if !self.save_now() {
+        if !self.save_before_leaving_editor() {
             return;
         }
         let Some(ui) = self.ui() else { return };
@@ -1150,7 +1177,7 @@ impl Controller {
     }
 
     pub fn open_note(&self, id: &str) {
-        if !self.save_now() {
+        if !self.save_before_leaving_editor() {
             return;
         }
         let Some(ui) = self.ui() else { return };
@@ -1219,7 +1246,7 @@ impl Controller {
                     e.dirty = false;
                 }
                 ui.set_editor_saved_once(true);
-                ui.set_editor_footer(Self::saved_footer(saved.timestamp));
+                self.show_persisted(&ui, saved.timestamp);
                 self.show_pictures(&ui, &saved);
                 self.refresh();
                 Some(saved)
@@ -1230,6 +1257,114 @@ impl Controller {
                 None
             }
         }
+    }
+
+    /// "Saved" only once the background writer reports the state on disk; until then "Saving…", and
+    /// a write failure is shown in the footer and once as a toast (the writer keeps retrying).
+    fn show_persisted(&self, ui: &AppWindow, timestamp: i64) {
+        self.persist_saved_at.set(Some(timestamp));
+        let status = self.svc().persistence();
+        self.render_persistence(ui, &status);
+        if !status.is_idle() {
+            let weak = self.ui.clone();
+            self.persist_poll.start(TimerMode::Repeated, PERSIST_POLL, move || {
+                if let Some(ui) = weak.upgrade() {
+                    ui.invoke_persistence_poll_due();
+                }
+            });
+        }
+    }
+
+    fn poll_persistence(&self) {
+        // Never wait on the window's thread: a sync worker may hold the notes; try again next tick.
+        let Ok(service) = self.service.try_lock() else { return };
+        let status = service.persistence();
+        drop(service);
+        if let Some(ui) = self.ui() {
+            self.render_persistence(&ui, &status);
+        }
+        if status.is_idle() {
+            self.persist_poll.stop();
+        }
+    }
+
+    fn render_persistence(&self, ui: &AppWindow, status: &notelikeus_app::WriterStatus) {
+        let editing_clean = !self.editor_is_dirty() && self.state.borrow().editing.is_some();
+        if status.is_idle() {
+            self.persist_error_shown.replace(None);
+            if editing_clean && let Some(at) = self.persist_saved_at.get() {
+                ui.set_editor_footer(Self::saved_footer(at));
+            }
+            return;
+        }
+        match &status.error {
+            Some(error) => {
+                if editing_clean {
+                    ui.set_editor_footer(format!("Not saved to disk yet: {error} · retrying").into());
+                }
+                let already = self.persist_error_shown.borrow().as_deref() == Some(error.as_str());
+                if !already {
+                    self.persist_error_shown.replace(Some(error.clone()));
+                    self.show_toast(
+                        &format!(
+                            "Notelikeus can't write your notes to disk ({error}). It keeps them open and retries."
+                        ),
+                        None,
+                        None,
+                    );
+                }
+            }
+            None if editing_clean => ui.set_editor_footer("Saving…".into()),
+            None => {}
+        }
+    }
+
+    /// Before the app exits: waits for every accepted change to reach the disk. False (with a toast)
+    /// when it cannot, so the caller keeps the app open rather than lose edits held only in memory.
+    pub fn flush_for_exit(&self) -> bool {
+        match self.svc().flush_to_disk(EXIT_FLUSH_WAIT) {
+            Ok(()) => true,
+            Err(error) => {
+                self.show_toast(
+                    &format!(
+                        "{error}. Notelikeus stays open so nothing is lost; check free disk space, then try again."
+                    ),
+                    None,
+                    None,
+                );
+                false
+            }
+        }
+    }
+
+    /// Saves the editor and, before its words leave the screen, gives the writer a moment to put them
+    /// on disk. A write that fails keeps the editor open with its words (as a failed save always has);
+    /// a write that is merely slow (a very large library on a slow disk) carries on in the background.
+    fn save_before_leaving_editor(&self) -> bool {
+        if !self.save_now() {
+            return false;
+        }
+        if self.jobs.holds_notes() {
+            return true;
+        }
+        let mut service = self.svc();
+        if service.save_outstanding(LEAVE_EDITOR_WAIT).is_ok() {
+            return true;
+        }
+        let Some(error) = service.persistence().error else { return true };
+        drop(service);
+        if let Some(ui) = self.ui() {
+            ui.set_editor_footer(format!("Not saved: {error}").into());
+        }
+        // Keep the words on screen and the change marked unsaved, so leaving again retries.
+        self.editor_dirty_hint.set(true);
+        self.show_toast(&format!("Not saved: {error}"), None, None);
+        false
+    }
+
+    /// The final flush after the event loop ends. Waits for a running sync to let go of the notes.
+    pub fn flush_to_disk_blocking(&self) -> Result<(), String> {
+        self.svc().flush_to_disk(EXIT_FLUSH_WAIT)
     }
 
     fn editor_is_dirty(&self) -> bool {
@@ -1464,7 +1599,7 @@ impl Controller {
     }
 
     pub fn close_editor(&self) {
-        if self.save_now() {
+        if self.save_before_leaving_editor() {
             self.close_sheet();
         }
     }
@@ -1527,6 +1662,9 @@ impl Controller {
     fn ask(&self, title: &str, body: &str, action: &str, confirm: Confirm) {
         let Some(ui) = self.ui() else { return };
         self.state.borrow_mut().confirm = Some(confirm);
+        ui.set_confirm_secondary("".into());
+        ui.set_confirm_danger(true);
+        ui.set_confirm_cancel_text("Cancel".into());
         ui.set_confirm_body(body.into());
         ui.set_confirm_action(action.into());
         ui.set_confirm_title(title.into());
@@ -1559,6 +1697,80 @@ impl Controller {
         }
     }
 
+    /// The dialog's middle choice; only the guest-notes question has one.
+    pub fn confirm_secondary_chosen(&self) {
+        let confirm = self.state.borrow_mut().confirm.take();
+        if let Some(ui) = self.ui() {
+            ui.set_confirm_title("".into());
+        }
+        if let Some(Confirm::GuestNotes) = confirm {
+            self.with_notes_in_background(
+                |service| service.keep_guest_notes_separate(),
+                |controller, result| match result {
+                    Ok(()) => {
+                        controller.show_toast("Guest notes kept on this device, separate from your account", None, None)
+                    }
+                    Err(message) => controller.show_toast(&message, None, None),
+                },
+            );
+        }
+    }
+
+    /// After sign-in: asks once what to do with notes written as a guest. Nothing moves or uploads
+    /// until the user picks "Import"; "Not now" asks again at the next sign-in.
+    pub(crate) fn offer_guest_notes(&self) {
+        self.with_notes_in_background(
+            |service| service.guest_notes_offer(),
+            |controller, offer| {
+                let Ok(Some(offer)) = offer else { return };
+                let notes = if offer.notes == 1 { "1 note".to_string() } else { format!("{} notes", offer.notes) };
+                let pictures = match offer.pictures {
+                    0 => String::new(),
+                    1 => " and 1 picture".to_string(),
+                    n => format!(" and {n} pictures"),
+                };
+                let body = format!(
+                    "This device has {notes}{pictures} written without an account. Import them into this account \
+                     (they will sync to your other devices), or keep them separate on this device (shown again \
+                     after you sign out). Nothing is uploaded unless you import."
+                );
+                controller.ask("Notes from guest mode", &body, "Import guest notes", Confirm::GuestNotes);
+                if let Some(ui) = controller.ui() {
+                    ui.set_confirm_secondary("Keep separate".into());
+                    ui.set_confirm_danger(false);
+                    ui.set_confirm_cancel_text("Not now".into());
+                }
+            },
+        );
+    }
+
+    fn import_guest_notes(&self) {
+        self.with_notes_in_background(
+            |service| service.import_guest_notes(),
+            |controller, result| {
+                match result {
+                    Ok(report) => {
+                        let mut text = format!(
+                            "Imported {} guest note{}",
+                            report.notes_imported,
+                            if report.notes_imported == 1 { "" } else { "s" }
+                        );
+                        if report.attachments_skipped > 0 {
+                            text.push_str(&format!("; {} picture(s) could not be copied", report.attachments_skipped));
+                        }
+                        if let Some(warning) = report.warnings.first() {
+                            text.push_str(&format!(". {warning}"));
+                        }
+                        controller.show_toast(&text, None, None);
+                    }
+                    Err(message) => controller.show_toast(&message, None, None),
+                }
+                controller.refresh();
+                controller.sync_now();
+            },
+        );
+    }
+
     pub fn confirm_accepted(&self) {
         let confirm = self.state.borrow_mut().confirm.take();
         if let Some(ui) = self.ui() {
@@ -1587,6 +1799,7 @@ impl Controller {
             Some(Confirm::SignOut) => self.sign_out(),
             Some(Confirm::RemoveImage(note, image)) => self.remove_picture(&note, &image),
             Some(Confirm::ImportBackup(path)) => self.import_backup(&path),
+            Some(Confirm::GuestNotes) => self.import_guest_notes(),
             Some(Confirm::DeleteCloudData) => self.delete_cloud_data_confirmed(),
             None => {}
         }
@@ -1627,29 +1840,47 @@ impl Controller {
         else {
             return;
         };
+        if self.backup_cancel.borrow().is_some() {
+            self.show_toast("A backup is already being made", None, None);
+            return;
+        }
+        // Gather the plan while holding the notes (quick), then download and write without them.
         self.with_notes_in_background(
-            move |service| crate::backup::export_bundle(service, &path),
-            |controller, result| match result {
-                Ok(report) if report.images_skipped == 0 => controller.show_toast(
-                    &format!(
-                        "Backup saved with {} picture{}",
-                        report.images_included,
-                        if report.images_included == 1 { "" } else { "s" }
-                    ),
-                    None,
-                    None,
-                ),
-                Ok(report) => controller.show_toast(
-                    &format!(
-                        "Backup saved with {} picture{}; {} skipped because local bytes were unavailable or over the limit",
-                        report.images_included,
-                        if report.images_included == 1 { "" } else { "s" },
-                        report.images_skipped
-                    ),
-                    None,
-                    None,
-                ),
+            |service| service.backup_bundle_plan(),
+            move |controller, plan| match plan {
+                Ok(plan) => controller.run_complete_backup(plan, path),
                 Err(message) => controller.show_toast(&message, None, None),
+            },
+        );
+    }
+
+    fn run_complete_backup(&self, plan: notelikeus_app::BackupBundlePlan, path: PathBuf) {
+        let cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        self.backup_cancel.replace(Some(cancel.clone()));
+        self.state.borrow_mut().undo = None;
+        self.toast.stop();
+        if let Some(ui) = self.ui() {
+            ui.set_toast_text("Making the backup…".into());
+            ui.set_toast_action("Cancel".into());
+        }
+        let weak = self.ui.clone();
+        self.in_background_unbounded(
+            move || {
+                let progress = move |done: usize, total: usize| {
+                    let weak = weak.clone();
+                    // Fails only once the window is gone.
+                    let _ = slint::invoke_from_event_loop(move || {
+                        if let Some(ui) = weak.upgrade() {
+                            ui.set_toast_text(format!("Backing up pictures from the cloud: {done} of {total}").into());
+                            ui.set_toast_action("Cancel".into());
+                        }
+                    });
+                };
+                crate::backup::export_complete_bundle(plan, &path, &progress, &cancel)
+            },
+            |controller, result| {
+                controller.backup_cancel.replace(None);
+                controller.show_toast(&backup_outcome_message(&result), None, None);
             },
         );
     }
@@ -1941,6 +2172,15 @@ impl Controller {
 
     /// The toast's Undo: the archive or trash move it announced is reversed.
     pub fn undo(&self) {
+        // While a backup runs, the toast's action is its Cancel.
+        if let Some(cancel) = self.backup_cancel.borrow().as_ref() {
+            cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+            if let Some(ui) = self.ui() {
+                ui.set_toast_text("Cancelling the backup…".into());
+                ui.set_toast_action("".into());
+            }
+            return;
+        }
         let Some(undo) = self.state.borrow_mut().undo.take() else { return };
         self.hide_toast();
         let result = {
@@ -1961,5 +2201,30 @@ impl Controller {
     pub fn toast_expired(&self) {
         self.state.borrow_mut().undo = None;
         self.hide_toast();
+    }
+}
+
+/// What the toast says when a "with pictures" backup ends: whether the file is complete, and if not,
+/// how many pictures it lacks and why.
+pub(crate) fn backup_outcome_message(result: &Result<crate::backup::BackupExportReport, String>) -> String {
+    let plural = |n: usize| if n == 1 { "" } else { "s" };
+    match result {
+        Err(message) => message.clone(),
+        Ok(report) if report.is_complete() => {
+            format!("Complete backup saved with {} picture{}", report.images_included, plural(report.images_included))
+        }
+        Ok(report) => {
+            let missing = report.images_skipped + report.images_unavailable;
+            let why = if report.images_unavailable > 0 {
+                "couldn't be downloaded (check you're online and signed in, then try again)"
+            } else {
+                "aren't on this device or in the cloud"
+            };
+            format!(
+                "Backup saved but incomplete: {} picture{} included, {missing} {why}",
+                report.images_included,
+                plural(report.images_included),
+            )
+        }
     }
 }

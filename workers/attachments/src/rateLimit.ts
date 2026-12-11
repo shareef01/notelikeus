@@ -29,6 +29,26 @@ function logLimiterFailure(keyType: string, error: unknown): void {
   }
 }
 
+/** Whether this isolate has already reported running without a limiter. */
+let missingLimiterReported = false;
+
+/**
+ * A deployment that lost its binding (a hand-edited `wrangler.toml`, a deploy run with
+ * `rate_limit_requests = 0`) throttles nothing and says nothing, which is how a control silently
+ * stops working. This makes that state visible in the Worker's logs once per isolate. It is only
+ * called for proxied requests (they carry `CF-Connecting-IP`), so local `wrangler dev` stays quiet.
+ */
+function reportMissingLimiter(): void {
+  if (missingLimiterReported) return;
+  missingLimiterReported = true;
+  console.warn('[Worker] Rate limiting is off: no ATTACHMENT_RATE_LIMITER binding is configured');
+}
+
+/** Test hook: lets each test observe the once-per-isolate report again. */
+export function resetMissingLimiterReportForTests(): void {
+  missingLimiterReported = false;
+}
+
 async function withinLimit(
   limiter: RateLimiterBinding | undefined,
   key: string,
@@ -65,6 +85,7 @@ export async function rateLimitByClient(
   limiter: RateLimiterBinding | undefined,
 ): Promise<Response | null> {
   const clientIp = request.headers.get(CLIENT_IP_HEADER)?.trim();
+  if (!limiter && clientIp) reportMissingLimiter();
   if (!limiter || !clientIp) return null;
   return (await withinLimit(limiter, `ip:${clientIp}`, 'client-ip')) ? null : tooManyRequests();
 }

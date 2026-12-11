@@ -99,7 +99,7 @@ fn main() {
                     tray.on_exit_requested({
                         let controller = controller.clone();
                         move || {
-                            if !controller.save_now() {
+                            if !controller.save_now() || !controller.flush_for_exit() {
                                 return;
                             }
                             controller.cleanup_notifications();
@@ -133,6 +133,13 @@ fn main() {
                 nlk_native::show_fatal_error(&format!("Notelikeus stopped unexpectedly: {error}"));
             }
             controller.save_now();
+            // Every quit path above already waited for the disk; this catches any other (the event
+            // loop failing). Dropping the service afterwards makes one last attempt on its own.
+            if let Err(error) = controller.flush_to_disk_blocking() {
+                nlk_native::show_fatal_error(&format!(
+                    "Notelikeus could not save your latest changes before closing: {error}"
+                ));
+            }
             controller.cleanup_notifications();
         }
         Err(message) => {

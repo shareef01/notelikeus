@@ -2156,6 +2156,10 @@ export component AppWindow inherits Window {
     in property <string> confirm-title;
     in property <string> confirm-body;
     in property <string> confirm-action;
+    /// A second choice beside the main action (empty: none); and whether the main action destroys data.
+    in property <string> confirm-secondary;
+    in property <bool> confirm-danger: true;
+    in property <string> confirm-cancel-text: "Cancel";
 
     // A short message with an optional action (Undo).
     in property <string> toast-text;
@@ -2270,9 +2274,12 @@ export component AppWindow inherits Window {
     callback labels-created(string);
     callback confirm-accepted();
     callback confirm-cancelled();
+    callback confirm-secondary-chosen();
     callback toast-acted();
     // Raised by Rust timers, so their closures never hold the controller.
     callback autosave-due();
+    // Polls the background state writer while a save is not yet on disk (see Controller::poll_persistence).
+    callback persistence-poll-due();
     callback toast-expired();
 
     changed column-count => { root.columns-changed(self.column-count); }
@@ -4248,13 +4255,17 @@ export component AppWindow inherits Window {
                 alignment: end;
                 spacing: 8px;
                 confirm-cancel := PillButton {
-                    text: "Cancel";
+                    text: root.confirm-cancel-text;
                     clicked => { root.confirm-cancelled(); }
+                }
+                if root.confirm-secondary != "": PillButton {
+                    text: root.confirm-secondary;
+                    clicked => { root.confirm-secondary-chosen(); }
                 }
                 PillButton {
                     text: root.confirm-action;
                     strong: true;
-                    danger: true;
+                    danger: root.confirm-danger;
                     clicked => { root.confirm-accepted(); }
                 }
             }

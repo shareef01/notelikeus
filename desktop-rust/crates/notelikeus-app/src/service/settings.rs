@@ -1,7 +1,7 @@
 use notelikeus_core::http::{AccountDeletionError, AttachmentsClient, SupabaseTransport};
 use notelikeus_core::store::Store;
 
-use super::{GUEST, NotesService};
+use super::{DURABLE_WAIT, GUEST, NotesService};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct DeleteAccountReport {
@@ -69,12 +69,13 @@ impl NotesService {
         }
 
         let session_cleared = self.vault.clear().is_ok();
+        // Let the writer finish first, or a save in flight could recreate the files removed below.
+        let _ = self.writer.flush(DURABLE_WAIT);
         let local_data_removed = self.store.remove_account_data().is_ok();
         self.session = None;
         self.last_synced_at = None;
         self.last_error = None;
-        self.store = guest_store;
-        self.state = guest_state;
+        self.install_store(guest_store, guest_state);
         self.account_generation = self.account_generation.saturating_add(1);
 
         let warning = match (session_cleared, local_data_removed) {

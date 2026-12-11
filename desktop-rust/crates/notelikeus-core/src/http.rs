@@ -723,6 +723,8 @@ impl AttachmentsClient {
         let response = self.send(|| {
             self.agent.get(&url).set("Authorization", &format!("Bearer {}", self.access_token)).call().map_err(Box::new)
         })?;
+        // The Worker sends the SHA-256 it bound the attachment id to (AUD-06), when it has one.
+        let expected_hash = response.header("X-Content-SHA256").map(|h| h.trim().to_ascii_lowercase());
         let mut bytes = Vec::new();
         std::io::Read::read_to_end(
             &mut std::io::Read::take(response.into_reader(), crate::attachments::MAX_ATTACHMENT_BYTES as u64 + 1),
@@ -731,6 +733,12 @@ impl AttachmentsClient {
         .map_err(|e| AttachmentError::Network(e.to_string()))?;
         if bytes.len() > crate::attachments::MAX_ATTACHMENT_BYTES {
             return Err(AttachmentError::Refused("The image is larger than 10 MB.".into()));
+        }
+        if let Some(expected) = expected_hash
+            && !verify_sha256(&bytes, &expected)
+        {
+            // A truncated or altered transfer: not kept, not shown, retried later as a network fault.
+            return Err(AttachmentError::Network("the downloaded image failed its integrity check".into()));
         }
         Ok(bytes)
     }
@@ -749,4 +757,12 @@ impl AttachmentsClient {
             Err(other) => Err(other),
         }
     }
+}
+
+/// Whether `bytes` hash to `expected_hex` (lowercase SHA-256 hex).
+pub fn verify_sha256(bytes: &[u8], expected_hex: &str) -> bool {
+    use sha2::{Digest, Sha256};
+    let digest = Sha256::digest(bytes);
+    let actual: String = digest.iter().map(|b| format!("{b:02x}")).collect();
+    actual == expected_hex
 }

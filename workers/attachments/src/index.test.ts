@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import worker, { handleAttachmentRequest, type WorkerEnv } from './index';
+import worker, { handleAttachmentRequest, parseAttachmentAuthz, type WorkerEnv } from './index';
 import { MAX_ATTACHMENT_BYTES } from './limits';
 
 const USER_A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -7,13 +7,26 @@ const USER_B = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 
 /** Minimal in-memory stand-in for the R2 binding. Keys are opaque strings, as in R2. */
 function fakeBucket() {
-  const objects = new Map<string, { body: Uint8Array; contentType: string }>();
+  const objects = new Map<
+    string,
+    { body: Uint8Array; contentType: string; customMetadata?: Record<string, string> }
+  >();
+  let puts = 0;
   return {
     objects,
-    async put(key: string, body: ArrayBuffer | Uint8Array, options?: { httpMetadata?: { contentType?: string } }) {
+    get puts() {
+      return puts;
+    },
+    async put(
+      key: string,
+      body: ArrayBuffer | Uint8Array,
+      options?: { httpMetadata?: { contentType?: string }; customMetadata?: Record<string, string> },
+    ) {
+      puts += 1;
       objects.set(key, {
         body: body instanceof Uint8Array ? body : new Uint8Array(body),
         contentType: options?.httpMetadata?.contentType ?? '',
+        customMetadata: options?.customMetadata,
       });
     },
     async get(key: string) {
@@ -22,6 +35,7 @@ function fakeBucket() {
       return {
         body: stored.body,
         httpEtag: '"etag"',
+        customMetadata: stored.customMetadata,
         writeHttpMetadata(headers: Headers) {
           headers.set('content-type', stored.contentType);
         },
@@ -30,7 +44,12 @@ function fakeBucket() {
     async head(key: string) {
       const stored = objects.get(key);
       if (!stored) return null;
-      return { key, size: stored.body.byteLength, httpEtag: '"etag"' };
+      return {
+        key,
+        size: stored.body.byteLength,
+        httpEtag: '"etag"',
+        customMetadata: stored.customMetadata,
+      };
     },
     async delete(key: string) {
       objects.delete(key);
@@ -66,6 +85,9 @@ interface AttachmentRow {
 const rpcCalls: Array<{ name: string; body: Record<string, unknown> }> = [];
 
 const attachmentRows = new Map<string, AttachmentRow>();
+
+/** `note_attachment_content_claims`: row key → the first hash claimed for it. */
+const contentClaims = new Map<string, string>();
 
 function rowKey(owner: string, noteId: string, attachmentId: string): string {
   return `${owner}/${noteId}/${attachmentId}`;
@@ -131,6 +153,22 @@ function mockSupabaseAuth(
         return row != null && (row.deleteClaimed || row.objectDeleted);
       })();
 
+      if (url.includes('/rest/v1/rpc/claim_note_attachment_content')) {
+        if (terminal) {
+          return Response.json({ allowed: false, reason: 'terminally_deleted' });
+        }
+        if (!noteIsWritable(id, noteId, attachmentId)) {
+          return new Response(JSON.stringify({ message: 'note not found' }), { status: 400 });
+        }
+        const hash = String(body.p_content_sha256 ?? '');
+        const claimed = contentClaims.get(key) ?? hash;
+        contentClaims.set(key, claimed);
+        return Response.json(
+          claimed === hash
+            ? { allowed: true, content_sha256: hash }
+            : { allowed: false, reason: 'content_conflict', content_sha256: claimed },
+        );
+      }
       if (url.includes('/rest/v1/rpc/precheck_note_attachment_put')) {
         if (terminal) {
           return new Response(
@@ -282,6 +320,7 @@ async function deferredUpload(
 beforeEach(() => {
   bucket = fakeBucket();
   attachmentRows.clear();
+  contentClaims.clear();
   rpcCalls.length = 0;
   env = {
     ATTACHMENTS_BUCKET: bucket as unknown as R2Bucket,
@@ -481,6 +520,22 @@ describe('attachment worker authentication', () => {
     mockSupabaseAuth({ [USER_A]: USER_A }, (url) => {
       if (url.includes('/rest/v1/rpc/')) {
         return new Response('<html>gateway</html>', { status: 200 });
+      }
+    });
+    const response = await handleAttachmentRequest(request('GET', '/v1/attachments/1/att1', USER_A), env);
+    expect(response.status).toBe(502);
+  });
+
+  it.each([
+    ['a string "false" as allowed', { allowed: 'false', object_key: 'x' }],
+    ['a numeric allowed', { allowed: 1 }],
+    ['a numeric object_key', { allowed: true, object_key: 42 }],
+    ['a string max_bytes', { allowed: true, max_bytes: '10485760' }],
+    ['a negative size_bytes', { allowed: true, size_bytes: -1 }],
+  ])('refuses an RPC answer with %s as malformed, not as a decision', async (_label, body) => {
+    mockSupabaseAuth({ [USER_A]: USER_A }, (url) => {
+      if (url.includes('/rest/v1/rpc/')) {
+        return new Response(JSON.stringify(body), { status: 200 });
       }
     });
     const response = await handleAttachmentRequest(request('GET', '/v1/attachments/1/att1', USER_A), env);
@@ -793,6 +848,7 @@ describe('attachment worker upload limits', () => {
     expect(rpcNames()).toEqual([
       'precheck_note_attachment_put',
       'authorize_note_attachment_put',
+      'claim_note_attachment_content',
       'finalize_note_attachment_put',
     ]);
   });
@@ -943,12 +999,25 @@ describe('PUT retry against a committed attachment', () => {
   it('treats a repeated PUT of a committed attachment as already uploaded', async () => {
     await commitAttachment();
     const originalBytes = bucket.objects.get(key)!.body;
+    const writes = bucket.puts;
 
-    const response = await upload('1', 'att1', USER_A, 'different-bytes');
+    const response = await upload('1', 'att1', USER_A, 'original-bytes');
 
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ objectKey: key, alreadyUploaded: true });
     // The committed object is left exactly as it was; an id is one immutable image.
+    expect(bucket.objects.get(key)!.body).toEqual(originalBytes);
+    expect(bucket.puts).toBe(writes);
+  });
+
+  it('refuses different bytes under a committed id instead of reporting them uploaded (AUD-06)', async () => {
+    await commitAttachment();
+    const originalBytes = bucket.objects.get(key)!.body;
+
+    const response = await upload('1', 'att1', USER_A, 'different-bytes');
+
+    // This used to answer 200 alreadyUploaded: the client believed bytes were stored that never were.
+    expect(response.status).toBe(409);
     expect(bucket.objects.get(key)!.body).toEqual(originalBytes);
   });
 
@@ -984,7 +1053,7 @@ describe('PUT retry against a committed attachment', () => {
       committed: true,
     });
 
-    const response = await upload('1', 'att1', USER_A, 'repair-bytes');
+    const response = await upload('1', 'att1', USER_A, 'original-bytes');
 
     expect(response.status).toBe(502);
     // Bytes uploaded for a still-live attachment are not this request's to destroy.
@@ -1045,7 +1114,7 @@ describe('PUT retry against a committed attachment', () => {
     await commitAttachment();
     bucket.objects.delete(key);
 
-    const response = await upload('1', 'att1', USER_A, 'repaired');
+    const response = await upload('1', 'att1', USER_A, 'original-bytes');
 
     expect(response.status).toBe(200);
     expect(bucket.objects.has(key)).toBe(true);
@@ -1407,7 +1476,7 @@ describe('PUT against a terminally deleted attachment identity', () => {
       return realHead(k);
     };
 
-    const response = await upload('1', 'att1', USER_A, 'repair-bytes');
+    const response = await upload('1', 'att1', USER_A);
 
     expect(raced).toBe(true);
     expect(response.status).toBe(409);
@@ -1434,7 +1503,7 @@ describe('PUT against a terminally deleted attachment identity', () => {
       return undefined;
     });
 
-    const response = await upload('1', 'att1', USER_A, 'repair-bytes');
+    const response = await upload('1', 'att1', USER_A);
 
     expect(response.status).toBe(503);
     expect(bucket.objects.has(key)).toBe(true);
@@ -1566,5 +1635,134 @@ describe('DELETE confirms through the service role', () => {
     expect(retry.status).toBe(200);
     expect(await retry.json()).toMatchObject({ deleted: true, confirmed: true });
     expect(confirmCalls).toHaveLength(1);
+  });
+});
+
+describe('parseAttachmentAuthz', () => {
+  it('keeps well-typed fields, drops unknown ones, and reads null as absent', () => {
+    expect(
+      parseAttachmentAuthz({
+        allowed: true,
+        object_key: 'owners/a/notes/1/attachments/x',
+        max_bytes: 10485760,
+        size_bytes: null,
+        extra: { anything: 1 },
+      }),
+    ).toEqual({ allowed: true, object_key: 'owners/a/notes/1/attachments/x', max_bytes: 10485760 });
+  });
+
+  it('refuses non-objects', () => {
+    expect(parseAttachmentAuthz(null)).toBeNull();
+    expect(parseAttachmentAuthz([])).toBeNull();
+    expect(parseAttachmentAuthz('allowed')).toBeNull();
+  });
+
+  it('refuses fractional sizes', () => {
+    expect(parseAttachmentAuthz({ allowed: true, max_bytes: 1.5 })).toBeNull();
+  });
+});
+
+/**
+ * AUD-06: an attachment id is bound to the SHA-256 of the bytes it was first uploaded with, before
+ * R2 is written, so the object, the row's size and type, and what the client was told always agree.
+ */
+describe('attachment content identity', () => {
+  const key = `owners/${USER_A}/notes/1/att1`;
+  const sha256 = async (text: string) => {
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+    return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+  };
+
+  it('lets exactly one of two simultaneous uploads with different bytes win', async () => {
+    const [first, second] = await Promise.all([
+      upload('1', 'att1', USER_A, 'bytes-from-device-one'),
+      upload('1', 'att1', USER_A, 'bytes-from-device-two!'),
+    ]);
+    const statuses = [first.status, second.status].sort();
+    expect(statuses).toEqual([200, 409]);
+    const winner = first.status === 200 ? 'bytes-from-device-one' : 'bytes-from-device-two!';
+    const stored = bucket.objects.get(key)!;
+    expect(new TextDecoder().decode(stored.body)).toBe(winner);
+    // The row describes the bytes that are actually stored.
+    expect(attachmentRows.get(rowKey(USER_A, '1', 'att1'))!.sizeBytes).toBe(stored.body.byteLength);
+    expect(stored.customMetadata?.sha256).toBe(await sha256(winner));
+  });
+
+  it('lets simultaneous retries of the same bytes all succeed with one stored object', async () => {
+    const responses = await Promise.all([1, 2, 3].map(() => upload('1', 'att1', USER_A, 'same')));
+    expect(responses.map((r) => r.status)).toEqual([200, 200, 200]);
+    expect(new TextDecoder().decode(bucket.objects.get(key)!.body)).toBe('same');
+  });
+
+  it('retries an interrupted finalization without rewriting the stored bytes', async () => {
+    let finalizeCalls = 0;
+    mockSupabaseAuth({ [USER_A]: USER_A }, (url) => {
+      if (url.includes('finalize_note_attachment_put') && finalizeCalls++ === 0) {
+        throw new Error('connection reset after commit');
+      }
+      return undefined;
+    });
+    const interrupted = await upload('1', 'att1', USER_A, 'photo');
+    expect(interrupted.status).toBe(503);
+    expect(bucket.objects.has(key)).toBe(true);
+    const writes = bucket.puts;
+
+    const retried = await upload('1', 'att1', USER_A, 'photo');
+
+    expect(retried.status).toBe(200);
+    expect(bucket.puts).toBe(writes);
+    expect(attachmentRows.get(rowKey(USER_A, '1', 'att1'))).toBeDefined();
+  });
+
+  it('refuses an upload whose declared hash does not match its body, before writing', async () => {
+    const response = await handleAttachmentRequest(
+      request('PUT', '/v1/attachments/1/att1', USER_A, {
+        body: 'photo',
+        headers: { 'Content-Type': 'image/png', 'X-Content-SHA256': '0'.repeat(64) },
+      }),
+      env,
+    );
+    expect(response.status).toBe(400);
+    expect(bucket.objects.size).toBe(0);
+  });
+
+  it('accepts an upload whose declared hash matches, in any case', async () => {
+    const response = await handleAttachmentRequest(
+      request('PUT', '/v1/attachments/1/att1', USER_A, {
+        body: 'photo',
+        headers: { 'Content-Type': 'image/png', 'X-Content-SHA256': (await sha256('photo')).toUpperCase() },
+      }),
+      env,
+    );
+    expect(response.status).toBe(200);
+  });
+
+  it('serves the stored hash with the download so clients can verify it', async () => {
+    await upload('1', 'att1', USER_A, 'photo');
+    const download = await handleAttachmentRequest(request('GET', '/v1/attachments/1/att1', USER_A), env);
+    expect(download.status).toBe(200);
+    expect(download.headers.get('X-Content-SHA256')).toBe(await sha256('photo'));
+  });
+
+  it('a deleted id cannot be claimed again with new bytes', async () => {
+    await upload('1', 'att1', USER_A, 'photo');
+    await handleAttachmentRequest(request('DELETE', '/v1/attachments/1/att1', USER_A), env);
+    const response = await upload('1', 'att1', USER_A, 'other photo');
+    expect(response.status).toBe(409);
+    expect(bucket.objects.has(key)).toBe(false);
+  });
+
+  it('keeps working, without enforcement, against a database that predates the claim', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    mockSupabaseAuth({ [USER_A]: USER_A }, (url) => {
+      if (url.includes('claim_note_attachment_content')) {
+        return new Response(JSON.stringify({ code: 'PGRST202' }), { status: 404 });
+      }
+      return undefined;
+    });
+    const response = await upload('1', 'att1', USER_A, 'photo');
+    expect(response.status).toBe(200);
+    expect(bucket.objects.get(key)!.customMetadata?.sha256).toBe(await sha256('photo'));
+    warn.mockRestore();
   });
 });

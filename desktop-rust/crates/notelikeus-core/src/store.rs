@@ -6,7 +6,6 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::io::Write;
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -14,6 +13,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::Error;
 use crate::crypto::{self, KEY_LEN, KeyProtector};
+use crate::durable;
 use crate::model::Note;
 
 const FORMAT: &str = "nlkr-state-v1";
@@ -87,14 +87,29 @@ pub struct LocalState {
     /// out of the next listing until it has. Defaulted.
     #[serde(default)]
     pub attachment_removals: BTreeMap<String, Vec<String>>,
+    /// Fingerprint of the guest notes this account already decided about (imported or kept
+    /// separate), so the same guest notes are offered once. Account stores only; defaulted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub guest_notes_settled: Option<String>,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Deserialize)]
 struct Envelope {
     format: String,
     state: LocalState,
 }
 
+/// The same wire shape as [`Envelope`], borrowed: serializing a save must not deep-clone every note
+/// first, which doubled peak memory for a large library on each keystroke-driven save.
+#[derive(Serialize)]
+struct EnvelopeRef<'a> {
+    format: &'a str,
+    state: &'a LocalState,
+}
+
+/// Cloning gives another handle to the same account folder and key (the state writer thread holds
+/// one). Each handle wipes its copy of the key when dropped.
+#[derive(Clone)]
 pub struct Store {
     dir: PathBuf,
     owner_id: String,
@@ -198,6 +213,10 @@ impl Store {
         let key = open_data_key(root, protector)?;
         let dir = root.join("accounts").join(owner_id);
         fs::create_dir_all(&dir)?;
+        // Temp files a crash left behind: never read, so removing them loses nothing.
+        durable::remove_stale_temps(&dir, &[STATE_FILE, PREVIOUS_FILE]);
+        durable::remove_stale_temps(&dir.join("attachments"), &[""]);
+        durable::remove_stale_temps(&dir.join("attachments").join("cache"), &[""]);
         Ok(Store { dir, owner_id: owner_id.to_string(), key })
     }
 
@@ -242,38 +261,44 @@ impl Store {
         }
     }
 
-    /// Seals and writes `state`: temp file, flush to disk, safely rotate the old file to `.prev`,
-    /// then rename into place.
+    /// Seals and writes `state` crash-consistently (see [`crate::durable`]):
+    ///
+    /// 1. the sealed bytes go to a new temp file and are synced;
+    /// 2. the current file, if any, is renamed to `.prev` (durably);
+    /// 3. the temp file is renamed to the current name (durably).
+    ///
+    /// A crash before 2 leaves the old current file; between 2 and 3, no current file and the old
+    /// one as `.prev`, which [`Store::load`] reads; after 3, the new file. Rotating by rename rather
+    /// than by copying the current file also halves the bytes written per save.
     pub fn save(&self, state: &LocalState) -> Result<(), Error> {
         if state.owner_id != self.owner_id {
             return Err(Error::InvalidInput("state belongs to another account".into()));
         }
-        let envelope = Envelope { format: FORMAT.into(), state: state.clone() };
-        let mut plain = serde_json::to_vec(&envelope)?;
+        let mut plain = serde_json::to_vec(&EnvelopeRef { format: FORMAT, state })?;
         let sealed_result = crypto::seal(&self.key, &self.aad(), &plain);
         crypto::wipe(&mut plain);
         let sealed = sealed_result?;
 
         let current = self.dir.join(STATE_FILE);
         let prev = self.dir.join(PREVIOUS_FILE);
-        let seq = SAVE_TEMP_SEQ.fetch_add(1, Ordering::Relaxed);
-        let temp = self.dir.join(format!("{STATE_FILE}.{}.{seq}.tmp", std::process::id()));
-        write_temp(&temp, &sealed)?;
-
-        if current.exists() {
-            let prev_temp = self.dir.join(format!("{PREVIOUS_FILE}.{}.{seq}.tmp", std::process::id()));
-            if let Err(err) = fs::copy(&current, &prev_temp) {
-                let _ = fs::remove_file(&prev_temp);
-                let _ = fs::remove_file(&temp);
-                return Err(err.into());
-            }
-            if let Err(err) = fs::rename(&prev_temp, &prev) {
-                let _ = fs::remove_file(&prev_temp);
-                let _ = fs::remove_file(&temp);
-                return Err(err.into());
+        // Only a regular file is rotated: renaming whatever else sits there (a folder, say) to `.prev`
+        // would move it out of the way silently and could replace a good `.prev`.
+        for path in [&current, &prev] {
+            if fs::symlink_metadata(path).is_ok_and(|m| !m.is_file()) {
+                return Err(Error::InvalidInput(format!("{} is not a file", path.display())));
             }
         }
-        if let Err(err) = fs::rename(&temp, &current) {
+        let seq = SAVE_TEMP_SEQ.fetch_add(1, Ordering::Relaxed);
+        let temp = self.dir.join(format!("{STATE_FILE}.{}.{seq}.tmp", std::process::id()));
+        durable::write_new_synced(&temp, &sealed)?;
+
+        if current.exists()
+            && let Err(err) = durable::replace(&current, &prev)
+        {
+            let _ = fs::remove_file(&temp);
+            return Err(err.into());
+        }
+        if let Err(err) = durable::replace(&temp, &current) {
             let _ = fs::remove_file(&temp);
             return Err(err.into());
         }
@@ -315,6 +340,7 @@ fn open_data_key(root: &Path, protector: &dyn KeyProtector) -> Result<[u8; KEY_L
         )));
     }
     fs::create_dir_all(root)?;
+    durable::remove_stale_temps(root, &[KEY_FILE, SESSION_FILE]);
     let key_path = root.join(KEY_FILE);
     if key_path.exists() {
         return protector.unprotect(&fs::read(&key_path)?);
@@ -463,28 +489,176 @@ fn has_account_data(root: &Path) -> Result<bool, Error> {
     Ok(false)
 }
 
-fn write_temp(temp: &Path, bytes: &[u8]) -> Result<(), Error> {
-    let write_res = (|| -> std::io::Result<()> {
-        let mut file = fs::OpenOptions::new().write(true).create_new(true).open(temp)?;
-        file.write_all(bytes)?;
-        file.flush()?;
-        Ok(())
-    })();
-    if let Err(err) = write_res {
-        let _ = fs::remove_file(temp);
+fn write_atomically(dir: &Path, target: &Path, bytes: &[u8]) -> Result<(), Error> {
+    let seq = SAVE_TEMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    let base = target.file_name().and_then(|n| n.to_str()).unwrap_or("file");
+    let temp = dir.join(format!("{base}.{}.{seq}.tmp", std::process::id()));
+    durable::write_new_synced(&temp, bytes)?;
+    if let Err(err) = durable::replace(&temp, target) {
+        let _ = fs::remove_file(&temp);
         return Err(err.into());
     }
     Ok(())
 }
 
-fn write_atomically(dir: &Path, target: &Path, bytes: &[u8]) -> Result<(), Error> {
-    let seq = SAVE_TEMP_SEQ.fetch_add(1, Ordering::Relaxed);
-    let base = target.file_name().and_then(|n| n.to_str()).unwrap_or("file");
-    let temp = dir.join(format!("{base}.{}.{seq}.tmp", std::process::id()));
-    write_temp(&temp, bytes)?;
-    if let Err(err) = fs::rename(&temp, target) {
-        let _ = fs::remove_file(&temp);
-        return Err(err.into());
+#[cfg(test)]
+mod crash_tests {
+    //! Fault injection at every persistence step. `Crash` panics at the step, so nothing after it runs
+    //! (no cleanup either), as when the process is killed; reopening and loading must then give the
+    //! old state or the new one, never an error or an empty library.
+
+    use super::*;
+    use crate::crypto::PlaintextKeyProtectorForTests;
+    use crate::durable::{self, Fault};
+    use crate::model::Note;
+
+    fn root(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("nlkr-crash-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        dir
     }
-    Ok(())
+
+    fn state(words: &str) -> LocalState {
+        let mut note = Note::new(1, 100);
+        note.content = words.into();
+        let mut state = LocalState { owner_id: "owner".into(), ..Default::default() };
+        state.notes.insert(note.id.clone(), note);
+        state
+    }
+
+    fn content(store: &Store) -> String {
+        store.load().expect("a crash must never make the library unreadable").notes["1"].content.clone()
+    }
+
+    /// A restart is a new process: re-label this process's leftover temp files as another one's.
+    fn as_if_restarted(dir: &Path) {
+        let own = format!(".{}.", std::process::id());
+        for entry in fs::read_dir(dir).unwrap().flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if name.ends_with(".tmp") && name.contains(&own) {
+                fs::rename(entry.path(), dir.join(name.replace(&own, ".999999."))).unwrap();
+            }
+        }
+    }
+
+    fn temps(dir: &Path) -> usize {
+        fs::read_dir(dir).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().ends_with(".tmp")).count()
+    }
+
+    /// Saves "old" twice (so `.prev` exists too), then crashes saving "new" at `point`'s `nth` hit.
+    fn crash_during_save(name: &str, point: &'static str, nth: u32) -> (PathBuf, String) {
+        let root = root(name);
+        let store = Store::open(&root, "owner", &PlaintextKeyProtectorForTests).unwrap();
+        store.save(&state("older")).unwrap();
+        store.save(&state("old")).unwrap();
+        durable::arm(point, nth, Fault::Crash);
+        let crashed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| store.save(&state("new"))));
+        durable::disarm_all();
+        assert!(crashed.is_err(), "the injected crash fired");
+        drop(store);
+        as_if_restarted(&root.join("accounts").join("owner"));
+        let reopened = Store::open(&root, "owner", &PlaintextKeyProtectorForTests).unwrap();
+        let seen = content(&reopened);
+        (root, seen)
+    }
+
+    #[test]
+    fn crash_while_writing_the_temp_file_keeps_the_old_state_and_cleans_up() {
+        let (root, seen) = crash_during_save("write", "write", 1);
+        assert_eq!(seen, "old");
+        assert_eq!(temps(&root.join("accounts").join("owner")), 0, "reopening removed the crashed temp file");
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn crash_before_rotating_keeps_the_old_state() {
+        let (root, seen) = crash_during_save("rotate", "replace", 1);
+        assert_eq!(seen, "old");
+        assert_eq!(temps(&root.join("accounts").join("owner")), 0);
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn crash_between_rotation_and_publish_reads_the_previous_file() {
+        let (root, seen) = crash_during_save("publish", "replace", 2);
+        // The current file was moved to `.prev` and the new one never published: `load` reads `.prev`.
+        assert_eq!(seen, "old");
+        let store = Store::open(&root, "owner", &PlaintextKeyProtectorForTests).unwrap();
+        store.save(&state("after recovery")).unwrap();
+        assert_eq!(content(&store), "after recovery", "the next save works normally");
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_failed_write_disk_full_reports_an_error_and_changes_nothing() {
+        for (point, nth) in [("write", 1), ("replace", 1), ("replace", 2)] {
+            let root = root(&format!("fail-{point}-{nth}"));
+            let store = Store::open(&root, "owner", &PlaintextKeyProtectorForTests).unwrap();
+            store.save(&state("old")).unwrap();
+            store.save(&state("old")).unwrap();
+            durable::arm(point, nth, Fault::Fail);
+            assert!(store.save(&state("new")).is_err(), "{point}#{nth}: the failure is reported");
+            durable::disarm_all();
+            assert_eq!(content(&store), "old", "{point}#{nth}");
+            assert_eq!(temps(&root.join("accounts").join("owner")), 0, "{point}#{nth}: temp removed");
+            store.save(&state("new")).unwrap();
+            assert_eq!(content(&store), "new", "{point}#{nth}: a later save succeeds");
+            let _ = fs::remove_dir_all(root);
+        }
+    }
+
+    #[test]
+    fn a_crash_while_creating_the_data_key_never_strands_data() {
+        let root = root("key");
+        durable::arm("replace", 1, Fault::Crash);
+        let crashed = std::panic::catch_unwind(|| Store::open(&root, "owner", &PlaintextKeyProtectorForTests));
+        durable::disarm_all();
+        assert!(crashed.is_err());
+        as_if_restarted(&root);
+        // No key was published and no account data exists yet, so a fresh key is created safely.
+        let store = Store::open(&root, "owner", &PlaintextKeyProtectorForTests).unwrap();
+        store.save(&state("first")).unwrap();
+        assert_eq!(content(&store), "first");
+        assert_eq!(temps(&root), 0, "the half-written key temp file was removed");
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_read_only_folder_fails_the_save_and_keeps_the_library() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = root("readonly");
+        let store = Store::open(&root, "owner", &PlaintextKeyProtectorForTests).unwrap();
+        store.save(&state("old")).unwrap();
+        let dir = root.join("accounts").join("owner");
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o500)).unwrap();
+        let result = store.save(&state("new"));
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o700)).unwrap();
+        if result.is_ok() {
+            // Running as root: permissions are not enforced, so there is nothing to observe.
+            let _ = fs::remove_dir_all(root);
+            return;
+        }
+        assert_eq!(content(&store), "old");
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn stale_temps_from_another_process_are_removed_but_ours_are_not() {
+        let root = root("stale");
+        let store = Store::open(&root, "owner", &PlaintextKeyProtectorForTests).unwrap();
+        let dir = root.join("accounts").join("owner");
+        fs::write(dir.join(format!("{STATE_FILE}.999999.1.tmp")), b"x").unwrap();
+        fs::write(dir.join(format!("{STATE_FILE}.{}.7.tmp", std::process::id())), b"x").unwrap();
+        fs::write(dir.join("unrelated.tmp"), b"x").unwrap();
+        drop(store);
+        let _store = Store::open(&root, "owner", &PlaintextKeyProtectorForTests).unwrap();
+        let mut left: Vec<String> =
+            fs::read_dir(&dir).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+        left.sort();
+        assert!(!left.iter().any(|n| n.contains(".999999.")), "{left:?}");
+        assert!(left.iter().any(|n| n.contains(&format!(".{}.7.", std::process::id()))), "{left:?}");
+        assert!(left.iter().any(|n| n == "unrelated.tmp"), "{left:?}");
+        let _ = fs::remove_dir_all(root);
+    }
 }

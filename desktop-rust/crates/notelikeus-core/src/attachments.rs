@@ -286,7 +286,6 @@ impl Blobs {
     }
 
     fn write(&self, id: &str, bytes: &[u8], cached: bool) -> Result<(), Error> {
-        use std::io::Write;
         use std::sync::atomic::Ordering;
 
         if cached
@@ -301,11 +300,10 @@ impl Blobs {
         let sealed = crypto::seal(&self.key, &self.aad(id), bytes)?;
         let seq = BLOB_TEMP_SEQ.fetch_add(1, Ordering::Relaxed);
         let temp = parent.join(format!("{id}.{}.{seq}.tmp", std::process::id()));
-        if let Err(err) = fs::File::create(&temp).and_then(|mut f| f.write_all(&sealed)) {
-            let _ = fs::remove_file(&temp);
-            return Err(err.into());
-        }
-        if let Err(err) = fs::rename(&temp, &path) {
+        // Synced and renamed durably, as the state file is: a renamed but unsynced blob can be empty
+        // after a power loss, and the note would then reference an unreadable image.
+        crate::durable::write_new_synced(&temp, &sealed)?;
+        if let Err(err) = crate::durable::replace(&temp, &path) {
             let _ = fs::remove_file(&temp);
             return Err(err.into());
         }

@@ -32,6 +32,8 @@ import { rateLimitByClient, rateLimitByUser } from './rateLimit';
 export type { WorkerEnv };
 
 const SUPPORTED_METHODS = new Set(['GET', 'PUT', 'DELETE']);
+/** SHA-256 of an attachment's bytes, lowercase hex: optional on upload, set on download when known. */
+export const CONTENT_HASH_HEADER = 'X-Content-SHA256';
 const ACCOUNT_PATH = '/v1/account';
 
 /**
@@ -136,6 +138,8 @@ interface AttachmentAuthz {
   reason?: string;
   /** `request_account_deletion`'s answer. */
   status?: string;
+  /** `claim_note_attachment_content`: the hash the attachment id is bound to. */
+  content_sha256?: string;
 }
 
 /**
@@ -146,6 +150,8 @@ interface AttachmentAuthz {
  * alike, and one of them means a live attachment still needs those bytes.
  */
 const TERMINALLY_DELETED = 'terminally_deleted';
+
+const SCHEMA_OUT_OF_DATE = 'Upstream database schema out of date';
 
 /**
  * An attachment id is an immutable identity, and deleting it retires that identity for good.
@@ -207,7 +213,7 @@ async function authorizeAttachment(
   // ahead of its migrations, not a decision about this caller — reporting it as a refusal would
   // silently turn a schema mismatch into "you may not do that".
   if (response.status === 404 && raw.includes('PGRST202')) {
-    throw new UpstreamServiceError('Upstream database schema out of date', 503);
+    throw new UpstreamServiceError(SCHEMA_OUT_OF_DATE, 503);
   }
   if (!response.ok) return { allowed: false };
 
@@ -219,10 +225,57 @@ async function authorizeAttachment(
   }
   // A JSON `null`, array, or scalar is not an authorization decision. Letting `null` through
   // here would be read as "token rejected" and answer 401 to a perfectly valid request.
-  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+  const authz = parseAttachmentAuthz(parsed);
+  if (!authz) {
     throw new UpstreamServiceError('Upstream database response malformed', 502);
   }
-  return parsed as AttachmentAuthz;
+  return authz;
+}
+
+const AUTHZ_BOOLEAN_FIELDS = ['allowed', 'already_live', 'confirmed'] as const;
+const AUTHZ_STRING_FIELDS = [
+  'content_sha256',
+  'object_key',
+  'attachment_id',
+  'note_id',
+  'mime_type',
+  'reason',
+  'status',
+] as const;
+const AUTHZ_SIZE_FIELDS = ['max_bytes', 'size_bytes'] as const;
+
+/**
+ * Checks an RPC answer against the shape this Worker acts on, field by field.
+ *
+ * A cast would let `"allowed": "false"` (a truthy string) through as permission, or a string
+ * `max_bytes` silently disable the size check. A field of the wrong type means the database and
+ * this Worker disagree about the protocol, so the whole answer is refused rather than half-read.
+ * JSON `null` is read as absent; unknown fields are ignored so the database can add fields first.
+ * Returns null for anything that is not a well-formed decision.
+ */
+export function parseAttachmentAuthz(value: unknown): AttachmentAuthz | null {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return null;
+  const record = value as Record<string, unknown>;
+  const result: AttachmentAuthz = {};
+  for (const field of AUTHZ_BOOLEAN_FIELDS) {
+    const v = record[field];
+    if (v == null) continue;
+    if (typeof v !== 'boolean') return null;
+    result[field] = v;
+  }
+  for (const field of AUTHZ_STRING_FIELDS) {
+    const v = record[field];
+    if (v == null) continue;
+    if (typeof v !== 'string') return null;
+    result[field] = v;
+  }
+  for (const field of AUTHZ_SIZE_FIELDS) {
+    const v = record[field];
+    if (v == null) continue;
+    if (typeof v !== 'number' || !Number.isSafeInteger(v) || v < 0) return null;
+    result[field] = v;
+  }
+  return result;
 }
 
 async function putAttachment(
@@ -282,6 +335,21 @@ async function putAttachment(
     return new Response('Payload Too Large', { status: 413 });
   }
 
+  // Content identity (AUD-06): bind this attachment id to the SHA-256 of these bytes before any of
+  // them reach R2. A different upload of the same id is refused here, so the object can only ever
+  // hold the claimed content and the row's size and type always describe the bytes stored.
+  const contentSha256 = await sha256Hex(body);
+  const declaredHash = request.headers.get(CONTENT_HASH_HEADER);
+  if (declaredHash != null && declaredHash.trim().toLowerCase() !== contentSha256) {
+    return new Response('Content hash mismatch', { status: 400 });
+  }
+  const claim = await claimContent(request, env, parsed, contentSha256);
+  if (claim === 'unauthorized') return new Response('Unauthorized', { status: 401 });
+  if (claim === 'terminal') return terminallyDeleted();
+  if (claim === 'conflict') return contentConflict();
+  if (claim === 'refused') return new Response('Forbidden', { status: 403 });
+  const hashEnforced = claim === 'claimed';
+
   // An attachment id is an immutable identity, and its object key is derived from it, so a
   // repeated PUT of a committed attachment is a retry of work that already succeeded — usually a
   // client that never saw the first response. Report the committed state instead of rewriting the
@@ -289,6 +357,12 @@ async function putAttachment(
   // Changing an image's content uses a new attachment id, which lands on the fresh path below.
   if (preflight.already_live) {
     const committed = await env.ATTACHMENTS_BUCKET.head(objectKey);
+    const committedHash = committed?.customMetadata?.sha256;
+    if (committed && hashEnforced && committedHash && committedHash !== contentSha256) {
+      // Unreachable once every upload claims; kept so a pre-claim object is never reported as
+      // the bytes this request carried.
+      return contentConflict();
+    }
     if (committed) {
       return Response.json({
         objectKey,
@@ -311,11 +385,16 @@ async function putAttachment(
     }
   };
 
-  // Phase 2: write bytes to R2
+  // Phase 2: write bytes to R2. A retry whose identical bytes are already there (a finalize that
+  // failed or whose answer was lost) skips the write instead of rewriting the object.
   try {
-    await env.ATTACHMENTS_BUCKET.put(objectKey, body, {
-      httpMetadata: { contentType: mimeType },
-    });
+    const existing = hashEnforced ? await env.ATTACHMENTS_BUCKET.head(objectKey) : null;
+    if (existing?.customMetadata?.sha256 !== contentSha256) {
+      await env.ATTACHMENTS_BUCKET.put(objectKey, body, {
+        httpMetadata: { contentType: mimeType },
+        customMetadata: { sha256: contentSha256 },
+      });
+    }
   } catch {
     // A throwing put may have landed, or another PUT may have committed this key meanwhile.
     // Keep the bytes for retry; unreferenced-object reporting measures abandoned uploads.
@@ -371,6 +450,56 @@ async function putAttachment(
   return Response.json({ objectKey, sizeBytes: body.byteLength, mimeType });
 }
 
+function contentConflict(): Response {
+  return new Response('Attachment id already holds different content; use a new attachment id', {
+    status: 409,
+  });
+}
+
+async function sha256Hex(bytes: Uint8Array): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', bytes as Uint8Array<ArrayBuffer>);
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** Whether this isolate already warned that the database has no content claims yet. */
+let claimUnsupportedReported = false;
+
+/**
+ * Claims the content hash for this attachment id (`claim_note_attachment_content`).
+ *
+ * `unsupported` means the database predates the claim (deploy order: migration first). The upload
+ * then proceeds as it always did, without hash enforcement, and the gap is logged once per isolate.
+ */
+async function claimContent(
+  request: Request,
+  env: WorkerEnv,
+  parsed: { noteId: string; attachmentId: string },
+  contentSha256: string,
+): Promise<'claimed' | 'conflict' | 'terminal' | 'refused' | 'unauthorized' | 'unsupported'> {
+  let answer: AttachmentAuthz | null;
+  try {
+    answer = await authorizeAttachment(request, env, 'claim_note_attachment_content', {
+      p_note_id: parsed.noteId,
+      p_attachment_id: parsed.attachmentId,
+      p_content_sha256: contentSha256,
+    });
+  } catch (error) {
+    if (error instanceof UpstreamServiceError && error.message === SCHEMA_OUT_OF_DATE) {
+      if (!claimUnsupportedReported) {
+        claimUnsupportedReported = true;
+        console.warn('[Worker] Attachment content claims unavailable: database migration not applied');
+      }
+      return 'unsupported';
+    }
+    throw error;
+  }
+  if (!answer) return 'unauthorized';
+  if (answer.allowed && answer.content_sha256 === contentSha256) return 'claimed';
+  if (answer.reason === 'content_conflict') return 'conflict';
+  if (answer.reason === TERMINALLY_DELETED) return 'terminal';
+  return 'refused';
+}
+
 async function getAttachment(
   request: Request,
   env: WorkerEnv,
@@ -396,6 +525,8 @@ async function getAttachment(
   const headers = new Headers();
   object.writeHttpMetadata(headers);
   headers.set('etag', object.httpEtag);
+  const storedHash = object.customMetadata?.sha256;
+  if (storedHash) headers.set(CONTENT_HASH_HEADER, storedHash);
   headers.set('X-Content-Type-Options', 'nosniff');
   headers.set('Content-Disposition', 'attachment');
   headers.set('Cache-Control', 'private, no-store');

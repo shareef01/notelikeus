@@ -20,9 +20,26 @@ Cloud ownership is `auth.uid()` (Supabase UUID). There is no Firebase UID mappin
 |---|---|
 | Web | IndexedDB (`notes` + owner meta) plus Zustand in memory |
 | Android | Room + SQLCipher |
-| Desktop | Room |
+| Windows (native Rust, primary) | One AES-256-GCM sealed state file per account (`%APPDATA%\NotelikeusRust\accounts\<owner>`), data key wrapped by DPAPI |
+| Windows (legacy Kotlin/Compose Desktop) | Room + SQLCipher (sqlite-jdbc-crypt), key wrapped by DPAPI |
 
-User action writes local state first, then remote sync. Guest notes never upload.
+User action writes local state first, then remote sync.
+
+**Guest notes and sign-in.** Notes written without an account live under `__guest__` and never upload
+while the device stays a guest. What happens at sign-in differs by client:
+
+- **Web** copies the guest notes and their staged images into the account, and so uploads them, only
+  when the sign-in was started from an active guest session (`adoptGuestNotes.ts`, one-shot intent
+  signal). Guest data left by someone else on a shared browser is not adopted by a direct sign-in.
+- **Android and legacy Kotlin Windows** keep the device's notes and upload them on the first sign-in
+  on that device (`LocalAccountIsolator`: isolation happens only when a *different* account was
+  merged before).
+- **Native Rust Windows** asks: after sign-in a dialog offers *Import guest notes* or *Keep
+  separate* (or *Not now*). Nothing moves or uploads until Import; the guest copies are removed only
+  after the account's copy is durable.
+
+The contract all clients should meet, and each client's status against it, is in
+[`GUEST_ADOPTION.md`](GUEST_ADOPTION.md).
 
 ## Remote database
 

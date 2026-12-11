@@ -217,3 +217,73 @@ fn attachment_blobs_reject_traversal_segments() {
     }
     fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn every_save_rotates_a_readable_previous_version() {
+    // Regression for the durability fix: the `.prev` copy is now synced before it replaces the old
+    // one, and the borrowed envelope must write the same format the loader reads.
+    let root = temp_root("prev-rotation");
+    let protector = protector();
+    let store = Store::open(&root, "owner-a", protector.as_ref()).unwrap();
+    store.save(&state_with("owner-a", "first")).unwrap();
+    store.save(&state_with("owner-a", "second")).unwrap();
+    store.save(&state_with("owner-a", "third")).unwrap();
+    assert_eq!(store.load().unwrap().notes["1"].content, "third");
+
+    // Damage the current file: the previous version, "second", must be what comes back.
+    fs::write(store.state_path(), b"not a sealed file").unwrap();
+    assert_eq!(store.load().unwrap().notes["1"].content, "second");
+    let leftovers: Vec<_> = fs::read_dir(store.state_path().parent().unwrap())
+        .unwrap()
+        .filter_map(|e| e.ok())
+        .filter(|e| e.file_name().to_string_lossy().ends_with(".tmp"))
+        .collect();
+    assert!(leftovers.is_empty(), "no temp files are left behind");
+    let _ = fs::remove_dir_all(&root);
+}
+
+/// Measures whole-state save and load at library sizes from 100 to 50,000 notes.
+/// `cargo test -p notelikeus-core --release --test store -- --ignored --nocapture save_and_load_timings`
+#[test]
+#[ignore]
+fn save_and_load_timings() {
+    use std::time::Instant;
+    for count in [100usize, 1_000, 10_000, 50_000] {
+        let root = temp_root(&format!("bench-{count}"));
+        let protector = protector();
+        let store = Store::open(&root, "owner-a", protector.as_ref()).unwrap();
+        let mut state = LocalState { owner_id: "owner-a".into(), ..Default::default() };
+        for i in 0..count {
+            let mut note = Note::new(i as i64 + 1, 100);
+            note.title = format!("Note {i}");
+            note.content = "Lorem ipsum dolor sit amet, consectetur adipiscing elit. ".repeat(8);
+            note.labels = vec!["Work".into()];
+            state.notes.insert(note.id.clone(), note);
+        }
+        let mut saves = Vec::new();
+        for _ in 0..5 {
+            let started = Instant::now();
+            store.save(&state).unwrap();
+            saves.push(started.elapsed());
+        }
+        let started = Instant::now();
+        let cloned = state.clone();
+        let clone = started.elapsed();
+        drop(cloned);
+        let started = Instant::now();
+        let loaded = store.load().unwrap();
+        let load = started.elapsed();
+        assert_eq!(loaded.notes.len(), count);
+        saves.sort();
+        let bytes = fs::metadata(store.state_path()).unwrap().len();
+        println!(
+            "notes={count:>6} file={:>8} KiB save_median={:?} save_max={:?} load={:?} clone={:?}",
+            bytes / 1024,
+            saves[2],
+            saves[4],
+            load,
+            clone
+        );
+        let _ = fs::remove_dir_all(&root);
+    }
+}

@@ -500,6 +500,7 @@ impl Controller {
                     c.refresh();
                     c.show_account();
                     c.sync_now();
+                    c.offer_guest_notes();
                 }
                 Err(message) => c.sign_in_failed(step::CODE, &message),
             },

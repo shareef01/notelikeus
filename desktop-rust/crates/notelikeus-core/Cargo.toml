@@ -22,4 +22,4 @@ ureq = { workspace = true, optional = true }
 native-tls = { workspace = true, optional = true }
 
 [target.'cfg(windows)'.dependencies]
-windows-sys.workspace = true
+windows-sys = { workspace = true, features = ["Win32_Storage_FileSystem"] }
