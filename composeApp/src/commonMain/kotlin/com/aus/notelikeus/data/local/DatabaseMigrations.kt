@@ -203,6 +203,66 @@ object DatabaseMigrations {
         }
     }
 
+    // An absent marker is unclassified. Neither authentication nor old sync preferences prove
+    // ownership of existing rows, so this migration deliberately does not seed a marker.
+    val MIGRATION_12_13 = object : RoomMigration(12, 13) {
+        override fun migrate(connection: SQLiteConnection) {
+            connection.execSQL(
+                "CREATE TABLE IF NOT EXISTS `guest_library` (`id` INTEGER NOT NULL, " +
+                    "`accountUid` TEXT, `epoch` TEXT NOT NULL, `nextAccountUid` TEXT, " +
+                    "`nextEpoch` TEXT, PRIMARY KEY(`id`))",
+            )
+            connection.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS parked_guest_notes (
+                    id INTEGER NOT NULL PRIMARY KEY,
+                    title TEXT NOT NULL, content TEXT NOT NULL, timestamp INTEGER NOT NULL,
+                    color INTEGER NOT NULL, isPinned INTEGER NOT NULL, isArchived INTEGER NOT NULL,
+                    isTrashed INTEGER NOT NULL, position INTEGER NOT NULL, isLocked INTEGER NOT NULL,
+                    reminderTimestamp INTEGER, serverUpdatedAt INTEGER, searchText TEXT, attachmentsJson TEXT
+                )
+                """.trimIndent(),
+            )
+            connection.execSQL(
+                "CREATE TABLE IF NOT EXISTS parked_guest_labels (id INTEGER NOT NULL PRIMARY KEY, name TEXT NOT NULL)",
+            )
+            connection.execSQL(
+                "CREATE TABLE IF NOT EXISTS parked_guest_checklist (id INTEGER NOT NULL PRIMARY KEY, " +
+                    "noteId INTEGER NOT NULL, text TEXT NOT NULL, isChecked INTEGER NOT NULL, position INTEGER NOT NULL)",
+            )
+            connection.execSQL(
+                "CREATE TABLE IF NOT EXISTS parked_guest_label_links (noteId INTEGER NOT NULL, " +
+                    "labelId INTEGER NOT NULL, PRIMARY KEY(noteId, labelId))",
+            )
+        }
+    }
+
+    // The rollout does not yet know how to prove a legacy dataset's owner. Record an in-place
+    // quarantine instead: nothing is copied, cleared, or re-owned, including any parked rows.
+    // A v13 marker also requires recovery: the legacy startup cannot resume a v13 row move.
+    val MIGRATION_13_14 = object : RoomMigration(13, 14) {
+        override fun migrate(connection: SQLiteConnection) {
+            connection.execSQL(
+                "CREATE TABLE IF NOT EXISTS legacy_library_quarantine (id INTEGER NOT NULL PRIMARY KEY)",
+            )
+            connection.execSQL(
+                """
+                INSERT OR IGNORE INTO legacy_library_quarantine (id)
+                SELECT 0 WHERE EXISTS (SELECT 1 FROM notes)
+                    OR EXISTS (SELECT 1 FROM labels)
+                    OR EXISTS (SELECT 1 FROM note_label_cross_ref)
+                    OR EXISTS (SELECT 1 FROM checklist_items)
+                    OR EXISTS (SELECT 1 FROM sealed_accounts)
+                    OR EXISTS (SELECT 1 FROM guest_library)
+                    OR EXISTS (SELECT 1 FROM parked_guest_notes)
+                    OR EXISTS (SELECT 1 FROM parked_guest_labels)
+                    OR EXISTS (SELECT 1 FROM parked_guest_label_links)
+                    OR EXISTS (SELECT 1 FROM parked_guest_checklist)
+                """.trimIndent(),
+            )
+        }
+    }
+
     val ALL = arrayOf(
         MIGRATION_1_2,
         MIGRATION_2_3,
@@ -215,5 +275,7 @@ object DatabaseMigrations {
         MIGRATION_9_10,
         MIGRATION_10_11,
         MIGRATION_11_12,
+        MIGRATION_12_13,
+        MIGRATION_13_14,
     )
 }

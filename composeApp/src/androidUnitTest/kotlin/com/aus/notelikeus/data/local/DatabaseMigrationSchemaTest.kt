@@ -188,7 +188,7 @@ class DatabaseMigrationSchemaTest {
 
     /**
      * A library that started at version 1, with rows in every table the chain creates, must still
-     * be there at version 11. DatabaseMigrationsTest only asserts start/end version numbers;
+     * be there at the current version. DatabaseMigrationsTest only asserts start/end version numbers;
      * MIGRATION_9_10's comment is that ALTER ADD COLUMN must not rebuild `notes` or the CASCADE
      * on checklists and labels would fire. This is the witness for that, and for PACK-01's
      * "green CI can miss a populated upgrade" gap.
@@ -283,6 +283,20 @@ class DatabaseMigrationSchemaTest {
             )
             assertFalse("cloudId must not survive MIGRATION_6_7", columnNames(db, "notes").contains("cloudId"))
             assertFalse("attachments must not survive MIGRATION_8_9", tableExists(db, "attachments"))
+
+            // The Android SupportSQLite bridge must leave v12 data unclassified and not park it.
+            db.query("SELECT id FROM legacy_library_quarantine").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals(0, cursor.getInt(0))
+                assertFalse(cursor.moveToNext())
+            }
+            for (table in listOf("guest_library", "parked_guest_notes", "parked_guest_labels",
+                "parked_guest_checklist", "parked_guest_label_links")) {
+                db.query("SELECT COUNT(*) FROM $table").use { cursor ->
+                    cursor.moveToFirst()
+                    assertEquals(0, cursor.getInt(0))
+                }
+            }
 
             db.query("SELECT noteId, labelId FROM note_label_cross_ref").use { cursor ->
                 assertEquals(1, cursor.count)

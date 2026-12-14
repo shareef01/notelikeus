@@ -26,13 +26,9 @@ interface DatasetEpochStore {
      *
      * **Atomicity is not failure-atomicity.** A `save` that throws may still have committed: the
      * contract is that a *write* is all-or-nothing, not that a failure the caller observes proves
-     * nothing landed. Android's `SharedPreferences.Editor.commit()` reports a refused write as a
-     * `false` return (which `PendingCloudSyncStore` turns into a throw) and has no suspension points,
-     * so in practice its failure means "not written"; desktop's `DataStore.edit` is a suspend call
-     * whose cancellation or I/O failure can be observed after the file swap, so in practice its
-     * failure can mean either. A caller that needs to know must therefore read the record back —
-     * `DatasetEpochAuthority.beginIsolation` does exactly that, and must not be "simplified" into
-     * trusting the exception.
+     * nothing landed. For example, desktop's `DataStore.edit` can report cancellation after a
+     * file swap. Resolve uncertain writes from durable storage, not from an exception or an
+     * Android `SharedPreferences` in-memory value that may have changed before a failed commit.
      */
     suspend fun save(pending: DatasetPending)
 }
@@ -109,6 +105,18 @@ class DatasetEpochAuthority(
      * [mutex].
      */
     private var queueGeneration: Long = 0L
+
+    // Checked Room transitions leave the mirror quarantined after an ambiguous save. Only a
+    // durable read outside the commit gate may resolve it, never a guess from the Room marker.
+    private var uncertainLibraryWrite: LibraryWrite? = null
+
+    private data class LibraryWrite(val before: DatasetPending, val after: DatasetPending) {
+        fun matches(readback: DatasetPending): Boolean = readback.sameRecordAs(before) || readback.sameRecordAs(after)
+
+        // The platform stores group commands by kind and encode sets, not list order.
+        private fun DatasetPending.sameRecordAs(expected: DatasetPending): Boolean =
+            copy(commands = expected.commands) == expected && commands.toSet() == expected.commands.toSet()
+    }
 
     /** The durable state the device is on, or `null` before the first read. Never performs I/O. */
     fun authorityOrNull(): DatasetAuthority? = state.authorityOrNull()
@@ -187,6 +195,7 @@ class DatasetEpochAuthority(
     suspend fun beginIsolation(): DatasetEpoch {
         return mutex.withLock {
             val loaded = ensureLoadedLocked()
+            check(loaded.libraryIsolation == null) { "Room library isolation requires its coordinator" }
             loaded.isolationTarget?.let { return@withLock it }
 
             val next = mint()
@@ -246,8 +255,9 @@ class DatasetEpochAuthority(
      */
     suspend fun completeIsolation(): DatasetEpoch {
         return mutex.withLock {
-            queueGeneration++
             val loaded = ensureLoadedLocked()
+            check(loaded.libraryIsolation == null) { "Room library isolation requires its coordinator" }
+            queueGeneration++
             // The marked transition's target when there is one — the ordinary case — and otherwise a
             // fresh epoch, which is what a caller that completes a transition it never marked (tests,
             // and any future caller that replaces a dataset outright) is asking for.
@@ -263,6 +273,54 @@ class DatasetEpochAuthority(
             AppLog.warn(TAG, "Dataset isolation completed: this device is on '${nextEpoch.value}'.")
             nextEpoch
         }
+    }
+
+    /** Coordinator-only snapshot. An ambiguous store write must be reconciled outside the gate. */
+    internal suspend fun awaitLibraryPending(): DatasetPending = mutex.withLock {
+        val uncertain = uncertainLibraryWrite ?: return@withLock ensureLoadedLocked()
+        val confirmed = store.load()
+        check(uncertain.matches(confirmed)) { "Unexpected epoch state after Room isolation write failure" }
+        state = confirmed
+        uncertainLibraryWrite = null
+        confirmed
+    }
+
+    /** Starts an explicitly bound Room transition, outside the local commit gate. */
+    internal suspend fun beginLibraryIsolation(
+        from: DatasetEpoch,
+        owners: LibraryIsolationOwners,
+    ): DatasetPending = mutex.withLock {
+        val loaded = state
+        check(uncertainLibraryWrite == null && loaded.epoch == from && !loaded.isIsolating &&
+            loaded.libraryIsolation == null && from.value.isNotBlank()
+        ) { "Unexpected source epoch" }
+        val next = mint()
+        check(next != from && next.value.isNotBlank()) { "Invalid replacement epoch" }
+        val pending = loaded.copy(isolationTarget = next, libraryIsolation = owners)
+        state = pending
+        persistLibraryLocked(loaded, pending)
+        pending
+    }
+
+    /** Completes only the exact marked transition, under the local commit gate after Room is ready. */
+    internal suspend fun completeLibraryIsolation(
+        expected: DatasetAuthority.Isolating,
+        owners: LibraryIsolationOwners,
+    ) {
+        mutex.withLock {
+            val loaded = state
+            check(uncertainLibraryWrite == null && loaded.authorityOrNull() == expected && loaded.libraryIsolation == owners) {
+                "Unexpected Room library isolation epoch or owner"
+            }
+            queueGeneration++
+            persistLibraryLocked(loaded, DatasetPending(epoch = expected.next))
+        }
+    }
+
+    private suspend fun persistLibraryLocked(before: DatasetPending, after: DatasetPending) {
+        uncertainLibraryWrite = LibraryWrite(before, after)
+        persistLocked(after)
+        uncertainLibraryWrite = null
     }
 
     /**
@@ -399,6 +457,7 @@ class DatasetEpochAuthority(
         if (state.epoch != null || state.isIsolating) return state
 
         val loaded = store.load()
+        check(loaded.libraryIsolation == null || loaded.isIsolating) { "Room isolation owners without a target epoch" }
         val next = when {
             // A transition with no recorded epoch: completed rather than abandoned, because the wipe
             // it was going to perform has not happened yet and the target epoch it names is the only
