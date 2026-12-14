@@ -41,6 +41,17 @@ export interface LocalOwnerMeta {
   /** Images removed by an edit; retire only after that edit is accepted remotely. */
   pendingAttachmentRemovals?: Record<string, import('@/types/attachment').Attachment[]>;
   /**
+   * Image ids removed from a note, kept after the cloud accepts the removal (the ledger above
+   * empties then). A row without an image proves nothing, because a pull writes rows without their
+   * uploaded images, so this is what stops a tab still showing one from writing it back.
+   */
+  removedImages?: Record<string, string[]>;
+  /**
+   * Ids deleted from this browser. A missing row alone cannot tell a note another tab deleted from
+   * one that was never written, and a stale tab must not put a deleted note back.
+   */
+  deletedNoteIds?: Record<string, true>;
+  /**
    * The account's cloud wipe generation, as last published by the server. 0 means never wiped.
    * Every note mutation presents this so a wipe cannot be reversed by a stale device — see
    * `lib/supabase/wipeGeneration.ts`.
@@ -239,6 +250,15 @@ export async function listStoredNotes(ownerId: string): Promise<StoredNotesReadR
   return { notes, unreadable };
 }
 
+/** Byte-exact: JSON alone renders every sealed body as `{}`. */
+function rowToken(payload: StoredNotePayload | undefined): string {
+  return JSON.stringify(payload ?? null, (_key, value: unknown) =>
+    Object.prototype.toString.call(value) === '[object ArrayBuffer]'
+      ? Array.from(new Uint8Array(value as ArrayBuffer))
+      : value,
+  );
+}
+
 /**
  * Writes [next] over row [noteId] only if, inside this transaction, the row is still exactly
  * [expected] — the snapshot the caller read before awaiting anything.
@@ -255,12 +275,12 @@ async function replaceIfUnchanged(
   expected: StoredNotePayload,
   next: StoredNotePayload,
 ): Promise<void> {
-  const expectedJson = JSON.stringify(expected);
+  const expectedToken = rowToken(expected);
   await withStore(NOTES_STORE, 'readwrite', (store) => {
     const current = store.get([ownerId, noteId]);
     current.onsuccess = () => {
       const row = current.result as StoredNoteRecord | undefined;
-      if (row && JSON.stringify(row.note) === expectedJson) {
+      if (row && rowToken(row.note) === expectedToken) {
         store.put({ ownerId, id: noteId, note: next } satisfies StoredNoteRecord);
       }
     };
@@ -282,6 +302,14 @@ export async function listNotes(ownerId: string): Promise<Note[]> {
     throw new NoteDecryptionError(first.id, first.reason);
   }
   return notes;
+}
+
+/** One stored note, or null when this owner has no such row. Throws if the row cannot be opened. */
+export async function readStoredNote(ownerId: string, noteId: string): Promise<Note | null> {
+  const record = (await withStore(NOTES_STORE, 'readonly', (store) =>
+    store.get([ownerId, noteId]),
+  )) as StoredNoteRecord | undefined;
+  return record ? openStoredNote(ownerId, record.note) : null;
 }
 
 export async function putNote(ownerId: string, note: Note): Promise<void> {
@@ -407,19 +435,64 @@ export async function putLocalEdit(ownerId: string, note: Note, removed: import(
     // No empty entries: most edits remove nothing, and a key per edited note never went away.
     if (waiting.length > 0) removals[note.id] = waiting;
     else delete removals[note.id];
-    return { ...meta, pendingPushes: pending, pendingAttachmentRemovals: removals };
+    return {
+      ...meta,
+      pendingPushes: pending,
+      pendingAttachmentRemovals: removals,
+      removedImages: withRemovedImages(meta, note, removed),
+    };
   });
+}
+
+/** [meta]'s record after [note] was written having removed [removed]: present again means restored. */
+function withRemovedImages(
+  meta: LocalOwnerMeta,
+  note: Note,
+  removed: { id: string }[],
+): Record<string, string[]> {
+  const present = new Set(note.attachments.map((a) => a.id));
+  const ids = [...new Set([...(meta.removedImages?.[note.id] ?? []), ...removed.map((a) => a.id)])]
+    .filter((id) => !present.has(id));
+  const next = { ...meta.removedImages };
+  if (ids.length > 0) next[note.id] = ids;
+  else delete next[note.id];
+  return next;
+}
+
+/** Records images a complete server listing no longer has. */
+export async function recordRemovedImages(ownerId: string, gone: Record<string, string[]>): Promise<void> {
+  await updateOwnerMeta(ownerId, (meta) => {
+    const next = { ...meta.removedImages };
+    for (const [noteId, ids] of Object.entries(gone)) next[noteId] = [...new Set([...(next[noteId] ?? []), ...ids])];
+    return { ...meta, removedImages: next };
+  });
+}
+
+/** Aborts the transaction, writing nothing, if any of [records] would replace a row. */
+function refuseTakenIds(notes: IDBObjectStore, records: StoredNoteRecord[]): void {
+  for (const record of records) {
+    const request = notes.getKey([record.ownerId, record.id]);
+    request.onsuccess = () => {
+      if (request.result !== undefined) notes.transaction.abort();
+    };
+  }
 }
 
 /**
  * {@link putLocalEdit} for many notes in one transaction: all of them are saved and waiting for the
  * cloud, or none is. A backup import commits this way, so a failure partway leaves nothing behind.
  */
-export async function putLocalEdits(ownerId: string, notes: Note[]): Promise<void> {
+export async function putLocalEdits(
+  ownerId: string,
+  notes: Note[],
+  // For notes being created, whose ids must not be taken by the time they are written.
+  { onlyNew = false } = {},
+): Promise<void> {
   if (notes.length === 0) return;
   const bases = await confirmedBasesBefore(ownerId, notes);
   const records = await Promise.all(notes.map((note) => toStoredRecord(ownerId, note)));
   await withNotesAndMeta(ownerId, (store, meta) => {
+    if (onlyNew) refuseTakenIds(store, records);
     const pending = { ...meta.pendingPushes };
     notes.forEach((note, index) => {
       store.put(records[index]);
@@ -529,13 +602,20 @@ export async function resolveConflictedPush(
     notes.put(copyRecord);
     if (currentRecord) notes.put(currentRecord);
     else notes.delete([ownerId, noteId]);
+    const deleted = current ? meta.deletedNoteIds : { ...meta.deletedNoteIds, [noteId]: true as const };
     result.resolved = true;
     // The refused edit's image removals go with it (AUD-G01). The note is now the cloud's
     // version, which still uses those images; left listed, the cleanup would delete them from
     // under it, because "no pending push and not in the local note" is also true after a refusal.
     const removals = { ...meta.pendingAttachmentRemovals };
+    const refused = new Set(removals[noteId]?.map((a) => a.id));
     delete removals[noteId];
-    return { ...meta, pendingPushes: pending, pendingAttachmentRemovals: removals };
+    const removedImages = { ...meta.removedImages };
+    if (removedImages[noteId]) removedImages[noteId] = removedImages[noteId].filter((id) => !refused.has(id));
+    return {
+      ...meta, pendingPushes: pending, pendingAttachmentRemovals: removals, removedImages,
+      deletedNoteIds: deleted,
+    };
   });
   return result.resolved;
 }
@@ -557,7 +637,11 @@ export function abortNextPutNotesForTests(): void {
   abortNextPutNotes = true;
 }
 
-export async function putNotes(ownerId: string, notes: Note[]): Promise<void> {
+export async function putNotes(
+  ownerId: string,
+  notes: Note[],
+  { onlyNew = false } = {},
+): Promise<void> {
   const records = await Promise.all(notes.map((note) => toStoredRecord(ownerId, note)));
   const db = await import('@/lib/local/idb').then((m) => m.getNotesDatabase());
   await new Promise<void>((resolve, reject) => {
@@ -580,18 +664,214 @@ export async function putNotes(ownerId: string, notes: Note[]): Promise<void> {
     }
     // A bulk write is a mirror of some other copy — the UI store, a snapshot, an import — never
     // the user's own edit, so it must not replace a row whose edit the cloud has not confirmed.
+    if (onlyNew) refuseTakenIds(store, records);
     const metaReq = tx.objectStore(META_STORE).get(ownerId);
     metaReq.onsuccess = () => {
       const pending = (metaReq.result as LocalOwnerMeta | undefined)?.pendingPushes ?? {};
       for (const record of records) {
-        if (!(record.id in pending)) store.put(record);
+        if (record.id in pending) continue;
+        // Nor one the cloud has confirmed a later version of than this copy was taken from.
+        const current = store.get([ownerId, record.id]);
+        current.onsuccess = () => {
+          const stored = (current.result as StoredNoteRecord | undefined)?.note.serverUpdatedAt ?? 0;
+          if (stored <= (record.note.serverUpdatedAt ?? 0)) store.put(record);
+        };
       }
     };
   });
 }
 
+/** What is on disk for one note at the moment a write is decided. */
+export interface StoredNoteState {
+  note: Note | null;
+  /** The row holds an edit the cloud has not confirmed, so no cloud copy shown elsewhere is newer. */
+  pending: boolean;
+  /** The row is missing because it was deleted here. */
+  deleted: boolean;
+  /** Images removed from this note, here or according to the server's listing. */
+  removedAttachmentIds: Set<string>;
+}
+
+/** The images a write must not bring back, as a decision sees them. */
+function removedImageIds(meta: LocalOwnerMeta, noteId: string): string[] {
+  return [
+    ...(meta.pendingAttachmentRemovals?.[noteId]?.map((a) => a.id) ?? []),
+    ...(meta.removedImages?.[noteId] ?? []),
+  ];
+}
+
+interface RowsRead {
+  meta: LocalOwnerMeta;
+  rows: Map<string, StoredNotePayload | undefined>;
+}
+
+/** Another writer can only make an attempt fail by committing, so this is a runaway guard. */
+const MAX_WRITE_ATTEMPTS = 50;
+
+/** The meta row and [ids]' rows, from one transaction. */
+async function readRowsAndMeta(ownerId: string, ids: string[]): Promise<RowsRead> {
+  const rows = new Map<string, StoredNotePayload | undefined>();
+  let meta = emptyMeta(ownerId);
+  await withNotesAndMeta(ownerId, (notes, current) => {
+    meta = current;
+    for (const id of ids) {
+      const request = notes.get([ownerId, id]);
+      request.onsuccess = () => rows.set(id, (request.result as StoredNoteRecord | undefined)?.note);
+    }
+    return null;
+  });
+  return { meta, rows };
+}
+
+/**
+ * Runs [apply] in a `readwrite` transaction only if every row in [read] is still what was read,
+ * and reports whether it ran. Nothing may await between the comparison and the writes.
+ */
+async function ifUnchanged(
+  ownerId: string,
+  read: RowsRead,
+  ids: string[],
+  apply: (notes: IDBObjectStore, meta: LocalOwnerMeta) => LocalOwnerMeta,
+): Promise<boolean> {
+  const db = await import('@/lib/local/idb').then((m) => m.getNotesDatabase());
+  const outcome: { written: LocalOwnerMeta | null } = { written: null };
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction([NOTES_STORE, META_STORE], 'readwrite');
+    const notes = tx.objectStore(NOTES_STORE);
+    const metaStore = tx.objectStore(META_STORE);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error ?? new Error('note write transaction failed'));
+    tx.onabort = () => reject(tx.error ?? new Error('note write transaction aborted'));
+    const metaRequest = metaStore.get(ownerId);
+    metaRequest.onsuccess = () => {
+      const meta = (metaRequest.result as LocalOwnerMeta | undefined) ?? emptyMeta(ownerId);
+      let waiting = ids.length;
+      let unchanged = true;
+      for (const id of ids) {
+        const request = notes.get([ownerId, id]);
+        request.onsuccess = () => {
+          const row = (request.result as StoredNoteRecord | undefined)?.note;
+          if (rowToken(row) !== rowToken(read.rows.get(id))) unchanged = false;
+          if (!row && !!meta.deletedNoteIds?.[id] !== !!read.meta.deletedNoteIds?.[id]) unchanged = false;
+          // A removal can be recorded without the row changing.
+          if (removedImageIds(meta, id).join() !== removedImageIds(read.meta, id).join()) unchanged = false;
+          waiting -= 1;
+          if (waiting === 0 && unchanged) {
+            outcome.written = apply(notes, meta);
+            metaStore.put(outcome.written);
+          }
+        };
+      }
+    };
+  });
+  if (outcome.written) mirrorPending(ownerId, outcome.written.pendingPushes);
+  return outcome.written !== null;
+}
+
+/**
+ * Compare-and-write for notes, safe against any other tab or connection.
+ *
+ * [decide] sees what is on disk and returns the note to write, or null to leave that row alone. It
+ * is called again if a row changes before the write commits, so it must not have side effects.
+ * Sealing needs Web Crypto, which would let a transaction auto-commit, so the read, the sealing and
+ * the write are separate steps and the last one verifies the first. All rows commit or none does.
+ * With [asEdit] the notes are also recorded as waiting for the cloud, as [putLocalEdit] does.
+ *
+ * Resolves to the notes written. Throws, writing nothing, if a row cannot be opened.
+ */
+export async function writeNotesAtomically(
+  ownerId: string,
+  ids: string[],
+  decide: (id: string, stored: StoredNoteState) => Note | null,
+  { asEdit = false, removed = [] }: { asEdit?: boolean; removed?: import('@/types/attachment').Attachment[] } = {},
+): Promise<Note[]> {
+  for (let attempt = 0; attempt < MAX_WRITE_ATTEMPTS; attempt += 1) {
+    // eslint-disable-next-line no-await-in-loop -- each attempt depends on the last one failing
+    const read = await readRowsAndMeta(ownerId, ids);
+    const writes: Note[] = [];
+    for (const id of ids) {
+      const row = read.rows.get(id);
+      const next = decide(id, {
+        // eslint-disable-next-line no-await-in-loop -- decisions are made one row at a time
+        note: row ? await openStoredNote(ownerId, row) : null,
+        pending: id in (read.meta.pendingPushes ?? {}),
+        deleted: !row && !!read.meta.deletedNoteIds?.[id],
+        removedAttachmentIds: new Set(removedImageIds(read.meta, id)),
+      });
+      if (next) writes.push(next);
+    }
+    if (writes.length === 0) return [];
+    // eslint-disable-next-line no-await-in-loop
+    const bases = asEdit ? await confirmedBasesBefore(ownerId, writes) : null;
+    // eslint-disable-next-line no-await-in-loop
+    const records = await Promise.all(writes.map((note) => toStoredRecord(ownerId, note)));
+    // eslint-disable-next-line no-await-in-loop
+    const committed = await ifUnchanged(ownerId, read, ids, (store, meta) => {
+      const deleted = { ...meta.deletedNoteIds };
+      const pending = { ...meta.pendingPushes };
+      const removals = { ...meta.pendingAttachmentRemovals };
+      let removedImages = meta.removedImages;
+      writes.forEach((note, index) => {
+        store.put(records[index]);
+        delete deleted[note.id];
+        removedImages = withRemovedImages({ ...meta, removedImages }, note, removed);
+        if (!bases) return;
+        pending[note.id] = nextMarker(pending[note.id], meta.noteRevisions?.[note.id], bases.get(note.id));
+        const retained = new Set(note.attachments.map((a) => a.id));
+        const waiting = [...new Map([...(removals[note.id] ?? []), ...removed]
+          .filter((a) => !retained.has(a.id)).map((a) => [a.id, a])).values()];
+        // No empty entries: most edits remove nothing, and a key per edited note never went away.
+        if (waiting.length > 0) removals[note.id] = waiting;
+        else delete removals[note.id];
+      });
+      return {
+        ...meta,
+        deletedNoteIds: deleted,
+        removedImages,
+        ...(bases ? { pendingPushes: pending, pendingAttachmentRemovals: removals } : {}),
+      };
+    });
+    if (committed) return writes;
+  }
+  throw new Error('This note kept changing while it was being saved.');
+}
+
+/**
+ * Deletes the row unless [allow] refuses what is stored, deciding again if it changes first.
+ * A row that cannot be opened is deleted as asked. False when refused.
+ */
+export async function deleteNoteIf(
+  ownerId: string,
+  noteId: string,
+  allow: (stored: Note | null, pending: boolean) => boolean,
+): Promise<boolean> {
+  for (let attempt = 0; attempt < MAX_WRITE_ATTEMPTS; attempt += 1) {
+    // eslint-disable-next-line no-await-in-loop
+    const read = await readRowsAndMeta(ownerId, [noteId]);
+    const row = read.rows.get(noteId);
+    let stored: Note | null = null;
+    try {
+      // eslint-disable-next-line no-await-in-loop
+      stored = row ? await openStoredNote(ownerId, row) : null;
+    } catch {
+      // Unreadable: the user asked for it to go.
+    }
+    if (!allow(stored, noteId in (read.meta.pendingPushes ?? {}))) return false;
+    // eslint-disable-next-line no-await-in-loop
+    const committed = await ifUnchanged(ownerId, read, [noteId], (notes, meta) => {
+      notes.delete([ownerId, noteId]);
+      return { ...meta, deletedNoteIds: { ...meta.deletedNoteIds, [noteId]: true } };
+    });
+    if (committed) return true;
+  }
+  throw new Error('This note kept changing while it was being deleted.');
+}
+
 export async function deleteNote(ownerId: string, noteId: string): Promise<void> {
-  await withStore(NOTES_STORE, 'readwrite', (store) => store.delete([ownerId, noteId]));
+  await withNotesAndMeta(ownerId, (notes, meta) => {
+    notes.delete([ownerId, noteId]);
+    return { ...meta, deletedNoteIds: { ...meta.deletedNoteIds, [noteId]: true } };
+  });
 }
 
 /**
@@ -731,8 +1011,14 @@ export async function applyRemotePageAtomically(page: RemotePageApply): Promise<
         // built from state loaded before its network round trip, and a push may have recorded a
         // newer revision since (F-03).
         const replace = page.replaceOwnerNotes === true;
+        const deletedHere = { ...existing.deletedNoteIds };
+        for (const noteId of page.deletedNoteIds) {
+          if (!(noteId in pending)) deletedHere[noteId] = true;
+        }
+        for (const record of records) delete deletedHere[record.id];
         meta.put({
           ...existing,
+          deletedNoteIds: deletedHere,
           ownerId: page.ownerId,
           noteRevisions: mergeNoteRevisions(existing.noteRevisions ?? {}, page.noteRevisions, {
             replace,

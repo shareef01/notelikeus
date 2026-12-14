@@ -77,7 +77,7 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         val splashScreen = installSplashScreen()
         splashScreen.setKeepOnScreenCondition {
-            !AppStartup.isReady.value
+            !AppStartup.isReady.value && AppStartup.databaseProblem.value == null
         }
         super.onCreate(savedInstanceState)
         isIntentConsumed = savedInstanceState?.getBoolean(KEY_INTENT_CONSUMED, false) ?: false
@@ -100,6 +100,15 @@ class MainActivity : FragmentActivity() {
             // state there. collectAsState creates that state here, in composition, on the main
             // thread.
             val isStartupReady by AppStartup.isReady.collectAsState()
+            val databaseProblem by AppStartup.databaseProblem.collectAsState()
+            databaseProblem?.let { problem ->
+                val app = application as NotelikeusApp
+                DatabaseLockedScreen(
+                    problem = problem,
+                    onRetry = { app.openDatabase() },
+                    onStartOver = { app.openDatabase(startOver = true) },
+                )
+            }
             if (isStartupReady) {
                 val theme by settingsRepository.themePreference.collectAsState(ThemePreference())
                 val systemDark = isSystemInDarkTheme()

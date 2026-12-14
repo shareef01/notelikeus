@@ -338,7 +338,7 @@ export function EditorScreen({ route }: EditorScreenProps) {
     if (trashed?.isTrashed) {
       showUndoToast({
         message: 'Note moved to trash',
-        revert: () => saveNote({ ...trashed, isTrashed: false }),
+        revert: async () => { await saveNote({ ...trashed, isTrashed: false }, { base: trashed }); },
       });
     }
     closeEditor();

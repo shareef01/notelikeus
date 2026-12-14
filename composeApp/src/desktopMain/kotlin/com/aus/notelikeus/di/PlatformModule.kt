@@ -98,6 +98,10 @@ actual val platformModule = module {
     single {
         DesktopDatabaseKeyManager(
             keyDir = File(System.getProperty("user.home"), ".notelikeus"),
+            databaseFile = File(
+                DesktopPathProvider.getDataDirectory(),
+                NotelikeusDatabase.DATABASE_NAME,
+            ),
         )
     }
 

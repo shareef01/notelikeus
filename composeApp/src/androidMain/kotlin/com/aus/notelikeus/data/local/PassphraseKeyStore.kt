@@ -22,6 +22,9 @@ import javax.crypto.SecretKey
  */
 internal interface PassphraseKeyStore {
 
+    /** The key under the alias, or null when there is none. Never generates one. */
+    fun existingKey(): SecretKey?
+
     /** The key for the passphrase file, generating it if the alias does not exist yet. */
     fun getOrCreateKey(): SecretKey
 
@@ -39,9 +42,13 @@ internal class AndroidPassphraseKeyStore(
     private val alias: String = DB_PASSPHRASE_ALIAS,
 ) : PassphraseKeyStore {
 
-    override fun getOrCreateKey(): SecretKey {
+    override fun existingKey(): SecretKey? {
         val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
-        (keyStore.getKey(alias, null) as? SecretKey)?.let { return it }
+        return keyStore.getKey(alias, null) as? SecretKey
+    }
+
+    override fun getOrCreateKey(): SecretKey {
+        existingKey()?.let { return it }
 
         val keyGenerator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
         keyGenerator.init(

@@ -4,6 +4,7 @@ import {
   listStoredNotes,
   putNotes,
   setOwnerMeta,
+  listPendingPushes,
 } from '@/lib/local/notesLocalRepository';
 import { getRemoteNotesDataSource } from '@/lib/remote/remoteNotesDataSourceRegistry';
 import { useNotesStore } from '@/store/notesStore';
@@ -90,7 +91,11 @@ export async function hydrateIndexedDbFromRemote(userId: string): Promise<void> 
     return;
   }
 
+  // An edit still waiting for the cloud is shown as it is on disk, not as the snapshot has it.
+  const pending = await listPendingPushes(userId);
+  if (!scope.isActive()) return;
+  const unsent = new Map(liveLocal.filter((note) => note.id in pending).map((note) => [note.id, note]));
   const snapshotIds = new Set(snapshot.map((note) => note.id));
   const extras = liveLocal.filter((note) => !snapshotIds.has(note.id));
-  useNotesStore.getState().setNotes([...snapshot, ...extras]);
+  useNotesStore.getState().setNotes([...snapshot.map((note) => unsent.get(note.id) ?? note), ...extras]);
 }

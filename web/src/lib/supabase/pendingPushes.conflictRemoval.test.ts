@@ -9,7 +9,7 @@ vi.mock('@/lib/supabase/supabaseSyncEngine', async (importOriginal) => ({
 
 import { setAttachmentBlobStoreForTests } from '@/lib/attachments/attachmentBlobStoreRegistry';
 import { resetNotesDatabaseForTests } from '@/lib/local/idb';
-import { getOwnerMeta, listNotes, putLocalEdit, putNote } from '@/lib/local/notesLocalRepository';
+import { getOwnerMeta, listNotes, putLocalEdit, putNote, reserveLocalNoteId } from '@/lib/local/notesLocalRepository';
 import { flushPendingPushes } from '@/lib/supabase/pendingPushes';
 import { NoteConflictError } from '@/lib/supabase/supabaseSyncEngine';
 import { useNotesStore } from '@/store/notesStore';
@@ -67,4 +67,18 @@ it('AUD-G01 still deletes the removed image once the edit is accepted', async ()
 
   expect(del).toHaveBeenCalledWith('1', 'image', owner);
   expect((await getOwnerMeta(owner))?.pendingAttachmentRemovals).toEqual({});
+});
+
+it('gives the conflicted copy an id that another tab has not reserved', async () => {
+  await removeImageLocally();
+  const reserved = await reserveLocalNoteId(owner, 1);
+  mocks.apply.mockImplementation(async (_owner: string, note: { id: string }) => {
+    if (note.id === '1') throw new NoteConflictError('1', createEmptyNote({ id: '1', localId: 1 }), 'Revision conflict');
+    return note;
+  });
+
+  await flushPendingPushes(owner);
+
+  const copy = (await listNotes(owner)).find((note) => note.id !== '1')!;
+  expect(copy.localId).toBeGreaterThan(reserved);
 });

@@ -112,7 +112,7 @@ describe('commitImportedNotes', () => {
     const imported = [note('guest-ns-1')];
     await commitImportedNotes(imported, 1, undefined);
 
-    expect(putNotesSpy).toHaveBeenCalledWith(GUEST_OWNER_ID, imported);
+    expect(putNotesSpy).toHaveBeenCalledWith(GUEST_OWNER_ID, imported, { onlyNew: true });
   });
 
   // Test D: guestImportIsEncryptedAtRestInIndexedDB

@@ -10,6 +10,7 @@ import com.aus.notelikeus.data.sync.NoteSyncStateStore
 import com.aus.notelikeus.domain.model.AppTheme
 import kotlinx.coroutines.flow.first
 import org.koin.core.context.GlobalContext
+import com.aus.notelikeus.data.local.databaseLock
 import com.aus.notelikeus.data.local.ACCENT_COLOR_KEY
 import com.aus.notelikeus.data.local.TRUE_DARK_MODE_KEY
 import com.aus.notelikeus.domain.model.AccentColor
@@ -33,7 +34,13 @@ object WidgetNoteLoader {
         if (isAppLockEnabled(context)) return emptyList()
         val koin = GlobalContext.get()
         if (koin.get<NoteSyncStateStore>().isSignOutPending()) return emptyList()
-        val noteDao = koin.get<com.aus.notelikeus.data.local.dao.NoteDao>()
+        val noteDao = try {
+            koin.get<com.aus.notelikeus.data.local.dao.NoteDao>()
+        } catch (error: Exception) {
+            // Locked: the widget shows nothing and the app explains why when opened.
+            if (error.databaseLock() == null) throw error
+            return emptyList()
+        }
         return noteDao.getWidgetNotes().map { noteWithRelations ->
             val note = noteWithRelations.note
             WidgetNote(

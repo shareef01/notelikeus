@@ -20,6 +20,8 @@ import java.security.SecureRandom
 class DesktopDatabaseKeyManager(
     private val keyDir: File = File(System.getProperty("user.home"), ".notelikeus"),
     private val blobStore: SecureBlobStore = DpapiDatabaseKeyBlobStore,
+    /** The database the key belongs to. While it is encrypted, a missing key is never re-minted. */
+    private val databaseFile: File? = null,
 ) {
     @Volatile
     private var cached: ByteArray? = null
@@ -61,6 +63,12 @@ class DesktopDatabaseKeyManager(
             return plaintext
         }
 
+        // A new key cannot open an existing encrypted database, and the migrator would move that
+        // database aside. A key file restored to its place still would.
+        check(!hasEncryptedDatabase()) {
+            "Database key file is missing but an encrypted database exists; nothing was changed"
+        }
+
         val generated = ByteArray(KEY_BYTES).also { SecureRandom().nextBytes(it) }
         val sealed = blobStore.protect(generated)
         if (!publishByRename(sealed)) {
@@ -87,12 +95,20 @@ class DesktopDatabaseKeyManager(
         }
     }
 
+    private fun hasEncryptedDatabase(): Boolean {
+        val file = databaseFile ?: return false
+        if (file.length() == 0L) return false
+        val header = runCatching { file.inputStream().use { it.readNBytes(PLAINTEXT_HEADER.size) } }
+        return !header.getOrNull().contentEquals(PLAINTEXT_HEADER)
+    }
+
     private fun keyFile(): File = File(keyDir, KEY_FILE_NAME)
 
     companion object {
         private const val TAG = "DesktopDbKey"
         const val KEY_FILE_NAME = "notes-db.key"
         private const val KEY_BYTES = 32
+        private val PLAINTEXT_HEADER = "SQLite format 3\u0000".encodeToByteArray()
     }
 }
 

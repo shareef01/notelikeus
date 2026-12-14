@@ -1,12 +1,16 @@
+import { NoteChangedElsewhereError } from "@/lib/notes/runNoteAction";
 import { restoreCloudNote, RestoreRefusedError } from '@/lib/notes/tombstones';
 import { authoredContentDigest } from '@/lib/notes/conflictResolution';
 import { isR2AttachmentsEnabled } from '@/lib/attachments/attachmentConfig';
 import { isPendingAttachment } from '@/lib/attachments/attachmentPaths';
 import {
-  deleteNote as deleteLocalIndexedDbNote,
-  putLocalEdit,
-  putNote,
+  deleteNoteIf,
+  reserveLocalNoteId,
+  writeNotesAtomically, listStoredNotes,
 } from '@/lib/local/notesLocalRepository';
+import { changedSince, resolveWrite } from '@/lib/notes/rebaseOnStored';
+import { conflictedCopyOf, findConflictedCopy } from '@/lib/notes/conflictResolution';
+import { announceNotesChanged, refreshNotesFromDisk } from '@/lib/local/crossTabNotes';
 import { captureOwnerScope } from '@/lib/local/ownerScope';
 import { resolveOwnerId } from '@/lib/local/ownerNamespace';
 import { notesEqual } from '@/lib/notes/noteEquality';
@@ -20,34 +24,70 @@ import { getNoteBaseRevision } from '@/lib/supabase/revisionStore';
 import type { Note } from '@/types/note';
 import { rememberInactiveDeletion } from '@/lib/notes/pendingDeletionStash';
 
-async function persistLocalNote(
-  note: Note,
-  targetOwnerId?: string,
-  { asEdit = true, removed = [] }: { asEdit?: boolean; removed?: Note["attachments"] } = {},
-): Promise<void> {
-  const ownerId = targetOwnerId ?? resolveOwnerId();
-  if (!ownerId) return;
-  // A signed-in edit is recorded as waiting for the cloud in the same transaction, so no snapshot
-  // or pull can overwrite it before it has been pushed (F-06). Guest notes never sync.
-  if (asEdit && useAuthStore.getState().user?.uid === ownerId) {
-    if (removed.length) await putLocalEdit(ownerId, note, removed);
-    else await putLocalEdit(ownerId, note);
-  } else {
-    await putNote(ownerId, note);
-  }
+interface Saved {
+  /** What is now on disk for this writer; null when the note had been deleted and stays deleted. */
+  note: Note | null;
+  /** The draft that had to become a copy, because the note's words had changed underneath it. */
+  forkedFrom?: Note;
 }
 
-/** Commits the note to this device: IndexedDB first, then memory. False once the account changed. */
-async function commitLocally(note: Note, scope: ReturnType<typeof captureOwnerScope>, removed: Note["attachments"] = []): Promise<boolean> {
+/**
+ * Compare-and-write: merges [note], derived from [base], with whatever any tab has committed.
+ * [base] is null for a note this writer is creating.
+ */
+async function persistLocalNote(
+  note: Note,
+  base: Note | null,
+  targetOwnerId?: string,
+  { removed = [] }: { removed?: Note["attachments"] } = {},
+): Promise<Saved> {
+  const ownerId = targetOwnerId ?? resolveOwnerId();
+  if (!ownerId) return { note };
+  // A signed-in edit is recorded as waiting for the cloud in the same transaction, so no snapshot
+  // or pull can overwrite it before it has been pushed (F-06). Guest notes never sync.
+  const options = { asEdit: useAuthStore.getState().user?.uid === ownerId, removed };
+  let conflict = false;
+  let onDisk: Note | null = null;
+  const [written] = await writeNotesAtomically(ownerId, [note.id], (_id, stored) => {
+    const resolution = resolveWrite(base, note, stored);
+    conflict = resolution.kind === 'conflict';
+    onDisk = stored.note;
+    return resolution.kind === 'write' ? resolution.note : null;
+  }, options);
+  if (written) {
+    announceNotesChanged(ownerId, [note.id]);
+    return { note: written };
+  }
+  if (!conflict) return { note: null };
+
+  const earlier = findConflictedCopy(note, (await listStoredNotes(ownerId)).notes);
+  if (earlier) return { note: earlier, forkedFrom: note };
+
+  const localId = await reserveLocalNoteId(
+    ownerId, Math.max(0, ...useNotesStore.getState().notes.map((n) => n.localId)));
+  const { withPendingAttachments, releaseCopiedPendingAttachments } = await import(
+    '@/lib/attachments/conflictCopyAttachments'
+  );
+  const copy = await withPendingAttachments(note, conflictedCopyOf(note, localId));
+  await writeNotesAtomically(ownerId, [copy.id], () => copy, { asEdit: options.asEdit });
+  await releaseCopiedPendingAttachments(note, onDisk);
+  announceNotesChanged(ownerId, [copy.id]);
+  return { note: copy, forkedFrom: note };
+}
+
+/** Commits to this device: IndexedDB first, then memory. Null once the account changed. */
+async function commitLocally(note: Note, base: Note | null, scope: ReturnType<typeof captureOwnerScope>, removed: Note["attachments"] = []): Promise<Saved | null> {
   scope.assertActive();
   const ownerId = scope.ownerId;
-  if (ownerId) {
-    // Persist-first: commit to IndexedDB before mutating memory
-    await persistLocalNote(note, ownerId, { removed });
-  }
-  if (!scope.isActive()) return false;
-  useNotesStore.getState().upsertLocalNote(note);
-  return true;
+  // Persist-first: commit to IndexedDB before mutating memory
+  const saved: Saved = ownerId ? await persistLocalNote(note, base, ownerId, { removed }) : { note };
+  if (!scope.isActive()) return null;
+  // The note this draft was copied from shows what is on disk again, not what was being typed.
+  if (ownerId && saved.forkedFrom) await refreshNotesFromDisk(ownerId, [note.id]);
+  if (!scope.isActive()) return null;
+  if (saved.note) useNotesStore.getState().upsertLocalNote(saved.note);
+  else useNotesStore.getState().removeLocalNote(note.id);
+  return saved;
 }
 
 async function pushRemote(note: Note, ownerId: string | null): Promise<void> {
@@ -62,8 +102,9 @@ async function pushRemote(note: Note, ownerId: string | null): Promise<void> {
   }
 }
 
-async function pushNote(note: Note, scope = captureOwnerScope(), removed: Note["attachments"] = []): Promise<void> {
-  if (await commitLocally(note, scope, removed)) await pushRemote(note, scope.ownerId);
+async function pushNote(note: Note, base: Note, scope = captureOwnerScope()): Promise<void> {
+  const saved = await commitLocally(note, base, scope);
+  if (saved?.note) await pushRemote(saved.note, scope.ownerId);
 }
 
 function getNote(noteId: string): Note | undefined {
@@ -89,19 +130,29 @@ export interface CloudSaveQueue {
  * picture uploads continue on that queue. The editor uses it so Back and Escape never wait on the
  * network: the local write is what keeps the words, and the pending queue retries a failed upload.
  */
-export async function saveNote(note: Note, options: { cloud?: CloudSaveQueue } = {}): Promise<void> {
+export async function saveNote(
+  note: Note,
+  // [base] is the version [note] was derived from, when that is not what the store shows now.
+  { cloud, base }: { cloud?: CloudSaveQueue; base?: Note | null } = {},
+): Promise<Saved | void> {
   const scope = captureOwnerScope();
   const existing = getNote(note.id);
+  const from = base === undefined ? existing ?? null : base;
   const nextIds = new Set(note.attachments.map(a => a.id));
-  const removed = (existing?.attachments ?? []).filter(a => !nextIds.has(a.id));
+  const removed = (from?.attachments ?? []).filter(a => !nextIds.has(a.id));
   if (existing && notesEqual(existing, note)) return;
-  if (!(await commitLocally(note, scope, removed))) return;
-  const finish = () => finishCloudSave(note, scope, removed);
-  const queue = options.cloud;
-  if (!queue) return finish();
-  queue.tail = queue.tail.then(finish).catch((error) => {
+  const saved = await commitLocally(note, from, scope, removed);
+  if (!saved?.note) return saved ?? undefined;
+  const written = saved.note;
+  const finish = () => finishCloudSave(written, scope, saved.forkedFrom ? [] : removed);
+  if (!cloud) {
+    await finish();
+    return saved;
+  }
+  cloud.tail = cloud.tail.then(finish).catch((error) => {
     console.warn('[Notelikeus] Upload after a save failed; the note is saved on this device:', error);
   });
+  return saved;
 }
 
 async function finishCloudSave(
@@ -152,7 +203,7 @@ async function finishCloudSave(
         return;
       }
       if (!notesEqual(toSave, synced) && notesEqual(getNote(note.id) ?? toSave, toSave)) {
-        await persistLocalNote(synced, sessionOwnerId ?? undefined);
+        synced = (await persistLocalNote(synced, toSave, sessionOwnerId ?? undefined)).note ?? synced;
         if (!scope.isActive()) return;
         useNotesStore.getState().upsertLocalNote(synced);
         // Only now, with a persisted note pointing at the uploaded copies, may the staged ones go
@@ -231,7 +282,13 @@ export async function removeNote(
   if (!scope.isActive()) return "deleted";
   // Persist-first: commit deletion to IndexedDB before mutating in-memory store
   if (ownerId) {
-    await deleteLocalIndexedDbNote(ownerId, noteId);
+    const removed = await deleteNoteIf(
+      ownerId, noteId, (stored, pending) => !existing || !stored || !changedSince(existing, stored, pending));
+    if (!removed) {
+      await refreshNotesFromDisk(ownerId, [noteId]);
+      throw new NoteChangedElsewhereError();
+    }
+    announceNotesChanged(ownerId, [noteId]);
   }
 
   if (!scope.isActive()) {
@@ -294,6 +351,8 @@ export interface RemoveNotesResult {
   pendingInCloud: number;
   /** Still in this browser: the local delete itself failed. */
   failedIds: string[];
+  /** Those of [failedIds] refused because another tab had changed them. */
+  changedIds?: string[];
 }
 
 /**
@@ -320,6 +379,7 @@ export async function removeNotes(
     console.warn(`[Notelikeus] Delete of note ${noteId} failed:`, outcome.reason);
     if (getNote(noteId)) {
       result.failedIds.push(noteId);
+      if (outcome.reason instanceof NoteChangedElsewhereError) (result.changedIds ??= []).push(noteId);
     } else {
       result.removedIds.push(noteId);
       result.pendingInCloud += 1;
@@ -332,7 +392,7 @@ export async function trashNoteById(noteId: string): Promise<Note | null> {
   const note = getNote(noteId);
   if (!note) return null;
   const updated = withTimestamp(note, { isTrashed: true, isArchived: false, isPinned: false });
-  await pushNote(updated);
+  await pushNote(updated, note);
   return updated;
 }
 
@@ -340,7 +400,7 @@ export async function restoreNoteById(noteId: string): Promise<Note | null> {
   const note = getNote(noteId);
   if (!note) return null;
   const updated = withTimestamp(note, { isTrashed: false, isArchived: false });
-  await pushNote(updated);
+  await pushNote(updated, note);
   return updated;
 }
 
@@ -348,7 +408,7 @@ export async function archiveNoteById(noteId: string): Promise<Note | null> {
   const note = getNote(noteId);
   if (!note) return null;
   const updated = withTimestamp(note, { isArchived: true, isTrashed: false, isPinned: false });
-  await pushNote(updated);
+  await pushNote(updated, note);
   return updated;
 }
 
@@ -367,7 +427,12 @@ export async function restorePermanentlyDeletedNote(note: Note): Promise<void> {
   // Persist-first: commit to IndexedDB before clearing tombstone protection. Not recorded as a
   // pending edit: restore_note publishes it, and its restore marker already survives a failure.
   try {
-    await persistLocalNote(note, undefined, { asEdit: false });
+    // A row that is already there was restored or edited since; it is not overwritten.
+    const ownerId = resolveOwnerId();
+    if (ownerId) {
+      await writeNotesAtomically(ownerId, [note.id], (_id, stored) => (stored.note ? null : note));
+      announceNotesChanged(ownerId, [note.id]);
+    }
   } catch (error) {
     if (scope.isActive()) useTombstoneStore.getState().clearRestored([note.id]);
     throw error;

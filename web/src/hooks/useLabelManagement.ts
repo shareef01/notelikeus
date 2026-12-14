@@ -1,5 +1,7 @@
+import { announceNotesChanged } from '@/lib/local/crossTabNotes';
 import { captureOwnerScope } from '@/lib/local/ownerScope';
-import { putLocalEdits, putNotes } from '@/lib/local/notesLocalRepository';
+import { writeNotesAtomically } from '@/lib/local/notesLocalRepository';
+import { resolveWrite } from '@/lib/notes/rebaseOnStored';
 import { getRemoteNotesDataSource } from '@/lib/remote/remoteNotesDataSourceRegistry';
 import { useAuthStore } from '@/store/authStore';
 import { useCallback } from 'react';
@@ -66,10 +68,17 @@ export function useLabelManagement() {
 async function persistLabels(id: string, update: (note: import('@/types/note').Note) => import('@/types/note').Note, publishRegistry: () => void) {
   const scope = captureOwnerScope();
   if (!scope.ownerId) throw new Error('No active library');
-  const updates = useNotesStore.getState().notes.filter(n => n.labels.some(l => l.id === id)).map(update);
+  const ownerId = scope.ownerId;
   const uid = useAuthStore.getState().user?.uid;
-  if (uid) await putLocalEdits(scope.ownerId, updates);
-  else await putNotes(scope.ownerId, updates);
+  const shown = new Map(useNotesStore.getState().notes
+    .filter(n => n.labels.some(l => l.id === id)).map(n => [n.id, n]));
+  // One transaction for all of them, each merged with what any tab has saved since it was shown.
+  const updates = await writeNotesAtomically(ownerId, [...shown.keys()], (noteId, stored) => {
+    const base = shown.get(noteId)!;
+    const resolution = resolveWrite(base, update(base), stored);
+    return resolution.kind === 'write' ? resolution.note : null;
+  }, { asEdit: !!uid });
+  announceNotesChanged(ownerId, updates.map(n => n.id));
   if (!scope.isActive()) return;
   for (const note of updates) useNotesStore.getState().upsertLocalNote(note);
   publishRegistry();

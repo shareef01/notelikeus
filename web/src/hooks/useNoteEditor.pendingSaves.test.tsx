@@ -6,11 +6,13 @@ import type { Note } from '@/types/note';
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 let finishSave: (() => void) | null = null;
+let failSave: ((error: Error) => void) | null = null;
 vi.mock('@/lib/notes/noteActions', () => ({
   saveNote: vi.fn(
     (_note: Note) =>
-      new Promise<void>((resolve) => {
+      new Promise<void>((resolve, reject) => {
         finishSave = resolve;
+        failSave = reject;
       }),
   ),
   removeNote: vi.fn(),
@@ -74,6 +76,31 @@ describe('pending editor saves', () => {
     });
     expect(hasPendingEditorSaves()).toBe(false);
     expect(settled).toBe(true);
+    editor.unmount();
+  });
+
+  it('stays pending after a failed save, so an update never reloads away the only copy', async () => {
+    const editor = mount('1');
+    act(() => editor.current().setContent('milk, eggs'));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000);
+    });
+    await act(async () => {
+      failSave?.(new Error('quota exceeded'));
+      await vi.runAllTimersAsync();
+    });
+    expect(hasPendingEditorSaves()).toBe(true);
+
+    // A later save that works releases it.
+    act(() => editor.current().setContent('milk, eggs, bread'));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000);
+    });
+    await act(async () => {
+      finishSave?.();
+      await vi.runAllTimersAsync();
+    });
+    expect(hasPendingEditorSaves()).toBe(false);
     editor.unmount();
   });
 

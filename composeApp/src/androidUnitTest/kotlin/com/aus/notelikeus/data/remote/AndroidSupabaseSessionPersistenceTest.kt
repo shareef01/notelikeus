@@ -105,6 +105,7 @@ class AndroidSupabaseSessionPersistenceTest {
         private val key: SecretKey =
             KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
 
+        override fun existingKey(): SecretKey = key
         override fun getOrCreateKey(): SecretKey = key
         override fun deleteKey(): Boolean = true
     }

@@ -11,13 +11,17 @@ vi.mock("@/lib/remote/remoteNotesDataSourceRegistry", () => ({
   getRemoteNotesDataSource: () => remoteMocks,
 }));
 
-vi.mock("@/lib/local/notesLocalRepository", () => ({
-  putNote: vi.fn().mockResolvedValue(undefined),
-  // Signed-in edits are written together with their pending-push marker (F-06).
-  putLocalEdit: vi.fn().mockResolvedValue(undefined),
-  deleteNote: vi.fn().mockResolvedValue(undefined),
-  getOwnerMeta: vi.fn().mockResolvedValue({ lastRemoteRevision: 0 }),
-}));
+vi.mock("@/lib/local/notesLocalRepository", async () => {
+  const { atomicWritesOver } = await import("@/test/atomicWritesOver");
+  const fakes = {
+    putNote: vi.fn().mockResolvedValue(undefined),
+    // Signed-in edits are written together with their pending-push marker (F-06).
+    putLocalEdit: vi.fn().mockResolvedValue(undefined),
+    deleteNote: vi.fn().mockResolvedValue(undefined),
+    getOwnerMeta: vi.fn().mockResolvedValue({ lastRemoteRevision: 0 }),
+  };
+  return { ...fakes, ...atomicWritesOver({ put: fakes.putNote, putEdit: fakes.putLocalEdit, del: fakes.deleteNote }) };
+});
 
 vi.mock("@/lib/notes/tombstones", async (importOriginal) => ({
   // The real module is spread so `RestoreRefusedError` is the genuine class: the restore path

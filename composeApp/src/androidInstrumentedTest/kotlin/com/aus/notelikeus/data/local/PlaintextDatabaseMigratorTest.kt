@@ -8,6 +8,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -73,46 +74,38 @@ class PlaintextDatabaseMigratorTest {
     }
 
     @Test
-    fun anUnopenableDatabaseIsQuarantinedRatherThanDeleted() {
+    fun anUnopenableDatabaseIsLeftExactlyWhereItIs() {
         val original = databaseFile()
         // Encrypted with a key we will then "lose" — the device-transfer / keystore-invalidation
         // case, where an otherwise valid database simply cannot be opened any more.
         createEncryptedDatabase(original, "the-old-key".toByteArray())
         val originalBytes = original.readBytes()
-        assertTrue(original.exists())
 
-        PlaintextDatabaseMigrator.migrateToEncryptedIfNeeded(
-            context,
-            dbName,
-            "a-completely-different-key".toByteArray()
-        )
+        val locked = assertThrows(DatabaseLockedException::class.java) {
+            PlaintextDatabaseMigrator.migrateToEncryptedIfNeeded(
+                context,
+                dbName,
+                "a-completely-different-key".toByteArray()
+            )
+        }
 
-        // The canonical path is cleared so Room can start fresh...
-        assertFalse("the unopenable database was left in place", original.exists())
-
-        // ...but the bytes must still be on disk under a quarantined name.
-        val quarantined = original.parentFile!!
-            .listFiles { file -> file.name.startsWith("$dbName.quarantined-") }
-            ?.toList()
-            .orEmpty()
-        assertEquals("expected exactly one quarantined copy", 1, quarantined.size)
-        assertTrue(
-            "the quarantined file is not the original database",
-            quarantined.single().readBytes().contentEquals(originalBytes)
-        )
+        assertEquals(DatabaseKeyProblem.DATABASE_MISMATCH, locked.problem)
+        // SQLCipher's default corruption handler deletes files, so the bytes are checked too.
+        assertTrue("the database was touched", original.readBytes().contentEquals(originalBytes))
+        assertNull("nothing happened, so there is nothing to report", DatabaseRecoveryNotice.pending(context))
     }
 
     @Test
-    fun quarantiningLeavesANoticeForTheUser() {
-        createEncryptedDatabase(databaseFile(), "the-old-key".toByteArray())
-        assertNull("stale notice before the run", DatabaseRecoveryNotice.pending(context))
+    fun quarantiningKeepsTheBytesAndLeavesANoticeForTheUser() {
+        val original = databaseFile()
+        createEncryptedDatabase(original, "the-old-key".toByteArray())
+        val originalBytes = original.readBytes()
 
-        PlaintextDatabaseMigrator.migrateToEncryptedIfNeeded(
-            context,
-            dbName,
-            "a-completely-different-key".toByteArray()
-        )
+        assertTrue(PlaintextDatabaseMigrator.quarantineDatabaseFiles(context, dbName, 123L))
 
+        assertFalse(original.exists())
+        val quarantined = File(original.parentFile, "$dbName.quarantined-123")
+        assertTrue(quarantined.readBytes().contentEquals(originalBytes))
         // Without this the app opens to an empty note list and says nothing, which is how the
         // user concludes their notes were deleted when they are recoverable on disk.
         assertNotNull("no recovery notice was recorded", DatabaseRecoveryNotice.pending(context))

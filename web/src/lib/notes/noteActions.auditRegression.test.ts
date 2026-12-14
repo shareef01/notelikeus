@@ -4,10 +4,14 @@ const mocks = vi.hoisted(() => ({
   put: vi.fn(), del: vi.fn(), cleanup: vi.fn(), upload: vi.fn(),
   upsert: vi.fn(), remove: vi.fn(),
 }));
-vi.mock('@/lib/local/notesLocalRepository', () => ({
-  putNote: mocks.put, putLocalEdit: mocks.put, deleteNote: mocks.del,
-  getOwnerMeta: vi.fn(async () => ({ lastRemoteRevision: 0 })),
-}));
+vi.mock('@/lib/local/notesLocalRepository', async () => {
+  const { atomicWritesOver } = await import('@/test/atomicWritesOver');
+  return {
+    putNote: mocks.put, putLocalEdit: mocks.put, deleteNote: mocks.del,
+    getOwnerMeta: vi.fn(async () => ({ lastRemoteRevision: 0 })),
+    ...atomicWritesOver({ put: mocks.put, putEdit: mocks.put, del: mocks.del }),
+  };
+});
 vi.mock('@/lib/attachments/attachmentConfig', () => ({ isR2AttachmentsEnabled: () => true }));
 vi.mock('@/lib/attachments/attachmentSyncService', () => ({
   deleteAttachmentsForNote: mocks.cleanup, syncNoteAttachments: mocks.upload,

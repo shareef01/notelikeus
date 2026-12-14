@@ -4,6 +4,7 @@ import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import com.aus.notelikeus.util.AppLog
 import java.io.File
 import java.sql.Connection
+import java.sql.SQLException
 
 /**
  * One-way plaintext → SQLCipher migration for the Desktop Room database.
@@ -27,7 +28,8 @@ object DesktopPlaintextDatabaseMigrator {
     /**
      * Encrypts a plaintext database in place, and reports how the database must be opened now.
      *
-     * Only a file that opens neither with the passphrase nor as plaintext is quarantined. A readable
+     * Only a file that opens neither with the passphrase nor as plaintext is quarantined, and not
+     * when a probe failed for a passing reason such as another process holding a lock. A readable
      * plaintext database that cannot be encrypted this time is left exactly where it is
      * ([DatabaseEncryptionOutcome.PLAINTEXT_RETAINED]); the next launch tries again (F-10).
      */
@@ -42,10 +44,17 @@ object DesktopPlaintextDatabaseMigrator {
 
         if (encryptedTemp.exists()) encryptedTemp.delete()
 
-        if (canOpenEncrypted(databaseFile, passphrase)) return DatabaseEncryptionOutcome.ENCRYPTED
+        val encryptedFailure = encryptedOpenFailure(databaseFile, passphrase)
+            ?: return DatabaseEncryptionOutcome.ENCRYPTED
 
-        if (!canOpenPlaintext(databaseFile)) {
-            quarantineDatabaseFiles(databaseFile)
+        val plaintextFailure = plaintextOpenFailure(databaseFile)
+        if (plaintextFailure != null) {
+            // Busy or unreadable for now says nothing about the contents. Room meets the same error.
+            if (isPassing(encryptedFailure) || isPassing(plaintextFailure) ||
+                !quarantineDatabaseFiles(databaseFile)
+            ) {
+                return DatabaseEncryptionOutcome.ENCRYPTED
+            }
             return DatabaseEncryptionOutcome.QUARANTINED
         }
 
@@ -159,53 +168,72 @@ object DesktopPlaintextDatabaseMigrator {
     }
 
     private fun canOpenEncrypted(databaseFile: File, passphrase: ByteArray): Boolean =
-        tryOpenJdbc(databaseFile) { JdbcSQLiteDriver.openJdbcConnection(it, passphrase) }
+        encryptedOpenFailure(databaseFile, passphrase) == null
 
-    private fun canOpenPlaintext(databaseFile: File): Boolean =
+    private fun encryptedOpenFailure(databaseFile: File, passphrase: ByteArray): Exception? =
+        openFailure(databaseFile) { JdbcSQLiteDriver.openJdbcConnection(it, passphrase) }
+
+    /** SQLite result codes that describe the moment, not the file. */
+    private fun isPassing(error: Exception): Boolean {
+        val code = (error as? SQLException)?.errorCode?.and(0xFF)
+        val message = error.message.orEmpty()
+        return code in PASSING_RESULT_CODES || "is locked" in message || "is busy" in message
+    }
+
+    private fun plaintextOpenFailure(databaseFile: File): Exception? =
         try {
             BundledSQLiteDriver().open(databaseFile.absolutePath).use { connection ->
                 connection.prepare("SELECT count(*) FROM sqlite_master").use { stmt ->
                     stmt.step()
                 }
             }
-            true
+            null
         } catch (error: Exception) {
             AppLog.warn(TAG, "Database probe failed for ${databaseFile.name}", error)
-            false
+            error
         }
 
-    private fun tryOpenJdbc(databaseFile: File, open: (String) -> Connection): Boolean =
+    private fun openFailure(databaseFile: File, open: (String) -> Connection): Exception? =
         try {
-            open(databaseFile.absolutePath).use { connection ->
-                connection.createStatement().use { stmt ->
-                    stmt.executeQuery("SELECT count(*) FROM sqlite_master").use { rs ->
-                        rs.next()
-                    }
-                }
-            }
-            true
+            open(databaseFile.absolutePath).use(::readSchema)
+            null
         } catch (error: Exception) {
             AppLog.warn(TAG, "Database probe failed for ${databaseFile.name}", error)
-            false
+            error
         }
 
-    private fun quarantineDatabaseFiles(databaseFile: File) {
-        val parent = databaseFile.parentFile ?: return
-        val suffix = System.currentTimeMillis()
-        var movedAny = false
-        for (name in listOf(
-            databaseFile.name,
-            "${databaseFile.name}-journal",
-            "${databaseFile.name}-shm",
-            "${databaseFile.name}-wal",
-        )) {
-            val file = File(parent, name)
-            if (file.exists()) {
-                if (file.renameTo(File(parent, "$name.quarantined-$suffix"))) movedAny = true
-            }
-        }
-        if (movedAny) {
-            AppLog.warn(TAG, "Quarantined unreadable desktop database (suffix=$suffix)")
+    /** Reading a page is what proves the key: opening alone does not. */
+    private fun readSchema(connection: Connection) {
+        connection.createStatement().use { stmt ->
+            stmt.executeQuery("SELECT count(*) FROM sqlite_master").use { it.next() }
         }
     }
+
+    /**
+     * All of the files move or none does: a database apart from its -wal is missing its newest
+     * writes. The sidecars go first, so the database is the last to leave its place.
+     */
+    internal fun quarantineDatabaseFiles(
+        databaseFile: File,
+        rename: (File, File) -> Boolean = File::renameTo,
+    ): Boolean {
+        val parent = databaseFile.parentFile ?: return false
+        val suffix = System.currentTimeMillis()
+        val moved = mutableListOf<Pair<File, File>>()
+        for (name in listOf("-journal", "-shm", "-wal", "").map { databaseFile.name + it }) {
+            val file = File(parent, name)
+            if (!file.exists()) continue
+            val target = File(parent, "$name.quarantined-$suffix")
+            if (!rename(file, target)) {
+                moved.asReversed().forEach { (from, to) -> to.renameTo(from) }
+                AppLog.warn(TAG, "Could not set the database aside; nothing was moved")
+                return false
+            }
+            moved += file to target
+        }
+        AppLog.warn(TAG, "Quarantined unreadable desktop database (suffix=$suffix)")
+        return true
+    }
+
+    private val PASSING_RESULT_CODES = setOf(3, 5, 6, 7, 8, 10, 14, 15)
 }

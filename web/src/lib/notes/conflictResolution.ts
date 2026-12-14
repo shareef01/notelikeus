@@ -1,3 +1,4 @@
+import { ATTACHMENT_PENDING_PREFIX } from '@/lib/attachments/attachmentPaths';
 import type { Note } from '@/types/note';
 
 /**
@@ -60,6 +61,18 @@ export function conflictedCopyOf(local: Note, localId: number): Note {
     attachments: [],
     checklist: local.checklist.map((item, index) => ({ ...item, id: `chk-${localId}-${index}` })),
   };
+}
+
+/**
+ * The conflicted copy of [local] already among [notes], so that a retry after a lost acknowledgement
+ * does not record one conflict twice.
+ */
+export function findConflictedCopy(local: Note, notes: Note[]): Note | undefined {
+  const wanted = conflictedCopyOf(local, 0);
+  const images = local.attachments.filter((a) => a.storagePath.startsWith(ATTACHMENT_PENDING_PREFIX)).length;
+  return notes.find((note) => note.id !== local.id && !note.isTrashed
+    && note.color === wanted.color && note.attachments.length >= images
+    && authoredContentEqual(note, wanted));
 }
 
 /**

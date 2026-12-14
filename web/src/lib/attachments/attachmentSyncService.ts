@@ -1,3 +1,4 @@
+import { useNotesStore } from '@/store/notesStore';
 import { captureOwnerScope } from '@/lib/local/ownerScope';
 import {
   attachmentFromMetadata,
@@ -19,7 +20,7 @@ import {
   peekPendingAttachment,
   releasePendingAttachment,
 } from '@/lib/attachments/pendingAttachmentStore';
-import { getOwnerMeta, listPendingPushes } from '@/lib/local/notesLocalRepository';
+import { getOwnerMeta, recordRemovedImages, listPendingPushes } from '@/lib/local/notesLocalRepository';
 import { resolveOwnerId } from '@/lib/local/ownerNamespace';
 import { useTombstoneStore } from '@/store/tombstoneStore';
 import type { Attachment } from '@/types/attachment';
@@ -72,12 +73,46 @@ export function mergeAttachmentsIntoNotes(
 export async function hydrateNotesWithAttachments(notes: Note[]): Promise<Note[]> {
   if (!isR2AttachmentsEnabled() || notes.length === 0) return notes;
   const scope = captureOwnerScope();
+  // Taken before the request: only what was already shown can be judged by its answer.
+  const shown = uploadedImagesShown();
+  const uncommitted = await notesAwaitingCommit();
   const metadata = await listUserAttachments();
+  await recordUnlisted(shown, uncommitted, metadata, scope);
   const meta = scope.ownerId ? await getOwnerMeta(scope.ownerId) : null;
   const removed = meta?.pendingAttachmentRemovals ?? {};
   const filtered = metadata.filter(row => !(removed[row.noteId] ?? []).some(a => a.id === row.attachmentId));
   if (!scope.isActive()) return notes;
   return mergeAttachmentsIntoNotes(notes, filtered, await notesAwaitingCommit());
+}
+
+function uploadedImagesShown(): { noteId: string; attachmentId: string }[] {
+  return useNotesStore.getState().notes.flatMap((note) => note.attachments
+    .filter((a) => a.storagePath.startsWith(ATTACHMENT_R2_PREFIX))
+    .map((a) => ({ noteId: note.id, attachmentId: a.id })));
+}
+
+/** An image that was on screen and that the server no longer lists was removed elsewhere. */
+async function recordUnlisted(
+  shown: { noteId: string; attachmentId: string }[],
+  uncommitted: ReadonlySet<string>,
+  listed: NoteAttachmentMetadata[],
+  scope: ReturnType<typeof captureOwnerScope>,
+): Promise<void> {
+  const ownerId = scope.ownerId;
+  if (!ownerId || shown.length === 0 || !scope.isActive()) return;
+  const present = new Set(listed.map((row) => row.attachmentId));
+  // Both sides of the request: the server lists only committed images, so a commit that lands while
+  // the answer is on its way is missing from it, and the marker is gone by now.
+  const awaiting = await notesAwaitingCommit();
+  const gone: Record<string, string[]> = {};
+  for (const { noteId, attachmentId } of shown) {
+    if (present.has(attachmentId) || awaiting.has(noteId) || uncommitted.has(noteId)) continue;
+    (gone[noteId] ??= []).push(attachmentId);
+  }
+  if (Object.keys(gone).length === 0 || !scope.isActive()) return;
+  await recordRemovedImages(ownerId, gone).catch((error: unknown) => {
+    console.warn('[Notelikeus] Could not record removed images:', error);
+  });
 }
 
 async function notesAwaitingCommit(): Promise<Set<string>> {

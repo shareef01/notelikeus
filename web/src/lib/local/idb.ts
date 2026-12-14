@@ -31,9 +31,24 @@ function openNotesDatabase(): Promise<IDBDatabase> {
         pending.createIndex('attachmentId', 'attachmentId', { unique: false });
       }
     };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error ?? new Error('IndexedDB open failed'));
-    request.onblocked = () => reject(new Error('IndexedDB open blocked'));
+    let abandoned = false;
+    request.onsuccess = () => {
+      // A blocked request still succeeds once the other tab lets go. Nobody is waiting for that
+      // connection any more, and left open it would block the next upgrade.
+      if (abandoned) request.result.close();
+      else resolve(request.result);
+    };
+    request.onerror = () => {
+      // Only a newer build leaves a version this one cannot open. Reloading is the way out, but it
+      // is left to the user: an editor may be holding words that were not saved.
+      reject(request.error?.name === 'VersionError'
+        ? new Error('Notelikeus was updated in another tab. Copy any unsaved text, then reload this page.')
+        : request.error ?? new Error('IndexedDB open failed'));
+    };
+    request.onblocked = () => {
+      abandoned = true;
+      reject(new Error('Another Notelikeus tab blocked the update. Close the other tabs, then retry.'));
+    };
   });
 }
 

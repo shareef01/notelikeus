@@ -10,7 +10,11 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.appfunctions.service.AppFunctionConfiguration
 import androidx.work.WorkManager
 import com.aus.notelikeus.appfunctions.NoteAppFunctions
+import com.aus.notelikeus.data.local.DatabaseKeyManager
+import com.aus.notelikeus.data.local.DatabaseKeyProblem
+import com.aus.notelikeus.data.local.DatabaseLockedException
 import com.aus.notelikeus.data.local.NotelikeusDatabase
+import com.aus.notelikeus.data.local.databaseLock
 import com.aus.notelikeus.data.local.warmUp
 import com.aus.notelikeus.data.remote.CloudSessionManager
 import com.aus.notelikeus.data.remote.NotificationChannels
@@ -24,6 +28,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import org.koin.android.ext.koin.androidContext
+import org.koin.core.context.GlobalContext
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -58,6 +63,15 @@ object AppStartup {
 
     fun markReady() {
         _isReady.value = true
+    }
+
+    private val _databaseProblem = MutableStateFlow<DatabaseKeyProblem?>(null)
+
+    /** Set while the database is locked. [isReady] stays false for as long as it is. */
+    val databaseProblem: StateFlow<DatabaseKeyProblem?> = _databaseProblem.asStateFlow()
+
+    fun markDatabaseProblem(problem: DatabaseKeyProblem?) {
+        _databaseProblem.value = problem
     }
 }
 
@@ -102,7 +116,7 @@ class NotelikeusApp : Application(), Configuration.Provider, AppFunctionConfigur
             )
         }
 
-        val koinApp = initKoin {
+        initKoin {
             androidContext(this@NotelikeusApp)
         }
 
@@ -113,9 +127,35 @@ class NotelikeusApp : Application(), Configuration.Provider, AppFunctionConfigur
         // main thread. Resolving it and checking out the writer connection here moves all of
         // that to the background; MainActivity gates the UI on AppStartup until it finishes.
         // Finish any interrupted account transition before letting the activity read local notes.
+        openDatabase()
+
+        InternalNavigationToken.init(this)
+    }
+
+    /**
+     * Opens the database off the main thread, then lets the UI start. A locked database is
+     * reported through [AppStartup.databaseProblem] instead, and this can simply be run again.
+     *
+     * @param startOver only from the user's confirmation on the locked screen: the database is
+     *   moved aside first.
+     */
+    fun openDatabase(startOver: Boolean = false) {
+        AppStartup.markDatabaseProblem(null)
         startupScope.launch {
-            val koin = koinApp.koin
-            koin.get<NotelikeusDatabase>().warmUp()
+            val koin = GlobalContext.get()
+            try {
+                if (startOver) koin.get<DatabaseKeyManager>().startOverKeepingOldFiles()
+                koin.get<NotelikeusDatabase>().warmUp()
+            } catch (error: Exception) {
+                val locked = error.databaseLock() ?: if (startOver) {
+                    Log.e("NotelikeusApp", "Could not start over", error)
+                    DatabaseLockedException(DatabaseKeyProblem.TEMPORARY, error)
+                } else {
+                    throw error
+                }
+                AppStartup.markDatabaseProblem(locked.problem)
+                return@launch
+            }
             koin.get<DatasetEpochAuthority>().awaitAuthority()
             koin.get<LocalAccountIsolator>().recoverIncompleteIsolationIfAny(
                 currentUserId = koin.get<CloudSessionManager>().getCurrentAccount().userId,
@@ -124,8 +164,6 @@ class NotelikeusApp : Application(), Configuration.Provider, AppFunctionConfigur
             NotificationChannels.createReminderChannel(this@NotelikeusApp)
             scheduleReconciliationSync()
         }
-
-        InternalNavigationToken.init(this)
     }
 
     private fun scheduleReconciliationSync() {
