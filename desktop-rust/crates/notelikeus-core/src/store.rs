@@ -631,6 +631,80 @@ mod crash_tests {
         let _ = fs::remove_dir_all(root);
     }
 
+    const CRASH_ROOT_ENV: &str = "NLK_STORE_INTERRUPTED_SAVE_TEST_ROOT";
+    const INTERRUPTED_EXIT_CODE: i32 = 73;
+    const INTERRUPTED_CHILD_TEST: &str = "store::crash_tests::interrupted_save_child";
+
+    #[test]
+    #[ignore = "subprocess entry point; invoked by the recovery test"]
+    fn interrupted_save_child() {
+        let root = PathBuf::from(std::env::var_os(CRASH_ROOT_ENV).expect("parent must supply the test root"));
+        let store = Store::open(&root, "owner", &PlaintextKeyProtectorForTests).unwrap();
+        let default_hook = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |info| {
+            if info.payload().downcast_ref::<String>().is_some_and(|s| s == "injected crash at replace")
+                || info.payload().downcast_ref::<&str>() == Some(&"injected crash at replace")
+            {
+                // Terminate at the selected fault, before any Rust unwinding or test cleanup.
+                std::process::exit(INTERRUPTED_EXIT_CODE);
+            }
+            default_hook(info);
+        }));
+        // The first replace durably rotates current to .prev; the second would publish the temp.
+        durable::arm("replace", 2, Fault::Crash);
+        store.save(&state("new")).expect("save should terminate at the publish fault, not return an error");
+        panic!("save published without hitting the fault");
+    }
+
+    #[test]
+    fn subprocess_exit_between_rotation_and_publish_recovers_previous_state() {
+        use std::process::{Command, Stdio};
+        use std::time::{Duration, Instant};
+
+        let root = root("subprocess-publish");
+        let store = Store::open(&root, "owner", &PlaintextKeyProtectorForTests).unwrap();
+        store.save(&state("older")).unwrap();
+        store.save(&state("old")).unwrap();
+        let current = store.state_path();
+        drop(store);
+
+        let mut child = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", INTERRUPTED_CHILD_TEST, "--ignored", "--nocapture"])
+            .env(CRASH_ROOT_ENV, &root)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .spawn()
+            .expect("start the interrupted save subprocess");
+        let deadline = Instant::now() + Duration::from_secs(30);
+        let status = loop {
+            match child.try_wait() {
+                Ok(Some(status)) => break status,
+                Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(10)),
+                result => {
+                    let _ = child.kill();
+                    let reap_deadline = Instant::now() + Duration::from_secs(2);
+                    while matches!(child.try_wait(), Ok(None)) && Instant::now() < reap_deadline {
+                        std::thread::sleep(Duration::from_millis(10));
+                    }
+                    panic!("interrupted save subprocess did not report an exit by the deadline: {result:?}");
+                }
+            }
+        };
+        assert_eq!(status.code(), Some(INTERRUPTED_EXIT_CODE), "child must exit at the armed fault: {status}");
+        assert!(!current.try_exists().unwrap(), "rotation finished but the new state was not published");
+        let dir = current.parent().unwrap();
+        assert_eq!(temps(dir), 1, "the interrupted process left its staged state behind");
+
+        let reopened = Store::open(&root, "owner", &PlaintextKeyProtectorForTests).unwrap();
+        assert_eq!(content(&reopened), "old", "reopening reads the just-rotated state, not the older backup");
+        assert_eq!(temps(dir), 0, "reopening removed the actual child process's leftover temp file");
+        reopened.save(&state("new")).unwrap();
+        drop(reopened);
+        let reopened = Store::open(&root, "owner", &PlaintextKeyProtectorForTests).unwrap();
+        assert_eq!(content(&reopened), "new", "a later publish survives reopening");
+        let _ = fs::remove_dir_all(root);
+    }
+
     #[test]
     fn a_failed_write_disk_full_reports_an_error_and_changes_nothing() {
         for (point, nth) in [("write", 1), ("replace", 1), ("replace", 2)] {

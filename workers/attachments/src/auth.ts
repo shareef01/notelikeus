@@ -9,6 +9,8 @@ export interface WorkerEnv {
   SUPABASE_SERVICE_ROLE_KEY?: string;
   /** Comma-separated extra Origins (beyond localhost and notelikeus[.pages.dev] projects). */
   ALLOWED_ORIGINS?: string;
+  /** Explicit compatibility override for an isolated legacy database. Never set in production. */
+  ALLOW_LEGACY_ATTACHMENT_UPLOADS?: string;
   /**
    * Optional Cloudflare rate-limiting binding. Cloudflare counts these at the edge rather than
    * in isolate memory, so the limit holds across every isolate the Worker runs in. Absent

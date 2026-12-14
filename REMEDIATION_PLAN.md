@@ -2,6 +2,17 @@
 
 Ordered by risk. IDs refer to `AUDIT.md`. "Done" items are in `IMPLEMENTATION_PROGRESS.md`.
 
+## Phase 3 release gates (supersede Phase 1 status below)
+
+- **P0:** run Windows persistence, DPAPI, sharing-violation, and shutdown tests on Windows; cross-target
+  compilation alone is not sufficient. Finish backup restoration and writer crash qualification.
+- **P0:** rehearse attachment rollout and rollback on isolated R2 + Supabase. Worker now rejects PUT
+  before R2 writes by default if the claim RPC is missing; the migration-first sequence is documented.
+- **P1:** React consent UI and authenticated desktop/mobile adoption flow verified. Kotlin still needs a
+  durable guest/account boundary and explicit choice. Do not ship first-sign-in auto-upload as parity.
+- **P1:** close full web E2E failures, Android runtime verification, editor round-trips and Compose
+  coverage gaps before any production-readiness claim.
+
 ## Done this session
 | ID | Change | Files |
 |---|---|---|

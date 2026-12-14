@@ -214,6 +214,19 @@ object LocalCommitGate {
         }
     }
 
+    /** Same grant under the gate, but additionally requires a classified library's in-memory fence. */
+    internal suspend fun authorizeClassifiedRemoteMutationStart(
+        token: LocalCommitToken,
+        mutationName: String,
+        libraryIsCurrent: () -> Boolean,
+    ): RemoteMutationAuthorization? = mutex.withLock {
+        if (token.generation != generation.load() || datasetAuthorityUnresolved() || !libraryIsCurrent()) {
+            null
+        } else {
+            RemoteMutationAuthorization(generation = token.generation, mutationName = mutationName)
+        }
+    }
+
     /**
      * One-shot authority to start a single account-owned remote mutation.
      *

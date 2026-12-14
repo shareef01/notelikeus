@@ -3,6 +3,7 @@ package com.aus.notelikeus.data.sync
 import com.aus.notelikeus.domain.platform.PendingSyncKind
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
+import kotlinx.serialization.Serializable
 
 /**
  * The durable identity of the device-local dataset incarnation a piece of *scheduled* work belongs
@@ -86,6 +87,8 @@ data class DatasetPending(
      * reads back as "between datasets" — in this process and in the next one.
      */
     val isolationTarget: DatasetEpoch? = null,
+    /** Present only for the Room guest protocol. Never treat this as a legacy wipe. */
+    val libraryIsolation: LibraryIsolationOwners? = null,
 ) {
     val isEmpty: Boolean get() = commands.isEmpty()
 
@@ -98,6 +101,15 @@ data class DatasetPending(
     companion object {
         /** Nothing read from disk yet, and no epoch minted. */
         val Uninitialized = DatasetPending()
+    }
+}
+
+/** Durable intent paired with the isolation epochs. A null uid names the guest library. */
+@Serializable
+data class LibraryIsolationOwners(val fromUid: String?, val toUid: String?) {
+    init {
+        require((fromUid == null) != (toUid == null))
+        require(fromUid?.isNotBlank() != false && toUid?.isNotBlank() != false)
     }
 }
 

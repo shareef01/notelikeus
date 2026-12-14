@@ -6,9 +6,11 @@ import android.content.SharedPreferences
 import com.aus.notelikeus.data.sync.DatasetEpoch
 import com.aus.notelikeus.data.sync.DatasetEpochStore
 import com.aus.notelikeus.data.sync.DatasetPending
+import com.aus.notelikeus.data.sync.LibraryIsolationOwners
 import com.aus.notelikeus.data.sync.PendingSyncCommand
 import com.aus.notelikeus.data.sync.decodePendingSyncCommand
 import com.aus.notelikeus.data.sync.encodeForStorage
+import kotlinx.serialization.json.Json
 
 /**
  * Survives process death for the delayed cloud sync queue — and for the dataset epoch the queue
@@ -28,7 +30,13 @@ class PendingCloudSyncStore(
     private val prefs: SharedPreferences =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
+    // SharedPreferences can change its in-process map before a disk write fails. The journal must
+    // not use that same map as evidence of durability. This store has one authority per process.
+    @Volatile
+    private var libraryWriteFailed = false
+
     override suspend fun load(): DatasetPending {
+        check(!libraryWriteFailed) { "Room isolation preferences require a process restart after a failed commit" }
         val epoch = prefs.getString(KEY_EPOCH, null)?.takeIf { it.isNotBlank() }?.let(::DatasetEpoch)
         val commands = PendingSyncKind.entries.flatMap { kind ->
             prefs.getStringSet(keyFor(kind), emptySet())
@@ -45,26 +53,27 @@ class PendingCloudSyncStore(
             isolationTarget = prefs.getString(KEY_ISOLATION_TARGET, null)
                 ?.takeIf { it.isNotBlank() }
                 ?.let(::DatasetEpoch),
+            libraryIsolation = prefs.getString(KEY_LIBRARY_ISOLATION, null)
+                ?.let { Json.decodeFromString<LibraryIsolationOwners>(it) },
         )
     }
 
     /**
      * One `commit()` for the whole record — epoch, owner, isolation marker and every queue.
      *
-     * **Failure surface, precisely.** `commit()` is the blocking form and documents its `false` return
-     * as "the new values were not successfully written", so the old record remains; [check] turns that
-     * into a thrown [IllegalStateException]. This method has **no suspension points**, so a coroutine
-     * cannot be cancelled inside it and no failure can be observed *after* a successful commit: here,
-     * a failure really does mean nothing was written. That is a property of this implementation, not of
-     * [DatasetEpochStore] — desktop's `DataStore.edit` can report a failure after its file swap — which
-     * is why the authority reconciles a failed marker write by reading the record back instead of
-     * trusting the exception.
+     * A false return is a failure, not a way to read back which record is on disk. For Room
+     * transitions, refuse further use of this store after a failed commit; only a new process can
+     * reload the preferences from disk rather than the possibly modified in-memory map.
      */
     override suspend fun save(pending: DatasetPending) {
+        check(!libraryWriteFailed) { "Room isolation preferences require a process restart after a failed commit" }
+        val owners = pending.libraryIsolation
+        val isLibraryWrite = owners != null || prefs.contains(KEY_LIBRARY_ISOLATION)
         val editor = prefs.edit()
         editor.putString(KEY_EPOCH, pending.epoch?.value)
         editor.putString(KEY_OWNER_UID, pending.ownerUid)
         editor.putString(KEY_ISOLATION_TARGET, pending.isolationTarget?.value)
+        editor.putString(KEY_LIBRARY_ISOLATION, owners?.let { Json.encodeToString(it) })
         for (kind in PendingSyncKind.entries) {
             editor.putStringSet(
                 keyFor(kind),
@@ -75,7 +84,12 @@ class PendingCloudSyncStore(
         // still act on the old one is allowed to proceed, and `apply` only hands the write to a
         // background thread. The single commit is also what makes the rotation atomic — either the
         // new epoch and the emptied queue are both there, or neither is.
-        check(editor.commit()) { "Failed to persist the pending cloud sync queue" }
+        try {
+            check(editor.commit()) { "Failed to persist the pending cloud sync queue" }
+        } catch (failure: Exception) {
+            if (isLibraryWrite) libraryWriteFailed = true
+            throw failure
+        }
     }
 
     private fun keyFor(kind: PendingSyncKind): String = when (kind) {
@@ -97,5 +111,6 @@ class PendingCloudSyncStore(
 
         /** Non-blank while an isolation is in flight — see `DatasetPending.isolationTarget`. */
         const val KEY_ISOLATION_TARGET = "dataset_isolation_target"
+        const val KEY_LIBRARY_ISOLATION = "library_isolation_owners"
     }
 }

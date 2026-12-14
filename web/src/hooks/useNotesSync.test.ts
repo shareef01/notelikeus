@@ -20,6 +20,7 @@ vi.mock('@/lib/bootstrap', () => ({
   clearPendingDeletions: vi.fn(),
 }));
 vi.mock('@/lib/local/adoptGuestNotes', () => ({ adoptGuestNotesIntoAccount: vi.fn() }));
+vi.mock('@/lib/local/guestAdoptionOffer', () => ({ getGuestAdoptionOffer: vi.fn().mockResolvedValue(null) }));
 vi.mock('@/lib/notes/legacyLocalMigration', () => ({ migrateLegacyLocalNotes: vi.fn() }));
 vi.mock('@/lib/notes/notesSyncService', () => ({
   startNotesRealtimeSync: vi.fn(),

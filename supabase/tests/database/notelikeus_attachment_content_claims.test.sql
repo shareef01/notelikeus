@@ -1,7 +1,7 @@
 -- claim_note_attachment_content: an attachment id holds one content hash, first claim wins (AUD-06).
 
 begin;
-select plan(14);
+select plan(17);
 
 select tests.create_supabase_user('claim_a@notelikeus.test');
 select tests.create_supabase_user('claim_b@notelikeus.test');
@@ -103,12 +103,43 @@ select is(
   'claims per note are bounded'
 );
 
+-- Pictures deleted for good stop counting: after deleting one bulk picture, the note takes another.
+select public.finalize_note_attachment_put(
+  '1', 'bulk1', public.expected_attachment_object_key(auth.uid(), '1', 'bulk1'), 'image/png', 10, 'image'
+);
+select public.begin_note_attachment_delete('1', 'bulk1');
+select is(
+  public.claim_note_attachment_content('1', 'after-delete', repeat('e', 64))->>'allowed',
+  'true',
+  'a terminally deleted picture frees its claim slot'
+);
+
 select tests.clear_authentication();
 select throws_ok(
   $$ select public.claim_note_attachment_content('1', 'img', repeat('a', 64)) $$,
   '42501',
   null,
   'anonymous callers cannot execute the claim'
+);
+
+-- Purging an attachment row (as the purge function does) removes its claim.
+set local role postgres;
+select is(
+  (select count(*)::int from public.note_attachment_content_claims
+   where owner_id = tests.get_supabase_uid('claim_a@notelikeus.test') and attachment_id = 'bulk1'),
+  1,
+  'bulk1 holds a claim before its row is purged'
+);
+-- The same guarded delete purge_deleted_note_attachment performs (it also requires the note gone).
+select notelikeus_internal.begin_sync_mutation();
+delete from public.note_attachments
+where owner_id = tests.get_supabase_uid('claim_a@notelikeus.test') and attachment_id = 'bulk1';
+select notelikeus_internal.end_sync_mutation();
+select is(
+  (select count(*)::int from public.note_attachment_content_claims
+   where owner_id = tests.get_supabase_uid('claim_a@notelikeus.test') and attachment_id = 'bulk1'),
+  0,
+  'a purged attachment takes its claim with it'
 );
 
 select is(

@@ -349,3 +349,17 @@ Actions job-level permissions and secrets usage in detail; cross-platform docume
 
 Not reviewed in Phase 2 either: the web editor (TipTap) round-tripping, RTL and IME; Android lifecycle and
 WorkManager; job-level CI permissions; a history-wide secret scan.
+
+## 8. Phase 3 recovery findings
+
+| Finding | Impact and reproduction | Resolution evidence |
+|---|---|---|
+| AUD-23 (P1) Web stale guest consent | Open an offer for one note and create another guest note before clicking Import. The recovered copier read the new set and copied both. | RED reproduced with IndexedDB test; the import now validates the exact note set before writes. The UI refreshes a stale offer and guards old completion callbacks by account and offer identity. |
+| AUD-24 (P2) Mobile adoption choices obscured | Sign in from guest mode at Pixel 5 width. The success toast initially overlaps the prompt text and first two choices. | Before/after screenshots; toast deferral RED→GREEN; focused authenticated Chromium and mobile-Chrome Playwright pass with a toast visibility assertion. |
+| AUD-25 (P1) Attachment migration fallback | `PGRST202` on the claim RPC formerly permitted a successful PUT without database arbitration. | RED returned 200; GREEN returns 503 before R2 writes or finalization. Compatibility is explicit and for isolated legacy environments only; current hosted ordering not tested. |
+| AUD-26 (P1) Rust sync pruned attachment cache before saving its new listing | A cloud listing removed an attachment, then the state write failed. The durable old listing still referenced the cached bytes, but sync had already deleted them. | `notelikeus-app/src/service.rs` defers pruning until a confirmed save. Loopback regression failed on the missing cached bytes before the fix and passed afterward. |
+| AUD-27 (P1) Rust save retry observed a stale failure and could back off newer work | An in-flight older snapshot failed after a newer waiter began; the waiter received the older error, and a new snapshot queued before the failure could inherit backoff. A separate disk trace showed a successful retry exceeding the editor's 400 ms wait. | Track failed sequences and skip stale backoff; give editor retries after a known failure a 2 s wait without increasing the ordinary 400 ms wait. Writer tests and the unchanged native failure-recovery assertion passed, including a targeted 500 ms sync delay. |
+
+Web consent now matches the visible three-choice Rust design. Kotlin guest/account isolation remains
+open. The targeted coverage above does not supersede Windows, Android, real R2, backup restoration,
+editor interoperability, or full application accessibility release gates.

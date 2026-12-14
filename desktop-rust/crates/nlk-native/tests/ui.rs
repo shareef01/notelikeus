@@ -26,6 +26,14 @@ fn open(dir: &Path) -> (AppWindow, std::rc::Rc<Controller>) {
     (ui, controller)
 }
 
+/// A clean restart runs the same final flush as the production event loop. Merely dropping the
+/// window can leave the prior controller and its async writer alive while the next store opens.
+fn close_for_restart(ui: AppWindow, controller: std::rc::Rc<Controller>) {
+    controller.flush_to_disk_blocking().expect("clean shutdown must persist accepted edits");
+    drop(ui);
+    drop(controller);
+}
+
 fn press(ui: &AppWindow, label: &str) {
     let element = ElementHandle::find_by_accessible_label(ui, label)
         .next()
@@ -161,7 +169,7 @@ fn appearance_density_sort_and_sidebar_persistence() {
     press(&ui, "Oldest");
     assert_eq!(ui.get_sort_order(), 2);
 
-    drop(ui);
+    close_for_restart(ui, _c);
     let (ui, _c) = open(&dir);
     assert_eq!(ui.get_theme_mode(), 2);
     assert_eq!(ui.get_theme_accent(), 1);
@@ -288,7 +296,7 @@ fn dual_content_and_checklist_preserved_across_ui_edits() {
     let first_pos = ui.get_editor_rows().row_data(0).unwrap().position;
     ui.invoke_item_toggled(first_pos);
     press(&ui, "Back to notes");
-    drop(ui);
+    close_for_restart(ui, _c);
 
     let service = NotesService::open(&dir, Box::new(PlaintextKeyProtectorForTests), Box::new(SystemIds), None).unwrap();
     let note = service.list().into_iter().find(|n| n.title == "Updated dual title").unwrap();
@@ -562,7 +570,7 @@ fn search_views_and_saved_filters() {
     assert_eq!(ui.get_note_count(), 2);
 
     // A saved filter comes back from the sidebar after a restart, and can be deleted there.
-    drop(ui);
+    close_for_restart(ui, _controller);
     let (ui, _controller) = open(&dir);
     press(&ui, "Lists");
     assert_eq!(card_titles(&ui), ["Packing"]);
@@ -594,7 +602,7 @@ fn creating_editing_and_reopening() {
     press(&ui, "Back to notes");
 
     // A restart shows the same notes.
-    drop(ui);
+    close_for_restart(ui, _controller);
     let (ui, _controller) = open(&dir);
     assert_eq!(card_titles(&ui), ["Groceries"]);
     press(&ui, "Groceries");
@@ -787,7 +795,7 @@ fn colours_and_labels() {
     ui.set_labels_open(false);
 
     // A restart keeps the colour.
-    drop(ui);
+    close_for_restart(ui, _controller);
     let (ui, _controller) = open(&dir);
     assert!(first_card(&ui).has_color);
     remove_test_dir(dir);
@@ -953,7 +961,7 @@ fn pictures_on_notes() {
     press(&ui, "Back to notes");
 
     // A restart keeps the picture; a trashed note's pictures can be looked at, not changed.
-    drop(ui);
+    close_for_restart(ui, controller);
     let (ui, _controller) = open(&dir);
     press(&ui, "Garden plan");
     assert_eq!(ui.get_editor_pictures().row_count(), 1);
@@ -996,7 +1004,7 @@ fn pictures_between_paragraphs() {
     press(&ui, "Read note");
     assert!(y("First 🧭 updated") < y("Picture 1 of 2") && y("Picture 1 of 2") < y("Second"));
     press(&ui, "Back to notes");
-    drop(ui);
+    close_for_restart(ui, controller);
 
     let (ui, _controller) = open(&dir);
     press(&ui, "Trip pictures");
