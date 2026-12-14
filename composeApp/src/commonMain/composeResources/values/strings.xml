@@ -142,10 +142,14 @@
     <string name="reminder_default_body">You have a note reminder</string>
     <string name="set_reminder">Set reminder</string>
     <string name="reminder_must_be_future">Choose a date and time in the future</string>
-    <string name="reminder_permission_denied">Enable notifications to receive reminders</string>
+    <string name="reminder_permission_denied">Reminder saved, but notifications are off for Notelikeus, so it won\'t ring</string>
+    <string name="action_notification_settings">Settings</string>
     <string name="reminder_set_confirmation_approximate">Reminder set — may arrive a few minutes late</string>
     <string name="reminder_set_confirmation">Reminder set</string>
     <string name="reminder_set_confirmation_while_running">Reminder set — Notelikeus stays in the system tray so it can ring. Exiting the app stops it.</string>
+    <string name="reminder_delivery_note_blocked">Notifications are off for Notelikeus. Allow them when asked, or in system settings. Until then a reminder is saved but won\'t ring.</string>
+    <string name="reminder_delivery_note_approximate">On this device, reminders can arrive a few minutes late.</string>
+    <string name="reminder_delivery_note_while_running">Reminders ring only while Notelikeus is running, including from the system tray.</string>
     <string name="tray_open">Open Notelikeus</string>
     <string name="tray_new_note">New note</string>
     <string name="tray_exit">Exit</string>

@@ -140,7 +140,7 @@ test('an offline edit syncs on reconnect and its backup restores into a fresh ac
   await page.context().setOffline(false);
   expect((await replayed).ok()).toBe(true);
 
-  await page.getByRole('button', { name: 'Open settings', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Account and settings', exact: true }).first().click();
   const [download] = await Promise.all([
     page.waitForEvent('download'),
     page.getByRole('button', { name: /^Export notes only/ }).click(),
@@ -151,7 +151,7 @@ test('an offline edit syncs on reconnect and its backup restores into a fresh ac
   const recovered = await browser.newPage({ ...info.project.use, baseURL: new URL(page.url()).origin });
   try {
     await signUp(recovered);
-    await recovered.getByRole('button', { name: 'Open settings', exact: true }).first().click();
+    await recovered.getByRole('button', { name: 'Account and settings', exact: true }).first().click();
     const chooser = recovered.waitForEvent('filechooser');
     await recovered.getByRole('button', { name: /^Import backup/ }).click();
     await (await chooser).setFiles(backupPath);

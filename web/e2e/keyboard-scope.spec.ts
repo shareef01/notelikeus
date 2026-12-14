@@ -34,7 +34,7 @@ async function pressAndCheckPrevented(page: Page, key: string): Promise<boolean>
 }
 
 test('N does nothing on the settings page', async ({ page }) => {
-  await page.getByRole('button', { name: 'Open settings', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Account and settings', exact: true }).first().click();
   const settings = page.getByRole('main', { name: 'Settings' });
   await expect(settings).toBeVisible();
 

@@ -9,7 +9,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('settings is a reloadable destination with Back, Forward and persistent preferences', async ({ page }, info) => {
-  const openSettings = page.getByRole('button', { name: 'Open settings', exact: true }).first();
+  const openSettings = page.getByRole('button', { name: 'Account and settings', exact: true }).first();
   const settings = page.getByRole('main', { name: 'Settings' });
   await openSettings.click();
   await expect(page).toHaveURL(/\/settings$/);
@@ -139,7 +139,7 @@ test('switching editor layout keeps an unsaved draft in the same editor', async 
   await page.getByRole('radio', { name: 'Dock note' }).click();
   await expect(body).toHaveText('Keep these words when moving to the dock.');
   await expect(page.getByRole('textbox', { name: 'Note title' })).toHaveValue('Draft in progress');
-  await page.getByRole('button', { name: 'Open settings', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Account and settings', exact: true }).first().click();
   await expect(page.getByRole('main', { name: 'Settings' })).toBeVisible();
   await page.goBack();
   await expect(body).toHaveText('Keep these words when moving to the dock.');
@@ -216,7 +216,7 @@ test('a guest image follows its paragraph through edits, reload and removal from
 });
 
 test('a guest backup restores an image at its saved position', async ({ page }) => {
-  await page.getByRole('button', { name: 'Open settings', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Account and settings', exact: true }).first().click();
   const chooser = page.waitForEvent('filechooser');
   await page.getByRole('button', { name: /^Import/ }).first().click();
   await (await chooser).setFiles(fileURLToPath(new URL('../../contracts/backup/v4-positioned-image.nlkbak', import.meta.url)));

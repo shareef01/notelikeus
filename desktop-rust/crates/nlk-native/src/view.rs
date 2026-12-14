@@ -248,6 +248,28 @@ pub fn is_overdue(reminder_timestamp: Option<i64>, now_ms: i64) -> bool {
     reminder_timestamp.is_some_and(|ts| ts <= now_ms)
 }
 
+/// What the reminder dialog says about delivery before a time is chosen. Windows reminders are an
+/// in-process timer with no OS scheduler behind them, so they ring only while the app runs. With a
+/// tray icon, closing the window keeps the app running (`Controller::on_window_close_requested`);
+/// without one, closing the window quits and the reminder cannot ring.
+pub fn reminder_delivery_note(tray_available: bool) -> &'static str {
+    if tray_available {
+        "Reminders ring while Notelikeus is running. Closing the window keeps it in the system tray; choosing Exit from the tray stops them."
+    } else {
+        "Reminders ring only while the Notelikeus window is open."
+    }
+}
+
+/// The confirmation after a reminder is saved. "Reminder set." alone promised more than an
+/// in-process timer can keep.
+pub fn reminder_set_message(tray_available: bool) -> &'static str {
+    if tray_available {
+        "Reminder set. It rings while Notelikeus is running, including from the tray."
+    } else {
+        "Reminder set. Keep the window open so it can ring."
+    }
+}
+
 /// A note's title as its card shows it: trimmed, and cut with an ellipsis past
 /// [`CARD_TITLE_MAX_CHARS`] so one pasted paragraph cannot fill the card. Slint's `Text` has no line clamp.
 pub fn card_title(title: &str) -> String {
@@ -563,5 +585,23 @@ mod tests {
         assert!(insert_link("x", 0, 1, "bad", "javascript:alert(1)").is_err());
         assert!(is_overdue(Some(100), 100));
         assert!(!is_overdue(Some(101), 100));
+    }
+
+    #[test]
+    fn reminder_copy_says_reminders_need_the_app_running() {
+        for tray in [true, false] {
+            let note = reminder_delivery_note(tray);
+            let set = reminder_set_message(tray);
+            assert!(note.contains("ring"), "{note}");
+            assert!(set.starts_with("Reminder set."), "{set}");
+            // Never the bare promise the toast used to make.
+            assert_ne!(set, "Reminder set.");
+        }
+        assert!(reminder_delivery_note(true).contains("tray"));
+        assert!(reminder_set_message(true).contains("tray"));
+        // Without a tray, closing the window quits, so the tray must not be offered as the way out.
+        assert!(!reminder_delivery_note(false).contains("tray"));
+        assert!(reminder_delivery_note(false).contains("window is open"));
+        assert!(reminder_set_message(false).contains("window open"));
     }
 }

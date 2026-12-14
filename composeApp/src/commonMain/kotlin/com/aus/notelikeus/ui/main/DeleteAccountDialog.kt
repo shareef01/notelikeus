@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.aus.notelikeus.ui.components.ConfirmDialog
+import com.aus.notelikeus.ui.theme.appOutlinedTextFieldColors
 import notelikeus.composeapp.generated.resources.Res
 import notelikeus.composeapp.generated.resources.account_delete
 import notelikeus.composeapp.generated.resources.account_delete_accept_loss
@@ -125,6 +126,7 @@ internal fun DeleteAccountDialog(
                     }
                 }
                 OutlinedTextField(
+                    colors = appOutlinedTextFieldColors(),
                     value = typed,
                     onValueChange = { typed = it },
                     label = { Text(stringResource(Res.string.account_delete_type_to_confirm)) },

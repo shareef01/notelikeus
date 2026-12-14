@@ -131,7 +131,7 @@ test('capture complete visual verification screenshots', async ({ page }) => {
   }
 
   // 11. Settings & Appearance Sheet
-  const settingsBtn = page.getByRole('button', { name: 'Open settings' });
+  const settingsBtn = page.getByRole('button', { name: 'Account and settings' });
   if (await settingsBtn.isVisible().catch(() => false)) {
     await settingsBtn.click();
     await page.waitForTimeout(300);

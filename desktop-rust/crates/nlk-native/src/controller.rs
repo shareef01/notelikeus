@@ -1399,6 +1399,7 @@ impl Controller {
             .unwrap_or_default();
         ui.set_reminder_input(input.into());
         ui.set_reminder_error("".into());
+        ui.set_reminder_delivery_note(view::reminder_delivery_note(self.tray_available.get()).into());
         ui.set_reminder_open(true);
     }
 
@@ -1445,7 +1446,7 @@ impl Controller {
             Ok(note) => {
                 self.show_note_details(&ui, &note);
                 ui.set_reminder_open(false);
-                self.show_toast("Reminder set.", None, None);
+                self.show_toast(view::reminder_set_message(self.tray_available.get()), None, None);
                 self.refresh();
             }
             Err(message) => ui.set_reminder_error(message.into()),

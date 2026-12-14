@@ -1234,7 +1234,7 @@ component Field inherits Rectangle {
     border-radius: 10px;
     background: Theme.surface-variant;
     border-width: input.has-focus ? 1.5px : 1px;
-    border-color: input.has-focus ? Theme.accent : Theme.outline.transparentize(0.25);
+    border-color: input.has-focus ? Theme.accent : Theme.field-border;
     public function focus-field() { input.focus(); }
     HorizontalLayout {
         padding-left: 12px;
@@ -2132,6 +2132,8 @@ export component AppWindow inherits Window {
     in-out property <bool> reminder-open;
     in-out property <string> reminder-input;
     in property <string> reminder-error;
+    // Said before a time is chosen: Windows reminders ring only while the app is running.
+    in property <string> reminder-delivery-note;
     in property <bool> reminder-set;
 
     // Insert Link dialog.
@@ -3051,6 +3053,12 @@ export component AppWindow inherits Window {
             card-width: 460px;
             Text {
                 text: root.reminder-set ? "Choose a new time or remove this reminder." : "Choose when to be reminded. Times use your local time zone.";
+                font-size: Type.body-small;
+                color: Theme.on-surface-secondary;
+                wrap: word-wrap;
+            }
+            if root.reminder-delivery-note != "": Text {
+                text: root.reminder-delivery-note;
                 font-size: Type.body-small;
                 color: Theme.on-surface-secondary;
                 wrap: word-wrap;

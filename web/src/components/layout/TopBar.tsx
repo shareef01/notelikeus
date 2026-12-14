@@ -281,8 +281,8 @@ export function TopBar({
               type="button"
               onClick={onProfileClick}
               className={`tap-target flex size-11 shrink-0 items-center justify-center rounded-full border border-brand-outline/35 bg-true-surface text-brand-primary transition-colors hover:bg-brand-primary/8 ${CHROME_FOCUS}`}
-              aria-label="Open settings"
-              title={userEmail ? userEmail : 'Account & settings'}
+              aria-label="Account and settings"
+              title={userEmail ? userEmail : 'Account and settings'}
             >
               <span className="flex size-7.5 items-center justify-center rounded-full bg-brand-primary/14 text-brand-primary">
                 {userEmail ? (

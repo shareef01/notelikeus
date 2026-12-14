@@ -25,6 +25,7 @@ import com.aus.notelikeus.domain.model.hasLabelNamed
 import com.aus.notelikeus.ui.components.NotesEmptyState
 import com.aus.notelikeus.ui.theme.Spacing
 import com.aus.notelikeus.ui.theme.Elevation
+import com.aus.notelikeus.ui.theme.appOutlinedTextFieldColors
 
 /**
  * Elite Label Management Screen
@@ -288,6 +289,7 @@ private fun LabelEditDialog(
         },
         text = {
             OutlinedTextField(
+                colors = appOutlinedTextFieldColors(),
                 value = name,
                 onValueChange = { name = it },
                 label = { Text(stringResource(Res.string.label_name_hint)) },

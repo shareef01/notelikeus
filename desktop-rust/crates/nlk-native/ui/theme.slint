@@ -71,6 +71,10 @@ export global Theme {
         : accent-mode == 2 ? #2a382c
         : amoled ? #262626
         : #323232;
+    /// A text field's resting border. `outline` is a quiet divider colour (about 1.1–1.6:1 on the
+    /// surfaces a field sits on), but this boundary is what shows a field is there, so it must reach
+    /// 3:1 (WCAG 1.4.11): the muted role at 85%, as on Android. Asserted in tests/field_contrast.rs.
+    out property <color> field-border: high-contrast ? contrast.window-text : muted.transparentize(0.15);
     out property <color> accent: high-contrast ? contrast.highlight : !dark
         ? (accent-mode == 2 ? #1b6b2e : #0b57d0)
         : (accent-mode == 2 ? #81c995 : #a8c7fa);

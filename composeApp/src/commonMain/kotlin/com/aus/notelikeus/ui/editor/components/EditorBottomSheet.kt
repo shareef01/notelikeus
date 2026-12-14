@@ -30,6 +30,7 @@ import com.aus.notelikeus.ui.theme.Spacing
 import com.aus.notelikeus.ui.theme.Size
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
+import com.aus.notelikeus.ui.theme.appOutlinedTextFieldColors
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -142,6 +143,7 @@ fun EditorBottomSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 OutlinedTextField(
+                    colors = appOutlinedTextFieldColors(),
                     value = newLabelName,
                     onValueChange = { newLabelName = it },
                     modifier = Modifier.weight(1f),

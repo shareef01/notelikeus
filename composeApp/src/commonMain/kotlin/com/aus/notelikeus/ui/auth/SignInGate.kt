@@ -31,6 +31,7 @@ import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.StringResource
 import com.aus.notelikeus.ui.theme.Spacing
 import com.aus.notelikeus.ui.theme.Size
+import com.aus.notelikeus.ui.theme.appOutlinedTextFieldColors
 
 /** Matches Supabase Auth's default `otp_length`. */
 internal const val EMAIL_CODE_LENGTH = 6
@@ -269,6 +270,7 @@ private fun EmailStep(
     onSend: () -> Unit,
 ) {
     OutlinedTextField(
+        colors = appOutlinedTextFieldColors(),
         value = email,
         onValueChange = onEmailChange,
         label = { Text(stringResource(Res.string.sign_in_email_label)) },
@@ -317,6 +319,7 @@ private fun CodeStep(
             .semantics { liveRegion = LiveRegionMode.Polite }
     )
     OutlinedTextField(
+        colors = appOutlinedTextFieldColors(),
         value = code,
         onValueChange = { input -> onCodeChange(input.filter(Char::isDigit).take(EMAIL_CODE_LENGTH)) },
         label = { Text(stringResource(Res.string.sign_in_code_label)) },
@@ -372,6 +375,7 @@ private fun TestLoginForm(
     )
     Spacer(modifier = Modifier.height(Spacing.md))
     OutlinedTextField(
+        colors = appOutlinedTextFieldColors(),
         value = testEmail,
         onValueChange = { testEmail = it },
         label = { Text(stringResource(Res.string.test_login_email)) },
@@ -381,6 +385,7 @@ private fun TestLoginForm(
     )
     Spacer(modifier = Modifier.height(Spacing.sm))
     OutlinedTextField(
+        colors = appOutlinedTextFieldColors(),
         value = testPassword,
         onValueChange = { testPassword = it },
         label = { Text(stringResource(Res.string.test_login_password)) },
