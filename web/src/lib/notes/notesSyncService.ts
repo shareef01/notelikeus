@@ -338,10 +338,8 @@ export function startNotesRealtimeSync(userId: string): void {
         const { live, staleIds } = partitionTombstoned(remoteNotes, state);
         purgeStaleCloudDocs(userId, staleIds);
 
-        if (staleIds.length > 0) {
-          for (const staleId of staleIds) {
-            void deleteNote(userId, staleId).catch(() => {});
-          }
+        for (const staleId of staleIds) {
+          void deleteNote(userId, staleId).catch(() => {});
         }
       // Detect notes deleted on another device: any ID we previously knew about that is absent
       // from the current snapshot (and not already tombstoned) was deleted elsewhere.

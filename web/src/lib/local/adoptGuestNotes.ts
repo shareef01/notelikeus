@@ -116,13 +116,11 @@ export async function adoptGuestNotesIntoAccount(
   }
 
   // 2. Copy pending attachments to authenticated account
-  if (attachmentsToAdopt.length > 0) {
-    for (const record of attachmentsToAdopt) {
-      await putPendingAttachment({
-        ...record,
-        ownerId: userId,
-      });
-    }
+  for (const record of attachmentsToAdopt) {
+    await putPendingAttachment({
+      ...record,
+      ownerId: userId,
+    });
   }
 
   // 3. Verify notes commit in destination
