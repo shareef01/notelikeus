@@ -10,6 +10,14 @@ import { useToastStore } from '@/store/toastStore';
  * Resolves to whether the action succeeded, for callers whose follow-up work — an undo toast,
  * clearing a selection — is only correct if the write landed.
  */
+/** A permanent delete refused because the note on screen was not the one stored. */
+export class NoteChangedElsewhereError extends Error {
+  constructor() {
+    super('Not deleted: this note was changed in another tab. It now shows the latest version.');
+    this.name = 'NoteChangedElsewhereError';
+  }
+}
+
 export async function runNoteAction(label: string, action: () => Promise<void>): Promise<boolean> {
   try {
     await action();
@@ -18,7 +26,9 @@ export async function runNoteAction(label: string, action: () => Promise<void>):
     console.warn(`[Notelikeus] ${label} failed:`, error);
     useToastStore
       .getState()
-      .show(`${label} failed. Check your connection and try again.`, 'error');
+      .show(error instanceof NoteChangedElsewhereError
+        ? error.message
+        : `${label} failed. Check your connection and try again.`, 'error');
     return false;
   }
 }

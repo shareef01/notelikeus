@@ -9,5 +9,15 @@
     <string name="db_recovery_title">Your notes could not be opened</string>
     <string name="db_recovery_message">This device\'s secure key changed, so the existing note database could not be unlocked — most often after transferring to a new device or resetting the screen lock.\n\nNothing was deleted. The old database is still stored on this device, and notes you synced to your account will come back when you sign in.</string>
     <string name="db_recovery_dismiss">Got it</string>
+    <string name="db_locked_title">Your notes are locked</string>
+    <string name="db_locked_temporary">This device could not unlock your notes just now. Restarting the device and trying again often fixes this.</string>
+    <string name="db_locked_key_gone">The secure key that unlocks your notes is no longer on this device. This can happen after moving to a new device or resetting the screen lock.</string>
+    <string name="db_locked_damaged">The stored note data or its key does not match or is damaged.</string>
+    <string name="db_locked_unchanged">Nothing has been deleted or changed.</string>
+    <string name="db_locked_retry">Try again</string>
+    <string name="db_locked_start_over">Start over with no notes</string>
+    <string name="db_locked_confirm_title">Start over with no notes?</string>
+    <string name="db_locked_confirm_message">The app will open empty. Notes that were synced to your account come back when you sign in. Notes that were never synced will not appear. The old files stay on this device, but the app cannot bring them back by itself.</string>
+    <string name="db_locked_cancel">Cancel</string>
     <string name="error_shared_image_failed">Could not attach shared image</string>
 </resources>

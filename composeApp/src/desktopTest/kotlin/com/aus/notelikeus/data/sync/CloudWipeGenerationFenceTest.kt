@@ -1,5 +1,6 @@
 package com.aus.notelikeus.data.sync
 
+import java.io.IOException
 import androidx.room.Room
 import androidx.room.immediateTransaction
 import androidx.room.useWriterConnection
@@ -56,17 +57,20 @@ class CloudWipeGenerationFenceTest {
 
         transport = FakeCloudNoteTransport()
         stateStore = FakeNoteSyncStateStore()
-        engine = NoteSyncEngine(
+        engine = engineOver(stateStore)
+    }
+
+    private fun engineOver(store: NoteSyncStateStore) =
+        NoteSyncEngine(
             transport = transport,
             remoteIdentityProvider = testRemoteIdentityProvider { UID },
             noteDao = database.noteDao,
             labelDao = database.labelDao,
-            syncStateStore = stateStore,
+            syncStateStore = store,
             uidProvider = { Result.success(UID) },
             platform = "desktop",
             runInTransaction = productionTransactionRunner(database)
         )
-    }
 
     @AfterTest
     fun tearDown() {
@@ -187,6 +191,108 @@ class CloudWipeGenerationFenceTest {
             val second = engine.downloadAllNotes()
 
             assertTrue(second.isSuccess, "second download failed: ${second.exceptionOrNull()}")
+        }
+
+    @Test
+    fun `a later download while the wipe is unanswered still keeps the local notes`() =
+        runTest(timeout = TIMEOUT) {
+            seedLocalNoteInKnownCloud()
+            transport.wipeGeneration = 1L
+            assertIs<CloudWipedElsewhereException>(engine.downloadAllNotes().exceptionOrNull())
+
+            // Another device writes into the emptied account before this one is answered. The cloud
+            // is no longer empty, so only the standing block protects the local copy.
+            transport.notes[99L] = cloudRecord(noteId = 99L, title = "Written after the wipe")
+            val second = engine.downloadAllNotes()
+
+            assertIs<CloudWipedElsewhereException>(second.exceptionOrNull())
+            assertNotNull(database.noteDao.getNoteById(NOTE_ID), "the local note was removed")
+            assertEquals(0, transport.putNotesCalls)
+        }
+
+    @Test
+    fun `a single-note upload does not put a wiped note back`() =
+        runTest(timeout = TIMEOUT) {
+            seedLocalNoteInKnownCloud()
+            transport.wipeGeneration = 1L
+
+            val result = engine.uploadNote(NOTE_ID)
+
+            assertIs<CloudWipedElsewhereException>(result.exceptionOrNull())
+            assertEquals(0, transport.putNotesCalls, "a wiped account had a note uploaded to it")
+            assertTrue(stateStore.uploadsBlockedAfterCloudWipe())
+        }
+
+    @Test
+    fun `a full upload does not put wiped notes back`() =
+        runTest(timeout = TIMEOUT) {
+            seedLocalNoteInKnownCloud()
+            transport.wipeGeneration = 1L
+            transport.notes[99L] = cloudRecord(noteId = 99L, title = "Written after the wipe")
+
+            val result = engine.uploadAllNotes()
+
+            assertIs<CloudWipedElsewhereException>(result.exceptionOrNull())
+            assertEquals(0, transport.putNotesCalls, "a wiped account had notes uploaded to it")
+        }
+
+    @Test
+    fun `a process that dies while recording a wipe comes back blocked`() =
+        runTest(timeout = TIMEOUT) {
+            seedLocalNoteInKnownCloud()
+            transport.wipeGeneration = 1L
+            transport.notes[99L] = cloudRecord(noteId = 99L, title = "Written after the wipe")
+            // The first of the two records reaches disk, and the process is gone before the second.
+            var writes = 0
+            fun dieAfterFirstWrite() = check(writes++ == 0) { "process killed" }
+            val dying = object : NoteSyncStateStore by stateStore {
+                override fun setWipeGeneration(generation: Long) {
+                    dieAfterFirstWrite()
+                    stateStore.setWipeGeneration(generation)
+                }
+
+                override fun blockUploadsAfterCloudWipe() {
+                    dieAfterFirstWrite()
+                    stateStore.blockUploadsAfterCloudWipe()
+                }
+            }
+            engineOver(dying).downloadAllNotes()
+
+            val restarted = engineOver(stateStore).downloadAllNotes()
+
+            assertIs<CloudWipedElsewhereException>(restarted.exceptionOrNull())
+            assertNotNull(database.noteDao.getNoteById(NOTE_ID), "the local note was removed")
+        }
+
+    @Test
+    fun `a block that cannot be persisted leaves the wipe unacknowledged`() =
+        runTest(timeout = TIMEOUT) {
+            seedLocalNoteInKnownCloud()
+            transport.wipeGeneration = 1L
+            val failing = object : NoteSyncStateStore by stateStore {
+                override fun blockUploadsAfterCloudWipe() = throw IOException("disk full")
+            }
+
+            assertTrue(engineOver(failing).downloadAllNotes().isFailure)
+
+            assertEquals(0L, stateStore.wipeGeneration())
+            assertIs<CloudWipedElsewhereException>(engineOver(stateStore).downloadAllNotes().exceptionOrNull())
+            assertNotNull(database.noteDao.getNoteById(NOTE_ID), "the local note was removed")
+        }
+
+    @Test
+    fun `blocked with the old generation still uploads and removes nothing`() =
+        runTest(timeout = TIMEOUT) {
+            seedLocalNoteInKnownCloud()
+            transport.wipeGeneration = 1L
+            // What a death between the two writes leaves behind.
+            stateStore.blockUploadsAfterCloudWipe()
+
+            assertIs<CloudWipedElsewhereException>(engine.uploadAllNotes().exceptionOrNull())
+            assertIs<CloudWipedElsewhereException>(engine.downloadAllNotes().exceptionOrNull())
+
+            assertEquals(0, transport.putNotesCalls)
+            assertNotNull(database.noteDao.getNoteById(NOTE_ID), "the local note was removed")
         }
 
     private fun cloudRecord(noteId: Long, title: String) = CloudNoteRecord(

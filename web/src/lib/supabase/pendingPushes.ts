@@ -14,6 +14,7 @@ import {
   readPendingEdit,
   resolveConflictedPush,
   settlePendingPush,
+  reserveLocalNoteId,
 } from '@/lib/local/notesLocalRepository';
 import { conflictedCopyOf, mergeWithCloud } from '@/lib/notes/conflictResolution';
 import { notesUserContentEqual } from '@/lib/notes/noteEquality';
@@ -25,7 +26,7 @@ import { useAuthStore } from '@/store/authStore';
 import { useSyncStatusStore } from '@/store/syncStatusStore';
 import { useToastStore } from '@/store/toastStore';
 import { useTombstoneStore } from '@/store/tombstoneStore';
-import { nextLocalNoteIdAfter, type Note } from '@/types/note';
+import type { Note } from '@/types/note';
 
 /** What a flush changed locally, for callers holding their own copy of the library. */
 export interface PendingFlushResult {
@@ -257,7 +258,7 @@ async function keepBothVersions(
   // Images not uploaded yet exist only here, under the local note's id, and an upload this push was
   // to name is visible nowhere until a commit does: both go with the copy.
   const source = await reclaimUncommittedUploads(local, userId, { noteGone: current === null });
-  const copy = await withPendingAttachments(source, conflictedCopy(local), userId);
+  const copy = await withPendingAttachments(source, await conflictedCopy(userId, local), userId);
   if (!isActive()) {
     await releaseCopyAttachments(copy, userId);
     return;
@@ -282,11 +283,12 @@ async function keepBothVersions(
 }
 
 /** The local version as a new note; see conflictResolution.ts for what the copy keeps. */
-function conflictedCopy(local: Note): Note {
+async function conflictedCopy(userId: string, local: Note): Promise<Note> {
   const maxLocalId = useNotesStore
     .getState()
     .notes.reduce((max, note) => Math.max(max, note.localId), local.localId);
-  return conflictedCopyOf(local, nextLocalNoteIdAfter(maxLocalId));
+  // Reserved on disk: another tab may hold an id this one's screen has never shown.
+  return conflictedCopyOf(local, await reserveLocalNoteId(userId, maxLocalId));
 }
 
 /** Shows the confirmed version, unless the UI already moved on to a newer local edit. */

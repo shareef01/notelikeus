@@ -18,7 +18,8 @@ object PlaintextDatabaseMigrator {
     /**
      * Encrypts a plaintext database in place, and reports how the database must be opened now.
      *
-     * Only a file that opens neither with the passphrase nor as plaintext is quarantined. A readable
+     * A file that opens neither with the passphrase nor as plaintext throws
+     * [DatabaseLockedException] and stays where it is. A readable
      * plaintext database that cannot be encrypted this time is left exactly where it is
      * ([DatabaseEncryptionOutcome.PLAINTEXT_RETAINED]); the next launch tries again (F-10).
      */
@@ -53,14 +54,9 @@ object PlaintextDatabaseMigrator {
         }
 
         if (!opensAsPlaintext(databaseFile)) {
-            // Can't open it plaintext, and not with our current passphrase either. The app sets
-            // android:allowBackup="false", so this is not a backup-restore artefact; it is reachable
-            // whenever the database file outlives the Keystore key that encrypted it — a
-            // device-to-device transfer, or a key invalidated on this device. An otherwise-valid
-            // encrypted database then looks unopenable. Never delete outright — quarantine (rename)
-            // it so Room can create a fresh DB while the original bytes stay recoverable on disk.
-            quarantineDatabaseFiles(context, databaseName)
-            return DatabaseEncryptionOutcome.QUARANTINED
+            // Reachable when the database outlives the key that encrypted it, and also when a read
+            // simply fails. Starting an empty database over it is the user's decision, not ours.
+            throw DatabaseLockedException(DatabaseKeyProblem.DATABASE_MISMATCH)
         }
 
         // Every failure from here on leaves a readable plaintext database holding every note, so it
@@ -87,8 +83,7 @@ object PlaintextDatabaseMigrator {
         }
         if (!canOpenEncrypted(databaseFile, passphrase)) {
             // The swapped-in file must open with our key; if it does not, do not trust it.
-            quarantineDatabaseFiles(context, databaseName)
-            return DatabaseEncryptionOutcome.QUARANTINED
+            throw DatabaseLockedException(DatabaseKeyProblem.DATABASE_MISMATCH)
         }
         // Auxiliary files belonged to the old plaintext database; the fresh encrypted copy starts
         // without them.
@@ -217,37 +212,47 @@ object PlaintextDatabaseMigrator {
         }
     }
 
+    internal fun quarantineTarget(file: File, suffix: Long): File =
+        File(file.parent, "${file.name}.quarantined-$suffix")
+
+    /** Whether any file of this database still sits under [suffix], as after a failed rollback. */
+    internal fun hasQuarantinedFiles(context: Context, databaseName: String, suffix: Long): Boolean =
+        listOf("-journal", "-shm", "-wal", "")
+            .any { quarantineTarget(context.getDatabasePath(databaseName + it), suffix).exists() }
+
     /**
-     * Renames the database (and its -shm/-wal files) aside instead of deleting them, so a database
-     * we merely failed to *open* (e.g. encrypted with a key that didn't survive a device restore)
-     * is never destroyed outright — it stays on disk, recoverable, under a quarantined name.
+     * Renames the database and its sidecar files aside instead of deleting them. Only for
+     * [DatabaseKeyManager.startOverKeepingOldFiles]. All of them move or none does: a database
+     * separated from its -wal is missing its newest writes. False when they were put back.
      */
-    private fun quarantineDatabaseFiles(context: Context, databaseName: String) {
-        val suffix = System.currentTimeMillis()
-        var movedAny = false
-        // -journal is here for symmetry with the success path, which deletes it -- so a -journal
-        // is something this code already expects can exist, and leaving one beside the fresh
-        // database Room creates under the same name would be a hot journal for a file that moved.
-        //
-        // Defensive rather than demonstrated: by the time quarantine runs, the two open attempts
-        // above have already been made against the database, and SQLite discards the journal during
-        // them. An attempt to cover this with a test could not get a journal to survive that far,
-        // so this is symmetry and cheap insurance, not a reproduced failure.
+    internal fun quarantineDatabaseFiles(
+        context: Context,
+        databaseName: String,
+        suffix: Long,
+        rename: (File, File) -> Boolean = File::renameTo,
+    ): Boolean {
+        val moved = mutableListOf<Pair<File, File>>()
+        // The sidecars first, so the database is the last thing to leave its place.
         for (
             name in listOf(
-                databaseName,
                 "$databaseName-journal",
                 "$databaseName-shm",
-                "$databaseName-wal"
+                "$databaseName-wal",
+                databaseName,
             )
         ) {
             val file = context.getDatabasePath(name)
-            if (file.exists()) {
-                if (file.renameTo(File(file.parent, "$name.quarantined-$suffix"))) movedAny = true
+            if (!file.exists()) continue
+            val target = quarantineTarget(file, suffix)
+            // A rename replaces what is there, and what is there is an earlier database.
+            if (target.exists() || !rename(file, target)) {
+                moved.asReversed().forEach { (from, to) -> rename(to, from) }
+                return false
             }
+            moved += file to target
         }
-        // Only if something actually moved: the app is about to start with an empty database, and
-        // the user is owed an explanation for that.
-        if (movedAny) DatabaseRecoveryNotice.record(context, suffix)
+        // The app is about to start with an empty database; the user is owed an explanation.
+        if (moved.isNotEmpty()) DatabaseRecoveryNotice.record(context, suffix)
+        return true
     }
 }

@@ -140,7 +140,9 @@ export async function commitNotePositions(
     return original != null && original !== note.position;
   });
   const results = await Promise.allSettled(
-    changed.map((note) => saveNote({ ...note, timestamp: now })),
+    changed.map((note) => saveNote({ ...note, timestamp: now }, {
+      base: { ...note, position: originalPositions.get(note.id)! },
+    })),
   );
   return changed.filter((_, index) => results[index].status === 'rejected').map((note) => note.id);
 }

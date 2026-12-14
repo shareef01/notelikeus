@@ -20,7 +20,7 @@ import {
   movedAnnouncement,
   previewMoveNote,
 } from '@/lib/notes/noteOrder';
-import { runNoteAction } from '@/lib/notes/runNoteAction';
+import { NoteChangedElsewhereError, runNoteAction } from '@/lib/notes/runNoteAction';
 import { showUndoToast } from '@/lib/notes/showUndoToast';
 import { useNotesStore } from '@/store/notesStore';
 import { useToastStore } from '@/store/toastStore';
@@ -44,6 +44,7 @@ export function permanentDeleteMessage(
   total: number,
   unconfirmed: number,
   failed = 0,
+  changed = 0,
 ): string {
   const sentences = [message];
   if (unconfirmed > 0) {
@@ -51,8 +52,11 @@ export function permanentDeleteMessage(
       total === 1 ? 'It stays' : unconfirmed === 1 ? '1 stays' : `${unconfirmed} stay`;
     sentences.push(`${subject} on your other devices until the next sync`);
   }
-  if (failed > 0) {
-    sentences.push(`${plural(failed)} couldn't be deleted. Try again`);
+  if (failed > changed) {
+    sentences.push(`${plural(failed - changed)} couldn't be deleted. Try again`);
+  }
+  if (changed > 0) {
+    sentences.push(`${plural(changed)} changed in another tab, so not deleted. The latest version is shown`);
   }
   return sentences.length === 1 ? message : `${sentences.join('. ')}.`;
 }
@@ -68,8 +72,9 @@ export function reportPermanentDelete(
   snapshots: Note[],
   message: (deleted: number) => string,
 ): void {
-  const { removedIds, pendingInCloud, failedIds } = result;
+  const { removedIds, pendingInCloud, failedIds, changedIds = [] } = result;
   if (removedIds.length === 0) {
+    if (changedIds.length > 0 && changedIds.length === failedIds.length) throw new NoteChangedElsewhereError();
     throw new Error(`${plural(failedIds.length)} could not be deleted`);
   }
   const removed = new Set(removedIds);
@@ -81,6 +86,7 @@ export function reportPermanentDelete(
       removedIds.length,
       pendingInCloud,
       failedIds.length,
+      changedIds.length,
     ),
     tone: failedIds.length > 0 ? 'error' : 'default',
     revert: async () => {
@@ -131,10 +137,10 @@ export function useNoteActions({
     (note: Note) =>
       runNoteAction('Archive', async () => {
         const previous = { ...note };
-        await archiveNoteById(note.id);
+        const archived = await archiveNoteById(note.id);
         showUndoToast({
           message: 'Note archived',
-          revert: () => saveNote(previous),
+          revert: async () => { await saveNote(previous, { base: archived }); },
         });
       }),
     [],
@@ -144,10 +150,10 @@ export function useNoteActions({
     (note: Note) =>
       runNoteAction('Move to trash', async () => {
         const previous = { ...note };
-        await trashNoteById(note.id);
+        const trashed = await trashNoteById(note.id);
         showUndoToast({
           message: 'Note moved to trash',
-          revert: () => saveNote(previous),
+          revert: async () => { await saveNote(previous, { base: trashed }); },
         });
       }),
     [],
@@ -191,7 +197,7 @@ export function useNoteActions({
     (note: Note) =>
       runNoteAction('Pin', async () => {
         const pin = !note.isPinned;
-        await saveNote({ ...note, isPinned: pin, timestamp: Date.now() });
+        await saveNote({ ...note, isPinned: pin, timestamp: Date.now() }, { base: note });
         useToastStore.getState().show(pin ? 'Note pinned' : 'Note unpinned');
       }),
     [],
@@ -204,7 +210,7 @@ export function useNoteActions({
         if (snapshots.length === 0) return;
         const pin = !selectionAllPinned;
         await Promise.all(
-          snapshots.map((note) => saveNote({ ...note, isPinned: pin, timestamp: Date.now() })),
+          snapshots.map((note) => saveNote({ ...note, isPinned: pin, timestamp: Date.now() }, { base: note })),
         );
         clearSelection();
         useToastStore
@@ -219,12 +225,12 @@ export function useNoteActions({
       runNoteAction('Archive', async () => {
         const snapshots = getSelectedSnapshots();
         if (snapshots.length === 0) return;
-        await Promise.all(snapshots.map((note) => archiveNoteById(note.id)));
+        const after = await Promise.all(snapshots.map((note) => archiveNoteById(note.id)));
         clearSelection();
         showUndoToast({
           message: `${plural(snapshots.length)} archived`,
           revert: async () => {
-            await Promise.all(snapshots.map((note) => saveNote(note)));
+            await Promise.all(snapshots.map((note, i) => saveNote(note, { base: after[i] })));
           },
         });
       }),
@@ -236,12 +242,12 @@ export function useNoteActions({
       runNoteAction('Move to trash', async () => {
         const snapshots = getSelectedSnapshots();
         if (snapshots.length === 0) return;
-        await Promise.all(snapshots.map((note) => trashNoteById(note.id)));
+        const after = await Promise.all(snapshots.map((note) => trashNoteById(note.id)));
         clearSelection();
         showUndoToast({
           message: `${plural(snapshots.length)} moved to trash`,
           revert: async () => {
-            await Promise.all(snapshots.map((note) => saveNote(note)));
+            await Promise.all(snapshots.map((note, i) => saveNote(note, { base: after[i] })));
           },
         });
       }),

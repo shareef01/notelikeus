@@ -175,8 +175,37 @@ job that waits for approval on the `production` environment. Once approved it:
 Several merges in a row queue several deploys. Approving the newest is enough; the older ones skip
 themselves.
 
-**Verify:** open the site and hard-reload. The service worker keeps serving the previous build
-until a reload, so the first visit after a deploy still shows the old version.
+**Verify:** close every tab of the site, then open it. The service worker keeps serving the previous
+build until then. Do not hard-reload with other tabs open for a release that raises the local database
+version (below).
+
+### 6.1 Web local database version
+
+Notes on a device live in IndexedDB, at `NOTES_DB_VERSION` (`web/src/lib/local/constants.ts`).
+Version 3 shuts out builds that write a whole note without comparing it first. A build that asks for
+a lower version than the browser holds cannot open the notes at all.
+
+So once a build with version 3 has been live:
+
+- **Never roll the web app back to a build older than the first one with version 3.** Its users would
+  see their notes as unavailable until a newer build replaced it. Nothing is deleted.
+- **Fix forward.** Revert the faulty change in a new commit that keeps everything below:
+  - the database version at 3 or higher;
+  - compare-and-write (`writeNotesAtomically`), deletion markers and `removedImages`.
+  Keeping the number alone is not enough: a build that opens version 3 and writes without these can
+  overwrite notes again.
+- A later, incompatible change to how notes are written needs a higher version.
+
+Before the release that first raises it, and after any change to the version or to the update flow:
+
+```bash
+cd web && npm run check:mixed-version
+```
+
+It runs the last version 2 build beside the working tree's build in one Chromium profile. It needs
+full git history and is not part of CI. A release tab left open through a hard reload cannot save:
+its draft stays on screen to be copied, and if the new service worker takes over at that moment,
+typing still inside the one-second autosave delay is lost.
 
 ---
 
@@ -283,7 +312,7 @@ Use a throwaway account, and two clients signed into it where a check says so.
 |---|---|
 | Migrations | There are no down migrations. Write a new migration that reverses the specific change and deploy it the same way. Reverting the code alone leaves the schema ahead of the clients. |
 | Attachments Worker | `wrangler rollback` to the previous version, or check out the previous commit and deploy that. |
-| Web | Roll the Pages project back to the previous deployment in the Cloudflare dashboard, then revert the commit on `main` so the next deploy does not bring it back. |
+| Web | Roll the Pages project back to the previous deployment in the Cloudflare dashboard, then revert the commit on `main` so the next deploy does not bring it back. **Not across a local database version** (§6.1): fix forward instead. |
 | Android | Mark the GitHub release as a pre-release or delete it so it is no longer the latest, and release a fixed version. Devices that already installed it keep it. |
 | Windows | Remove the Rust zip and its `.sha256` from the release, or replace them with `replace_existing_asset` ticked. |
 
@@ -296,7 +325,43 @@ git grep -n "name_of_function" -- web/src composeApp/src workers
 
 ---
 
-## 12. What this file does not establish
+## 12. Backups and disaster recovery
+
+No workflow or script in this repository backs up production. Whether the Supabase project has
+platform backups depends on its plan: check the dashboard. R2 has no copy of the attachment bucket
+unless the operator makes one. Until both are arranged, losing the database or the bucket loses the
+cloud copy. Devices keep their local notes, and portable backups (`.nlkbak`) are per user.
+
+**Database.** With the CLI linked to the project, export the data (it includes `auth.users`, which
+every row's `owner_id` references):
+
+```bash
+supabase db dump --linked --data-only --use-copy -f "notelikeus-data-$(date +%F).sql"
+```
+
+The file holds every user's notes and email address in plain text: encrypt it, restrict it, and
+never commit it. The schema is not needed in the backup, because `supabase/migrations/` recreates it.
+
+**Attachments.** Copy the bucket (the one the Worker binds, see §5) with any S3-compatible tool and
+an R2 read-only token. Take the database dump first, then the objects: an object without a row is
+harmless, while a row without its object is a lost picture.
+
+**Restore**, into a new project:
+
+1. Apply the migrations (§4).
+2. Load the data with triggers off, so revision and ownership guards do not rewrite or refuse rows:
+   `psql "$DB_URL" --single-transaction -v ON_ERROR_STOP=1 -c 'SET session_replication_role = replica' -f notelikeus-data-<date>.sql`
+3. Move the revision sequence past anything a device may already have seen, or changes made after
+   the restore can sit below a device's cursor and never reach it:
+   `SELECT setval('public.sync_revision_seq', (SELECT last_value FROM public.sync_revision_seq) + 1000000000);`
+4. Copy the objects back, then run the checks in §10.
+
+Notes created or edited after the dump exist only on devices. **This procedure has not been
+rehearsed**: try it on a throwaway project before depending on it.
+
+---
+
+## 13. What this file does not establish
 
 - **That the secrets exist and are valid.** The names are read from the workflows; each job fails
   with the missing name if one is absent.

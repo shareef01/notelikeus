@@ -80,13 +80,13 @@ function withTitle(note: Note, title: string): Note {
 
 /** Keeps both notes: the copy loses its suffix and becomes an ordinary note. */
 export async function keepBoth(copy: Note): Promise<void> {
-  await saveNote(withTitle(copy, originalTitleOf(copy.title) ?? ''));
+  await saveNote(withTitle(copy, originalTitleOf(copy.title) ?? ''), { base: copy });
 }
 
 /** Keeps the copy's version: the original goes to Trash, the copy takes the original title. */
 export async function keepCopy(copy: Note, original: Note): Promise<void> {
   await trashNoteById(original.id);
-  await saveNote(withTitle(copy, originalTitleOf(copy.title) ?? ''));
+  await saveNote(withTitle(copy, originalTitleOf(copy.title) ?? ''), { base: copy });
 }
 
 /** Keeps the current note: the copy goes to Trash. */

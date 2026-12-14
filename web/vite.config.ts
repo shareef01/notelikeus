@@ -67,7 +67,10 @@ export default defineConfig(({ mode }) => {
       strategies: 'injectManifest',
       srcDir: 'src',
       filename: 'sw.ts',
-      registerType: 'autoUpdate',
+      // 'prompt', not 'autoUpdate': with injectManifest, 'autoUpdate' never calls onNeedRefresh and
+      // never posts SKIP_WAITING, so a new worker waited until every tab was closed. main.tsx
+      // accepts the prompt itself; the user is not asked.
+      registerType: 'prompt',
       // main.tsx registers via `virtual:pwa-register`. Pinned to null so the plugin can never
       // fall back to injecting an inline registration script — Pages CSP has no
       // 'unsafe-inline' in script-src, and an injected inline script would be blocked.

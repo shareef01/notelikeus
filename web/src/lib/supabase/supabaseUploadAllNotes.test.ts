@@ -8,6 +8,13 @@ vi.mock('@/lib/supabase/client', () => ({
 vi.mock('@/lib/supabase/supabaseSyncEngine', () => ({
   ensureSupabaseAuthenticated: vi.fn().mockResolvedValue(undefined),
   applyNoteChange: vi.fn(),
+  NoteConflictError: class extends Error {
+    current: unknown;
+    constructor(_noteId: string, current: unknown) {
+      super('conflict');
+      this.current = current;
+    }
+  },
   fetchSnapshotNotes: vi.fn(),
   pullIncrementalChanges: vi.fn(),
 }));
@@ -18,7 +25,7 @@ vi.mock('@/lib/supabase/supabaseRealtimeSync', () => ({
 import { NOTES_DB_NAME } from '@/lib/local/constants';
 import { resetNotesDatabaseForTests } from '@/lib/local/idb';
 import { loadRevisionState, rememberNoteRevision } from '@/lib/supabase/revisionStore';
-import { applyNoteChange, fetchSnapshotNotes } from '@/lib/supabase/supabaseSyncEngine';
+import { applyNoteChange, fetchSnapshotNotes, NoteConflictError } from '@/lib/supabase/supabaseSyncEngine';
 import { supabaseRemoteNotesDataSource } from '@/lib/supabase/supabaseRemoteNotesDataSource';
 import { useTombstoneStore } from '@/store/tombstoneStore';
 import { createEmptyNote, type Note } from '@/types/note';
@@ -41,6 +48,26 @@ describe('supabaseRemoteNotesDataSource.uploadAllNotes', () => {
     indexedDB.deleteDatabase(NOTES_DB_NAME);
     await resetNotesDatabaseForTests();
     vi.mocked(applyNoteChange).mockImplementation(async (_userId, uploaded) => uploaded);
+  });
+
+  it('does not create a second conflicted copy when a sync is repeated after being cut short', async () => {
+    const cloud = note({ id: '1', localId: 1, title: 'Theirs', timestamp: 100, serverUpdatedAt: 500 });
+    const mine = note({ id: '1', localId: 1, title: 'Mine', timestamp: 900, serverUpdatedAt: 500 });
+    const inCloud: Note[] = [cloud];
+    vi.mocked(fetchSnapshotNotes).mockImplementation(async () => ({
+      notes: [...inCloud], tombstones: {}, noteRevisions: { '1': 10 }, maxRevision: 10, wipeGeneration: 0,
+    }));
+    vi.mocked(applyNoteChange).mockImplementation(async (_userId, uploaded) => {
+      if (uploaded.id === '1') throw new NoteConflictError('1', cloud);
+      inCloud.push(uploaded);
+      return uploaded;
+    });
+
+    // The same stale copy is offered twice: what the first sync decided was never written back here.
+    await supabaseRemoteNotesDataSource.syncNotesWithCloud(USER, [mine], new Set());
+    await supabaseRemoteNotesDataSource.syncNotesWithCloud(USER, [mine], new Set());
+
+    expect(inCloud.map((n) => n.title).sort()).toEqual(['Mine (conflicted copy)', 'Theirs']);
   });
 
   it('uploads a note that the cloud does not have', async () => {

@@ -210,7 +210,13 @@ export class SwReminderManager {
     const epoch = this.lifecycleEpoch;
     return this.runExclusive(async () => {
       if (this.isDestroyed || this.lifecycleEpoch !== epoch) return;
-      this.initialized = true; // explicitly superseded by incoming sync
+      // A restarted worker may get this message before anything else wakes it. The stored list is
+      // then the only record of a reminder that came due while the worker was stopped, and the
+      // incoming one (future reminders only) is about to replace it: fire those first.
+      await this.ensureInitialized();
+      if (this.isDestroyed || this.lifecycleEpoch !== epoch) return;
+      await this.fireDue(epoch);
+      if (this.isDestroyed || this.lifecycleEpoch !== epoch) return;
       const activeIds = new Set<string>();
       const currentTime = this.now();
 
@@ -220,7 +226,8 @@ export class SwReminderManager {
 
         activeIds.add(reminder.noteId);
         const existing = this.reminders.get(reminder.noteId);
-        if (!existing || existing.fireAt !== reminder.fireAt) {
+        // A reminder just loaded from storage is unchanged but has no timer yet.
+        if (!existing || existing.fireAt !== reminder.fireAt || !this.timers.has(reminder.noteId)) {
           this.reminders.set(reminder.noteId, reminder);
           this.armTimer(reminder);
         }
@@ -237,6 +244,27 @@ export class SwReminderManager {
     });
   }
 
+  /** Fires what is due, removing it from storage first (at most once). Call inside runExclusive. */
+  private async fireDue(epoch: number): Promise<void> {
+    const currentTime = this.now();
+    const due = Array.from(this.reminders.values()).filter((reminder) => reminder.fireAt <= currentTime);
+    if (due.length === 0) return;
+    for (const reminder of due) {
+      this.cancelTimer(reminder.noteId);
+      this.reminders.delete(reminder.noteId);
+    }
+    await this.persistCurrentState();
+
+    for (const reminder of due) {
+      if (this.isDestroyed || this.lifecycleEpoch !== epoch) break;
+      try {
+        await this.fireNotification(reminder);
+      } catch (error) {
+        console.warn(`[SwReminderManager] Catch-up notification failed for note ${reminder.noteId}:`, error);
+      }
+    }
+  }
+
   /**
    * Fires anything already due and re-arms the rest.
    * Atomic across all due reminders; commits deletion of due reminders before notification firing.
@@ -250,39 +278,11 @@ export class SwReminderManager {
       if (this.isDestroyed || this.lifecycleEpoch !== epoch) return;
       if (this.reminders.size === 0) return;
 
-      const currentTime = this.now();
-      const due: SwReminder[] = [];
-      const upcoming: SwReminder[] = [];
-
-      for (const reminder of this.reminders.values()) {
-        if (reminder.fireAt <= currentTime) {
-          due.push(reminder);
-        } else {
-          upcoming.push(reminder);
-        }
-      }
-
-      if (due.length > 0) {
-        for (const reminder of due) {
-          this.cancelTimer(reminder.noteId);
-          this.reminders.delete(reminder.noteId);
-        }
-        await this.persistCurrentState();
-        if (this.isDestroyed || this.lifecycleEpoch !== epoch) return;
-
-        for (const reminder of due) {
-          if (this.isDestroyed || this.lifecycleEpoch !== epoch) break;
-          try {
-            await this.fireNotification(reminder);
-          } catch (error) {
-            console.warn(`[SwReminderManager] Catch-up notification failed for note ${reminder.noteId}:`, error);
-          }
-        }
-      }
+      await this.fireDue(epoch);
 
       if (this.isDestroyed || this.lifecycleEpoch !== epoch) return;
 
-      for (const reminder of upcoming) {
+      for (const reminder of this.reminders.values()) {
         if (!this.timers.has(reminder.noteId)) {
           this.armTimer(reminder);
         }

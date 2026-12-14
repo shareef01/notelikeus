@@ -112,7 +112,8 @@ export async function adoptGuestNotesIntoAccount(
 
   // 1. Copy non-colliding new notes to authenticated account
   if (notesToCopy.length > 0) {
-    await putNotes(userId, notesToCopy);
+    // Refused if another tab has taken one of these ids since they were compared above.
+    await putNotes(userId, notesToCopy, { onlyNew: true });
   }
 
   // 2. Copy pending attachments to authenticated account

@@ -3,6 +3,7 @@ package com.aus.notelikeus.data.remote
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.util.Log
 import com.aus.notelikeus.domain.repository.NoteRepository
 import com.aus.notelikeus.domain.platform.ReminderManager
 import org.koin.core.component.KoinComponent
@@ -39,6 +40,9 @@ class ReminderBootReceiver : BroadcastReceiver(), KoinComponent {
                     ReminderReceiver.showReminderNotification(context, noteId)
                     repository.clearReminderTimestamp(noteId)
                 }
+            } catch (error: Exception) {
+                // A locked database (see DatabaseLockedException) must not crash the boot broadcast.
+                Log.w("ReminderBootReceiver", "Could not restore reminders", error)
             } finally {
                 pendingResult.finish()
             }

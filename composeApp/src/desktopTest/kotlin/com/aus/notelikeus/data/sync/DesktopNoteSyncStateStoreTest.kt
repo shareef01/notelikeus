@@ -156,4 +156,17 @@ class DesktopNoteSyncStateStoreTest {
         assertEquals(threads * writesPerThread, reloaded.knownServerRevisionById().size)
         assertEquals(threads * writesPerThread, reloaded.deletedDigestById().size)
     }
+
+    @Test
+    fun cloudWipeBlockAndGenerationSurviveRestart() {
+        val first = createStore()
+        first.blockUploadsAfterCloudWipe()
+        assertEquals(true, createStore().uploadsBlockedAfterCloudWipe())
+        assertEquals(0L, createStore().wipeGeneration())
+
+        first.setWipeGeneration(3L)
+
+        assertEquals(true, createStore().uploadsBlockedAfterCloudWipe())
+        assertEquals(3L, createStore().wipeGeneration())
+    }
 }

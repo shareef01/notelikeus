@@ -1,3 +1,4 @@
+import { storedCopy } from '@/lib/notes/rebaseOnStored';
 import {
   buildNoteFromEditor,
   createBlankEditorState,
@@ -128,8 +129,12 @@ export function useNoteEditor(noteId: string | 'new' | null) {
   // This editor's identity in pendingEditorSaves, and how many of its saves are running.
   const saveTracker = useRef({});
   const savesInFlight = useRef(0);
+  // After a failed save the editor holds the only copy of the edit, so it stays pending.
+  const lastSaveFailed = useRef(false);
   const settleIfIdle = useCallback(() => {
-    if (!autosaveTimer.current && savesInFlight.current === 0) markEditorSaveSettled(saveTracker.current);
+    if (!autosaveTimer.current && savesInFlight.current === 0 && !lastSaveFailed.current) {
+      markEditorSaveSettled(saveTracker.current);
+    }
   }, []);
 
   const persistDraft = useCallback(async (): Promise<LocalSaveResult> => {
@@ -208,9 +213,16 @@ export function useNoteEditor(noteId: string | 'new' | null) {
         timestamp: updatedTimestamp,
       };
 
-      const stored = working.id
+      // Whichever is newer of what this tab shows and what IndexedDB holds: another tab's save
+      // counts even when its announcement never arrived.
+      const shown = working.id
         ? useNotesStore.getState().notes.find((n) => n.id === working.id)
         : undefined;
+      const onDisk = working.id && ownerId
+        ? await storedCopy(ownerId, working.id)
+        : null;
+      ownerScope.current.assertActive();
+      const stored = onDisk && (!shown || onDisk.timestamp > shown.timestamp) ? onDisk : shown;
 
       let note = buildNoteFromEditor(working);
       if (!note) {
@@ -256,7 +268,24 @@ export function useNoteEditor(noteId: string | 'new' | null) {
       }
 
       ownerScope.current.assertActive();
-      await saveNote(note, { cloud: cloudQueue.current });
+      // The editor's own last version is the base: what another tab saved since is merged with it,
+      // or the draft becomes a copy, decided in the same transaction that writes.
+      const saved = await saveNote(note, {
+        cloud: cloudQueue.current, base: forked ? null : lastSavedRef.current,
+      });
+      if (saved?.note && saved.forkedFrom) {
+        working = {
+          ...working,
+          id: saved.note.id,
+          localId: saved.note.localId,
+          title: saved.note.title,
+          serverUpdatedAt: null,
+          attachments: saved.note.attachments,
+          checklist: saved.note.checklist,
+        };
+        note = saved.note;
+        forked = true;
+      }
       lastSavedRef.current = note;
       // Only once the copy is saved: until then the draft's own staged images are the ones to keep.
       if (forkedFrom) await releaseCopiedPendingAttachments(forkedFrom, stored ?? null);
@@ -293,7 +322,9 @@ export function useNoteEditor(noteId: string | 'new' | null) {
     try {
       const next = saveChain.current.catch(() => undefined).then(() => persistDraft());
       saveChain.current = next;
-      return await next;
+      const result = await next;
+      lastSaveFailed.current = result.status === 'failed';
+      return result;
     } finally {
       savesInFlight.current -= 1;
       settleIfIdle();

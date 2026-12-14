@@ -682,4 +682,19 @@ describe('SwReminderManager Concurrency and Resilience', () => {
       expect(manager.getActiveTimerNoteIds()).toHaveLength(0);
     });
   });
+
+  it('fires a reminder that came due while the worker was stopped, even if a sync arrives first', async () => {
+    storage.data = [
+      { noteId: '1', title: 'Reminder', body: 'due', fireAt: currentTime - 1_000 },
+      { noteId: '2', title: 'Reminder', body: 'later', fireAt: currentTime + 60_000 },
+    ];
+    const manager = createManager();
+
+    // A restarted worker whose first event is the page's sync, which lists future reminders only.
+    await manager.syncReminders([{ ...storage.data[1]! }]);
+
+    expect(firedNotifications.map((r) => r.noteId)).toEqual(['1']);
+    expect(storage.data.map((r) => r.noteId)).toEqual(['2']);
+    expect(manager.getActiveTimerNoteIds()).toEqual(['2']);
+  });
 });

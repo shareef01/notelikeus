@@ -15,13 +15,17 @@ const { remoteMocks, metadataMocks } = vi.hoisted(() => ({
 vi.mock('@/lib/remote/remoteNotesDataSourceRegistry', () => ({
   getRemoteNotesDataSource: () => remoteMocks,
 }));
-vi.mock('@/lib/local/notesLocalRepository', () => ({
-  putNote: vi.fn().mockResolvedValue(undefined),
-  putLocalEdit: vi.fn().mockResolvedValue(undefined),
-  deleteNote: vi.fn().mockResolvedValue(undefined),
-  getOwnerMeta: vi.fn().mockResolvedValue({ lastRemoteRevision: 0 }),
-  listPendingPushes: vi.fn().mockResolvedValue([]),
-}));
+vi.mock('@/lib/local/notesLocalRepository', async () => {
+  const { atomicWritesOver } = await import('@/test/atomicWritesOver');
+  const fakes = {
+    putNote: vi.fn().mockResolvedValue(undefined),
+    putLocalEdit: vi.fn().mockResolvedValue(undefined),
+    deleteNote: vi.fn().mockResolvedValue(undefined),
+    getOwnerMeta: vi.fn().mockResolvedValue({ lastRemoteRevision: 0 }),
+    listPendingPushes: vi.fn().mockResolvedValue([]),
+  };
+  return { ...fakes, ...atomicWritesOver({ put: fakes.putNote, putEdit: fakes.putLocalEdit, del: fakes.deleteNote }) };
+});
 vi.mock('@/lib/notes/tombstones', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/notes/tombstones')>()),
   restoreCloudNote: vi.fn().mockResolvedValue(undefined),

@@ -55,6 +55,11 @@ void (async () => {
       onNeedRefresh() {
         void whenEditorSavesSettled().then(() => updateSW(true));
       },
+      // Every open tab reloads when the new worker takes over, including tabs that did not ask for
+      // it, so each waits for its own editor too.
+      onNeedReload() {
+        void whenEditorSavesSettled().then(() => window.location.reload());
+      },
       onOfflineReady() {
         console.info('[PWA] App ready to work offline.');
       },

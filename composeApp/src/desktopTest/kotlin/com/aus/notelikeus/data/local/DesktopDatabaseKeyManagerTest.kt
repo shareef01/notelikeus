@@ -5,6 +5,8 @@ import com.aus.notelikeus.data.attachments.SecureBlobStore
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Rule
@@ -107,4 +109,56 @@ class DesktopDatabaseKeyManagerTest {
         assertEquals("Corrupted DB file must be quarantined", 1, quarantined.size)
         assertFalse("Original corrupted DB file should no longer exist at original path", dbFile.exists())
     }
+
+    @Test
+    fun `a missing key file is not replaced while an encrypted database exists`() {
+        val keyDir = temp.newFolder("missing-key")
+        val database = File(keyDir, "notes.db").apply { writeBytes(ByteArray(4096) { 7 }) }
+        val manager = DesktopDatabaseKeyManager(
+            keyDir = keyDir,
+            blobStore = IdentitySecureBlobStore(),
+            databaseFile = database,
+        )
+
+        assertNotNull(manager.checkReadable())
+        assertFalse(File(keyDir, DesktopDatabaseKeyManager.KEY_FILE_NAME).exists())
+
+        // A plaintext database needs no key that already exists.
+        database.writeBytes("SQLite format 3\u0000".encodeToByteArray() + ByteArray(100))
+        assertNull(manager.checkReadable())
+    }
+
+    @Test
+    fun `a database that is only busy is left where it is`() {
+        val dbDir = temp.newFolder("busy")
+        val dbFile = File(dbDir, "notes.db")
+        val passphrase = ByteArray(32) { 3 }
+        JdbcSQLiteDriver.openJdbcConnection(dbFile.absolutePath, passphrase).use { holder ->
+            holder.createStatement().use { statement ->
+                statement.execute("CREATE TABLE t (body TEXT)")
+                statement.execute("BEGIN EXCLUSIVE")
+
+                DesktopPlaintextDatabaseMigrator.migrateToEncryptedIfNeeded(dbFile, passphrase)
+
+                statement.execute("ROLLBACK")
+            }
+        }
+
+        assertEquals(listOf("notes.db"), dbDir.list().orEmpty().toList())
+    }
+
+    @Test
+    fun `a file that cannot be set aside leaves every other file where it was`() {
+        val dbDir = temp.newFolder("stuck")
+        val dbFile = File(dbDir, "notes.db").apply { writeText("main") }
+        File(dbDir, "notes.db-wal").writeText("the newest notes")
+
+        val moved = DesktopPlaintextDatabaseMigrator.quarantineDatabaseFiles(dbFile) { from, to ->
+            from.name != "notes.db" && from.renameTo(to)
+        }
+
+        assertFalse(moved)
+        assertEquals(listOf("notes.db", "notes.db-wal"), dbDir.list().orEmpty().sorted())
+    }
 }
+

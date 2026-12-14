@@ -339,6 +339,20 @@ class DeferredUploadCommitTest {
         assertEquals(setOf(1L), stateStore.recommitNeededIds())
     }
 
+    @Test
+    fun `a marked recommit does not replace another device's newer edit`() = runTest {
+        seedUnconfirmedEditWith(uploaded("att-up"))
+        stateStore.markRecommitNeeded(1L)
+        // Another device saved after the version this row was edited from.
+        transport.notes[1L] = cloudRecord("tickets, passport (from phone)", 2_000L, 6L)
+
+        engine.downloadAllNotes().getOrThrow()
+
+        // Both versions survive: the phone's where it was, the typed one as its own note.
+        assertEquals("tickets, passport (from phone)", transport.notes.getValue(1L).content)
+        assertTrue(noteDao.notes.values.any { it.toNote().content == "tickets (typed here)" })
+    }
+
     private companion object {
         const val UID = "uid"
     }

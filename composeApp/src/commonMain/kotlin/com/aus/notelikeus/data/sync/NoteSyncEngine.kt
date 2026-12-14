@@ -265,7 +265,9 @@ class NoteSyncEngine(
                 return@runCatching 0
             }
 
-            val remoteRecords = fetchCompleteSnapshot(remoteIdentity).records
+            val snapshot = fetchCompleteSnapshot(remoteIdentity)
+            requireNoUnansweredWipe(snapshot, commitToken)
+            val remoteRecords = snapshot.records
 
             // The same hazard downloadAllNotes guards against, pointing the other way. Here an
             // empty fetch does not delete anything directly — it empties the timestamp maps below,
@@ -374,7 +376,9 @@ class NoteSyncEngine(
 
             var uploaded = 0
             if (changed.isNotEmpty()) {
-                val remoteRecords = fetchCompleteSnapshot(remoteIdentity).records
+                val snapshot = fetchCompleteSnapshot(remoteIdentity)
+                requireNoUnansweredWipe(snapshot, commitToken)
+                val remoteRecords = snapshot.records
                 val remoteMap = remoteRecords.associateBy { it.noteId }
 
                 for (note in changed) {
@@ -466,7 +470,9 @@ class NoteSyncEngine(
             }
             val note = noteDao.getNoteById(noteId)?.toNote()
                 ?: return@runCatching
-            val remote = transport.fetchNote(remoteIdentity, noteId)
+            val snapshot = fetchCompleteSnapshot(remoteIdentity)
+            requireNoUnansweredWipe(snapshot, commitToken)
+            val remote = snapshot.records.firstOrNull { it.noteId == noteId }
             if (remote != null) {
                 val remoteServerTs = remote.serverUpdatedAt
                 val remoteTs = remote.clientTimestamp
@@ -481,7 +487,7 @@ class NoteSyncEngine(
                 is LocalCommitResult.Applied -> Unit
                 LocalCommitResult.StaleGeneration -> return@runCatching
             }
-        }
+        }.onFailure { failure -> noteWipeRefusal(failure) }
     }
 
     /**
@@ -1416,6 +1422,21 @@ class NoteSyncEngine(
     }
 
     /**
+     * For the upload paths: stops before any write when [snapshot] shows a wipe this device has not
+     * answered for. Reading the snapshot taught the transport the new generation, so a write made
+     * after it would be accepted and put the deleted notes back.
+     */
+    private suspend fun requireNoUnansweredWipe(snapshot: CloudNoteSnapshot, commitToken: LocalCommitToken) {
+        val notesAtRisk = eligibleNoteCount()
+        if (observeWipeGeneration(snapshot, commitToken, notesAtRisk)) {
+            throw CloudWipedElsewhereException(
+                wipeGeneration = snapshot.wipeGeneration,
+                localNoteCount = notesAtRisk,
+            )
+        }
+    }
+
+    /**
      * Acts on the wipe generation a snapshot published, and reports whether the caller must stop.
      *
      * A generation this device has not acknowledged means the account's cloud data was deleted
@@ -1433,17 +1454,23 @@ class NoteSyncEngine(
         commitToken: LocalCommitToken,
         notesAtRisk: Int,
     ): Boolean {
+        // Unanswered is unanswered: the generation was recorded when the block was raised, so
+        // comparing generations alone let the next run reconcile the emptied cloud over the notes
+        // the block exists to keep.
+        val blocked = syncStateStore.uploadsBlockedAfterCloudWipe()
         val generation = snapshot.wipeGeneration
-        if (generation <= syncStateStore.wipeGeneration()) return false
-        val mustStop = notesAtRisk > 0
+        if (generation <= syncStateStore.wipeGeneration()) return blocked
+        val mustStop = blocked || notesAtRisk > 0
         val committed = commitLocally(commitToken) {
-            syncStateStore.setWipeGeneration(generation)
+            // The block first. These are separate writes, and a process that dies between them must
+            // not be left having acknowledged the wipe without the block that protects the notes.
             if (mustStop) syncStateStore.blockUploadsAfterCloudWipe()
+            syncStateStore.setWipeGeneration(generation)
         }
         // A replacement dataset owns the store now, and its own snapshot will report its own
         // generation; deciding anything for it from this one would be exactly the cross-dataset
         // write the commit gate exists to refuse.
-        if (committed is LocalCommitResult.StaleGeneration) return false
+        if (committed is LocalCommitResult.StaleGeneration) return blocked
         return mustStop
     }
 
@@ -1740,6 +1767,26 @@ class NoteSyncEngine(
     }
 
     /**
+     * The marked notes that can be pushed now without undoing anything another device did.
+     *
+     * A push goes up on the newest revision this client has learned. Where the cloud copy has moved
+     * past the version the row was edited from, that would replace it unseen, so the note stays
+     * marked for the download's merge to settle. Nothing goes up across a wipe this device has not
+     * answered for; the download decides that too.
+     */
+    private suspend fun safeToRecommit(notes: List<Note>, identity: OperationRemoteIdentity): List<Note> {
+        if (notes.isEmpty()) return notes
+        val snapshot = fetchCompleteSnapshot(identity)
+        if (syncStateStore.uploadsBlockedAfterCloudWipe() ||
+            snapshot.wipeGeneration > syncStateStore.wipeGeneration()
+        ) {
+            return emptyList()
+        }
+        val cloudStamps = snapshot.records.associate { it.noteId to it.serverUpdatedAt }
+        return notes.filter { note -> (cloudStamps[note.id] ?: 0L) <= (note.serverUpdatedAt ?: 0L) }
+    }
+
+    /**
      * Pushes the notes marked by [NoteSyncStateStore.markRecommitNeeded], so the commit names the
      * uploads they took after their last push. [putNotes] clears the mark for each note the server
      * accepts; a note no longer on this device has nothing left to commit and its mark is dropped.
@@ -1761,7 +1808,8 @@ class NoteSyncEngine(
             }
         }
         // A note tombstoned here is the delete's to finish, not this push's to bring back.
-        val pushable = notes.filterNot { note -> note.id?.let(syncStateStore::isDeleted) == true }
+        val live = notes.filterNot { note -> note.id?.let(syncStateStore::isDeleted) == true }
+        val pushable = safeToRecommit(live, identity)
         if (!continueOnFailure) return putNotes(pushable, commitToken, identity)
         // One note at a time, so a note that fails cannot keep the others from committing.
         for (note in pushable) {

@@ -1,3 +1,4 @@
+import { refreshNotesFromDisk } from '@/lib/local/crossTabNotes';
 import { keepingLocalOnlyAttachments } from '@/lib/attachments/attachmentPaths';
 import { captureOwnerScope } from '@/lib/local/ownerScope';
 import { ownerAccessToken } from '@/lib/supabase/ownerSession';
@@ -19,7 +20,7 @@ import {
   NoteConflictError,
   pullIncrementalChanges,
 } from "@/lib/supabase/supabaseSyncEngine";
-import { conflictedCopyOf } from "@/lib/notes/conflictResolution";
+import { conflictedCopyOf, findConflictedCopy } from "@/lib/notes/conflictResolution";
 import {
   asWipeRefusal,
   observeRemoteWipeGeneration,
@@ -31,6 +32,7 @@ import {
 } from "@/lib/supabase/syncSession";
 import { toError } from "@/lib/errors/formatUnknownError";
 import {
+  reserveLocalNoteId,
   applyRemoteSnapshotAtomically,
   hasPendingPush,
   listNotes,
@@ -50,7 +52,7 @@ import { useNotesStore } from "@/store/notesStore";
 import { unexplainedMissingCloudIds } from "@/lib/notes/unexplainedMissingCloudIds";
 import { useTombstoneStore } from "@/store/tombstoneStore";
 import type { Note } from "@/types/note";
-import { isCloudSyncEligible, nextLocalNoteIdAfter } from "@/types/note";
+import { isCloudSyncEligible } from "@/types/note";
 import {
   hydrateNotesWithAttachments,
   retryPendingAttachmentGc,
@@ -194,6 +196,21 @@ export const supabaseRemoteNotesDataSource: RemoteNotesDataSource = {
           snapshot.maxRevision,
         ),
         knownCloudIds: snapshot.notes.map((note) => note.id),
+      });
+      if (!session.isActive()) return;
+      // As after an incremental pull: a note whose base revision just moved must be on screen
+      // before anything below can fail or wait, or an edit of the old copy would overwrite it.
+      await refreshNotesFromDisk(
+        userId,
+        [
+          ...snapshot.notes
+            .map((note) => note.id)
+            .filter((id) => prior.noteRevisions[id] !== snapshot.noteRevisions[id]),
+          ...remoteDeletes,
+        ],
+        { keepShownAttachments: true },
+      ).catch((error: unknown) => {
+        console.warn('[Notelikeus] Could not show pulled notes yet:', error);
       });
       if (!session.isActive()) return;
       useTombstoneStore.getState().mergeFromCloud(snapshot.tombstones);
@@ -532,16 +549,18 @@ export const supabaseRemoteNotesDataSource: RemoteNotesDataSource = {
             // Refused: the cloud's version stays on the note and the local words become their own
             // note, as a refused queued edit does (pendingPushes.keepBothVersions).
             const current = keepingLocalOnlyAttachments(error.current, localNote);
+            merged = merged.map((note) => (note.id === localNote.id ? current : note));
+            changes++;
+            // An earlier sync may have created the copy and stopped before recording that.
+            if (findConflictedCopy({ ...localNote, attachments: [] }, [...remoteNotes, ...localNotes])) continue;
             const maxLocalId = merged.reduce((max, note) => Math.max(max, note.localId), 0);
-            let copy = conflictedCopyOf(localNote, nextLocalNoteIdAfter(maxLocalId));
+            let copy = conflictedCopyOf(localNote, await reserveLocalNoteId(userId, maxLocalId));
             try {
               copy = await applyNoteChange(userId, copy, null);
             } catch {
               // Kept locally; a never-synced note is uploaded by the next sync.
             }
-            merged = merged.map((note) => (note.id === localNote.id ? current : note));
             merged.push(copy);
-            changes++;
           }
         }
         continue;

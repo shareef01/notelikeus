@@ -3,6 +3,7 @@ import { navigateEditor } from '@/hooks/useEditorHistory';
 import { useGuestLocalNotesBootstrap } from '@/hooks/useGuestLocalNotesBootstrap';
 import { useNotesSync } from '@/hooks/useNotesSync';
 import { isSupabaseBackendEnabled } from '@/lib/supabase/env';
+import { startCrossTabNotesSync } from '@/lib/local/crossTabNotes';
 import { MainScreen } from '@/screens/MainScreen';
 import { ThemeApplier } from '@/components/theme/ThemeApplier';
 import { AppSplash } from '@/components/boot/AppSplash';
@@ -39,6 +40,7 @@ export default function App() {
   useAuthSync();
   useNotesSync(remoteReady);
   useGuestLocalNotesBootstrap(remoteReady);
+  useEffect(() => startCrossTabNotesSync(), []);
 
   useEffect(() => {
     if (authReady) {

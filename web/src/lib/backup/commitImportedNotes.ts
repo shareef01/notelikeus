@@ -56,11 +56,11 @@ export async function commitImportedNotes(
   pauseRealtimeSnapshots();
   try {
     if (!userId) {
-      await putNotes(GUEST_OWNER_ID, imported);
+      await putNotes(GUEST_OWNER_ID, imported, { onlyNew: true });
       publishImported();
       return 'local';
     }
-    await putLocalEdits(userId, imported);
+    await putLocalEdits(userId, imported, { onlyNew: true });
     publishImported();
   } finally {
     resumeRealtimeSnapshots();

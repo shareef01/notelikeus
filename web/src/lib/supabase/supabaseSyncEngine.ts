@@ -1,3 +1,4 @@
+import { refreshNotesFromDisk } from '@/lib/local/crossTabNotes';
 import { keepingLocalOnlyAttachments } from '@/lib/attachments/attachmentPaths';
 import { applyRemotePageAtomically } from '@/lib/local/notesLocalRepository';
 import { useNotesStore } from '@/store/notesStore';
@@ -220,6 +221,14 @@ export async function applyNoteChange(
   return applyServerFields(note, result);
 }
 
+async function publishPulledPage(userId: string, ids: string[]): Promise<void> {
+  try {
+    await refreshNotesFromDisk(userId, ids, { keepShownAttachments: true });
+  } catch (error) {
+    console.warn('[Notelikeus] Could not show pulled notes yet:', error);
+  }
+}
+
 export async function pullIncrementalChanges(
   userId: string,
   notesById: Map<string, Note>,
@@ -308,6 +317,11 @@ export async function pullIncrementalChanges(
       lastRemoteRevision: maxRevision,
       knownCloudIds,
     });
+    if (!stillActive()) return changed;
+    // The revisions above are now this device's base for these notes, so the screen must show the
+    // same versions before anything else can fail or wait: an edit of a copy left stale here would
+    // be pushed on the new revision and silently replace the other device's words.
+    await publishPulledPage(userId, [...upserts.map((note) => note.id), ...safeDeletes]);
     if (!stillActive()) return changed;
 
     for (const noteId of safeDeletes) {
