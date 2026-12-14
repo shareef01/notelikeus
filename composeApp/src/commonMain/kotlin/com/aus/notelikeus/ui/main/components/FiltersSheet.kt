@@ -97,6 +97,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.DeleteOutline
+import com.aus.notelikeus.ui.theme.appOutlinedTextFieldColors
 
 /**
  * Every filter in one place, with the count each choice would produce.
@@ -161,6 +162,7 @@ fun FiltersSheet(
             onDismiss = { namingFilter = false },
             extraContent = {
                 OutlinedTextField(
+                    colors = appOutlinedTextFieldColors(),
                     value = pendingName,
                     onValueChange = { pendingName = it.take(SavedFilter.MAX_NAME_LENGTH) },
                     singleLine = true,

@@ -4,6 +4,32 @@ import { isImeComposing } from '@/lib/ui/keyboard';
 const FOCUSABLE =
   'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
+/**
+ * Safari does not focus a button that is clicked: it focuses the nearest focusable ancestor, or
+ * <body>, so a dialog opened by a click would hand focus back there on close. The control just
+ * pressed stands in for it. A key press forgets it, so a surface opened from the keyboard uses
+ * real focus.
+ */
+let lastPressed: HTMLElement | null = null;
+if (typeof document !== 'undefined') {
+  document.addEventListener(
+    'pointerdown',
+    (event) => {
+      lastPressed = event.target instanceof Element ? event.target.closest<HTMLElement>(FOCUSABLE) : null;
+    },
+    true,
+  );
+  document.addEventListener('keydown', () => { lastPressed = null; }, true);
+}
+
+/** What focus should return to when a surface opened now closes. */
+export function focusOrigin(): HTMLElement | null {
+  const active = document.activeElement;
+  const pressed = lastPressed?.isConnected ? lastPressed : null;
+  if (pressed && (!active || active.contains(pressed))) return pressed;
+  return active instanceof HTMLElement && active !== document.body ? active : pressed;
+}
+
 interface TrapEntry {
   getPanel: () => HTMLElement | null;
   dismiss: () => void;
@@ -88,7 +114,7 @@ export function useFocusTrap<T extends HTMLElement>(
   useEffect(() => {
     if (!open) return;
 
-    previousFocusRef.current = document.activeElement as HTMLElement | null;
+    previousFocusRef.current = focusOrigin();
     const panel = panelRef.current;
     const focusables = panel?.querySelectorAll<HTMLElement>(FOCUSABLE);
     focusables?.[0]?.focus();

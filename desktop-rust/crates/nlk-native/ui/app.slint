@@ -1294,7 +1294,7 @@ component Field inherits Rectangle {
     border-radius: 10px;
     background: Theme.surface-variant;
     border-width: input.has-focus ? 1.5px : 1px;
-    border-color: input.has-focus ? Theme.accent : Theme.outline.transparentize(0.25);
+    border-color: input.has-focus ? Theme.accent : Theme.field-border;
     public function focus-field() { input.focus(); }
     HorizontalLayout {
         padding-left: 12px;
@@ -2407,6 +2407,8 @@ export component AppWindow inherits Window {
     in-out property <bool> reminder-open;
     in-out property <string> reminder-input;
     in property <string> reminder-error;
+    // Said before a time is chosen: Windows reminders ring only while the app is running.
+    in property <string> reminder-delivery-note;
     in property <bool> reminder-set;
 
     // Insert Link dialog.
@@ -2431,6 +2433,10 @@ export component AppWindow inherits Window {
     in property <string> confirm-title;
     in property <string> confirm-body;
     in property <string> confirm-action;
+    /// A second choice beside the main action (empty: none); and whether the main action destroys data.
+    in property <string> confirm-secondary;
+    in property <bool> confirm-danger: true;
+    in property <string> confirm-cancel-text: "Cancel";
 
     // A short message with an optional action (Undo).
     in property <string> toast-text;
@@ -2550,9 +2556,12 @@ export component AppWindow inherits Window {
     callback labels-created(string);
     callback confirm-accepted();
     callback confirm-cancelled();
+    callback confirm-secondary-chosen();
     callback toast-acted();
     // Raised by Rust timers, so their closures never hold the controller.
     callback autosave-due();
+    // Polls the background state writer while a save is not yet on disk (see Controller::poll_persistence).
+    callback persistence-poll-due();
     callback toast-expired();
 
     changed column-count => { root.columns-changed(self.column-count); }
@@ -3469,6 +3478,12 @@ export component AppWindow inherits Window {
             card-width: 460px;
             Text {
                 text: root.reminder-set ? "Choose a new time or remove this reminder." : "Choose when to be reminded. Times use your local time zone.";
+                font-size: Type.body-small;
+                color: Theme.on-surface-secondary;
+                wrap: word-wrap;
+            }
+            if root.reminder-delivery-note != "": Text {
+                text: root.reminder-delivery-note;
                 font-size: Type.body-small;
                 color: Theme.on-surface-secondary;
                 wrap: word-wrap;
@@ -4712,13 +4727,17 @@ export component AppWindow inherits Window {
                 alignment: end;
                 spacing: 8px;
                 confirm-cancel := PillButton {
-                    text: "Cancel";
+                    text: root.confirm-cancel-text;
                     clicked => { root.confirm-cancelled(); }
+                }
+                if root.confirm-secondary != "": PillButton {
+                    text: root.confirm-secondary;
+                    clicked => { root.confirm-secondary-chosen(); }
                 }
                 PillButton {
                     text: root.confirm-action;
                     strong: true;
-                    danger: true;
+                    danger: root.confirm-danger;
                     clicked => { root.confirm-accepted(); }
                 }
             }

@@ -42,6 +42,10 @@ function noteCard(page: Page, title: string) {
 }
 
 async function reloadApp(page: Page): Promise<void> {
+  // Closing an editor also traverses its browser history entry asynchronously. A card can be
+  // visible and cloud-saved while that navigation is still pending; wait for both before reload.
+  await expect(page.getByRole('textbox', { name: 'Note title' })).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => window.history.state?.notelikeusEditor ?? null)).toBeNull();
   await reloadWhenServiceWorkerControls(page);
   await expect(page.locator('#boot-splash')).toHaveCount(0, { timeout: 30_000 });
 }
@@ -140,7 +144,7 @@ test('an offline edit syncs on reconnect and its backup restores into a fresh ac
   await page.context().setOffline(false);
   expect((await replayed).ok()).toBe(true);
 
-  await page.getByRole('button', { name: 'Open settings', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Account and settings', exact: true }).first().click();
   const [download] = await Promise.all([
     page.waitForEvent('download'),
     page.getByRole('button', { name: /^Export notes only/ }).click(),
@@ -151,7 +155,7 @@ test('an offline edit syncs on reconnect and its backup restores into a fresh ac
   const recovered = await browser.newPage({ ...info.project.use, baseURL: new URL(page.url()).origin });
   try {
     await signUp(recovered);
-    await recovered.getByRole('button', { name: 'Open settings', exact: true }).first().click();
+    await recovered.getByRole('button', { name: 'Account and settings', exact: true }).first().click();
     const chooser = recovered.waitForEvent('filechooser');
     await recovered.getByRole('button', { name: /^Import backup/ }).click();
     await (await chooser).setFiles(backupPath);

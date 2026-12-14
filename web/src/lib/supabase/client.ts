@@ -1,5 +1,6 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { loadSupabaseAnonKey, loadSupabaseUrl } from '@/lib/supabase/env';
+import { offlineAwareFetch } from '@/lib/supabase/offlineAwareFetch';
 
 export {
   isSupabaseBackendEnabled,
@@ -21,6 +22,7 @@ export function getSupabaseClient(): SupabaseClient {
         detectSessionInUrl: false,
         flowType: 'pkce',
       },
+      global: { fetch: offlineAwareFetch },
     });
   }
   return client;

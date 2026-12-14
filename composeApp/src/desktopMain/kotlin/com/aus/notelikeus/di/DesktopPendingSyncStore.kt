@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import com.aus.notelikeus.data.sync.DatasetEpoch
 import com.aus.notelikeus.data.sync.DatasetEpochStore
 import com.aus.notelikeus.data.sync.DatasetPending
+import com.aus.notelikeus.data.sync.LibraryIsolationOwners
 import com.aus.notelikeus.data.sync.decodePendingSyncCommand
 import com.aus.notelikeus.data.sync.encodeForStorage
 import com.aus.notelikeus.util.AppLog
@@ -49,6 +50,8 @@ class DesktopPendingSyncStore(
             isolationTarget = prefs?.get(KEY_ISOLATION_TARGET)
                 ?.takeIf { it.isNotBlank() }
                 ?.let(::DatasetEpoch),
+            libraryIsolation = prefs?.get(KEY_LIBRARY_ISOLATION)
+                ?.let { Json.decodeFromString<LibraryIsolationOwners>(it) },
         )
     }
 
@@ -67,6 +70,9 @@ class DesktopPendingSyncStore(
             prefs[KEY_EPOCH] = pending.epoch?.value.orEmpty()
             prefs[KEY_OWNER_UID] = pending.ownerUid.orEmpty()
             prefs[KEY_ISOLATION_TARGET] = pending.isolationTarget?.value.orEmpty()
+            val owners = pending.libraryIsolation
+            if (owners == null) prefs.remove(KEY_LIBRARY_ISOLATION)
+            else prefs[KEY_LIBRARY_ISOLATION] = Json.encodeToString(owners)
             for (kind in PendingSyncKind.entries) {
                 prefs[keyFor(kind)] = encode(pending.commandsOf(kind).map { it.encodeForStorage() })
             }
@@ -105,5 +111,6 @@ class DesktopPendingSyncStore(
 
         /** Non-blank while an isolation is in flight — see `DatasetPending.isolationTarget`. */
         val KEY_ISOLATION_TARGET = stringPreferencesKey("pending_sync_dataset_isolation_target")
+        val KEY_LIBRARY_ISOLATION = stringPreferencesKey("pending_sync_library_isolation_owners")
     }
 }

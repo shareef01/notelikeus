@@ -4,7 +4,7 @@ import {
   dialogCancelButtonClass,
   dialogPrimaryButtonClass,
 } from '@/components/ui/ModalDialog';
-import { INPUT_FOCUS } from '@/lib/ui/focusStyles';
+import { FIELD_BORDER, INPUT_FOCUS } from '@/lib/ui/focusStyles';
 import { toSafeHref } from '@/lib/text/markdown';
 
 interface LinkDialogProps {
@@ -55,7 +55,7 @@ export function LinkDialog({ open, onCancel, onConfirm, initialUrl = '', onRemov
           aria-label="Link URL"
           aria-invalid={!!error}
           aria-describedby={error ? `${titleId}-error` : undefined}
-          className={`mt-4 w-full rounded-note border border-brand-outline/50 bg-transparent px-4 py-3 text-sm text-brand-primary ${INPUT_FOCUS}`}
+          className={`mt-4 w-full rounded-note ${FIELD_BORDER} bg-transparent px-4 py-3 text-sm text-brand-primary ${INPUT_FOCUS}`}
         />
         {error && <p id={`${titleId}-error`} role="alert" className="mt-2 text-sm text-red-700 dark:text-red-300">{error}</p>}
         <div className="mt-5 flex flex-wrap justify-end gap-2">

@@ -1,6 +1,7 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { createNoteWithTitle } from './helpers/newNote';
 import { selectNote } from './helpers/selectNote';
+import { phoneContext } from './helpers/phoneContext';
 
 /**
  * The irreversible path: permanent deletion.
@@ -44,7 +45,7 @@ async function guestWithTrashedNotes(context: BrowserContext, titles: string[]):
 }
 
 const newGuest = (browser: import('@playwright/test').Browser) =>
-  browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  phoneContext(browser);
 
 test('the confirmation states the real count, says it cannot be undone, and starts focus on Cancel', async ({ browser }) => {
   const context = await newGuest(browser);

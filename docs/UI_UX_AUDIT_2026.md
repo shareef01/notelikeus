@@ -185,3 +185,12 @@ Commands run in this session on Windows 11 (results as observed):
    font or anti-aliasing change cannot fail it).
 4. ~~Phone grid setting copy~~: done for the reachable case (UX26-18).
 5. ~~UX26-17~~: done (edge fades on the filter row).
+
+---
+
+## F. Later passes
+
+- **2026-12-14 (onboarding and trust)**: UX27-01 to UX27-12. The first launch puts writing
+  without an account first, sign in and sign up are one screen, the reminder dialog and options sheet
+  say when notifications are blocked or unsupported before a time is chosen (and the Android and Windows pickers say how delivery works), and default cards have
+  a visible edge in dark mode. See [`docs/audits/2026-12-14/REPORT.md`](audits/2026-12-14/REPORT.md).

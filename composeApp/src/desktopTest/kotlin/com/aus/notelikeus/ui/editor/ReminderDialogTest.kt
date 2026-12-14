@@ -11,11 +11,13 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runComposeUiTest
+import com.aus.notelikeus.domain.platform.ReminderDelivery
 import com.aus.notelikeus.domain.reminder.ReminderTime
 import com.aus.notelikeus.util.DateUtils
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -212,5 +214,69 @@ class ReminderDialogTest {
         onNodeWithText("OK").assertIsNotEnabled().performClick()
         assertEquals(null, confirmed, "a past time must not be confirmed")
         onNodeWithText("Pick a time").assertIsDisplayed()
+    }
+
+    @Test
+    fun `delivery is explained before a time is chosen, and only when it is not exact`() {
+        assertNull(reminderDeliveryNote(ReminderDelivery.Exact), "an exact reminder needs no caveat")
+        ReminderDelivery.entries.filter { it != ReminderDelivery.Exact }.forEach {
+            assertNotNull(reminderDeliveryNote(it), "$it must be explained in the picker")
+        }
+    }
+
+    @Test
+    fun `blocked notifications are said in the picker and the presets still work`() = runComposeUiTest {
+        var confirmed: Long? = null
+        setContent {
+            MaterialTheme {
+                ReminderDialog(
+                    initialTimestamp = DateUtils.currentTimeMillis() + oneHour,
+                    onConfirm = { confirmed = it },
+                    onRemove = null,
+                    onDismiss = {},
+                    delivery = ReminderDelivery.Blocked,
+                )
+            }
+        }
+
+        onNodeWithText("Notifications are off for Notelikeus", substring = true).assertIsDisplayed()
+        // The reminder is still stored when notifications are off (it rings once they are
+        // allowed), so the choices stay available rather than being disabled.
+        onNodeWithText("In 1 hour").performClick()
+        assertNotNull(confirmed)
+    }
+
+    @Test
+    fun `an approximate device says reminders can be late`() = runComposeUiTest {
+        setContent {
+            MaterialTheme {
+                ReminderDialog(
+                    initialTimestamp = DateUtils.currentTimeMillis() + oneHour,
+                    onConfirm = {},
+                    onRemove = null,
+                    onDismiss = {},
+                    delivery = ReminderDelivery.Approximate,
+                )
+            }
+        }
+
+        onNodeWithText("a few minutes late", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun `an exact device shows no delivery caveat`() = runComposeUiTest {
+        setContent {
+            MaterialTheme {
+                ReminderDialog(
+                    initialTimestamp = DateUtils.currentTimeMillis() + oneHour,
+                    onConfirm = {},
+                    onRemove = null,
+                    onDismiss = {},
+                )
+            }
+        }
+
+        onNodeWithText("Notifications are off", substring = true).assertDoesNotExist()
+        onNodeWithText("a few minutes late", substring = true).assertDoesNotExist()
     }
 }

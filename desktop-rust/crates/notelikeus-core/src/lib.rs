@@ -11,11 +11,13 @@
 pub mod attachments;
 pub mod conflict;
 pub mod crypto;
+mod durable;
 pub mod model;
 pub mod palette;
 pub mod query;
 pub mod store;
 pub mod sync;
+pub mod writer;
 
 #[cfg(feature = "http")]
 pub mod auth;

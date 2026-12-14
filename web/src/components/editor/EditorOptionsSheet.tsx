@@ -2,10 +2,19 @@ import { ColorSwatchRow } from '@/components/layout/ColorSwatch';
 import { ResponsiveSheet } from '@/components/layout/ResponsiveSheet';
 import { TrashIcon, AddIcon, ShareIcon, DownloadIcon } from '@/components/icons/Icons';
 import { ConfirmDialog } from '@/components/ui/ModalDialog';
-import { CHROME_FOCUS, INPUT_FOCUS } from '@/lib/ui/focusStyles';
+import { CHROME_FOCUS, FIELD_BORDER, INPUT_FOCUS } from '@/lib/ui/focusStyles';
 import { reminderPresets } from '@/lib/reminders/reminderTime';
+import {
+  notificationPermissionState,
+  type NotificationPermissionState,
+} from '@/lib/reminders/reminderScheduler';
+import {
+  REMINDER_PERMISSION_PROMPT_HINT,
+  reminderBlockedMessage,
+} from '@/lib/reminders/reminderPermissionCopy';
+import { WARNING_ALERT } from '@/lib/ui/alertStyles';
 import type { Label } from '@/types/label';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 
 function formatReminderInputValue(timestamp: number | null): string {
   if (timestamp == null) return '';
@@ -37,6 +46,8 @@ interface EditorOptionsSheetProps {
   onDeleteNote: () => void;
   onShareNote?: () => void;
   onExportMarkdown?: () => void;
+  /** Read from the browser when omitted; injectable for tests. */
+  notificationState?: NotificationPermissionState;
   /** Share and Markdown carry the note's words only; with none they have nothing to send (UX27-41). */
   hasShareableText?: boolean;
 }
@@ -55,12 +66,18 @@ export function EditorOptionsSheet({
   onDeleteNote,
   onShareNote,
   onExportMarkdown,
+  notificationState,
   hasShareableText = true,
 }: EditorOptionsSheetProps) {
   const [newLabel, setNewLabel] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const reminderBlockedId = useId();
 
   if (!open) return null;
+
+  // Read on every render so a permission changed in another tab is picked up.
+  const permission = notificationState ?? notificationPermissionState();
+  const reminderBlocked = reminderBlockedMessage(permission) != null;
 
   // Permission + future-date checks live in useNoteEditor's setReminderTimestamp, shared with
   // the quick-pick chips below and the bell-icon dialog — not duplicated here.
@@ -128,7 +145,7 @@ export function EditorOptionsSheet({
               onChange={(event) => setNewLabel(event.target.value)}
               placeholder="New label"
               aria-label="New label name"
-              className={`min-w-0 flex-1 rounded-note border border-brand-outline bg-true-surface-variant px-3 py-2 text-sm ${INPUT_FOCUS}`}
+              className={`min-w-0 flex-1 rounded-note ${FIELD_BORDER} bg-true-surface-variant px-3 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-50 ${INPUT_FOCUS}`}
             />
             <button
               type="submit"
@@ -148,6 +165,13 @@ export function EditorOptionsSheet({
             Web reminders are best-effort. They can be delayed or missed if the browser is fully
             closed or inactive.
           </p>
+          {reminderBlockedMessage(permission) ? (
+            <p id={reminderBlockedId} role="alert" className={`${WARNING_ALERT} mt-3 px-3 py-2 text-sm`}>
+              {reminderBlockedMessage(permission)}
+            </p>
+          ) : permission === 'default' && reminderTimestamp == null ? (
+            <p className="mt-2 text-xs leading-5 text-brand-muted">{REMINDER_PERMISSION_PROMPT_HINT}</p>
+          ) : null}
 
           <div className="mt-4 flex flex-wrap gap-2">
             {reminderPresets().map((preset) => (
@@ -155,10 +179,12 @@ export function EditorOptionsSheet({
                 key={preset.id}
                 type="button"
                 onClick={() => onReminderChange(preset.at)}
+                disabled={reminderBlocked}
+                aria-describedby={reminderBlocked ? reminderBlockedId : undefined}
                 // tap-target-y: these sit at 26px because the row is dense, but they are the fastest
                   // thing in the reminder flow to reach for, so the target is 44px tall while the
                   // chip keeps its size.
-                  className="tap-target tap-target-y rounded-full border border-brand-outline px-3 py-1 text-xs font-medium text-brand-secondary hover:bg-brand-primary/5"
+                  className={`tap-target tap-target-y rounded-full border border-brand-outline px-3 py-1 text-xs font-medium text-brand-secondary hover:bg-brand-primary/5 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent ${CHROME_FOCUS}`}
               >
                 {preset.label}
               </button>
@@ -170,13 +196,16 @@ export function EditorOptionsSheet({
             value={formatReminderInputValue(reminderTimestamp)}
             onChange={(event) => handleReminderInput(event.target.value)}
             aria-label="Reminder date and time"
-            className={`tap-target tap-target-y mt-4 w-full rounded-note border border-brand-outline bg-true-surface-variant px-3 py-2 text-sm ${INPUT_FOCUS}`}
+            disabled={reminderBlocked}
+            aria-describedby={reminderBlocked ? reminderBlockedId : undefined}
+            // An <input> draws no ::after, so the tap-target helpers cannot enlarge it: the box itself is 44px.
+            className={`mt-4 min-h-11 w-full rounded-note ${FIELD_BORDER} bg-true-surface-variant px-3 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-50 ${INPUT_FOCUS}`}
           />
           {reminderTimestamp != null ? (
             <button
               type="button"
               onClick={() => onReminderChange(null)}
-              className="mt-3 text-sm font-medium text-brand-muted hover:text-brand-primary transition-colors"
+              className={`mt-3 rounded text-sm font-medium text-brand-muted hover:text-brand-primary transition-colors ${CHROME_FOCUS}`}
             >
               Clear reminder
             </button>

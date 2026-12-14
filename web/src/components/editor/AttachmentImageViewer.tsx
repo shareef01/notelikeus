@@ -6,6 +6,8 @@ import { useFocusTrap } from '@/hooks/useFocusTrap';
 
 const ZOOM_LEVELS = [1, 1.5, 2, 3, 4];
 const IMAGE_GUTTER = 16;
+// The canvas pans itself: after a mouse drag, WebKit stopped scrolling it with the arrow keys.
+const PAN: Record<string, [number, number]> = { ArrowUp: [0, -40], ArrowDown: [0, 40], ArrowLeft: [-40, 0], ArrowRight: [40, 0] };
 const VIEWER_BUTTON = 'flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-white/10 focus-visible:outline focus-visible:outline-white disabled:opacity-40 aria-disabled:opacity-40';
 
 interface ImageViewerProps {
@@ -79,7 +81,10 @@ export function AttachmentImageViewer({
       role="dialog"
       aria-modal="true"
       aria-label="Image viewer"
-      className="fixed inset-0 z-50 flex flex-col bg-black text-white"
+      // Safari does not focus a clicked button; without a focusable dialog the click sends focus to
+      // <body> and the zoom and arrow keys below stop reaching this handler.
+      tabIndex={-1}
+      className="fixed inset-0 z-50 flex flex-col bg-black text-white outline-none"
       onKeyDown={(event) => {
         if (event.ctrlKey || event.metaKey || event.altKey) return;
         const target = event.key === '+' || event.key === '=' ? zoomIndex + 1
@@ -89,7 +94,14 @@ export function AttachmentImageViewer({
           changeZoom(target);
           return;
         }
-        if (zoomed && event.target === viewportRef.current) return;
+        if (zoomed && event.target === viewportRef.current) {
+          const pan = PAN[event.key];
+          if (pan) {
+            event.preventDefault();
+            viewportRef.current.scrollBy(...pan);
+          }
+          return;
+        }
         const step = event.key === 'ArrowLeft' ? previous : event.key === 'ArrowRight' ? next : undefined;
         if (step) {
           event.preventDefault();

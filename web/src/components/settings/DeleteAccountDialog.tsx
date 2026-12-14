@@ -5,6 +5,7 @@ import {
 } from '@/components/ui/ModalDialog';
 import { ERROR_ALERT, WARNING_ALERT } from '@/lib/ui/alertStyles';
 import type { BackupExportOutcome } from '@/lib/backup/bundle/bundleTransfer';
+import { FIELD_BORDER, INPUT_FOCUS } from '@/lib/ui/focusStyles';
 import { useEffect, useId, useState } from 'react';
 
 /** Exact, and in capitals, so it cannot be typed by reflex. */
@@ -140,7 +141,7 @@ export function DeleteAccountDialog({
         onChange={(event) => setTyped(event.target.value)}
         autoComplete="off"
         spellCheck={false}
-        className="mt-1 w-full rounded-note border border-brand-muted/40 bg-transparent px-3 py-2 text-sm"
+        className={`mt-1 w-full rounded-note ${FIELD_BORDER} bg-transparent px-3 py-2 text-sm ${INPUT_FOCUS}`}
       />
       <div className="mt-4 flex justify-end gap-2">
         <button type="button" onClick={onCancel} className={dialogCancelButtonClass}>

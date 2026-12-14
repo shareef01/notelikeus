@@ -241,7 +241,7 @@ export function TopBar({
                   value={searchQuery}
                   onChange={(event) => onSearchQueryChange(event.target.value)}
                   placeholder={SEARCH_PLACEHOLDERS[currentFilter]}
-                  className="min-w-0 flex-1 bg-transparent pl-9 pr-3 text-base text-brand-primary outline-none placeholder:text-brand-muted focus:outline-none focus:ring-0 sm:pl-10 sm:pr-4"
+                  className="min-w-0 flex-1 text-ellipsis bg-transparent pl-9 pr-3 text-base text-brand-primary outline-none placeholder:text-brand-muted focus:outline-none focus:ring-0 sm:pl-10 sm:pr-4"
                   aria-label={SEARCH_PLACEHOLDERS[currentFilter]}
                 />
 
@@ -312,8 +312,8 @@ export function TopBar({
                 type="button"
                 onClick={onProfileClick}
                 className={`tap-target flex size-11 shrink-0 items-center justify-center rounded-full border border-brand-outline/35 bg-true-surface text-brand-primary transition-colors hover:bg-brand-primary/8 ${CHROME_FOCUS}`}
-                aria-label="Open settings"
-                title={userEmail ? userEmail : 'Account & settings'}
+                aria-label="Account and settings"
+                title={userEmail ? userEmail : 'Account and settings'}
               >
                 <span className="flex size-7.5 items-center justify-center rounded-full bg-brand-primary/14 text-brand-primary">
                   {userEmail ? (

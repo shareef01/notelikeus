@@ -9,7 +9,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('settings is a reloadable destination with Back, Forward and persistent preferences', async ({ page }, info) => {
-  const openSettings = page.getByRole('button', { name: 'Open settings', exact: true }).first();
+  const openSettings = page.getByRole('button', { name: 'Account and settings', exact: true }).first();
   const settings = page.getByRole('main', { name: 'Settings' });
   await openSettings.click();
   await expect(page).toHaveURL(/\/settings$/);
@@ -37,7 +37,7 @@ test('settings is a reloadable destination with Back, Forward and persistent pre
   await expect(settings).toHaveCount(0);
 });
 
-test('an image opens fitted, zooms and pans, and returns to the note', async ({ page }, info) => {
+test('an image opens fitted, zooms and pans, and returns to the note', async ({ page, browserName }, info) => {
   await openNewNote(page);
   await typeNewNoteTitle(page, 'A field journal');
   const body = page.getByRole('textbox', { name: 'Note body' });
@@ -85,7 +85,8 @@ test('an image opens fitted, zooms and pans, and returns to the note', async ({ 
   const bounds = (await canvas.boundingBox())!;
   const x = Math.round(bounds.x + bounds.width / 2);
   const y = Math.round(bounds.y + bounds.height / 2);
-  if (info.project.name === 'mobile-chrome') {
+  // Phone projects are named `mobile-*`; real touch events need CDP, which only Chromium has.
+  if (info.project.name.startsWith('mobile-') && browserName === 'chromium') {
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - 105 }] });
@@ -98,6 +99,9 @@ test('an image opens fitted, zooms and pans, and returns to the note', async ({ 
     await page.mouse.up();
   }
   await expect.poll(() => canvas.evaluate((element) => element.scrollTop)).toBeGreaterThan(midScroll + 30);
+  // The click that ends a drag must not reach the note behind the modal (React bubbles it out of the
+  // portal to the editor, which focused its body).
+  expect(await viewer.evaluate((dialog) => dialog.contains(document.activeElement)), 'focus stays in the viewer').toBe(true);
 
   await canvas.focus();
   const panned = await canvas.evaluate((element) => element.scrollTop);
@@ -131,7 +135,7 @@ test('an image opens fitted, zooms and pans, and returns to the note', async ({ 
 });
 
 test('switching editor layout keeps an unsaved draft in the same editor', async ({ page }, info) => {
-  test.skip(info.project.name === 'mobile-chrome');
+  test.skip(info.project.name.startsWith('mobile-'), 'layouts are a desktop control');
   await openNewNote(page);
   await typeNewNoteTitle(page, 'Draft in progress');
   const body = page.getByRole('textbox', { name: 'Note body' });
@@ -139,7 +143,7 @@ test('switching editor layout keeps an unsaved draft in the same editor', async 
   await page.getByRole('radio', { name: 'Dock note' }).click();
   await expect(body).toHaveText('Keep these words when moving to the dock.');
   await expect(page.getByRole('textbox', { name: 'Note title' })).toHaveValue('Draft in progress');
-  await page.getByRole('button', { name: 'Open settings', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Account and settings', exact: true }).first().click();
   await expect(page.getByRole('main', { name: 'Settings' })).toBeVisible();
   await page.goBack();
   await expect(body).toHaveText('Keep these words when moving to the dock.');
@@ -154,9 +158,14 @@ test('a guest image follows its paragraph through edits, reload and removal from
   await typeNewNoteTitle(page, title);
   const body = page.getByRole('textbox', { name: 'Note body' });
   await body.pressSequentially('First');
+  // Keystrokes and insertText are different input paths; in Gecko the last key could land after
+  // the inserted text ("Firs 🧭" / "Secondt"), so each step waits for the one before.
+  await expect(body).toHaveText('First');
   await page.keyboard.insertText(' 🧭');
+  await expect(body).toHaveText('First 🧭');
   await page.keyboard.press('Enter');
   await page.keyboard.insertText('Second');
+  await expect(body.locator(':scope > p')).toHaveText(['First 🧭', 'Second']);
   const png = await page.evaluate(() => {
     const canvas = document.createElement('canvas');
     const context = canvas.getContext('2d')!;
@@ -216,7 +225,7 @@ test('a guest image follows its paragraph through edits, reload and removal from
 });
 
 test('a guest backup restores an image at its saved position', async ({ page }) => {
-  await page.getByRole('button', { name: 'Open settings', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Account and settings', exact: true }).first().click();
   const chooser = page.waitForEvent('filechooser');
   await page.getByRole('button', { name: /^Import/ }).first().click();
   await (await chooser).setFiles(fileURLToPath(new URL('../../contracts/backup/v4-positioned-image.nlkbak', import.meta.url)));

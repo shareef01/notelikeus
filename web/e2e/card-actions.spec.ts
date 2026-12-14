@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { phoneContext } from './helpers/phoneContext';
 
 /**
  * Journey F — pin, archive and trash, and the affordance that leads to them.
@@ -33,7 +34,7 @@ async function notesScreen(context: import('@playwright/test').BrowserContext, l
 }
 
 test('on a touch device long press is the way into selection mode', async ({ browser }) => {
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const context = await phoneContext(browser);
   const page = await notesScreen(context, 'Touch affordance');
 
   const coarse = await page.evaluate(() => matchMedia('(pointer: coarse)').matches);

@@ -7,37 +7,34 @@ import { useBodyScrollLock } from '@/hooks/useBodyScrollLock';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { formatAuthError } from '@/lib/auth/authErrors';
 import { testLoginBuildEnabled } from '@/lib/auth/testLoginFlag';
-import { CHROME_FOCUS } from '@/lib/ui/focusStyles';
+import { CHROME_FOCUS, FIELD_BORDER, INPUT_FOCUS } from '@/lib/ui/focusStyles';
 import { useAuthStore } from '@/store/authStore';
 import { useToastStore } from '@/store/toastStore';
 import { useUiStore, type AuthMode } from '@/store/uiStore';
 import { useEffect, useState } from 'react';
 import { ERROR_ALERT } from '@/lib/ui/alertStyles';
 
-const COPY: Record<
-  AuthMode,
-  { title: string; subtitle: string; switchPrompt: string; switchMode: AuthMode; switchLabel: string }
-> = {
-  signin: {
-    title: 'Sign in to Notelikeus',
-    subtitle: 'Notes are saved locally on this device. Sign in with your email to optionally sync across Android and the cloud.',
-    switchPrompt: "Don't have an account?",
-    switchMode: 'signup',
-    switchLabel: 'Create one',
-  },
-  signup: {
-    title: 'Create your account',
-    subtitle: 'Notes are saved locally on this device. Create an account with just your email to optionally sync across Android and the cloud.',
-    switchPrompt: 'Already have an account?',
-    switchMode: 'signin',
-    switchLabel: 'Sign in',
-  },
+/**
+ * One email-code flow both signs in and creates an account (Supabase creates the user on first
+ * verification), so the screen no longer asks people to choose between "Sign in" and "Sign up".
+ * `mode` is still accepted, because callers open the screen from different entry points.
+ */
+const SIGN_IN_COPY = {
+  title: 'Sign in or create an account',
+  subtitle:
+    'Use your email to sync notes across Android, Windows and the web. New addresses get an account automatically.',
+};
+
+/** First-launch gate: writing comes first, an account is optional. */
+const GATE_COPY = {
+  title: 'Welcome to Notelikeus',
+  subtitle: 'Start writing right away. Notes are saved on this device, and no account is needed.',
 };
 
 const FEATURES = [
-  { icon: CloudIcon, text: 'Cloud backup with your Notelikeus account' },
-  { icon: SyncIcon, text: 'Sync notes with the Android app' },
-  { icon: NotesIcon, text: 'Notes sync automatically, even after a dropped connection' },
+  { icon: SyncIcon, text: 'Sync notes across Android, Windows and the web' },
+  { icon: CloudIcon, text: 'A copy in your Notelikeus cloud account' },
+  { icon: NotesIcon, text: 'Edits made offline sync when you reconnect' },
 ] as const;
 
 interface AuthScreenProps {
@@ -46,9 +43,8 @@ interface AuthScreenProps {
   mandatory?: boolean;
 }
 
-export function AuthScreen({ mode, mandatory = false }: AuthScreenProps) {
+export function AuthScreen({ mode: _mode, mandatory = false }: AuthScreenProps) {
   const closeAuthScreen = useUiStore((s) => s.closeAuthScreen);
-  const openAuthScreen = useUiStore((s) => s.openAuthScreen);
   const { user, isReady } = useAuthListener();
   const [loading, setLoading] = useState(false);
   const [codeBusy, setCodeBusy] = useState(false);
@@ -60,7 +56,7 @@ export function AuthScreen({ mode, mandatory = false }: AuthScreenProps) {
     () => (testLoginBuildEnabled ? (import.meta.env.VITE_TEST_LOGIN_PASSWORD ?? '') : ''),
   );
 
-  const copy = COPY[mode];
+  const copy = mandatory ? GATE_COPY : SIGN_IN_COPY;
   const panelRef = useFocusTrap<HTMLDivElement>(true, closeAuthScreen, {
     closeOnEscape: !mandatory,
   });
@@ -70,10 +66,10 @@ export function AuthScreen({ mode, mandatory = false }: AuthScreenProps) {
     if (isReady && user) {
       closeAuthScreen();
       useToastStore.getState().show(
-        mode === 'signup' ? 'Account created — welcome to Notelikeus' : 'Signed in successfully',
+        'Signed in successfully',
       );
     }
-  }, [isReady, user, closeAuthScreen, mode]);
+  }, [isReady, user, closeAuthScreen]);
 
   const handleTestSignIn = async (create: boolean, email: string, password: string) => {
     const trimmedEmail = email.trim();
@@ -138,37 +134,11 @@ export function AuthScreen({ mode, mandatory = false }: AuthScreenProps) {
           <div className="flex flex-col items-center text-center">
             <BrandMark size={56} />
             <h1 className="mt-5 text-2xl font-semibold text-brand-primary">{copy.title}</h1>
-            <p className="mt-2 text-sm text-brand-muted">
-              {mandatory
-                ? 'Notes are saved locally on this device. Sign in with your email to optionally sync them across Android, Windows and the web.'
-                : copy.subtitle}
-            </p>
+            <p className="mt-2 text-sm text-brand-muted">{copy.subtitle}</p>
           </div>
 
           {mandatory ? null : (
             <>
-              <div className="mt-6 rounded-note border border-brand-outline/40 bg-true-surface-variant/30 p-1">
-                <div className="grid grid-cols-2 gap-1">
-                  {(['signin', 'signup'] as const).map((tab) => {
-                    const active = mode === tab;
-                    return (
-                      <button
-                        key={tab}
-                        type="button"
-                        onClick={() => openAuthScreen(tab)}
-                        className={`rounded-[12px] px-4 py-2.5 text-sm font-semibold transition-colors ${CHROME_FOCUS} ${
-                          active
-                            ? 'bg-true-surface text-brand-primary shadow-sm'
-                            : 'text-brand-muted hover:text-brand-secondary'
-                        }`}
-                      >
-                        {tab === 'signin' ? 'Sign in' : 'Sign up'}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
               <ul className="mt-6 space-y-3">
                 {FEATURES.map(({ icon: Icon, text }) => (
                   <li key={text} className="flex items-start gap-3 text-sm text-brand-secondary">
@@ -183,34 +153,35 @@ export function AuthScreen({ mode, mandatory = false }: AuthScreenProps) {
           )}
 
           <div className="mt-6 space-y-4">
-            <EmailCodeSignIn
-              submitLabel={mode === 'signup' ? 'Create account' : 'Sign in'}
-              onBusyChange={setCodeBusy}
-            />
-
             {mandatory ? (
               <>
-                <div className="relative flex items-center gap-3 py-1">
-                  <div className="h-px flex-1 bg-brand-outline/40" />
-                  <span className="text-chrome-label">or</span>
-                  <div className="h-px flex-1 bg-brand-outline/40" />
-                </div>
                 <div className="space-y-3">
                   <button
                     type="button"
                     onClick={() => useAuthStore.getState().enterGuestMode()}
                     disabled={loading || codeBusy}
-                    className="w-full rounded-note border border-brand-outline/50 px-4 py-3 text-sm font-semibold text-brand-primary transition-colors hover:bg-brand-primary/5 disabled:opacity-50"
+                    className={`w-full rounded-note bg-brand-primary px-4 py-3 text-sm font-semibold text-true-surface transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 ${CHROME_FOCUS}`}
                   >
                     Continue without an account
                   </button>
                   <p className="text-center text-xs leading-relaxed text-brand-muted">
-                    Try Notelikeus on this device. Notes are saved here and will still be waiting
-                    next time, but they aren't synced to an account or backed up.
+                    Notes stay on this device only and aren&apos;t backed up. If you sign in later,
+                    you choose whether to add them to your account.
                   </p>
+                </div>
+                <div className="relative flex items-center gap-3 py-1">
+                  <div className="h-px flex-1 bg-brand-outline/40" />
+                  <span className="text-chrome-label">or sync across devices</span>
+                  <div className="h-px flex-1 bg-brand-outline/40" />
                 </div>
               </>
             ) : null}
+
+            <EmailCodeSignIn
+              submitLabel="Sign in"
+              onBusyChange={setCodeBusy}
+              sendVariant={mandatory ? 'secondary' : 'primary'}
+            />
 
             {testLoginBuildEnabled ? (
               <>
@@ -246,7 +217,7 @@ export function AuthScreen({ mode, mandatory = false }: AuthScreenProps) {
                     placeholder="test@example.com"
                     defaultValue={testEmail}
                     required
-                    className="w-full rounded-note border border-brand-outline/50 bg-true-surface px-3 py-2.5 text-sm text-brand-primary outline-none focus:border-brand-primary"
+                    className={`w-full rounded-note ${FIELD_BORDER} bg-true-surface px-3 py-2.5 text-sm text-brand-primary ${INPUT_FOCUS}`}
                   />
                   <label className="block text-left text-xs font-medium text-brand-muted" htmlFor="test-login-password">
                     Password
@@ -260,7 +231,7 @@ export function AuthScreen({ mode, mandatory = false }: AuthScreenProps) {
                     defaultValue={testPassword}
                     minLength={6}
                     required
-                    className="w-full rounded-note border border-brand-outline/50 bg-true-surface px-3 py-2.5 text-sm text-brand-primary outline-none focus:border-brand-primary"
+                    className={`w-full rounded-note ${FIELD_BORDER} bg-true-surface px-3 py-2.5 text-sm text-brand-primary ${INPUT_FOCUS}`}
                   />
                   <div className="flex gap-2 pt-1">
                     <button
@@ -307,19 +278,6 @@ export function AuthScreen({ mode, mandatory = false }: AuthScreenProps) {
               </button>
             )}
           </div>
-
-          {mandatory ? null : (
-            <p className="mt-8 text-center text-sm text-brand-muted">
-              {copy.switchPrompt}{' '}
-              <button
-                type="button"
-                onClick={() => openAuthScreen(copy.switchMode)}
-                className="font-semibold text-brand-primary underline-offset-2 hover:underline"
-              >
-                {copy.switchLabel}
-              </button>
-            </p>
-          )}
 
           <p className="mt-6 pb-8 text-center text-xs leading-relaxed text-brand-muted">
             By continuing, you agree that notes you choose to sync are stored in your{' '}
