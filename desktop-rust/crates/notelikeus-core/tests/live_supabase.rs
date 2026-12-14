@@ -166,11 +166,12 @@ fn what_the_rust_client_writes_is_what_the_other_clients_read() {
 
     // `fetch_full_snapshot` is the read the web and Kotlin clients start from.
     let snapshot: Value = ureq::post(&format!("{}/rest/v1/rpc/fetch_full_snapshot", live.url))
-        .set("apikey", &live.key)
-        .set("Authorization", &format!("Bearer {}", session.access_token))
+        .header("apikey", &live.key)
+        .header("Authorization", &format!("Bearer {}", session.access_token))
         .send_json(serde_json::json!({}))
         .unwrap()
-        .into_json()
+        .into_body()
+        .read_json()
         .unwrap();
     let notes = snapshot["notes"].as_array().unwrap();
     assert_eq!(snapshot["note_count"], 1);
@@ -246,13 +247,15 @@ fn signing_in_with_an_emailed_code() {
         .find_map(|_| {
             std::thread::sleep(std::time::Duration::from_millis(250));
             let found: Value = ureq::get(&format!("{mailpit}/api/v1/search"))
-                .query("query", &format!("to:{email}"))
+                .query("query", format!("to:{email}"))
                 .call()
                 .ok()?
-                .into_json()
+                .into_body()
+                .read_json()
                 .ok()?;
             let id = found["messages"].as_array()?.first()?["ID"].as_str()?.to_string();
-            let message: Value = ureq::get(&format!("{mailpit}/api/v1/message/{id}")).call().ok()?.into_json().ok()?;
+            let message: Value =
+                ureq::get(&format!("{mailpit}/api/v1/message/{id}")).call().ok()?.into_body().read_json().ok()?;
             let text =
                 message["Text"].as_str().unwrap_or_default().to_string() + message["HTML"].as_str().unwrap_or_default();
             text.split(|c: char| !c.is_ascii_digit()).find(|run| run.len() == 6).map(str::to_string)
@@ -291,12 +294,13 @@ fn positioned_image_syncs_across_devices_and_survives_legacy_client_edits() {
     // Register a provisional upload row for this note as the attachments Worker does.
     let att_id = "att-live-place-1";
     let object_key = format!("owners/{}/notes/{note_id}/{att_id}", session.user_id);
-    let agent = ureq::AgentBuilder::new().timeout(std::time::Duration::from_secs(15)).build();
+    let agent: ureq::Agent =
+        ureq::Agent::config_builder().timeout_global(Some(std::time::Duration::from_secs(15))).build().into();
     let finalize = agent
         .post(&format!("{}/rest/v1/rpc/finalize_note_attachment_put", live.url))
-        .set("apikey", &live.key)
-        .set("Authorization", &format!("Bearer {}", session.access_token))
-        .set("Content-Type", "application/json")
+        .header("apikey", &live.key)
+        .header("Authorization", &format!("Bearer {}", session.access_token))
+        .header("Content-Type", "application/json")
         .send_json(json!({
             "p_note_id": note_id,
             "p_attachment_id": att_id,

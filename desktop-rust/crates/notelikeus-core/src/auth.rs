@@ -9,7 +9,7 @@
 
 use serde_json::{Value, json};
 
-use crate::http::{checked_base_url, checked_publishable_key, tls_agent};
+use crate::http::{checked_base_url, checked_publishable_key, read_json, read_text, tls_agent};
 use crate::store::Session;
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
@@ -86,20 +86,19 @@ impl AuthClient {
         let response = self
             .agent
             .post(&format!("{}/auth/v1/{path}", self.base_url))
-            .set("apikey", &self.publishable_key)
-            .set("Content-Type", "application/json")
+            .header("apikey", &self.publishable_key)
+            .header("Content-Type", "application/json")
             .send_json(body);
-        match response {
-            Ok(ok) => {
-                let text = ok.into_string().map_err(|e| AuthError::BadReply(e.to_string()))?;
-                if text.trim().is_empty() {
-                    return Ok(Value::Null);
-                }
-                serde_json::from_str(&text).map_err(|e| AuthError::BadReply(e.to_string()))
-            }
-            Err(ureq::Error::Status(status, reply)) => Err(classify(status, &reply.into_json().unwrap_or(Value::Null))),
-            Err(ureq::Error::Transport(t)) => Err(AuthError::Network(t.to_string())),
+        let mut reply = response.map_err(|e| AuthError::Network(e.to_string()))?;
+        let status = reply.status().as_u16();
+        if status >= 400 {
+            return Err(classify(status, &read_json(&mut reply).unwrap_or(Value::Null)));
         }
+        let text = read_text(&mut reply).map_err(|e| AuthError::BadReply(e.to_string()))?;
+        if text.trim().is_empty() {
+            return Ok(Value::Null);
+        }
+        serde_json::from_str(&text).map_err(|e| AuthError::BadReply(e.to_string()))
     }
 
     /// Emails a one-time code to `email`, creating the account on first use.
@@ -147,15 +146,15 @@ impl AuthClient {
         let response = self
             .agent
             .post(&format!("{}/auth/v1/logout?scope=local", self.base_url))
-            .set("apikey", &self.publishable_key)
-            .set("Authorization", &format!("Bearer {access_token}"))
-            .call();
-        match response {
-            Ok(_) => Ok(()),
+            .header("apikey", &self.publishable_key)
+            .header("Authorization", &format!("Bearer {access_token}"))
+            .send_empty();
+        let mut reply = response.map_err(|e| AuthError::Network(e.to_string()))?;
+        match reply.status().as_u16() {
+            status if status < 400 => Ok(()),
             // No session behind the token: it has already ended, which is what was asked for.
-            Err(ureq::Error::Status(404, _)) => Ok(()),
-            Err(ureq::Error::Status(status, reply)) => Err(classify(status, &reply.into_json().unwrap_or(Value::Null))),
-            Err(ureq::Error::Transport(t)) => Err(AuthError::Network(t.to_string())),
+            404 => Ok(()),
+            status => Err(classify(status, &read_json(&mut reply).unwrap_or(Value::Null))),
         }
     }
 

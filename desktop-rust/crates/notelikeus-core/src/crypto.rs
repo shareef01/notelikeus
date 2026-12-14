@@ -44,9 +44,15 @@ impl KeyProtector for PlaintextKeyProtectorForTests {
     }
 }
 
+/// Lowercase hex SHA-256 of `bytes`: the form every stored and compared digest uses.
+pub fn sha256_hex(bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
+}
+
 pub fn random_bytes<const N: usize>() -> Result<[u8; N], Error> {
     let mut out = [0u8; N];
-    getrandom::getrandom(&mut out).map_err(|e| Error::Crypto(format!("no randomness: {e}")))?;
+    getrandom::fill(&mut out).map_err(|e| Error::Crypto(format!("no randomness: {e}")))?;
     Ok(out)
 }
 
@@ -55,8 +61,9 @@ pub fn random_bytes<const N: usize>() -> Result<[u8; N], Error> {
 pub fn seal(key: &[u8; KEY_LEN], aad: &[u8], plaintext: &[u8]) -> Result<Vec<u8>, Error> {
     let cipher = Aes256Gcm::new_from_slice(key).map_err(|_| Error::Crypto("bad key".into()))?;
     let nonce_bytes = random_bytes::<NONCE_LEN>()?;
+    let nonce = Nonce::try_from(&nonce_bytes[..]).map_err(|_| Error::Crypto("bad nonce".into()))?;
     let sealed = cipher
-        .encrypt(Nonce::from_slice(&nonce_bytes), Payload { msg: plaintext, aad })
+        .encrypt(&nonce, Payload { msg: plaintext, aad })
         .map_err(|_| Error::Crypto("encryption failed".into()))?;
     let mut out = Vec::with_capacity(NONCE_LEN + sealed.len());
     out.extend_from_slice(&nonce_bytes);
@@ -70,8 +77,9 @@ pub fn open(key: &[u8; KEY_LEN], aad: &[u8], blob: &[u8]) -> Result<Vec<u8>, Err
     }
     let cipher = Aes256Gcm::new_from_slice(key).map_err(|_| Error::Crypto("bad key".into()))?;
     let (nonce, body) = blob.split_at(NONCE_LEN);
+    let nonce = Nonce::try_from(nonce).map_err(|_| Error::Crypto("bad nonce".into()))?;
     cipher
-        .decrypt(Nonce::from_slice(nonce), Payload { msg: body, aad })
+        .decrypt(&nonce, Payload { msg: body, aad })
         .map_err(|_| Error::Crypto("decryption failed: wrong key, wrong owner, or a damaged file".into()))
 }
 

@@ -16,7 +16,7 @@ serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 aes-gcm.workspace = true
-sha2 = "0.10"
+sha2 = "0.11"
 getrandom.workspace = true
 ureq = { workspace = true, optional = true }
 native-tls = { workspace = true, optional = true }

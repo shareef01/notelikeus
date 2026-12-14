@@ -10,7 +10,6 @@ use notelikeus_app::{
 };
 use notelikeus_core::attachments::AttachmentPlacement;
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
@@ -200,7 +199,7 @@ fn build_bundle(
     let attachment_manifest: Vec<Value> = attachments
         .iter()
         .map(|attachment| {
-            let sha256 = format!("{:x}", Sha256::digest(&attachment.bytes));
+            let sha256 = notelikeus_core::crypto::sha256_hex(&attachment.bytes);
             let mut entry = json!({
                 "noteId": attachment.note_id,
                 "attachmentId": attachment.attachment_id,
@@ -286,7 +285,7 @@ fn verify_bundle(bytes: &[u8], manifest: &[u8], entries: &[Value]) -> Result<(),
         let path = entry["path"].as_str().unwrap_or_default();
         let content = read(path)?;
         if Some(content.len() as u64) != entry["sizeBytes"].as_u64()
-            || Some(format!("{:x}", Sha256::digest(&content)).as_str()) != entry["sha256"].as_str()
+            || Some(notelikeus_core::crypto::sha256_hex(&content).as_str()) != entry["sha256"].as_str()
         {
             return Err(fail(path));
         }
@@ -465,7 +464,7 @@ fn import_bundle(service: &mut NotesService, path: &Path) -> Result<BackupImport
             report.attachments_skipped += 1;
             continue;
         }
-        if format!("{:x}", Sha256::digest(&bytes)) != declared_hash {
+        if notelikeus_core::crypto::sha256_hex(&bytes) != declared_hash {
             report.attachments_skipped += 1;
             continue;
         }
@@ -693,7 +692,7 @@ mod tests {
         assert_eq!(
             manifest["attachments"][0]["placement"],
             json!({
-                "bodySha256": format!("{:x}", Sha256::digest(note.content.as_bytes())),
+                "bodySha256": notelikeus_core::crypto::sha256_hex(note.content.as_bytes()),
                 "offset": 10,
                 "ordinal": 0,
             })
@@ -778,7 +777,7 @@ mod tests {
                 0x00, 0x01, 0xFF, 0x89, 0x99, 0x3D, 0x1D, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42,
                 0x60, 0x82,
             ];
-            let hash = format!("{:x}", Sha256::digest(png));
+            let hash = notelikeus_core::crypto::sha256_hex(&png);
             let path = dir.join("bad-attachments.nlkbak");
             let file = File::create(&path).unwrap();
             let mut zip = ZipWriter::new(file);
@@ -947,7 +946,7 @@ mod tests {
             placement: None,
         };
         let entry = json!({
-            "path": "media/a1", "sizeBytes": PNG_1X1.len(), "sha256": format!("{:x}", Sha256::digest(PNG_1X1)),
+            "path": "media/a1", "sizeBytes": PNG_1X1.len(), "sha256": notelikeus_core::crypto::sha256_hex(&PNG_1X1),
         });
         let build = |picture: &[u8]| {
             let mut zip = ZipWriter::new(Cursor::new(Vec::new()));

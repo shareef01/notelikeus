@@ -140,13 +140,15 @@ fn emailed_code(mailpit: &str, email: &str) -> String {
         .find_map(|_| {
             std::thread::sleep(std::time::Duration::from_millis(250));
             let found: Value = ureq::get(&format!("{mailpit}/api/v1/search"))
-                .query("query", &format!("to:{email}"))
+                .query("query", format!("to:{email}"))
                 .call()
                 .ok()?
-                .into_json()
+                .into_body()
+                .read_json()
                 .ok()?;
             let id = found["messages"].as_array()?.first()?["ID"].as_str()?.to_string();
-            let message: Value = ureq::get(&format!("{mailpit}/api/v1/message/{id}")).call().ok()?.into_json().ok()?;
+            let message: Value =
+                ureq::get(&format!("{mailpit}/api/v1/message/{id}")).call().ok()?.into_body().read_json().ok()?;
             let text =
                 message["Text"].as_str().unwrap_or_default().to_string() + message["HTML"].as_str().unwrap_or_default();
             text.split(|c: char| !c.is_ascii_digit()).find(|run| run.len() == 6).map(str::to_string)

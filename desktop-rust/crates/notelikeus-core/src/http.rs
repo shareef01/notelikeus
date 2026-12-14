@@ -128,13 +128,39 @@ pub fn checked_publishable_key(key: &str) -> Result<String, String> {
 }
 
 /// One HTTPS agent: Windows SChannel through `native-tls`, 30-second timeout, zero redirects.
+///
+/// The roots are the platform's, as `native_tls::TlsConnector::new()` used: `ureq` 3 defaults to
+/// Mozilla's bundled roots, which this build leaves out, and panics at the first HTTPS request
+/// unless the agent names its roots. HTTP error statuses come back as replies, not errors, so
+/// every caller can still read the body the server sent with a refusal.
 pub(crate) fn tls_agent() -> Result<ureq::Agent, String> {
-    let tls = native_tls::TlsConnector::new().map_err(|e| e.to_string())?;
-    Ok(ureq::AgentBuilder::new()
-        .tls_connector(std::sync::Arc::new(tls))
-        .timeout(std::time::Duration::from_secs(30))
-        .redirects(0)
-        .build())
+    use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
+    let tls = TlsConfig::builder().provider(TlsProvider::NativeTls).root_certs(RootCerts::PlatformVerifier).build();
+    Ok(ureq::Agent::config_builder()
+        .tls_config(tls)
+        .timeout_global(Some(std::time::Duration::from_secs(30)))
+        .max_redirects(0)
+        .http_status_as_error(false)
+        .build()
+        .into())
+}
+
+/// A reply of any status: the agent leaves 4xx and 5xx to the caller.
+pub(crate) type Reply = ureq::http::Response<ureq::Body>;
+
+/// Reads a whole JSON reply. `ureq` 3 stops at 10 MB by default; a full snapshot can be larger, and
+/// these replies were read without a cap before.
+pub(crate) fn read_json<T: serde::de::DeserializeOwned>(reply: &mut Reply) -> Result<T, ureq::Error> {
+    reply.body_mut().with_config().limit(u64::MAX).read_json()
+}
+
+/// Reads a whole reply as text, without the 10 MB default cap.
+pub(crate) fn read_text(reply: &mut Reply) -> Result<String, ureq::Error> {
+    reply.body_mut().with_config().limit(u64::MAX).read_to_string()
+}
+
+pub(crate) fn header<'a>(reply: &'a Reply, name: &str) -> Option<&'a str> {
+    reply.headers().get(name).and_then(|value| value.to_str().ok())
 }
 
 pub struct SupabaseTransport {
@@ -221,18 +247,17 @@ impl SupabaseTransport {
         let response = self
             .agent
             .post(&url)
-            .set("apikey", &self.publishable_key)
-            .set("Authorization", &format!("Bearer {}", self.access_token))
-            .set("Content-Type", "application/json")
-            .send_json(body.clone());
-        match response {
-            Ok(ok) => ok.into_json::<Value>().map_err(|e| TransportError::Server(format!("unreadable reply: {e}"))),
-            Err(ureq::Error::Status(status, reply)) => {
-                let body: Value = reply.into_json().unwrap_or(Value::Null);
-                Err(classify_error(status, &body))
-            }
-            Err(ureq::Error::Transport(t)) => Err(TransportError::Network(t.to_string())),
+            .header("apikey", &self.publishable_key)
+            .header("Authorization", &format!("Bearer {}", self.access_token))
+            .header("Content-Type", "application/json")
+            .send_json(body);
+        let mut reply = response.map_err(|e| TransportError::Network(e.to_string()))?;
+        let status = reply.status().as_u16();
+        if status >= 400 {
+            let body: Value = read_json(&mut reply).unwrap_or(Value::Null);
+            return Err(classify_error(status, &body));
         }
+        read_json::<Value>(&mut reply).map_err(|e| TransportError::Server(format!("unreadable reply: {e}")))
     }
 
     /// Reads the account's current wipe generation (`get_sync_generation`).
@@ -612,22 +637,22 @@ impl AttachmentsClient {
         let url = format!("{}/v1/account", self.base_url);
         let mut waits = self.rate_limit_waits.iter();
         loop {
-            match self.agent.delete(&url).set("Authorization", &format!("Bearer {}", self.access_token)).call() {
-                Ok(response) => {
-                    let status = response.status();
-                    if status != 200 && status != 202 {
-                        return Err(AccountDeletionError::Refused(status));
-                    }
-                    let reply = response.into_json::<Value>().map_err(|_| AccountDeletionError::OutcomeUnknown)?;
+            let Ok(mut response) =
+                self.agent.delete(&url).header("Authorization", &format!("Bearer {}", self.access_token)).call()
+            else {
+                return Err(AccountDeletionError::OutcomeUnknown);
+            };
+            match response.status().as_u16() {
+                200 | 202 => {
+                    let reply = read_json::<Value>(&mut response).map_err(|_| AccountDeletionError::OutcomeUnknown)?;
                     match reply.get("status").and_then(Value::as_str) {
                         Some("deleted" | "pending") => return Ok(()),
                         _ => return Err(AccountDeletionError::OutcomeUnknown),
                     }
                 }
-                Err(ureq::Error::Status(429, response)) => match waits.next() {
+                429 => match waits.next() {
                     Some(fallback) => {
-                        let wait = response
-                            .header("Retry-After")
+                        let wait = header(&response, "Retry-After")
                             .and_then(|value| value.trim().parse::<u64>().ok())
                             .filter(|seconds| *seconds > 0)
                             .map_or(*fallback, std::time::Duration::from_secs)
@@ -636,64 +661,53 @@ impl AttachmentsClient {
                     }
                     None => return Err(AccountDeletionError::Refused(429)),
                 },
-                Err(ureq::Error::Status(401, _)) => return Err(AccountDeletionError::Unauthorized),
-                Err(ureq::Error::Status(403, response)) => {
-                    let body = response.into_string().unwrap_or_default();
+                401 => return Err(AccountDeletionError::Unauthorized),
+                403 => {
+                    let body = read_text(&mut response).unwrap_or_default();
                     if body.contains("reauthentication_required") {
                         return Err(AccountDeletionError::ReauthenticationRequired);
                     }
                     return Err(AccountDeletionError::Refused(403));
                 }
-                Err(ureq::Error::Status(status, _)) if status >= 500 => {
-                    return Err(AccountDeletionError::OutcomeUnknown);
-                }
-                Err(ureq::Error::Status(status, _)) => return Err(AccountDeletionError::Refused(status)),
-                Err(ureq::Error::Transport(_)) => return Err(AccountDeletionError::OutcomeUnknown),
+                status if status >= 500 => return Err(AccountDeletionError::OutcomeUnknown),
+                status => return Err(AccountDeletionError::Refused(status)),
             }
         }
     }
 
     /// Sends a request, waiting and sending it again when the Worker answers 429, at most twice.
-    fn send(
-        &self,
-        request: impl Fn() -> Result<ureq::Response, Box<ureq::Error>>,
-    ) -> Result<ureq::Response, AttachmentError> {
+    fn send(&self, request: impl Fn() -> Result<Reply, ureq::Error>) -> Result<Reply, AttachmentError> {
         let mut waits = self.rate_limit_waits.iter();
         loop {
-            match request() {
-                Ok(response) => return Ok(response),
-                Err(error) => match *error {
-                    ureq::Error::Status(429, response) => match waits.next() {
-                        Some(fallback) => {
-                            let wait = response
-                                .header("Retry-After")
-                                .and_then(|s| s.trim().parse::<u64>().ok())
-                                .filter(|s| *s > 0)
-                                .map_or(*fallback, std::time::Duration::from_secs)
-                                .min(MAX_RATE_LIMIT_WAIT);
-                            std::thread::sleep(wait);
-                        }
-                        None => {
-                            return Err(AttachmentError::Refused(
-                                "Too many image requests right now. Try again in a minute.".into(),
-                            ));
-                        }
-                    },
-                    ureq::Error::Status(status, _) => {
-                        return Err(match status {
-                            401 => AttachmentError::Unauthorized,
-                            404 => AttachmentError::NotFound,
-                            409 => AttachmentError::Refused("That image was deleted.".into()),
-                            413 => AttachmentError::Refused("The image is larger than 10 MB.".into()),
-                            415 => AttachmentError::Refused("That kind of file can't be attached.".into()),
-                            403 => {
-                                AttachmentError::Refused("The image was refused (storage limit or permission).".into())
-                            }
-                            other => AttachmentError::Refused(format!("The image service answered HTTP {other}.")),
-                        });
+            let response = request().map_err(|e| AttachmentError::Network(e.to_string()))?;
+            match response.status().as_u16() {
+                status if status < 400 => return Ok(response),
+                429 => match waits.next() {
+                    Some(fallback) => {
+                        let wait = header(&response, "Retry-After")
+                            .and_then(|s| s.trim().parse::<u64>().ok())
+                            .filter(|s| *s > 0)
+                            .map_or(*fallback, std::time::Duration::from_secs)
+                            .min(MAX_RATE_LIMIT_WAIT);
+                        std::thread::sleep(wait);
                     }
-                    ureq::Error::Transport(t) => return Err(AttachmentError::Network(t.to_string())),
+                    None => {
+                        return Err(AttachmentError::Refused(
+                            "Too many image requests right now. Try again in a minute.".into(),
+                        ));
+                    }
                 },
+                status => {
+                    return Err(match status {
+                        401 => AttachmentError::Unauthorized,
+                        404 => AttachmentError::NotFound,
+                        409 => AttachmentError::Refused("That image was deleted.".into()),
+                        413 => AttachmentError::Refused("The image is larger than 10 MB.".into()),
+                        415 => AttachmentError::Refused("That kind of file can't be attached.".into()),
+                        403 => AttachmentError::Refused("The image was refused (storage limit or permission).".into()),
+                        other => AttachmentError::Refused(format!("The image service answered HTTP {other}.")),
+                    });
+                }
             }
         }
     }
@@ -707,27 +721,29 @@ impl AttachmentsClient {
         bytes: &[u8],
     ) -> Result<UploadReply, AttachmentError> {
         let url = format!("{}{}", self.base_url, worker_path("v2", note_id, attachment_id)?);
-        let response = self.send(|| {
+        let mut response = self.send(|| {
             self.agent
                 .put(&url)
-                .set("Authorization", &format!("Bearer {}", self.access_token))
-                .set("Content-Type", mime_type)
-                .send_bytes(bytes)
-                .map_err(Box::new)
+                .header("Authorization", &format!("Bearer {}", self.access_token))
+                .header("Content-Type", mime_type)
+                .send(bytes)
         })?;
-        response.into_json::<UploadReply>().map_err(|e| AttachmentError::Network(format!("unreadable reply: {e}")))
+        read_json::<UploadReply>(&mut response).map_err(|e| AttachmentError::Network(format!("unreadable reply: {e}")))
     }
 
     pub fn download(&self, note_id: &str, attachment_id: &str) -> Result<Vec<u8>, AttachmentError> {
         let url = format!("{}{}", self.base_url, worker_path("v1", note_id, attachment_id)?);
-        let response = self.send(|| {
-            self.agent.get(&url).set("Authorization", &format!("Bearer {}", self.access_token)).call().map_err(Box::new)
-        })?;
+        let response = self
+            .send(|| self.agent.get(&url).header("Authorization", &format!("Bearer {}", self.access_token)).call())?;
         // The Worker sends the SHA-256 it bound the attachment id to (AUD-06), when it has one.
-        let expected_hash = response.header("X-Content-SHA256").map(|h| h.trim().to_ascii_lowercase());
+        let expected_hash = header(&response, "X-Content-SHA256").map(|h| h.trim().to_ascii_lowercase());
         let mut bytes = Vec::new();
+        // `into_reader` has no cap of its own; this `take` is the only limit, as before.
         std::io::Read::read_to_end(
-            &mut std::io::Read::take(response.into_reader(), crate::attachments::MAX_ATTACHMENT_BYTES as u64 + 1),
+            &mut std::io::Read::take(
+                response.into_body().into_reader(),
+                crate::attachments::MAX_ATTACHMENT_BYTES as u64 + 1,
+            ),
             &mut bytes,
         )
         .map_err(|e| AttachmentError::Network(e.to_string()))?;
@@ -745,13 +761,9 @@ impl AttachmentsClient {
 
     pub fn delete(&self, note_id: &str, attachment_id: &str) -> Result<(), AttachmentError> {
         let url = format!("{}{}", self.base_url, worker_path("v1", note_id, attachment_id)?);
-        match self.send(|| {
-            self.agent
-                .delete(&url)
-                .set("Authorization", &format!("Bearer {}", self.access_token))
-                .call()
-                .map_err(Box::new)
-        }) {
+        match self
+            .send(|| self.agent.delete(&url).header("Authorization", &format!("Bearer {}", self.access_token)).call())
+        {
             // Already gone is what a delete wants.
             Ok(_) | Err(AttachmentError::NotFound) => Ok(()),
             Err(other) => Err(other),
@@ -761,8 +773,23 @@ impl AttachmentsClient {
 
 /// Whether `bytes` hash to `expected_hex` (lowercase SHA-256 hex).
 pub fn verify_sha256(bytes: &[u8], expected_hex: &str) -> bool {
-    use sha2::{Digest, Sha256};
-    let digest = Sha256::digest(bytes);
-    let actual: String = digest.iter().map(|b| format!("{b:02x}")).collect();
-    actual == expected_hex
+    crypto::sha256_hex(bytes) == expected_hex
+}
+
+#[cfg(test)]
+mod tests {
+    use super::tls_agent;
+
+    /// `ureq` 3 panics at the first HTTPS request when the agent names no roots it can use: its
+    /// default, Mozilla's bundle, is not in this build. The local stack is plain HTTP, so nothing
+    /// else here would notice before a user signed in.
+    #[test]
+    fn the_agent_uses_native_tls_with_the_platform_roots_no_redirects_and_status_replies() {
+        let agent = tls_agent().unwrap();
+        let config = agent.config();
+        assert_eq!(config.tls_config().provider(), ureq::tls::TlsProvider::NativeTls);
+        assert!(matches!(config.tls_config().root_certs(), ureq::tls::RootCerts::PlatformVerifier));
+        assert_eq!(config.max_redirects(), 0);
+        assert!(!config.http_status_as_error(), "4xx and 5xx bodies reach the callers");
+    }
 }
