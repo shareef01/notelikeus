@@ -32,6 +32,18 @@ function buildSwReminders(notes: Note[]): SwReminder[] {
     }));
 }
 
+/**
+ * What this browser will do with a reminder's notification. `unsupported` covers browsers
+ * without the Notification API (for example iOS Safari outside an installed web app), where no
+ * setting the user can change will make a reminder ring.
+ */
+export type NotificationPermissionState = 'granted' | 'default' | 'denied' | 'unsupported';
+
+export function notificationPermissionState(): NotificationPermissionState {
+  if (typeof window === 'undefined' || !('Notification' in window)) return 'unsupported';
+  return Notification.permission;
+}
+
 export async function requestNotificationPermission(): Promise<boolean> {
   if (!('Notification' in window)) return false;
   if (Notification.permission === 'granted') return true;

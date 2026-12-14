@@ -5,7 +5,7 @@
 //
 // Needs a local Supabase stack and `wrangler dev --test-scheduled` in workers/attachments. Run by
 // .github/workflows/account-deletion-e2e.yml, which also sets API_URL, ANON_KEY and SERVICE_ROLE_KEY.
-import { spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -114,24 +114,38 @@ function attachment(user, method) {
 
 const objectKey = (user, name = 'image-1') => `owners/${user.id}/notes/1/${name}`;
 
+// Asynchronous on purpose: a synchronous child blocks the event loop for the seconds wrangler takes,
+// so fetch never sees the Worker close an idle keep-alive socket and the next request is written onto
+// it and reset (ECONNRESET on slower machines).
 function wrangler(...args) {
-  return spawnSync('npx', ['wrangler', 'r2', 'object', ...args, '--local'], {
-    cwd: WORKER_DIR,
-    encoding: 'utf8',
+  return new Promise((resolve, reject) => {
+    const child = spawn('npx', ['wrangler', 'r2', 'object', ...args, '--local'], {
+      cwd: WORKER_DIR,
+      // npx is npx.cmd on Windows, which Node starts only through a shell. The arguments are fixed
+      // strings, user ids and a temp path.
+      shell: process.platform === 'win32',
+      stdio: ['ignore', 'ignore', 'pipe'],
+    });
+    let stderr = '';
+    child.stderr.on('data', (chunk) => {
+      stderr += chunk;
+    });
+    child.on('error', reject);
+    child.on('close', (status) => resolve({ status, stderr }));
   });
 }
 
 /** Writes straight to R2, for bytes no row references: what an upload in flight can leave behind. */
-function putStrayObject(user, name) {
+async function putStrayObject(user, name) {
   const file = join(mkdtempSync(join(tmpdir(), 'deletion-e2e-')), 'stray');
   writeFileSync(file, IMAGE);
-  const result = wrangler('put', `${R2_BUCKET}/${objectKey(user, name)}`, '--file', file);
+  const result = await wrangler('put', `${R2_BUCKET}/${objectKey(user, name)}`, '--file', file);
   if (result.status !== 0) throw new Error(`stray object: ${result.stderr}`);
 }
 
-function objectExists(user, name) {
+async function objectExists(user, name) {
   const file = join(mkdtempSync(join(tmpdir(), 'deletion-e2e-')), 'object');
-  return wrangler('get', `${R2_BUCKET}/${objectKey(user, name)}`, '--file', file).status === 0;
+  return (await wrangler('get', `${R2_BUCKET}/${objectKey(user, name)}`, '--file', file)).status === 0;
 }
 
 async function rowCount(table, user) {
@@ -157,7 +171,7 @@ async function checkAccountGone(user) {
     const rows = await rowCount(table, user);
     check(`${user.label}: no ${table} rows`, rows === 0, `${rows} rows`);
   }
-  check(`${user.label}: object gone from R2`, !objectExists(user, 'image-1'));
+  check(`${user.label}: object gone from R2`, !(await objectExists(user, 'image-1')));
 }
 
 async function runSweep() {
@@ -188,13 +202,13 @@ const deleted = await createUser('deleted');
 const interrupted = await createUser('interrupted');
 const bystander = await createUser('bystander');
 for (const user of [deleted, interrupted, bystander]) await seedAccount(user);
-putStrayObject(deleted, 'stray-1');
+await putStrayObject(deleted, 'stray-1');
 
 // The checks below prove nothing unless the same reads can see this data while it exists.
 check('seed: note row visible', (await rowCount('notes', deleted)) === 1);
 check('seed: attachment row visible', (await rowCount('note_attachments', deleted)) === 1);
-check('seed: uploaded object visible in R2', objectExists(deleted, 'image-1'));
-check('seed: stray object visible in R2', objectExists(deleted, 'stray-1'));
+check('seed: uploaded object visible in R2', await objectExists(deleted, 'image-1'));
+check('seed: stray object visible in R2', await objectExists(deleted, 'stray-1'));
 
 // A signed-in user deletes their account through the Worker.
 const deletion = await fetch(`${WORKER_URL}/v1/account`, {
@@ -204,7 +218,7 @@ const deletion = await fetch(`${WORKER_URL}/v1/account`, {
 const answer = await deletion.text();
 check('DELETE /v1/account answers 200 deleted', deletion.status === 200 && JSON.parse(answer).status === 'deleted', `${deletion.status} ${answer}`);
 await checkAccountGone(deleted);
-check('stray object no row referenced is gone', !objectExists(deleted, 'stray-1'));
+check('stray object no row referenced is gone', !(await objectExists(deleted, 'stray-1')));
 
 // A device still holding that user's token learns the account is gone, and cannot put data back.
 const pull = await fetch(`${API_URL}/rest/v1/rpc/pull_changes`, {
@@ -216,7 +230,7 @@ const pullBody = await pull.text();
 check('old token: pull_changes answers NL003', pullBody.includes('NL003'), `${pull.status} ${pullBody}`);
 const reupload = await attachment(deleted, 'PUT');
 check('old token: upload refused', !reupload.ok, String(reupload.status));
-check('old token: upload left no object', !objectExists(deleted, 'image-1'));
+check('old token: upload left no object', !(await objectExists(deleted, 'image-1')));
 const repeat = await fetch(`${WORKER_URL}/v1/account`, {
   method: 'DELETE',
   headers: { Authorization: `Bearer ${deleted.token}` },
@@ -263,13 +277,13 @@ await expectOk(
   'request_account_deletion_for',
 );
 check('interrupted: auth user still there before the sweep', await authUserExists(interrupted));
-check('interrupted: object still there before the sweep', objectExists(interrupted, 'image-1'));
+check('interrupted: object still there before the sweep', await objectExists(interrupted, 'image-1'));
 // Bytes landing after the user is gone are the sweep's job too.
-putStrayObject(deleted, 'stray-2');
+await putStrayObject(deleted, 'stray-2');
 await runSweep();
 check('sweep finishes an interrupted deletion', await waitFor(async () => !(await authUserExists(interrupted))));
 await checkAccountGone(interrupted);
-check('sweep removes bytes that landed late', await waitFor(() => !objectExists(deleted, 'stray-2')));
+check('sweep removes bytes that landed late', await waitFor(async () => !(await objectExists(deleted, 'stray-2'))));
 
 // Nobody else's data moved.
 check('bystander: auth user kept', await authUserExists(bystander));

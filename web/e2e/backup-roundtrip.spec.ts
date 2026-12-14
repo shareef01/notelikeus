@@ -1,6 +1,7 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import fs from 'node:fs';
 import { selectNote } from './helpers/selectNote';
+import { phoneContext } from './helpers/phoneContext';
 
 /**
  * Backup round trip, both formats.
@@ -46,7 +47,7 @@ async function guestWithPinnedNote(context: BrowserContext): Promise<Page> {
 }
 
 async function openSettings(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Open settings', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Account and settings', exact: true }).first().click();
   await page.waitForTimeout(1_000);
 }
 
@@ -70,7 +71,7 @@ async function importFile(page: Page, path: string): Promise<string | null> {
 }
 
 const newGuest = (browser: import('@playwright/test').Browser) =>
-  browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, acceptDownloads: true });
+  phoneContext(browser, { acceptDownloads: true });
 
 test('both export controls produce the format they promise', async ({ browser }, info) => {
   const context = await newGuest(browser);

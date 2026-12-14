@@ -57,7 +57,7 @@ test('a bundle preview writes no images; confirming does', async ({ page }, info
   await noteWithImage(page, 'Holiday');
   await expect.poll(() => stagedImageCount(page)).toBe(1);
 
-  await page.getByRole('button', { name: 'Open settings', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Account and settings', exact: true }).first().click();
   const [download] = await Promise.all([
     page.waitForEvent('download'),
     page.getByRole('button', { name: /Export complete backup/ }).click(),

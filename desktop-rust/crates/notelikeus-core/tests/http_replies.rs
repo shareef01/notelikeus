@@ -280,3 +280,53 @@ fn apply_note_change_with_placements_falls_back_on_pgrst202() {
         vec!["/rest/v1/rpc/apply_note_change_with_placements", "/rest/v1/rpc/apply_note_change"]
     );
 }
+
+/// Serves one HTTP response to one connection on a loopback port, then stops.
+fn serve_once(response: Vec<u8>) -> (String, std::thread::JoinHandle<()>) {
+    use std::io::{Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    let handle = std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let mut buf = [0u8; 4096];
+        let _ = stream.read(&mut buf);
+        stream.write_all(&response).unwrap();
+        let _ = stream.flush();
+        let _ = stream.shutdown(std::net::Shutdown::Write);
+    });
+    (format!("http://{addr}"), handle)
+}
+
+fn image_response(body: &[u8], hash_header: Option<&str>) -> Vec<u8> {
+    let mut head = format!("HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: {}\r\n", body.len());
+    if let Some(hash) = hash_header {
+        head.push_str(&format!("X-Content-SHA256: {hash}\r\n"));
+    }
+    head.push_str("Connection: close\r\n\r\n");
+    let mut bytes = head.into_bytes();
+    bytes.extend_from_slice(body);
+    bytes
+}
+
+#[test]
+fn downloads_are_checked_against_the_workers_content_hash() {
+    use notelikeus_core::http::{AttachmentError, AttachmentsClient};
+    use sha2::{Digest, Sha256};
+    let body = b"\x89PNG\r\n\x1a\nnot really a png";
+    let good: String = Sha256::digest(body).iter().map(|b| format!("{b:02x}")).collect();
+
+    let (url, server) = serve_once(image_response(body, Some(&good.to_uppercase())));
+    let bytes = AttachmentsClient::new(&url, "tok").unwrap().download("1", "att").unwrap();
+    server.join().unwrap();
+    assert_eq!(bytes, body, "a matching hash (any case) passes");
+
+    let (url, server) = serve_once(image_response(body, Some(&"0".repeat(64))));
+    let result = AttachmentsClient::new(&url, "tok").unwrap().download("1", "att");
+    server.join().unwrap();
+    assert!(matches!(result, Err(AttachmentError::Network(ref m)) if m.contains("integrity")), "{result:?}");
+
+    let (url, server) = serve_once(image_response(body, None));
+    let bytes = AttachmentsClient::new(&url, "tok").unwrap().download("1", "att").unwrap();
+    server.join().unwrap();
+    assert_eq!(bytes, body, "an older Worker without the header is still accepted");
+}

@@ -35,7 +35,9 @@ import okio.Path.Companion.toOkioPath
 import okio.sink
 import com.aus.notelikeus.data.local.DesktopDatabaseKeyManager
 import com.aus.notelikeus.data.local.DesktopSqliteFlags
+import com.aus.notelikeus.data.local.NotelikeusDatabase
 import com.aus.notelikeus.data.local.UnreadableDatabaseKeyNotice
+import com.aus.notelikeus.data.local.startDesktopLibrary
 import com.aus.notelikeus.util.AppLog
 import com.aus.notelikeus.util.DesktopPathProvider
 import kotlin.system.exitProcess
@@ -69,11 +71,27 @@ fun main() {
     initKoin()
     exitIfDatabaseKeyUnreadable()
     val koin = GlobalContext.get()
-    runBlocking {
-        koin.get<DatasetEpochAuthority>().awaitAuthority()
-        koin.get<LocalAccountIsolator>().recoverIncompleteIsolationIfAny(
-            currentUserId = koin.get<CloudSessionManager>().getCurrentAccount().userId,
-        )
+    val db = koin.get<NotelikeusDatabase>()
+    val started = runBlocking {
+        startDesktopLibrary(db) {
+            koin.get<DatasetEpochAuthority>().awaitAuthority()
+            koin.get<LocalAccountIsolator>().recoverIncompleteIsolationIfAny(
+                currentUserId = koin.get<CloudSessionManager>().getCurrentAccount().userId,
+            )
+        }
+    }
+    if (!started) {
+        db.close()
+        val message = "This local library needs recovery before Notelikeus can open it. " +
+            "Its owner could not be verified. No notes were assigned to an account, uploaded, or cleared. " +
+            "Keep the existing Notelikeus data and do not reset it."
+        AppLog.warn("DesktopStartup", message)
+        if (!GraphicsEnvironment.isHeadless()) {
+            javax.swing.JOptionPane.showMessageDialog(
+                null, message, "Local library recovery required", javax.swing.JOptionPane.WARNING_MESSAGE,
+            )
+        }
+        exitProcess(1)
     }
     // Read before the window exists, so the first frame is already the right size rather than
     // resizing itself once a flow emits.

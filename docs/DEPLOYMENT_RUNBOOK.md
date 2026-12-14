@@ -133,6 +133,34 @@ release their quota and the sweeps do nothing. The job warns in its log when the
 **Verify:** upload an image to a note, open the note on a second device, then delete the note and
 confirm the image is gone after the next sweep.
 
+### Attachment content-identity rollout (`20261211000000`, `20261214000000`)
+
+`20261214000000_attachment_content_claims_prune` follows the claims migration: the per-note cap
+counts only claims whose picture is not deleted for good, and a purged attachment row drops its
+claim. Apply both together; both are additive and safe before the new Worker.
+
+1. Rehearse on local Supabase from the committed migrations, then run `npm run supabase:test`
+   and `npm --prefix workers/attachments test`. Hosted staging is not isolated today (§3); provision
+   a separate project, Worker and bucket before doing any hosted R2 rehearsal.
+2. Apply the additive migration while the previous Worker is still serving requests. Check the
+   migration history **and** that PostgREST resolves `claim_note_attachment_content` under an
+   authenticated test account in the isolated environment. The previous Worker does not call it.
+3. Use the existing migration-gated Worker workflow. Do not set `ALLOW_LEGACY_ATTACHMENT_UPLOADS`
+   in production. Without the RPC the new Worker returns a retryable 503 before writing or
+   finalizing an upload; it does not silently bypass arbitration. A missing RPC in the isolated
+   legacy rehearsal can only be bypassed by explicitly setting that variable to `true`.
+4. On the isolated bucket, verify same bytes retry successfully, different bytes for the same ID
+   return 409, a fresh download hashes to the original bytes, and deletion still works. Check
+   logs for schema-out-of-date responses and object/claim disagreement. Exercise a legacy client
+   without the optional hash header too.
+5. Existing objects are not rewritten in bulk. A committed object without hash metadata is hashed
+   on PUT retry and bound to the bytes already in storage; GET remains compatible with untagged
+   objects. Investigate disagreements and missing objects without force-rebinding a claim.
+6. If the Worker needs rollback, keep the additive migration and the claims. A version predating
+   claims does **not** enforce them: keep uploads paused if that is the only rollback candidate,
+   or roll forward to a compatible fix. Never delete claims to make a retry pass. Re-run the
+   isolated integrity checks before reopening writes.
+
 ---
 
 ## 6. Web

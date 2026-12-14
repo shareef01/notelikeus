@@ -2,6 +2,7 @@ import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { createNoteWithTitle } from './helpers/newNote';
 import { reloadWhenServiceWorkerControls } from './helpers/reload';
 import { selectNote } from './helpers/selectNote';
+import { phoneContext } from './helpers/phoneContext';
 
 /**
  * Journey F, part two: what pin, archive and trash do to the data.
@@ -73,7 +74,7 @@ async function openView(page: Page, view: RegExp): Promise<void> {
 }
 
 const newGuest = (browser: import('@playwright/test').Browser) =>
-  browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  phoneContext(browser);
 
 test('the selection checkbox is named after its note', async ({ browser }) => {
   const context = await newGuest(browser);

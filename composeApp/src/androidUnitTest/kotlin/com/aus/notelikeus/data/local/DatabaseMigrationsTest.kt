@@ -6,7 +6,7 @@ import org.junit.Test
 class DatabaseMigrationsTest {
 
     @Test
-    fun migrations_chainFromVersion1To12() {
+    fun migrations_chainFromVersion1To14() {
         assertEquals(1, DatabaseMigrations.MIGRATION_1_2.startVersion)
         assertEquals(2, DatabaseMigrations.MIGRATION_1_2.endVersion)
         assertEquals(2, DatabaseMigrations.MIGRATION_2_3.startVersion)
@@ -29,6 +29,10 @@ class DatabaseMigrationsTest {
         assertEquals(11, DatabaseMigrations.MIGRATION_10_11.endVersion)
         assertEquals(11, DatabaseMigrations.MIGRATION_11_12.startVersion)
         assertEquals(12, DatabaseMigrations.MIGRATION_11_12.endVersion)
-        assertEquals(11, DatabaseMigrations.ALL.size)
+        assertEquals(12, DatabaseMigrations.MIGRATION_12_13.startVersion)
+        assertEquals(13, DatabaseMigrations.MIGRATION_12_13.endVersion)
+        assertEquals(13, DatabaseMigrations.MIGRATION_13_14.startVersion)
+        assertEquals(14, DatabaseMigrations.MIGRATION_13_14.endVersion)
+        assertEquals(13, DatabaseMigrations.ALL.size)
     }
 }

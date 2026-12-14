@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import com.aus.notelikeus.ui.auth.EMAIL_CODE_LENGTH
 import com.aus.notelikeus.ui.components.ConfirmDialog
+import com.aus.notelikeus.ui.theme.appOutlinedTextFieldColors
 import notelikeus.composeapp.generated.resources.Res
 import notelikeus.composeapp.generated.resources.identity_check_code_label
 import notelikeus.composeapp.generated.resources.identity_check_confirm
@@ -69,6 +70,7 @@ internal fun ConfirmIdentityDialog(
             {
                 Column {
                     OutlinedTextField(
+                        colors = appOutlinedTextFieldColors(),
                         value = code,
                         onValueChange = { input -> code = input.filter(Char::isDigit).take(EMAIL_CODE_LENGTH) },
                         label = { Text(stringResource(Res.string.identity_check_code_label)) },

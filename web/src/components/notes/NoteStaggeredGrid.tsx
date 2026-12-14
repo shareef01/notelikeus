@@ -5,7 +5,7 @@ import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { getDateHeader } from '@/lib/text/dateTime';
 import type { ViewColumns } from '@/store/uiStore';
 import type { Note, NoteFilter } from '@/types/note';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 interface NoteListActions {
   onArchive: (note: Note) => void;
@@ -146,6 +146,27 @@ function buildBoardItems(
 const INITIAL_RENDER_COUNT = 80;
 const CHUNK_RENDER_COUNT = 60;
 const WINDOWED_BOARD_THRESHOLD = 1_500;
+// Safari ships no CSS scroll anchoring (and its test builds that parse `overflow-anchor` still moved
+// the cards), so a note added, pinned or removed above the reader shifted what they were reading.
+// The grid keeps the first visible card in place itself. Where the browser already anchored, the
+// card has not moved and there is nothing to correct.
+
+interface ScrollAnchor { id: string; top: number }
+
+/** The first card whose bottom is below the top of the viewport. Cards run in reading order. */
+function readScrollAnchor(grid: HTMLElement | null): ScrollAnchor | null {
+  if (!grid || window.scrollY <= 0) return null;
+  const cards = grid.querySelectorAll<HTMLElement>('[data-note-open]');
+  let low = 0;
+  let high = cards.length;
+  while (low < high) {
+    const mid = (low + high) >> 1;
+    if (cards[mid]!.getBoundingClientRect().bottom > 0) high = mid;
+    else low = mid + 1;
+  }
+  const card = cards[low];
+  return card?.dataset.noteOpen ? { id: card.dataset.noteOpen, top: card.getBoundingClientRect().top } : null;
+}
 const WINDOWED_SECTION_SIZE = 80;
 const WINDOWED_HANDLER_CACHE_LIMIT = WINDOWED_SECTION_SIZE * 6;
 
@@ -253,6 +274,31 @@ export function NoteStaggeredGrid({
       : cards[Math.min(index, cards.length - 1)];
     next?.focus();
   }, [notes, windowBoard]);
+
+  const scrollAnchor = useRef<ScrollAnchor | null>(null);
+  useEffect(() => {
+    let frame = 0;
+    const onScroll = () => {
+      frame ||= requestAnimationFrame(() => {
+        frame = 0;
+        scrollAnchor.current = readScrollAnchor(gridRef.current);
+      });
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      cancelAnimationFrame(frame);
+    };
+  }, []);
+  useLayoutEffect(() => {
+    const anchor = scrollAnchor.current;
+    const card = anchor && gridRef.current?.querySelector<HTMLElement>(`[data-note-open="${CSS.escape(anchor.id)}"]`);
+    if (anchor && card && window.scrollY > 0) {
+      const moved = card.getBoundingClientRect().top - anchor.top;
+      if (Math.abs(moved) >= 1) window.scrollBy(0, moved);
+    }
+    scrollAnchor.current = readScrollAnchor(gridRef.current);
+  }, [boardItems]);
 
   // Stable callbacks per note (A13). NoteCard is memoised, but every render handed each card new
   // closures, so the memo never held: ticking one checkbox re-rendered all 500 cards of a large

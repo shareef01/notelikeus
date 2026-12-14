@@ -73,6 +73,18 @@ describe('ToastHost', () => {
     expect(toastText()).toBe('');
   });
 
+  it('defers a toast while it would cover a modal and resumes its timer afterwards', () => {
+    show('Signed in successfully');
+    advance(2000);
+    act(() => root.render(createElement(ToastHost, { deferred: true })));
+    expect(toastText()).toBe('');
+    advance(60_000);
+    act(() => root.render(createElement(ToastHost)));
+    expect(toastText()).toContain('Signed in successfully');
+    advance(toastDurationMs({}) - 2000);
+    expect(toastText()).toBe('');
+  });
+
   it('pauses while focus is inside it', () => {
     show('Note archived', 'default', 'Undo', vi.fn());
     const undo = [...container.querySelectorAll('button')].find((b) => b.textContent === 'Undo')!;

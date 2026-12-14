@@ -26,6 +26,14 @@ fn open(dir: &Path) -> (AppWindow, std::rc::Rc<Controller>) {
     (ui, controller)
 }
 
+/// A clean restart runs the same final flush as the production event loop. Merely dropping the
+/// window can leave the prior controller and its async writer alive while the next store opens.
+fn close_for_restart(ui: AppWindow, controller: std::rc::Rc<Controller>) {
+    controller.flush_to_disk_blocking().expect("clean shutdown must persist accepted edits");
+    drop(ui);
+    drop(controller);
+}
+
 fn press(ui: &AppWindow, label: &str) {
     let element = ElementHandle::find_by_accessible_label(ui, label)
         .next()
@@ -79,7 +87,9 @@ fn card_titles(ui: &AppWindow) -> Vec<String> {
     all_cards(ui).into_iter().map(|card| card.title.to_string()).collect()
 }
 
-fn stored_titles(dir: &Path) -> Vec<String> {
+/// What a restart would read. Saves land on a background writer, so wait for the disk first.
+fn stored_titles(controller: &Controller, dir: &Path) -> Vec<String> {
+    controller.flush_to_disk_blocking().unwrap();
     let service = NotesService::open(dir, Box::new(PlaintextKeyProtectorForTests), Box::new(SystemIds), None).unwrap();
     service.list().into_iter().map(|n| n.title).collect()
 }
@@ -135,7 +145,7 @@ fn failed_local_write_keeps_the_note_open_until_it_can_be_saved() {
     assert!(!ui.get_editor_open());
     let service = NotesService::open(&dir, Box::new(PlaintextKeyProtectorForTests), Box::new(SystemIds), None).unwrap();
     assert_eq!(service.list()[0].content, "These words should survive a failed write.");
-    std::fs::remove_dir_all(dir).unwrap();
+    remove_test_dir(dir);
 }
 
 fn appearance_density_sort_and_sidebar_persistence() {
@@ -159,7 +169,7 @@ fn appearance_density_sort_and_sidebar_persistence() {
     press(&ui, "Oldest");
     assert_eq!(ui.get_sort_order(), 2);
 
-    drop(ui);
+    close_for_restart(ui, _c);
     let (ui, _c) = open(&dir);
     assert_eq!(ui.get_theme_mode(), 2);
     assert_eq!(ui.get_theme_accent(), 1);
@@ -167,7 +177,7 @@ fn appearance_density_sort_and_sidebar_persistence() {
     assert!(ui.get_sidebar_collapsed());
     assert_eq!(ui.get_view_density(), 2);
     assert_eq!(ui.get_sort_order(), 2);
-    std::fs::remove_dir_all(dir).unwrap();
+    remove_test_dir(dir);
 }
 
 fn pinned_others_sections_and_sort_orders() {
@@ -207,7 +217,7 @@ fn pinned_others_sections_and_sort_orders() {
         .flat_map(|c| c.cards.iter().map(|card| card.title.to_string()).collect::<Vec<_>>())
         .collect();
     assert_eq!(others_oldest, ["Second", "Third"]);
-    std::fs::remove_dir_all(dir).unwrap();
+    remove_test_dir(dir);
 }
 
 fn markdown_formatting_and_safe_href_validation() {
@@ -247,7 +257,7 @@ fn markdown_formatting_and_safe_href_validation() {
     assert!(card.preview.contains("Docs"));
     assert!(card.preview.contains("hello"));
     assert!(card.preview.contains("world"));
-    std::fs::remove_dir_all(dir).unwrap();
+    remove_test_dir(dir);
 }
 
 fn dual_content_and_checklist_preserved_across_ui_edits() {
@@ -286,13 +296,13 @@ fn dual_content_and_checklist_preserved_across_ui_edits() {
     let first_pos = ui.get_editor_rows().row_data(0).unwrap().position;
     ui.invoke_item_toggled(first_pos);
     press(&ui, "Back to notes");
-    drop(ui);
+    close_for_restart(ui, _c);
 
     let service = NotesService::open(&dir, Box::new(PlaintextKeyProtectorForTests), Box::new(SystemIds), None).unwrap();
     let note = service.list().into_iter().find(|n| n.title == "Updated dual title").unwrap();
     assert_eq!(note.content, "preserved underlying prose");
     assert!(note.checklist[0].is_checked);
-    std::fs::remove_dir_all(dir).unwrap();
+    remove_test_dir(dir);
 }
 
 fn diagnostics_dialog_and_non_leak_check() {
@@ -312,7 +322,7 @@ fn diagnostics_dialog_and_non_leak_check() {
     assert!(!report.contains("my private secret note"));
     ui.invoke_diagnostics_copied();
     assert_eq!(ui.get_toast_text(), "Diagnostics copied to clipboard");
-    std::fs::remove_dir_all(dir).unwrap();
+    remove_test_dir(dir);
 }
 
 fn send_escape(ui: &AppWindow) {
@@ -352,7 +362,7 @@ fn cloud_wipe_banner_and_modal_shortcut_gating() {
     ui.invoke_focus_main();
     send_ctrl_n(&ui);
     assert!(ui.get_editor_open(), "Ctrl+N works when no modal is open");
-    std::fs::remove_dir_all(dir).unwrap();
+    remove_test_dir(dir);
 }
 
 /// SDI-01: a sync that changes (or deletes) the open note while the user is typing must not let the
@@ -468,7 +478,7 @@ fn reviewing_a_conflicted_copy() {
     assert_eq!(ui.get_count_trash(), 1, "the other version can still be restored");
     press(&ui, "Groceries");
     assert_eq!(ui.get_editor_body(), "milk\nbread");
-    std::fs::remove_dir_all(dir).unwrap();
+    remove_test_dir(dir);
 }
 
 fn search(ui: &AppWindow, text: &str) {
@@ -560,13 +570,13 @@ fn search_views_and_saved_filters() {
     assert_eq!(ui.get_note_count(), 2);
 
     // A saved filter comes back from the sidebar after a restart, and can be deleted there.
-    drop(ui);
+    close_for_restart(ui, _controller);
     let (ui, _controller) = open(&dir);
     press(&ui, "Lists");
     assert_eq!(card_titles(&ui), ["Packing"]);
     press(&ui, "Delete saved filter Lists");
     assert_eq!(ui.get_saved_filters().row_count(), 0);
-    std::fs::remove_dir_all(dir).unwrap();
+    remove_test_dir(dir);
 }
 
 fn creating_editing_and_reopening() {
@@ -581,7 +591,7 @@ fn creating_editing_and_reopening() {
     press(&ui, "Back to notes");
     assert!(!ui.get_editor_open());
     assert_eq!(card_titles(&ui), ["Groceries"], "closing the editor saves the draft");
-    assert_eq!(stored_titles(&dir), ["Groceries"], "and it is on disk");
+    assert_eq!(stored_titles(&_controller, &dir), ["Groceries"], "and it is on disk");
 
     // Open it from its card, change it, and the change is saved too.
     press(&ui, "Groceries");
@@ -592,12 +602,12 @@ fn creating_editing_and_reopening() {
     press(&ui, "Back to notes");
 
     // A restart shows the same notes.
-    drop(ui);
+    close_for_restart(ui, _controller);
     let (ui, _controller) = open(&dir);
     assert_eq!(card_titles(&ui), ["Groceries"]);
     press(&ui, "Groceries");
     assert_eq!(ui.get_editor_body(), "Oat milk, eggs, sourdough");
-    std::fs::remove_dir_all(dir).unwrap();
+    remove_test_dir(dir);
 }
 
 fn a_draft_left_empty_is_not_a_note() {
@@ -607,8 +617,8 @@ fn a_draft_left_empty_is_not_a_note() {
     type_note(&ui, "", "");
     press(&ui, "Back to notes");
     assert_eq!(ui.get_note_count(), 0);
-    assert!(stored_titles(&dir).is_empty());
-    std::fs::remove_dir_all(dir).unwrap();
+    assert!(stored_titles(&_controller, &dir).is_empty());
+    remove_test_dir(dir);
 }
 
 fn pin_search_delete_and_undo() {
@@ -660,10 +670,10 @@ fn pin_search_delete_and_undo() {
     assert!(card_titles(&ui).contains(&"Groceries".to_string()), "Undo restores the note");
     assert_eq!(ui.get_toast_text(), "", "and the toast goes");
     assert_eq!(ui.get_count_trash(), 0);
-    let mut stored = stored_titles(&dir);
+    let mut stored = stored_titles(&_controller, &dir);
     stored.sort();
     assert_eq!(stored, ["Groceries", "Reading list", "Trip"]);
-    std::fs::remove_dir_all(dir).unwrap();
+    remove_test_dir(dir);
 }
 
 fn titles_in(ui: &AppWindow, view: &str) -> Vec<String> {
@@ -725,10 +735,10 @@ fn archive_trash_restore_and_empty() {
     ui.invoke_confirm_accepted();
     assert_eq!(ui.get_count_trash(), 0);
     assert!(card_titles(&ui).is_empty());
-    let mut stored = stored_titles(&dir);
+    let mut stored = stored_titles(&_controller, &dir);
     stored.sort();
     assert_eq!(stored, ["Draft speech", "Old receipts"], "the emptied note is gone from disk");
-    std::fs::remove_dir_all(dir).unwrap();
+    remove_test_dir(dir);
 }
 
 fn first_card(ui: &AppWindow) -> nlk_native::NoteCard {
@@ -785,10 +795,10 @@ fn colours_and_labels() {
     ui.set_labels_open(false);
 
     // A restart keeps the colour.
-    drop(ui);
+    close_for_restart(ui, _controller);
     let (ui, _controller) = open(&dir);
     assert!(first_card(&ui).has_color);
-    std::fs::remove_dir_all(dir).unwrap();
+    remove_test_dir(dir);
 }
 
 fn checklists() {
@@ -839,7 +849,7 @@ fn checklists() {
     assert_eq!(rows(&ui), [(String::new(), false)]);
     press(&ui, "Back to notes");
     assert_eq!(ui.get_note_count(), 2);
-    std::fs::remove_dir_all(dir).unwrap();
+    remove_test_dir(dir);
 }
 
 /// While a sync holds the notes, typing in a checklist row must count as an edit at once: if it waits
@@ -951,7 +961,7 @@ fn pictures_on_notes() {
     press(&ui, "Back to notes");
 
     // A restart keeps the picture; a trashed note's pictures can be looked at, not changed.
-    drop(ui);
+    close_for_restart(ui, controller);
     let (ui, _controller) = open(&dir);
     press(&ui, "Garden plan");
     assert_eq!(ui.get_editor_pictures().row_count(), 1);
@@ -962,7 +972,7 @@ fn pictures_on_notes() {
     press(&ui, "Picture 1 of 1");
     assert!(ui.get_viewer_open() && ui.get_viewer_read_only());
     assert!(!has(&ui, "Remove image"));
-    std::fs::remove_dir_all(dir).unwrap();
+    remove_test_dir(dir);
 }
 
 fn pictures_between_paragraphs() {
@@ -994,7 +1004,7 @@ fn pictures_between_paragraphs() {
     press(&ui, "Read note");
     assert!(y("First 🧭 updated") < y("Picture 1 of 2") && y("Picture 1 of 2") < y("Second"));
     press(&ui, "Back to notes");
-    drop(ui);
+    close_for_restart(ui, controller);
 
     let (ui, _controller) = open(&dir);
     press(&ui, "Trip pictures");
@@ -1002,7 +1012,7 @@ fn pictures_between_paragraphs() {
     press(&ui, "Move to attachment strip");
     assert_eq!(ui.get_editor_unplaced_pictures().row_count(), 2);
     assert_eq!(ui.get_editor_body(), revised.as_str());
-    std::fs::remove_dir_all(dir).unwrap();
+    remove_test_dir(dir);
 }
 
 /// Under a Windows contrast theme every role takes the user's system colour and note colours stop
@@ -1045,7 +1055,19 @@ fn a_windows_contrast_theme_replaces_the_palette() {
     assert!(!theme.get_high_contrast());
     assert_eq!(theme.get_background(), light_background);
     assert!(theme.get_note_tint());
-    std::fs::remove_dir_all(dir).unwrap();
+    remove_test_dir(dir);
+}
+
+/// Removes a test folder while a notes service's writer thread may still be finishing a save into it.
+fn remove_test_dir(dir: impl AsRef<std::path::Path>) {
+    for _ in 0..200 {
+        match std::fs::remove_dir_all(dir.as_ref()) {
+            Ok(()) => return,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return,
+            Err(_) => std::thread::sleep(std::time::Duration::from_millis(5)),
+        }
+    }
+    panic!("could not remove {}", dir.as_ref().display());
 }
 
 /// PERF-01: a large library builds a page of cards, not one card per note, and grows as it is asked to.

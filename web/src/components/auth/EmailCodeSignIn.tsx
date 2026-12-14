@@ -3,7 +3,7 @@ import { ensureSupabaseAuthStarted } from '@/hooks/useAuth';
 import { formatAuthError } from '@/lib/auth/authErrors';
 import { turnstileSiteKey } from '@/lib/auth/turnstile';
 import { ERROR_ALERT } from '@/lib/ui/alertStyles';
-import { CHROME_FOCUS } from '@/lib/ui/focusStyles';
+import { CHROME_FOCUS, FIELD_BORDER, INPUT_FOCUS } from '@/lib/ui/focusStyles';
 import { useEffect, useId, useRef, useState } from 'react';
 
 /** Matches `auth.email.otp_length` in supabase/config.toml. */
@@ -20,9 +20,11 @@ export const CAPTCHA_REJECTED_MESSAGE =
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-const INPUT_CLASS =
-  'w-full rounded-note border border-brand-outline/50 bg-true-surface px-3 py-2.5 text-sm text-brand-primary outline-none focus:border-brand-primary disabled:opacity-60';
+// FIELD_BORDER: the boundary is what shows this is a field, so it must reach 3:1 (WCAG 1.4.11).
+const INPUT_CLASS = `w-full rounded-note ${FIELD_BORDER} bg-true-surface px-3 py-2.5 text-sm text-brand-primary disabled:opacity-60 ${INPUT_FOCUS}`;
 const PRIMARY_BUTTON_CLASS = `w-full rounded-note bg-brand-primary px-4 py-3 text-sm font-semibold text-true-surface transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 ${CHROME_FOCUS}`;
+/** Outline style for "Send code" when signing in is the secondary path (first-launch gate). */
+const SECONDARY_BUTTON_CLASS = `w-full rounded-note border border-brand-muted/50 px-4 py-3 text-sm font-semibold text-brand-primary transition-colors hover:bg-brand-primary/5 disabled:cursor-not-allowed disabled:opacity-50 ${CHROME_FOCUS}`;
 const LINK_BUTTON_CLASS = `rounded font-semibold text-brand-primary underline-offset-2 hover:underline disabled:cursor-not-allowed disabled:text-brand-muted disabled:no-underline ${CHROME_FOCUS}`;
 
 interface EmailCodeSignInProps {
@@ -30,6 +32,12 @@ interface EmailCodeSignInProps {
   submitLabel: string;
   /** Lets the parent disable its other actions while a request is in flight. */
   onBusyChange?: (busy: boolean) => void;
+  /**
+   * Style of the "Send code" button. `secondary` when another action on the screen is the primary
+   * one (the first-launch gate, where writing without an account comes first). The code step's
+   * button is always primary: once a code is on its way, verifying it is the task.
+   */
+  sendVariant?: 'primary' | 'secondary';
 }
 
 type Step = 'email' | 'code';
@@ -38,7 +46,11 @@ type Step = 'email' | 'code';
  * Passwordless sign-in: the user enters their email, Supabase emails a six-digit code, and the
  * user types it back here. The auth listener picks up the new session and closes the auth screen.
  */
-export function EmailCodeSignIn({ submitLabel, onBusyChange }: EmailCodeSignInProps) {
+export function EmailCodeSignIn({
+  submitLabel,
+  onBusyChange,
+  sendVariant = 'primary',
+}: EmailCodeSignInProps) {
   const [step, setStep] = useState<Step>('email');
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
@@ -210,7 +222,11 @@ export function EmailCodeSignIn({ submitLabel, onBusyChange }: EmailCodeSignInPr
             className={INPUT_CLASS}
           />
           {messages}
-          <button type="submit" disabled={busy !== null} className={PRIMARY_BUTTON_CLASS}>
+          <button
+            type="submit"
+            disabled={busy !== null}
+            className={sendVariant === 'secondary' ? SECONDARY_BUTTON_CLASS : PRIMARY_BUTTON_CLASS}
+          >
             {busy === 'send' ? 'Sending code…' : 'Send code'}
           </button>
           <p className="text-center text-xs leading-relaxed text-brand-muted">
