@@ -13,7 +13,8 @@ import type { Note } from '@/types/note';
  * - `adopt-stamp`: the stored note is newer only in its server stamp — this device's own write
  *   echoing back, or identical words — so the draft is still a straight edit of it.
  * - `fork`: another device or tab changed the words since the draft was loaded. The draft is saved as a
- *   conflicted copy and the note keeps the other device's version.
+ *   conflicted copy and the note keeps the other device's version. A draft whose words were not
+ *   touched is not forked for another tab's save: the write merges it (see resolveWrite).
  */
 export type EditorSaveDecision = 'save' | 'adopt-stamp' | 'fork';
 
@@ -33,6 +34,7 @@ export function decideEditorSave(args: {
   // Another tab of this browser saved the note: no server stamp moved, but the words did.
   if (
     lastSaved &&
+    !sameWords(draft, lastSaved) &&
     stored.timestamp > lastSaved.timestamp &&
     !sameWords(stored, lastSaved) &&
     !sameWords(stored, draft)

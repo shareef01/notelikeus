@@ -1,4 +1,4 @@
-import { storedCopy } from '@/lib/notes/rebaseOnStored';
+import { sameWords, storedCopy } from '@/lib/notes/rebaseOnStored';
 import {
   buildNoteFromEditor,
   createBlankEditorState,
@@ -285,6 +285,18 @@ export function useNoteEditor(noteId: string | 'new' | null) {
         };
         note = saved.note;
         forked = true;
+      } else if (saved?.note && !sameWords(saved.note, note) && draftRevision.current === savingRevision) {
+        // Only a pin, colour or label changed here, and the write kept another tab's newer words.
+        // Show them, or the next keystroke would be typed onto the old ones.
+        const merged = editorStateFromNote(saved.note);
+        working = { ...working, title: merged.title, content: merged.content, checklist: merged.checklist };
+        note = saved.note;
+        conversion.current = null;
+        lastContentEditRef.current = {
+          text: merged.content,
+          selectionStart: merged.content.length,
+          selectionEnd: merged.content.length,
+        };
       }
       lastSavedRef.current = note;
       // Only once the copy is saved: until then the draft's own staged images are the ones to keep.

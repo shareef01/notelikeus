@@ -10,6 +10,13 @@ function card(page: Page, title: string) {
   return page.getByRole('heading', { name: title, exact: true, level: 2 }).first();
 }
 
+async function openCard(page: Page, title: string) {
+  // A pinned card's button is named "<title>, Pinned".
+  await page.getByRole('button', { name: new RegExp(`^${title}(, Pinned)?$`) }).first().click();
+}
+
+const pinToggle = (page: Page) => page.getByRole('button', { name: 'Pin', exact: true }).first();
+
 for (const delivery of ['delivered', 'lost'] as const) {
 test(`a tab never writes an older copy over words saved in another tab (announcement ${delivery})`, async ({ page, context }) => {
   await page.goto('/');
@@ -33,12 +40,19 @@ test(`a tab never writes an older copy over words saved in another tab (announce
 
   const shownElsewhere = delivery === 'lost' ? 'first words' : 'newer words';
   await expect(card(other, shownElsewhere)).toBeVisible();
-  await card(other, shownElsewhere).hover({ force: true });
-  await other.getByRole('button', { name: 'Pin note', exact: true }).first().click();
-  await expect(other.getByRole('button', { name: 'Unpin note', exact: true }).first()).toBeAttached();
+  // Pinned from the editor: the card's quick actions need a pointer that hovers.
+  await openCard(other, shownElsewhere);
+  await pinToggle(other).click();
+  await expect(pinToggle(other)).toHaveAttribute('title', 'Unpin note');
+  // Only the pin was changed, so the editor takes the newer words instead of copying the old ones.
+  await expect(other.getByRole('textbox', { name: 'Note title' }).first()).toHaveValue('newer words');
+  await leaveEditor(other);
+  await expect(other.getByText('(conflicted copy)')).toHaveCount(0);
+  // The stale tab saved: it now shows what is on disk, not what it had.
+  await expect(card(other, 'newer words')).toBeVisible();
 
   await page.reload();
-  await expect(card(page, 'newer words')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Unpin note', exact: true }).first()).toBeAttached();
+  await openCard(page, 'newer words');
+  await expect(pinToggle(page)).toHaveAttribute('title', 'Unpin note');
 });
 }
