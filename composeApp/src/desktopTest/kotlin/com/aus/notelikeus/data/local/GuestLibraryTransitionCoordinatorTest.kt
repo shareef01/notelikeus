@@ -107,59 +107,72 @@ class GuestLibraryTransitionCoordinatorTest {
         for (returning in listOf(false, true)) for (cut in Cut.entries) withDirectory { dir ->
             val path = dir.resolve("library.db").absolutePath
             val backing = InMemoryDatasetEpochStore(DatasetPending(epoch = guest.epoch))
-            val from = if (returning) account else guest
-            val to = if (returning) guestAgain else account
-            withDatabase(path) { db ->
-                val room = GuestLibraryStore(db)
-                val initial = GuestLibraryTransitionCoordinator(room, DatasetEpochAuthority(backing) { account.epoch })
-                initial.claimEmpty(guest.owner)
-                db.noteDao.insertNote(note)
-                if (returning) initial.transition(guest, account.owner)
+            interruptTransitionAt(path, backing, returning, cut)
+            recoverAfterCut(path, backing, returning, cut)
+        }
+    }
 
-                assertTrue(DatasetEpochAuthority(backing).enqueueIfCurrent(from.epoch, PendingSyncKind.DELETE, note.id, null))
-                val epochs = DatasetEpochAuthority(epochFault(backing, cut)) { to.epoch }
-                val coordinator = GuestLibraryTransitionCoordinator(room, epochs)
-                when (cut) {
-                    Cut.BeforeRowsSwitched -> installTrigger(db, "NEW.nextEpoch IS NOT NULL")
-                    Cut.BeforeRoomReady -> installTrigger(db, "NEW.nextEpoch IS NULL")
-                    else -> Unit
-                }
-                val failure = runCatching { coordinator.transition(from, to.owner) }.exceptionOrNull()
-                assertTrue(failure?.message.orEmpty().contains("injected"), "$returning $cut: $failure")
-                assertEquals(when (cut) {
-                    Cut.BeforeQuarantine, Cut.AfterQuarantine, Cut.BeforeRowsSwitched -> from
-                    Cut.BeforeRoomReady -> LiveLibraryState.RowsSwitched(from, to)
-                    Cut.BeforeEpochReady, Cut.AfterEpochReady -> to
-                }, room.state(), "$returning $cut")
-                val swapped = cut >= Cut.BeforeRoomReady
-                val guestRowsLive = if (swapped) returning else !returning
-                assertEquals(if (guestRowsLive) note else null, db.noteDao.getNoteEntityById(note.id), "$returning $cut")
-                assertEquals(guestRowsLive, db.guestLibraryDao.isParkedLibraryEmpty(), "$returning $cut")
-                if (cut != Cut.BeforeQuarantine) {
-                    assertNull(epochs.currentEpochOrNull(), "$returning $cut: authority was published after a failure")
-                }
+    private fun endpoints(returning: Boolean): Pair<LiveLibraryState.Ready, LiveLibraryState.Ready> =
+        if (returning) account to guestAgain else guest to account
+
+    /** Starts a transition (guest to account, or back) and fails it at [cut]; checks what is durable. */
+    private suspend fun interruptTransitionAt(path: String, backing: InMemoryDatasetEpochStore, returning: Boolean, cut: Cut) {
+        val (from, to) = endpoints(returning)
+        withDatabase(path) { db ->
+            val room = GuestLibraryStore(db)
+            val initial = GuestLibraryTransitionCoordinator(room, DatasetEpochAuthority(backing) { account.epoch })
+            initial.claimEmpty(guest.owner)
+            db.noteDao.insertNote(note)
+            if (returning) initial.transition(guest, account.owner)
+
+            assertTrue(DatasetEpochAuthority(backing).enqueueIfCurrent(from.epoch, PendingSyncKind.DELETE, note.id, null))
+            val epochs = DatasetEpochAuthority(epochFault(backing, cut)) { to.epoch }
+            val coordinator = GuestLibraryTransitionCoordinator(room, epochs)
+            when (cut) {
+                Cut.BeforeRowsSwitched -> installTrigger(db, "NEW.nextEpoch IS NOT NULL")
+                Cut.BeforeRoomReady -> installTrigger(db, "NEW.nextEpoch IS NULL")
+                else -> Unit
             }
-            withDatabase(path) { db ->
-                // Leave a tripwire behind: recovery after RowsSwitched must not write that marker again.
-                removeTrigger(db)
-                if (cut >= Cut.BeforeRoomReady) installTrigger(db, "NEW.nextEpoch IS NOT NULL")
-                val epochs = DatasetEpochAuthority(backing) {
-                    check(cut == Cut.BeforeQuarantine) { "Recovery minted a different epoch" }
-                    to.epoch
-                }
-                val room = GuestLibraryStore(db)
-                val coordinator = GuestLibraryTransitionCoordinator(room, epochs)
-                if (cut == Cut.BeforeQuarantine) {
-                    assertEquals(from, coordinator.recover()) // No durable intent to replay.
-                    assertEquals(to, coordinator.transition(from, to.owner))
-                } else {
-                    assertEquals(to, coordinator.recover())
-                }
+            val failure = runCatching { coordinator.transition(from, to.owner) }.exceptionOrNull()
+            assertTrue(failure?.message.orEmpty().contains("injected"), "$returning $cut: $failure")
+            assertEquals(when (cut) {
+                Cut.BeforeQuarantine, Cut.AfterQuarantine, Cut.BeforeRowsSwitched -> from
+                Cut.BeforeRoomReady -> LiveLibraryState.RowsSwitched(from, to)
+                Cut.BeforeEpochReady, Cut.AfterEpochReady -> to
+            }, room.state(), "$returning $cut")
+            val swapped = cut >= Cut.BeforeRoomReady
+            val guestRowsLive = if (swapped) returning else !returning
+            assertEquals(if (guestRowsLive) note else null, db.noteDao.getNoteEntityById(note.id), "$returning $cut")
+            assertEquals(guestRowsLive, db.guestLibraryDao.isParkedLibraryEmpty(), "$returning $cut")
+            if (cut != Cut.BeforeQuarantine) {
+                assertNull(epochs.currentEpochOrNull(), "$returning $cut: authority was published after a failure")
+            }
+        }
+    }
+
+    /** Reopens after [cut] and recovers: the transition completes once, without repeating the row move. */
+    private suspend fun recoverAfterCut(path: String, backing: InMemoryDatasetEpochStore, returning: Boolean, cut: Cut) {
+        val (from, to) = endpoints(returning)
+        withDatabase(path) { db ->
+            // Leave a tripwire behind: recovery after RowsSwitched must not write that marker again.
+            removeTrigger(db)
+            if (cut >= Cut.BeforeRoomReady) installTrigger(db, "NEW.nextEpoch IS NOT NULL")
+            val epochs = DatasetEpochAuthority(backing) {
+                check(cut == Cut.BeforeQuarantine) { "Recovery minted a different epoch" }
+                to.epoch
+            }
+            val room = GuestLibraryStore(db)
+            val coordinator = GuestLibraryTransitionCoordinator(room, epochs)
+            if (cut == Cut.BeforeQuarantine) {
+                assertEquals(from, coordinator.recover()) // No durable intent to replay.
+                assertEquals(to, coordinator.transition(from, to.owner))
+            } else {
                 assertEquals(to, coordinator.recover())
-                assertEquals(DatasetPending(epoch = to.epoch), backing.durable)
-                assertEquals(if (returning) note else null, db.noteDao.getNoteEntityById(note.id))
-                assertEquals(returning, db.guestLibraryDao.isParkedLibraryEmpty())
             }
+            assertEquals(to, coordinator.recover())
+            assertEquals(DatasetPending(epoch = to.epoch), backing.durable)
+            assertEquals(if (returning) note else null, db.noteDao.getNoteEntityById(note.id))
+            assertEquals(returning, db.guestLibraryDao.isParkedLibraryEmpty())
         }
     }
 

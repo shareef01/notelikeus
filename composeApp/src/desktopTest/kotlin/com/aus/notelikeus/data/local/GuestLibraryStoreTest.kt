@@ -245,6 +245,8 @@ class GuestLibraryStoreTest {
     private val unlinkedLabel = LabelEntity(id = 9, name = "Unlinked")
     private val checklistItem = ChecklistItemEntity(id = 28, noteId = guestNote.id, text = "Exact", isChecked = true, position = 4)
 
+    // Room's addMigrations is vararg-only; the production builders spread the same array.
+    @Suppress("SpreadOperator")
     private fun open(path: String, driver: SQLiteDriver) = Room.databaseBuilder<NotelikeusDatabase>(name = path)
         .setDriver(driver)
         .addMigrations(*DatabaseMigrations.ALL)

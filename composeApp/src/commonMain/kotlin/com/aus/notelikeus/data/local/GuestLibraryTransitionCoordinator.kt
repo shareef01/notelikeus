@@ -38,7 +38,9 @@ internal class GuestLibraryTransitionCoordinator(
         val owners = LibraryIsolationOwners(from.owner.uidOrNull, to.uidOrNull)
         val pending = epochs.awaitLibraryPending()
         val marked = if (pending.isIsolating) {
-            check(pending.epoch == from.epoch && pending.libraryIsolation == owners) { "Different isolation is pending" }
+            check(pending.epoch == from.epoch && pending.libraryIsolation == owners) {
+                "Different isolation is pending"
+            }
             pending
         } else {
             check(pending.stableEpoch() == from.epoch && room.state() == from) { "Unexpected source library or epoch" }
@@ -96,7 +98,8 @@ internal class GuestLibraryTransitionCoordinator(
 
     private val LiveLibraryOwner.uidOrNull: String? get() = (this as? LiveLibraryOwner.Account)?.uid
 
-    private fun owner(uid: String?): LiveLibraryOwner = uid?.let { LiveLibraryOwner.Account(it) } ?: LiveLibraryOwner.Guest
+    private fun owner(uid: String?): LiveLibraryOwner =
+        uid?.let { LiveLibraryOwner.Account(it) } ?: LiveLibraryOwner.Guest
 
     private companion object {
         // Serialize the entire two-store protocol, including the marker write outside the gate.

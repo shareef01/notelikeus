@@ -228,7 +228,8 @@ object DatabaseMigrations {
             )
             connection.execSQL(
                 "CREATE TABLE IF NOT EXISTS parked_guest_checklist (id INTEGER NOT NULL PRIMARY KEY, " +
-                    "noteId INTEGER NOT NULL, text TEXT NOT NULL, isChecked INTEGER NOT NULL, position INTEGER NOT NULL)",
+                    "noteId INTEGER NOT NULL, text TEXT NOT NULL, isChecked INTEGER NOT NULL, " +
+                    "position INTEGER NOT NULL)",
             )
             connection.execSQL(
                 "CREATE TABLE IF NOT EXISTS parked_guest_label_links (noteId INTEGER NOT NULL, " +

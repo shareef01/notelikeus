@@ -309,7 +309,11 @@ class DatasetEpochAuthority(
     ) {
         mutex.withLock {
             val loaded = state
-            check(uncertainLibraryWrite == null && loaded.authorityOrNull() == expected && loaded.libraryIsolation == owners) {
+            check(
+                uncertainLibraryWrite == null &&
+                    loaded.authorityOrNull() == expected &&
+                    loaded.libraryIsolation == owners,
+            ) {
                 "Unexpected Room library isolation epoch or owner"
             }
             queueGeneration++

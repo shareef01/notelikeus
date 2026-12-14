@@ -50,7 +50,8 @@ class DesktopPendingSyncStore(
             isolationTarget = prefs?.get(KEY_ISOLATION_TARGET)
                 ?.takeIf { it.isNotBlank() }
                 ?.let(::DatasetEpoch),
-            libraryIsolation = prefs?.get(KEY_LIBRARY_ISOLATION)?.let { Json.decodeFromString<LibraryIsolationOwners>(it) },
+            libraryIsolation = prefs?.get(KEY_LIBRARY_ISOLATION)
+                ?.let { Json.decodeFromString<LibraryIsolationOwners>(it) },
         )
     }
 
