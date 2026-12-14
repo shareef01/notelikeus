@@ -1,6 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import worker, { handleAttachmentRequest, parseAttachmentAuthz, type WorkerEnv } from './index';
+import * as entryModule from './index';
 import { MAX_ATTACHMENT_BYTES } from './limits';
+
+// wrangler's `main` is this module. workerd starts only if every named export is a function or a
+// handler object: a plain constant (a header name, say) stops the Worker from starting at all.
+describe('entry module', () => {
+  it('exports only functions besides the default handler', () => {
+    const offending = Object.entries(entryModule)
+      .filter(([name, value]) => name !== 'default' && typeof value !== 'function')
+      .map(([name]) => name);
+    expect(offending).toEqual([]);
+  });
+});
 
 const USER_A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const USER_B = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';

@@ -32,8 +32,12 @@ import { rateLimitByClient, rateLimitByUser } from './rateLimit';
 export type { WorkerEnv };
 
 const SUPPORTED_METHODS = new Set(['GET', 'PUT', 'DELETE']);
-/** SHA-256 of an attachment's bytes, lowercase hex: optional on upload, set on download when known. */
-export const CONTENT_HASH_HEADER = 'X-Content-SHA256';
+/**
+ * SHA-256 of an attachment's bytes, lowercase hex: optional on upload, set on download when known.
+ * Not exported: workerd treats every named export of the entry module as a handler and refuses to
+ * start on any that is not a function or handler object (see the entry-module test).
+ */
+const CONTENT_HASH_HEADER = 'X-Content-SHA256';
 const ACCOUNT_PATH = '/v1/account';
 
 /**

@@ -1945,7 +1945,8 @@ mod tests {
 
         service.set_archived(&note.id, true).unwrap();
         assert!(!service.has_pending_reminders(5_000), "archived notes do not remind");
-        std::fs::remove_dir_all(dir).unwrap();
+        drop(service);
+        remove_test_dir(dir);
     }
 
     /// A real 1x1 PNG.
@@ -2876,7 +2877,8 @@ mod tests {
         service.update(&note.id, "Trip", "passport\nsunscreen").unwrap();
         assert_eq!(service.note(&note.id).unwrap().content, "passport\nsunscreen");
         assert_eq!(service.state.pending[&note.id].base_revision, Some(2));
-        std::fs::remove_dir_all(dir).unwrap();
+        drop(service);
+        remove_test_dir(dir);
     }
 
     #[test]
@@ -2894,7 +2896,8 @@ mod tests {
         assert_eq!((view.id.as_str(), view.content.as_str(), view.color), (note.id.as_str(), "passport\nsunscreen", 7));
         assert_eq!(service.state.notes.len(), 1, "no copy");
         assert_eq!(service.state.pending[&note.id].base_revision, Some(2));
-        std::fs::remove_dir_all(dir).unwrap();
+        drop(service);
+        remove_test_dir(dir);
     }
 
     #[test]
@@ -2921,7 +2924,8 @@ mod tests {
         drop(service);
         let service = open(&dir);
         assert!(service.note(&copy.id).is_some(), "the copy is on disk");
-        std::fs::remove_dir_all(dir).unwrap();
+        drop(service);
+        remove_test_dir(dir);
     }
 
     #[test]
@@ -2944,7 +2948,8 @@ mod tests {
         let DraftSaved::Forked(copy) = service.save_draft(&note.id, &base, &draft, true).unwrap() else { panic!() };
         assert_eq!(copy.checklist.len(), 3);
         assert_eq!(service.note(&note.id).unwrap().checklist, vec![item("bread", 0)]);
-        std::fs::remove_dir_all(dir).unwrap();
+        drop(service);
+        remove_test_dir(dir);
     }
 
     // ---- SDI-04: a copy made by the editor keeps the note's pictures ----------------------------------
@@ -2982,7 +2987,8 @@ mod tests {
         let service = open(&dir);
         assert_eq!(service.image_source().bytes(&copy.id, &copied.id).unwrap(), TINY_PNG);
         assert_eq!(service.image_source().bytes(&note.id, &image).unwrap(), TINY_PNG);
-        std::fs::remove_dir_all(dir).unwrap();
+        drop(service);
+        remove_test_dir(dir);
     }
 
     #[test]
@@ -3004,7 +3010,8 @@ mod tests {
         assert_eq!(copy.images.len(), 1);
         assert_eq!(copy.images[0].placement, None, "an unplaced picture stays unplaced");
         assert_eq!(service.image_source().bytes(&copy.id, &copy.images[0].id).unwrap(), TINY_PNG);
-        std::fs::remove_dir_all(dir).unwrap();
+        drop(service);
+        remove_test_dir(dir);
     }
 
     // ---- SDI-05: a sync that stops part-way keeps what the cloud already confirmed ------------------
@@ -3097,7 +3104,8 @@ mod tests {
         assert_eq!(reopened.state.revisions.get(&first.id), Some(&7), "the cloud's revision is on disk");
         assert!(!reopened.state.pending.contains_key(&first.id), "the confirmed push is not queued again");
         assert!(reopened.state.pending.contains_key(&second.id), "the refused one still waits");
-        std::fs::remove_dir_all(dir).unwrap();
+        drop(reopened);
+        remove_test_dir(dir);
     }
 
     // ---- Account switching: one account's notes never reach another -------------------------------
@@ -3126,7 +3134,8 @@ mod tests {
         assert!(service.list().is_empty(), "Bob sees none of Alice's notes");
         service.signed_in(bare_session(ALICE)).unwrap();
         assert_eq!(service.list().len(), 1, "and Alice still has hers");
-        std::fs::remove_dir_all(dir).unwrap();
+        drop(service);
+        remove_test_dir(dir);
     }
 
     // ---- SEC-01: signing out ends the session on the server too ------------------------------------
@@ -3211,7 +3220,8 @@ mod tests {
             "the session's own access token ends it on the server"
         );
         assert_eq!(revoked, Some(Ok(())));
-        std::fs::remove_dir_all(dir).unwrap();
+        drop(service);
+        remove_test_dir(dir);
     }
 
     #[test]
@@ -3244,7 +3254,8 @@ mod tests {
             "the expired token is refused, refreshed, and the fresh session is the one ended"
         );
         assert_eq!(revoked, Some(Ok(())));
-        std::fs::remove_dir_all(dir).unwrap();
+        drop(service);
+        remove_test_dir(dir);
     }
 
     #[test]
@@ -3264,7 +3275,8 @@ mod tests {
         assert!(service.list().is_empty(), "the guest notes are showing");
         service.signed_in(bare_session(ALICE)).unwrap();
         assert_eq!(service.list().len(), 1, "the account's notes are still on this device");
-        std::fs::remove_dir_all(dir).unwrap();
+        drop(service);
+        remove_test_dir(dir);
     }
 
     #[test]
@@ -3286,7 +3298,8 @@ mod tests {
         assert!(!service.account().signed_in);
         assert!(service.finish_revoking().is_none(), "nothing left to end on the server");
         assert!(seen.lock().unwrap().iter().all(|s| s.path != LOGOUT));
-        std::fs::remove_dir_all(dir).unwrap();
+        drop(service);
+        remove_test_dir(dir);
     }
 
     // ---- NLK-08: a backup with pictures fetches the ones only the cloud has ------------------------
@@ -3345,7 +3358,8 @@ mod tests {
         let (included, skipped) = service.local_backup_attachments();
         assert_eq!((included.len(), skipped), (1, 0), "after: the backup carries it");
         assert_eq!(included[0].bytes, TINY_PNG);
-        std::fs::remove_dir_all(dir).unwrap();
+        drop(service);
+        remove_test_dir(dir);
     }
 
     #[test]
@@ -3359,7 +3373,8 @@ mod tests {
                 "{case}: only this picture"
             );
             assert_eq!(service.images_missing_locally().len(), 1, "{case}: nothing was kept");
-            std::fs::remove_dir_all(dir).unwrap();
+            drop(service);
+            remove_test_dir(dir);
         }
     }
 
@@ -3375,7 +3390,8 @@ mod tests {
             service.image_source().fetch_for_backup(&note_id, &image),
             Err(BackupFetchError::Unavailable(_))
         ));
-        std::fs::remove_dir_all(dir).unwrap();
+        drop(service);
+        remove_test_dir(dir);
     }
 
     #[test]
@@ -3385,6 +3401,7 @@ mod tests {
         let note = service.create("Local", "only").unwrap();
         service.add_image(&note.id, TINY_PNG).unwrap();
         assert!(service.images_missing_locally().is_empty());
-        std::fs::remove_dir_all(dir).unwrap();
+        drop(service);
+        remove_test_dir(dir);
     }
 }

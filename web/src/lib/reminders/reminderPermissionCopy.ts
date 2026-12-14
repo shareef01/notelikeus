@@ -10,7 +10,7 @@ export function reminderBlockedMessage(state: NotificationPermissionState): stri
     case 'denied':
       return 'Notifications are blocked for this site, so a reminder can’t ring. Allow notifications in your browser’s site settings, then set the reminder.';
     case 'unsupported':
-      return 'This browser can’t show notifications, so reminders can’t be set here. They work in the Android and Windows apps, and in browsers that support notifications.';
+      return 'This browser can’t show notifications, so reminders can’t be set here. On iPhone or iPad, add Notelikeus to your Home Screen first; reminders also work in the Android and Windows apps.';
     default:
       return null;
   }
