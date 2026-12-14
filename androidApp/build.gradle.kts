@@ -49,6 +49,8 @@ require(signingSupplied.isEmpty() || signingConfigured) {
 android {
     namespace = "com.aus.notelikeus"
     compileSdk = 37
+    // Compose 1.13 needs the 37.1 platform APIs to compile against; targetSdk stays 37.
+    compileSdkMinor = 1
 
     defaultConfig {
         applicationId = "com.aus.notelikeus"
