@@ -37,6 +37,9 @@ const EXIT_FLUSH_WAIT: Duration = Duration::from_secs(15);
 /// How long leaving the editor waits for the disk before letting a slow (not failed) save finish
 /// in the background.
 const LEAVE_EDITOR_WAIT: Duration = Duration::from_millis(400);
+/// A retry must reach disk before dismissing the editor after a known failure. Allow time for
+/// file and directory syncs that take longer than the ordinary background-save grace period.
+const LEAVE_EDITOR_RETRY_WAIT: Duration = Duration::from_secs(2);
 const TOAST_FOR: Duration = Duration::from_secs(6);
 const CARD_LABELS: usize = 3;
 const CARD_ITEMS: usize = 6;
@@ -71,6 +74,8 @@ enum Confirm {
     ImportBackup(PathBuf),
     /// After sign-in: import the guest notes (accept) or keep them separate (secondary).
     GuestNotes,
+    /// A "with pictures" backup that could not include every picture: save it anyway?
+    SaveIncompleteBackup(PathBuf, Vec<u8>),
     DeleteCloudData,
     DeleteLabel(String),
 }
@@ -1510,7 +1515,8 @@ impl Controller {
             return true;
         }
         let mut service = self.svc();
-        if service.save_outstanding(LEAVE_EDITOR_WAIT).is_ok() {
+        let wait = if service.persistence().error.is_some() { LEAVE_EDITOR_RETRY_WAIT } else { LEAVE_EDITOR_WAIT };
+        if service.save_outstanding(wait).is_ok() {
             return true;
         }
         let Some(error) = service.persistence().error else { return true };
@@ -1858,7 +1864,10 @@ impl Controller {
     }
 
     pub fn confirm_cancelled(&self) {
-        self.state.borrow_mut().confirm = None;
+        let cancelled = self.state.borrow_mut().confirm.take();
+        if matches!(cancelled, Some(Confirm::SaveIncompleteBackup(..))) {
+            self.show_toast("Backup not saved", None, None);
+        }
         if let Some(ui) = self.ui() {
             ui.set_confirm_title("".into());
         }
@@ -1967,6 +1976,13 @@ impl Controller {
             Some(Confirm::RemoveImage(note, image)) => self.remove_picture(&note, &image),
             Some(Confirm::ImportBackup(path)) => self.import_backup(&path),
             Some(Confirm::GuestNotes) => self.import_guest_notes(),
+            Some(Confirm::SaveIncompleteBackup(path, bundle)) => self.in_background_unbounded(
+                move || crate::backup::save_incomplete(&bundle, &path),
+                |controller, result| match result {
+                    Ok(()) => controller.show_toast("Incomplete backup saved", None, None),
+                    Err(message) => controller.show_toast(&message, None, None),
+                },
+            ),
             Some(Confirm::DeleteCloudData) => self.delete_cloud_data_confirmed(),
             Some(Confirm::DeleteLabel(name)) => self.label_deleted(&name),
             None => {}
@@ -2032,6 +2048,7 @@ impl Controller {
             ui.set_toast_action("Cancel".into());
         }
         let weak = self.ui.clone();
+        let path_for_consent = path.clone();
         self.in_background_unbounded(
             move || {
                 let progress = move |done: usize, total: usize| {
@@ -2048,7 +2065,22 @@ impl Controller {
             },
             |controller, result| {
                 controller.backup_cancel.replace(None);
-                controller.show_toast(&backup_outcome_message(&result), None, None);
+                match result {
+                    Ok(crate::backup::CompleteExport::Incomplete { report, bundle }) => {
+                        controller.hide_toast();
+                        controller.ask(
+                            "Save an incomplete backup?",
+                            &incomplete_backup_question(&report),
+                            "Save incomplete backup",
+                            Confirm::SaveIncompleteBackup(path_for_consent, bundle),
+                        );
+                        if let Some(ui) = controller.ui() {
+                            ui.set_confirm_danger(false);
+                            ui.set_confirm_cancel_text("Don't save".into());
+                        }
+                    }
+                    other => controller.show_toast(&backup_outcome_message(&other), None, None),
+                }
             },
         );
     }
@@ -2384,25 +2416,31 @@ impl Controller {
 
 /// What the toast says when a "with pictures" backup ends: whether the file is complete, and if not,
 /// how many pictures it lacks and why.
-pub(crate) fn backup_outcome_message(result: &Result<crate::backup::BackupExportReport, String>) -> String {
+pub(crate) fn backup_outcome_message(result: &Result<crate::backup::CompleteExport, String>) -> String {
     let plural = |n: usize| if n == 1 { "" } else { "s" };
     match result {
         Err(message) => message.clone(),
-        Ok(report) if report.is_complete() => {
+        Ok(crate::backup::CompleteExport::Saved(report)) => {
             format!("Complete backup saved with {} picture{}", report.images_included, plural(report.images_included))
         }
-        Ok(report) => {
-            let missing = report.images_skipped + report.images_unavailable;
-            let why = if report.images_unavailable > 0 {
-                "couldn't be downloaded (check you're online and signed in, then try again)"
-            } else {
-                "aren't on this device or in the cloud"
-            };
-            format!(
-                "Backup saved but incomplete: {} picture{} included, {missing} {why}",
-                report.images_included,
-                plural(report.images_included),
-            )
-        }
+        // Not shown as a toast: the user is asked first (`incomplete_backup_question`).
+        Ok(crate::backup::CompleteExport::Incomplete { report, .. }) => incomplete_backup_question(report),
     }
+}
+
+/// The question asked before an incomplete "with pictures" backup is saved.
+pub(crate) fn incomplete_backup_question(report: &crate::backup::BackupExportReport) -> String {
+    let missing = report.images_skipped + report.images_unavailable;
+    let why = if report.images_unavailable > 0 {
+        "could not be downloaded (check you're online and signed in)"
+    } else {
+        "are not on this device or in the cloud"
+    };
+    format!(
+        "{missing} picture{} {why}. The backup would have your notes and {} picture{}, but it would not be \
+         complete. Nothing has been saved yet, and an existing file is left as it is unless you save.",
+        if missing == 1 { "" } else { "s" },
+        report.images_included,
+        if report.images_included == 1 { "" } else { "s" },
+    )
 }

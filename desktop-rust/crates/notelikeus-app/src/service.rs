@@ -601,7 +601,7 @@ impl NotesService {
             return Err(error.to_string());
         }
         self.commit()?;
-        let _ = self.store.blobs().remove(image_id);
+        self.remove_blobs_once_durable(&[image_id.to_string()]);
         Ok(self.view(&self.state.notes[id]))
     }
 
@@ -1085,10 +1085,7 @@ impl NotesService {
             images.extend(self.forget_images_of(id));
         }
         self.commit()?;
-        let blobs = self.store.blobs();
-        for image in images {
-            let _ = blobs.remove(&image);
-        }
+        self.remove_blobs_once_durable(&images);
         Ok(trashed.len())
     }
 
@@ -1305,6 +1302,20 @@ impl NotesService {
         Ok(())
     }
 
+    /// Deletes this device's copies of images only once the state that no longer refers to them is on
+    /// disk. Otherwise a crash could bring back a note pointing at a file that is gone (for an image
+    /// never uploaded, a permanent loss). If the save cannot be confirmed the files stay; the orphan
+    /// sweep after the next sync removes them.
+    fn remove_blobs_once_durable(&mut self, ids: &[String]) {
+        if ids.is_empty() || self.persist_durably().is_err() {
+            return;
+        }
+        let blobs = self.store.blobs();
+        for id in ids {
+            let _ = blobs.remove(id);
+        }
+    }
+
     fn persist(&mut self) -> u64 {
         self.writer.submit(Arc::clone(&self.state))
     }
@@ -1469,10 +1480,7 @@ impl NotesService {
         sync::delete_note(Arc::make_mut(&mut self.state), id, now).map_err(|e| e.to_string())?;
         let images = self.forget_images_of(id);
         self.commit()?;
-        let blobs = self.store.blobs();
-        for image in images {
-            let _ = blobs.remove(&image);
-        }
+        self.remove_blobs_once_durable(&images);
         Ok(removed)
     }
 
@@ -1659,6 +1667,10 @@ impl NotesService {
         if session.needs_refresh(self.ids.now_millis()) {
             session = self.refreshed(&auth)?;
         }
+        // Nothing goes to the server that is not already on this disk. Otherwise a crash after the
+        // upload could leave an older pending edit on disk that is pushed again against a newer
+        // cloud revision and comes back as a conflicted copy.
+        self.persist_durably()?;
         let mut transport = SupabaseTransport::new(&config.url, &config.publishable_key, &session.access_token)
             .map_err(|e| e.to_string())?;
         // Step A: upload pending images ONLY for notes already known on the server (new notes wait
@@ -1686,6 +1698,7 @@ impl NotesService {
             return Err(self.handle_account_deleted_from_sync());
         }
 
+        let mut hydrated_images = false;
         // Step C & D: only when sync succeeded, clone conflict images, upload remaining pending images
         // (for newly created notes or forks), flush confirmed attachment removals, and hydrate.
         if let Ok(report) = &result {
@@ -1707,11 +1720,7 @@ impl NotesService {
                     let _ = self.flush_attachment_removals(&client, &transport);
                 }
             }
-            if self.hydrate_images(&transport).is_ok() {
-                let keep_ids: BTreeSet<String> =
-                    self.state.attachments.values().flatten().map(|a| a.id.clone()).collect();
-                let _ = self.store.blobs().prune_orphans(&keep_ids);
-            }
+            hydrated_images = self.hydrate_images(&transport).is_ok();
         }
 
         let images_waiting = self.state.attachments.values().flatten().filter(|a| a.is_pending()).count();
@@ -1720,6 +1729,12 @@ impl NotesService {
         match result {
             Ok(report) => {
                 saved?;
+                // The old on-disk listing still needs these cached files until the new one is durable.
+                if hydrated_images {
+                    let keep_ids: BTreeSet<String> =
+                        self.state.attachments.values().flatten().map(|a| a.id.clone()).collect();
+                    let _ = self.store.blobs().prune_orphans(&keep_ids);
+                }
                 self.last_synced_at = Some(self.ids.now_millis());
                 self.last_error = None;
                 Ok(SyncSummary {
@@ -3403,5 +3418,116 @@ mod tests {
         assert!(service.images_missing_locally().is_empty());
         drop(service);
         remove_test_dir(dir);
+    }
+
+    /// An image's file is deleted only after the state without it is on disk (Phase 3 review).
+    #[test]
+    fn a_removed_image_keeps_its_file_until_the_removal_is_on_disk() {
+        let dir = root("remove-image-order");
+        let mut service = open(&dir);
+        let note = service.create("Pic", "").unwrap();
+        let image_id = service.add_image(&note.id, TINY_PNG).unwrap().images[0].id.clone();
+        service.flush_to_disk(DURABLE_WAIT).unwrap();
+
+        let state_path = service.store.state_path();
+        std::fs::remove_file(&state_path).unwrap();
+        std::fs::create_dir_all(&state_path).unwrap();
+        service.remove_image(&note.id, &image_id).unwrap();
+        assert!(service.store.blobs().get(&image_id).unwrap().is_some(), "the file outlives an unsaved removal");
+
+        std::fs::remove_dir(&state_path).unwrap();
+        service.save_outstanding(DURABLE_WAIT).unwrap();
+        service.remove_blobs_once_durable(&[image_id.clone()]);
+        assert!(service.store.blobs().get(&image_id).unwrap().is_none());
+        drop(service);
+        remove_test_dir(dir);
+    }
+
+    #[test]
+    fn sync_keeps_cached_images_when_the_new_listing_cannot_be_saved() {
+        use std::io::{BufRead, BufReader, Read, Write};
+        use std::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let dir = root("sync-image-prune-order");
+        let config = SyncConfig {
+            url: format!("http://{}", listener.local_addr().unwrap()),
+            publishable_key: "sb_publishable_test".into(),
+            captcha_page_url: None,
+            attachments_url: None,
+        };
+        let mut service = open_with(&dir, Some(config), Box::new(TestIds(1_000)));
+        service
+            .signed_in(Session {
+                access_token: "test".into(),
+                refresh_token: None,
+                user_id: "sync-test-user".into(),
+                email: None,
+                expires_at_ms: 9_999_999_999_999,
+            })
+            .unwrap();
+        let note = service.create("Pic", "").unwrap();
+        let image_id = service.add_image(&note.id, TINY_PNG).unwrap().images[0].id.clone();
+        let state = Arc::make_mut(&mut service.state);
+        state.pending.clear();
+        state.last_remote_revision = 1;
+        state.attachments.get_mut(&note.id).unwrap()[0].location = Location::Uploaded { object_key: "pic".into() };
+        service.store.blobs().release_pending(&image_id).unwrap();
+        service.persist_durably().unwrap();
+
+        let state_path = service.store.state_path();
+        let blocked_path = state_path.clone();
+        let prior_state = state_path.with_extension("saved");
+        let saved_path = prior_state.clone();
+        let server = std::thread::spawn(move || {
+            for (rpc, reply) in [
+                ("pull_changes", r#"{"changes":[],"has_more":false,"wipe_generation":0}"#),
+                ("list_user_attachments", "[]"),
+            ] {
+                let (mut stream, _) = listener.accept().unwrap();
+                stream.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+                let mut reader = BufReader::new(&mut stream);
+                let mut line = String::new();
+                reader.read_line(&mut line).unwrap();
+                assert!(line.starts_with(&format!("POST /rest/v1/rpc/{rpc} ")), "{line}");
+                let mut content_length = 0;
+                loop {
+                    line.clear();
+                    assert_ne!(reader.read_line(&mut line).unwrap(), 0);
+                    if line == "\r\n" {
+                        break;
+                    }
+                    if let Some((name, value)) = line.split_once(':')
+                        && name.eq_ignore_ascii_case("content-length")
+                    {
+                        content_length = value.trim().parse().unwrap();
+                    }
+                }
+                reader.read_exact(&mut vec![0; content_length]).unwrap();
+                if rpc == "list_user_attachments" {
+                    std::fs::rename(&blocked_path, &saved_path).unwrap();
+                    std::fs::create_dir(&blocked_path).unwrap();
+                }
+                write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{reply}",
+                    reply.len()
+                )
+                .unwrap();
+            }
+        });
+
+        let error = service.sync_now().unwrap_err();
+        assert!(error.starts_with("Could not save:"), "{error}");
+        server.join().unwrap();
+        assert!(service.note(&note.id).unwrap().images.is_empty());
+        let retained = service.store.blobs().get(&image_id).unwrap();
+
+        std::fs::remove_dir(&state_path).unwrap();
+        std::fs::rename(prior_state, state_path).unwrap();
+        service.save_outstanding(DURABLE_WAIT).unwrap();
+        drop(service);
+        remove_test_dir(dir);
+        assert_eq!(retained.as_deref(), Some(TINY_PNG), "failed sync save must not prune a previously referenced blob");
     }
 }
