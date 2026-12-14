@@ -107,13 +107,26 @@ async function enterGuestWithNotes(
  *
  * The callers compare later counts with the one returned, so a chunk must not land afterwards:
  * the page scrolls back until the sentinel is outside its margin, and the count must hold still.
+ * They also compare scroll positions, and the grid records its scroll anchor from a scroll event
+ * in the next animation frame; until then an update scrolls back to the old anchor. WebKit did
+ * exactly that, 2000px, so every scroll here waits for the page to render that frame.
  */
 async function scrollUntilMounted(page: Page, minimum: number): Promise<number> {
   const cards = page.locator('[data-note-open]');
+  const scrollAndRender = (dy: number | 'end') =>
+    page.evaluate(async (delta) => {
+      if (delta === 'end') window.scrollTo(0, document.documentElement.scrollHeight);
+      else window.scrollBy(0, delta);
+      // The scroll event fires on the next frame, and the grid reads its anchor on the one after.
+      for (let frame = 0; frame < 3; frame += 1) {
+        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      }
+    }, dy);
+
   let mounted = await cards.count();
   for (let step = 0; mounted <= minimum && step < 20; step += 1) {
     const before = mounted;
-    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await scrollAndRender('end');
     await expect
       .poll(() => cards.count(), {
         message: `the grid stopped mounting cards at ${before}`,
@@ -123,7 +136,7 @@ async function scrollUntilMounted(page: Page, minimum: number): Promise<number> 
     mounted = await cards.count();
   }
 
-  await page.evaluate(() => window.scrollBy(0, -2000));
+  await scrollAndRender(-2000);
   let previous = -1;
   await expect
     .poll(
