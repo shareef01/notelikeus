@@ -327,6 +327,8 @@ kotlin {
 android {
     namespace = "com.aus.notelikeus.shared"
     compileSdk = 37
+    // Compose 1.13 needs the 37.1 platform APIs to compile against; targetSdk stays 37.
+    compileSdkMinor = 1
     defaultConfig {
         minSdk = 26
         // Instrumented tests run on a device because SQLCipher's native libraries only exist there.
