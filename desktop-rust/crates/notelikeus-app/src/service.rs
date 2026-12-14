@@ -3437,7 +3437,7 @@ mod tests {
 
         std::fs::remove_dir(&state_path).unwrap();
         service.save_outstanding(DURABLE_WAIT).unwrap();
-        service.remove_blobs_once_durable(&[image_id.clone()]);
+        service.remove_blobs_once_durable(std::slice::from_ref(&image_id));
         assert!(service.store.blobs().get(&image_id).unwrap().is_none());
         drop(service);
         remove_test_dir(dir);
