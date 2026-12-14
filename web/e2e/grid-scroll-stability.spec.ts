@@ -147,8 +147,11 @@ test.describe('Scalability & Progressive Grid Validation', () => {
     console.log(`[2,000 List Return to Top] Cards: ${await cards.count()}`);
   });
 
-  test('large mobile List lets a touch drag cross sections without swiping the card', async ({ page }, testInfo) => {
-    test.skip(testInfo.project.name !== 'mobile-chrome', 'Exercises touch on a narrow viewport');
+  test('large mobile List lets a touch drag cross sections without swiping the card', async ({ page, browserName }, testInfo) => {
+    test.skip(
+      !(testInfo.project.name.startsWith('mobile-') && browserName === 'chromium'),
+      'Exercises touch through CDP on a narrow Chromium viewport',
+    );
     await enterGuestWithNotes(page, 2_000);
     await page.getByRole('radio', { name: 'List — one column', exact: true }).click();
     await page.setViewportSize({ width: 390, height: 844 });
@@ -471,10 +474,11 @@ test.describe('Scalability & Progressive Grid Validation', () => {
       `[Thumbnail Init] Cached URLs: ${initialMetrics.cachedUrls}, Active Refs: ${initialMetrics.activeRefs}, DOM Nodes: ${initialMetrics.domNodes}`,
     );
 
-    // Progressively scroll through 500+ cards
+    // Progressively scroll through 500+ cards. The cap is a scroll budget, not a performance
+    // bound: image cards are ~450px tall, so 500 cards in rows of three need ~75,000px.
     let mountedCards = await page.locator('[data-note-open]').count();
     let scrollStep = 0;
-    while (mountedCards < 500 && scrollStep < 35) {
+    while (mountedCards < 500 && scrollStep < 60) {
       scrollStep += 1;
       await page.evaluate(() => window.scrollBy(0, 1800));
       await page.waitForTimeout(100);

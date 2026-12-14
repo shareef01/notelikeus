@@ -5,7 +5,7 @@
 //! has not got yet is fetched from the attachments Worker and kept sealed for next time.
 
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use notelikeus_app::{ImageView, NoteView};
 use notelikeus_core::attachments::{MAX_ATTACHMENT_BYTES, PlacementBody, can_preview};
@@ -36,6 +36,13 @@ impl PicturesState {
         self.thumbnails.borrow_mut().clear();
         self.viewer.borrow_mut().take();
         self.dirty.set(false);
+    }
+
+    /// Drops the decoded pixels of every picture not in `keep` (PERF-02). A thumbnail is up to
+    /// 640x640 RGBA, about 1.2 MiB, and every one ever shown used to stay in memory: 200 picture notes
+    /// held about 240 MiB. Pictures still loading, and ones that failed, hold no pixels and stay.
+    pub(super) fn keep_thumbnails(&self, keep: &HashSet<String>) {
+        self.thumbnails.borrow_mut().retain(|id, pic| !matches!(pic, Pic::Ready(_)) || keep.contains(id));
     }
 
     pub(super) fn clear_transient_failures(&self) {
@@ -83,15 +90,18 @@ impl Controller {
         self.in_background(
             move || source.bytes(&note, &id).and_then(|bytes| images::decode(&bytes, THUMBNAIL_SIDE)),
             move |c, decoded: Result<SharedPixelBuffer<Rgba8Pixel>, String>| {
-                if c.svc().account_generation() != expected_generation {
-                    return;
-                }
-                let pic = match decoded {
-                    Ok(pixels) => Pic::Ready(Image::from_rgba8(pixels)),
-                    Err(problem) => Pic::FailedTransient(problem),
-                };
-                c.pictures.thumbnails.borrow_mut().insert(key, pic);
-                c.pictures_arrived();
+                // Reading the notes while a sync holds them would freeze the window until it ends.
+                c.when_notes_free(move |c| {
+                    if c.svc().account_generation() != expected_generation {
+                        return;
+                    }
+                    let pic = match decoded {
+                        Ok(pixels) => Pic::Ready(Image::from_rgba8(pixels)),
+                        Err(problem) => Pic::FailedTransient(problem),
+                    };
+                    c.pictures.thumbnails.borrow_mut().insert(key, pic);
+                    c.pictures_arrived();
+                });
             },
         );
         // Whatever it is now: a job that ran at once has already finished.
@@ -220,6 +230,12 @@ impl Controller {
     }
 
     /// Adds a picture to the open note (a draft is saved first, so it has somewhere to go).
+    /// How many decoded thumbnails are held in memory, for the tests of PERF-02.
+    #[doc(hidden)]
+    pub fn decoded_thumbnails_for_tests(&self) -> usize {
+        self.pictures.thumbnails.borrow().values().filter(|pic| matches!(pic, Pic::Ready(_))).count()
+    }
+
     pub fn add_image_bytes(&self, bytes: &[u8]) {
         let Some(ui) = self.ui() else { return };
         if self.save_editor(true).is_none() {
@@ -278,21 +294,27 @@ impl Controller {
         self.in_background(
             move || source.bytes(&note_id, &image.id).and_then(|bytes| images::decode(&bytes, VIEWER_SIDE)),
             move |c, decoded: Result<SharedPixelBuffer<Rgba8Pixel>, String>| {
-                if c.svc().account_generation() != expected_generation {
-                    return;
-                }
-                let Some(ui) = c.ui() else { return };
-                // Only if the viewer still shows this picture.
-                let current =
-                    c.pictures.viewer.borrow().as_ref().and_then(|(_, images, i)| images.get(*i).map(|a| a.id.clone()));
-                if !ui.get_viewer_open() || current.as_deref() != Some(shown.as_str()) {
-                    return;
-                }
-                let pic = match decoded {
-                    Ok(pixels) => Pic::Ready(Image::from_rgba8(pixels)),
-                    Err(problem) => Pic::FailedTransient(problem),
-                };
-                ui.set_viewer_picture(picture(&shown, Some(&pic)));
+                c.when_notes_free(move |c| {
+                    if c.svc().account_generation() != expected_generation {
+                        return;
+                    }
+                    let Some(ui) = c.ui() else { return };
+                    // Only if the viewer still shows this picture.
+                    let current = c
+                        .pictures
+                        .viewer
+                        .borrow()
+                        .as_ref()
+                        .and_then(|(_, images, i)| images.get(*i).map(|a| a.id.clone()));
+                    if !ui.get_viewer_open() || current.as_deref() != Some(shown.as_str()) {
+                        return;
+                    }
+                    let pic = match decoded {
+                        Ok(pixels) => Pic::Ready(Image::from_rgba8(pixels)),
+                        Err(problem) => Pic::FailedTransient(problem),
+                    };
+                    ui.set_viewer_picture(picture(&shown, Some(&pic)));
+                });
             },
         );
     }

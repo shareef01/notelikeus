@@ -19,6 +19,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
@@ -47,7 +48,7 @@ fun NoteStaggeredGrid(
     onNoteLongClick: (Note) -> Unit,
     onSwipeToArchive: (Note) -> Unit,
     onSwipeToTrash: (Note) -> Unit,
-    onMoveNote: (Int, Int) -> Unit,
+    onMoveNote: (Int, Int) -> Boolean,
     onReorderComplete: () -> Unit = {},
     onLabelClick: ((Long) -> Unit)? = null,
     onConflictReview: ((Long) -> Unit)? = null,
@@ -146,41 +147,46 @@ fun NoteStaggeredGrid(
                     .scale(dragScale)
                     .shadow(dragElevation, MaterialTheme.shapes.large)
                 if (columns == 1) {
+                    // The gesture is keyed on the note, not its index: each step of the drag moves
+                    // the note to a new index, and a key that changes restarts the gesture, which
+                    // stopped the drag after one step and never committed the order (UX27-19).
+                    val currentIndex by rememberUpdatedState(index)
+                    val lastIndex by rememberUpdatedState(notes.lastIndex)
+                    val moveNote by rememberUpdatedState(onMoveNote)
+                    val reorderComplete by rememberUpdatedState(onReorderComplete)
                     val reorderDragModifier = if (canReorder) {
-                        Modifier.pointerInput(index, notes.size) {
+                        Modifier.pointerInput(note.id ?: note.timestamp) {
                             detectDragGestures(
                                 onDragStart = {
-                                    draggingIndex = index
+                                    draggingIndex = currentIndex
                                     dragOffset = 0f
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 },
                                 onDrag = { _, dragAmount ->
-                                    if (draggingIndex != index) return@detectDragGestures
+                                    if (draggingIndex < 0) return@detectDragGestures
                                     dragOffset += dragAmount.y
-                                    when {
-                                        dragOffset > reorderThresholdPx && draggingIndex < notes.lastIndex -> {
-                                            onMoveNote(draggingIndex, draggingIndex + 1)
-                                            draggingIndex++
-                                            dragOffset = 0f
+                                    // A refused move (pinned and unpinned notes do not trade
+                                    // places) leaves the note where it was, so the index only
+                                    // follows a move that happened; counting a refused one made
+                                    // the next step move the note above instead.
+                                    val step = reorderStep(dragOffset, reorderThresholdPx, draggingIndex, lastIndex)
+                                    if (step != 0) {
+                                        if (moveNote(draggingIndex, draggingIndex + step)) {
+                                            draggingIndex += step
                                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         }
-                                        dragOffset < -reorderThresholdPx && draggingIndex > 0 -> {
-                                            onMoveNote(draggingIndex, draggingIndex - 1)
-                                            draggingIndex--
-                                            dragOffset = 0f
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        }
+                                        dragOffset = 0f
                                     }
                                 },
                                 onDragEnd = {
                                     draggingIndex = -1
                                     dragOffset = 0f
-                                    onReorderComplete()
+                                    reorderComplete()
                                 },
                                 onDragCancel = {
                                     draggingIndex = -1
                                     dragOffset = 0f
-                                    onReorderComplete()
+                                    reorderComplete()
                                 }
                             )
                         }
@@ -188,22 +194,24 @@ fun NoteStaggeredGrid(
                             // announces a control its user has no way to operate. Same calls the
                             // drag makes, one step at a time; onReorderComplete persists.
                             .semantics {
+                                // Only moves that can happen are offered, and each reports whether
+                                // it did, so a screen reader never announces a move that was refused.
                                 customActions = buildList {
-                                    if (index > 0) {
+                                    if (canTakePlace(notes, index, index - 1)) {
                                         add(
                                             CustomAccessibilityAction(moveUpLabel) {
-                                                onMoveNote(index, index - 1)
+                                                val moved = onMoveNote(index, index - 1)
                                                 onReorderComplete()
-                                                true
+                                                moved
                                             }
                                         )
                                     }
-                                    if (index < notes.lastIndex) {
+                                    if (canTakePlace(notes, index, index + 1)) {
                                         add(
                                             CustomAccessibilityAction(moveDownLabel) {
-                                                onMoveNote(index, index + 1)
+                                                val moved = onMoveNote(index, index + 1)
                                                 onReorderComplete()
-                                                true
+                                                moved
                                             }
                                         )
                                     }
@@ -281,6 +289,17 @@ fun NoteStaggeredGrid(
         }
     }
 }
+
+/** The step a reorder drag has travelled far enough for: 1 down, -1 up, 0 none yet. */
+private fun reorderStep(offset: Float, threshold: Float, index: Int, lastIndex: Int): Int = when {
+    offset > threshold && index < lastIndex -> 1
+    offset < -threshold && index > 0 -> -1
+    else -> 0
+}
+
+/** Whether the note at [from] can take [to]'s place: [to] is in the list, on the same side of the pinned split. */
+private fun canTakePlace(notes: List<Note>, from: Int, to: Int): Boolean =
+    to in notes.indices && notes[from].isPinned == notes[to].isPinned
 
 @Composable
 private fun noteListCard(

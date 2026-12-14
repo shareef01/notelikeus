@@ -15,6 +15,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -229,11 +230,7 @@ fun MainTopAppBar(
                                     )
                                 )
                             }
-                            Text(
-                                text = stringResource(Res.string.selected_count, selectedCount),
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                                modifier = Modifier.weight(1f)
-                            )
+                            SelectionCount(selectedCount, Modifier.weight(1f))
                             if (currentFilter == NoteFilter.ACTIVE) {
                                 IconButton(onClick = {
                                     haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
@@ -564,5 +561,29 @@ private fun AccountAvatar(email: String?) {
                 tint = MaterialTheme.colorScheme.primary
             )
         }
+    }
+}
+
+/**
+ * "3 selected", or just "3" when the words do not fit (LP-A06).
+ *
+ * At 320dp the bar holds five icon buttons and leaves about 40dp for the count, so "1 selected"
+ * wrapped to two lines and was clipped to "1 / sele". The number alone fits; a screen reader
+ * still hears the full phrase.
+ */
+@Composable
+internal fun SelectionCount(count: Int, modifier: Modifier = Modifier) {
+    val full = stringResource(Res.string.selected_count, count)
+    BoxWithConstraints(modifier) {
+        // Keyed on the width, so turning the phone back to a wider layout brings the words back.
+        var numberOnly by remember(maxWidth, full) { mutableStateOf(false) }
+        Text(
+            text = if (numberOnly) count.toString() else full,
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+            maxLines = 1,
+            softWrap = false,
+            onTextLayout = { if (it.hasVisualOverflow && !numberOnly) numberOnly = true },
+            modifier = Modifier.semantics { contentDescription = full }
+        )
     }
 }

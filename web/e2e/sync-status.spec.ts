@@ -25,7 +25,7 @@ async function signUp(page: Page): Promise<string> {
 }
 
 function editorStatus(page: Page) {
-  return page.locator('footer [role="status"]').first();
+  return page.getByTestId('editor-save-status').first();
 }
 
 test('the status line and banner follow an edit offline and back', async ({ page, context }) => {

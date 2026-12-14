@@ -28,7 +28,8 @@ performance win waits for that measurement.
 
 The owner's direction since 2026-11-21: a **fully Rust, native** Windows app, separate in logic and data from the
 Kotlin app, built step by step. It's a Slint UI (`crates/nlk-native`, binary `notelikeus.exe`) over the shared app
-logic (`crates/notelikeus-app`). The Tauri app stays as an earlier experiment.
+logic (`crates/notelikeus-app`). The Tauri app (`nlk-tauri`) was an earlier experiment and was removed on 2026-12-05
+(NLK-13).
 
 - **Look:** laid out like the web app: a sidebar, a search bar with a `Ctrl K` hint and a round + button, a masonry
   grid of rounded cards, and the editor as a floating sheet. It uses the web app's icons and the design tokens in
@@ -66,13 +67,9 @@ cargo test -p nlk-native                     # view unit tests and the headless 
 ```
 desktop-rust/
   crates/notelikeus-core/   model, conflict rules, crypto, store, sync engine, Supabase transport (feature "http")
-  crates/notelikeus-app/    the app logic both front ends share: accounts, notes, sign-in, sync (service.rs)
+  crates/notelikeus-app/    the app logic the front ends share: accounts, notes, sign-in, sync (service.rs)
   crates/nlk-native/        notelikeus.exe: the native Slint app (see "Native app")
   crates/nlk-cli/           nlk-rust: guest-mode notes in the encrypted store (new / list / edit / delete / where)
-  crates/nlk-tauri/         notelikeus-rust.exe: Tauri 2 window over the core, guest mode and signed-in sync
-    ui/                     the interface: plain HTML, CSS and JS, no bundler
-    e2e/drive.mjs           drives the real app over WebView2's DevTools protocol (guest mode)
-    e2e/drive-account.mjs   the same, signing in and syncing against a local Supabase stack
 ```
 
 - **Sign-in and sync** (`--features http`, which the app uses):
@@ -121,19 +118,6 @@ desktop-rust/
   keyboard focus accurately on the accessible element itself rather than an inner child scope. Modal dialogs and sheets restore
   focus to the main window key scope on close, gate background shortcuts (`Ctrl+N`, `Ctrl+K`, `Ctrl+F`), and dismiss in strict
   top-down Z-order on `Escape`. Spoken screen-reader announcements were not independently checked.
-
-- **Tauri 2 app** (guest mode): a notes list with search, an editor that autosaves, pin, delete with Undo,
-  keyboard shortcuts (Ctrl+N new, Ctrl+F search, Ctrl+S save now), light and dark themes from
-  `docs/design/tokens.json`, and a one-pane layout below 720 px. Every save goes through the core's encrypted store
-  under `%APPDATA%\NotelikeusRustExperimental` (override: `NLK_RUST_DATA_DIR`).
-  - Saves are queued in order and each one captures its note when requested. Switching notes never sends a pending
-    save to the wrong note, and keystrokes are never dropped while a save is running.
-  - Closing the window waits for the last autosave (`onCloseRequested`).
-  - A store that cannot be opened stops the app with a dialog that says why, never an empty library.
-  - Security: a strict CSP, note text written only as text (never HTML), and capabilities limited to `core:default`
-    plus `core:window:allow-destroy`. No filesystem, shell or HTTP plugins.
-  - Debug builds only: `NLK_RUST_DEVTOOLS_PORT` opens WebView2's DevTools protocol on loopback for the
-    end-to-end driver. Release builds ignore it (checked).
 
 - **Model and wire format**: `CloudNoteRow`, `CloudChange`, `ApplyNoteChangeArgs`, checked against
   `contracts/cloud/*.json`.
@@ -222,7 +206,7 @@ Without local-stack variables, the live integration tests return early; CI runs 
 ## Native backups (2026-11-22)
 
 - **Export JSON backup** writes all local notes, including archived and trashed notes, in the v3 format. **Export backup with pictures** writes a v4 `.nlkbak` ZIP bundle whose manifest embeds the exact v3 JSON bytes.
-- Bundle export includes only picture bytes already on this device. Cloud-only, unreadable, invalid-id, or oversized images are skipped and counted; it never downloads from the Worker.
+- Bundle export first downloads, off the notes worker, any uploaded picture this device has no bytes for (as web and Android do), keeping each only when its type is a picture and its size matches the note's record. Pictures that cannot be fetched (offline, signed out), or are unreadable, invalid-id or oversized, are skipped and the toast says how many.
 - **Import backup** accepts v3 JSON and v4 `.nlkbak`. It asks before importing because every import adds copies. Note and attachment IDs are re-minted, positions are assigned after active notes, labels match case-insensitively, and reminders that have passed are cleared.
 - Bundle imports reject duplicate ZIP entry names, derive media paths from validated attachment IDs, and verify each image's declared size and SHA-256. A missing or invalid picture is skipped while its note is kept.
 - The shared limits are in `contracts/backup/import-limits.json`; JSON exports are capped at 25 MB, bundle files at 256 MB, and each picture at 10 MB.
@@ -240,22 +224,19 @@ Run Cargo commands from this `desktop-rust` workspace root so `.cargo/config.tom
 - Use the active stable MSVC toolchain for Windows work. GNU and MSVC builds share this workspace target; if you intentionally use GNU, set `CARGO_TARGET_DIR` in your user environment to a separate location rather than versioning a machine-specific path.
 - Do not delete release binaries, dependency caches, or development artifacts without explicit authorization.
 
-With the MSVC Build Tools and Windows SDK installed (the Tauri app needs them; WebView2 ships with Windows 11):
+With the MSVC Build Tools and Windows SDK installed:
 
 ```
 cargo test --workspace --all-features
-cargo run -p nlk-tauri                      # the app, guest mode
-cargo build -p nlk-tauri && node crates/nlk-tauri/e2e/drive.mjs [screenshot-dir]
+cargo run -p nlk-native                     # the app
 ```
 
 Against a local Supabase stack (`npx supabase start` from the repository root; Docker must be running):
 
 ```
 # from `npx supabase status -o env`: API_URL, and ANON_KEY or PUBLISHABLE_KEY
-NLK_SUPABASE_URL=http://127.0.0.1:54326 NLK_SUPABASE_KEY=<key> cargo run -p nlk-tauri
 NLK_TEST_SUPABASE_URL=http://127.0.0.1:54326 NLK_TEST_SUPABASE_KEY=<key> NLK_TEST_MAILPIT_URL=http://127.0.0.1:54324 \
   cargo test --workspace --all-features -- --test-threads=1
-NLK_TEST_SUPABASE_URL=... NLK_TEST_SUPABASE_KEY=... NLK_TEST_MAILPIT_URL=... node crates/nlk-tauri/e2e/drive-account.mjs
 ```
 
 For the native image round trip, run the attachments Worker locally with `SUPABASE_URL` and `SUPABASE_ANON_KEY`
@@ -265,20 +246,11 @@ from the local stack in `workers/attachments/.dev.vars`. Set `NLK_TEST_SUPABASE_
 `cargo test -p notelikeus-app --lib signed_in_images_upload_between_installs_and_delete_through_local_worker`.
 This live test refuses non-local Supabase and Worker URLs.
 
-To include the security check, serve the web app's challenge page with Turnstile's test key and point the driver at
-it:
-
-```
-cd web && VITE_TURNSTILE_SITE_KEY=1x00000000000000000000AA npx vite build --mode e2e --outDir <dir> --emptyOutDir
-npx vite preview --outDir <dir> --port 4174 --strictPort --host 127.0.0.1
-NLK_TEST_CAPTCHA_PAGE_URL=http://127.0.0.1:4174/captcha.html NLK_TEST_SUPABASE_URL=... node crates/nlk-tauri/e2e/drive-account.mjs
-```
-
-The local stack sends at most two emails an hour. The emailed-code test and the account driver use one each, and
-say so instead of failing when the limit is used up.
+The local stack sends at most two emails an hour. The emailed-code test uses one, and says so instead of failing
+when the limit is used up.
 
 The core and CLI are pure Rust, so they build without a C compiler. On a machine without the Build Tools, use the
-self-contained GNU toolchain (the Tauri crate will not build there):
+self-contained GNU toolchain for those two crates:
 
 ```
 rustup toolchain install stable-x86_64-pc-windows-gnu --profile minimal
@@ -286,5 +258,8 @@ cargo +stable-x86_64-pc-windows-gnu test -p notelikeus-core -p nlk-cli --all-fea
 ```
 
 CI (`.github/workflows/desktop-rust.yml`, not a required check) uses the default MSVC toolchain on `windows-latest`.
+It also checks that the workspace version equals `notelikeus.versionName` in `gradle.properties`. Dispatched with a
+`release_tag`, its `release` job builds `package.ps1` from that tag and attaches the zip to the existing release
+(`docs/DEPLOYMENT_RUNBOOK.md` §8.1).
 `Cargo.lock` pins `windows-sys` 0.59, `schannel` 0.1.27 and `native-tls` 0.2.14. Newer versions link through
 `raw-dylib`, which needs `dlltool` on the GNU toolchain.

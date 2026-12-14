@@ -1,5 +1,6 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { reloadWhenServiceWorkerControls } from './helpers/reload';
+import { phoneContext } from './helpers/phoneContext';
 
 /**
  * Journey J — reminders: set, change, clear, custom time, reopen, reload.
@@ -31,6 +32,10 @@ import { reloadWhenServiceWorkerControls } from './helpers/reload';
  *   asleep. The app tells users as much: "Web reminders are best-effort. They can be delayed or missed if
  *   the browser is fully closed or inactive."
  */
+// These tests chain about 13 s of fixed waits; WebKit stretched them (a 1.2 s wait measured 2.5 to
+// 4.7 s, a click 9.4 s) past 60 s with every assertion passing.
+test.slow(({ browserName }) => browserName === 'webkit', 'WebKit runs the fixed waits slowly');
+
 const GRANT_NOTIFICATIONS = () => {
   // Replaces the API headless Chromium cannot supply, and nothing else.
   Object.defineProperty(Notification, 'permission', { configurable: true, get: () => 'granted' });
@@ -47,6 +52,13 @@ async function editorWithNote(context: BrowserContext, stub: boolean): Promise<P
   await page.getByRole('button', { name: 'New note', exact: true }).first().click();
   await page.getByRole('textbox', { name: 'Note title' }).first().fill('REMINDER note');
   await page.waitForTimeout(1_200);
+  // Safari in an ordinary iPhone tab has no Notification API, so no reminder can be set there; the
+  // test below covers what the user is told instead.
+  // Closed first: a skip throws, and the context would outlive the test and slow the ones after it.
+  if (stub && !(await page.evaluate(() => 'Notification' in window))) {
+    await context.close();
+    test.skip(true, 'no Notification API in this browser');
+  }
   return page;
 }
 
@@ -79,7 +91,7 @@ const setReminder = async (page: Page, label: string) => {
 };
 
 const touch = (browser: import('@playwright/test').Browser) =>
-  browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  phoneContext(browser);
 
 const desktop = (browser: import('@playwright/test').Browser) =>
   browser.newContext({ viewport: { width: 1440, height: 900 } });
@@ -140,6 +152,20 @@ test('a custom date and time can be entered, and survives reopening the note', a
   await context.close();
 });
 
+test('a browser without notifications says how to get them, not that they are blocked', async ({ browser }) => {
+  const context = await desktop(browser);
+  await context.addInitScript(() => {
+    delete (window as { Notification?: unknown }).Notification;
+  });
+  const page = await editorWithNote(context, false);
+  await openOptions(page);
+  await page.getByRole('button', { name: 'In 1 hour', exact: true }).first().click();
+  await expect(page.getByText(/add Notelikeus to your Home Screen/)).toBeVisible();
+  await expect(page.getByText(/blocked for this site/)).toHaveCount(0);
+  expect((await reminderState(page)).noReminder).toBe(true);
+  await context.close();
+});
+
 test('a reminder survives a reload the way guest notes do', async ({ browser }) => {
   const context = await touch(browser);
   const page = await editorWithNote(context, true);
@@ -166,7 +192,10 @@ test('a reminder survives a reload the way guest notes do', async ({ browser }) 
   await context.close();
 });
 
-test('unstubbed, the app refuses without permission and says why', async ({ browser }) => {
+test('unstubbed, the app refuses without permission and says why', async ({ browser, browserName }) => {
+  // Headless Firefox holds requestPermission() open for a prompt nobody can answer (measured: still
+  // pending after 5 s); a real user's answer settles it. Chromium and WebKit answer at once.
+  test.skip(browserName === 'firefox', 'headless Firefox never answers the permission prompt');
   // No stub here: this is the real browser state, and the check the stub must not be hiding.
   const context = await touch(browser);
   const page = await editorWithNote(context, false);
@@ -174,7 +203,8 @@ test('unstubbed, the app refuses without permission and says why', async ({ brow
 
   await setReminder(page, 'In 1 hour');
   expect((await reminderState(page)).noReminder, 'nothing is saved without permission').toBe(true);
-  const explained = await page.evaluate(() => /notifications/i.test(document.body.innerText));
+  // Blocked or denied permission, or (Safari in an iPhone tab) no notifications at all.
+  const explained = await page.evaluate(() => /notifications|can’t show reminders/i.test(document.body.innerText));
   expect(explained, 'and the refusal is explained rather than silent').toBe(true);
   await context.close();
 });

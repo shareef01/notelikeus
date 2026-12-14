@@ -44,7 +44,7 @@ export function NotesEmptyState({
 
       {action ? <div className="mt-8">{action}</div> : null}
 
-      {!action && recentSearches.length > 0 && (
+      {recentSearches.length > 0 && (
         <div className="mt-10 flex flex-col items-center animate-in fade-in duration-700 sm:mt-12">
           <p className="text-section-label uppercase text-brand-muted">Recent searches</p>
           <div className="mt-4 flex flex-wrap justify-center gap-2">

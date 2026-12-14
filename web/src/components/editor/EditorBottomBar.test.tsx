@@ -118,10 +118,24 @@ describe('EditorBottomBar', () => {
     settled.cleanup();
   });
 
-  it('announces status changes politely', () => {
-    const { container, cleanup } = render();
-    expect(container.querySelector('[role="status"][aria-live="polite"]')).not.toBeNull();
-    cleanup();
+  // UX27-42: the live region spoke "Saving…" then "Synced" after every pause in typing. It now
+  // speaks only what needs the user, while the label on screen shows every state.
+  it('announces failures and offline politely, and stays quiet for routine saves', () => {
+    const announced = (options: RenderOptions) => {
+      const { container, cleanup } = render(options);
+      const region = container.querySelector('[role="status"][aria-live="polite"]');
+      const text = region?.textContent ?? null;
+      const shown = container.querySelector('[data-testid="editor-save-status"]')?.textContent ?? '';
+      cleanup();
+      return { text, shown };
+    };
+    expect(announced({ isSaving: true })).toEqual({ text: '', shown: expect.stringContaining('Saving…') });
+    expect(announced({ isSignedIn: true }).text).toBe('');
+    expect(announced({ saveFailed: true }).text).toBe('Couldn’t save');
+    expect(announced({ isSignedIn: true, isOnline: false, isPending: true }).text).toBe('Offline — changes saved here');
+    expect(announced({ isSignedIn: true, isPending: true, flushFailed: true }).text).toBe(
+      'Couldn’t sync — saved on this device',
+    );
   });
 
   it('formats reminder date and time when reminder is set', () => {
@@ -188,5 +202,17 @@ describe('EditorBottomBar', () => {
     });
     expect(container.textContent).toContain('Saving…');
     cleanup();
+  });
+
+  it('says which day an older edit was, and only the time for today', () => {
+    const today = render({ timestamp: Date.now() });
+    const timeOnly = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(new Date());
+    expect(today.container.textContent).toContain(`• ${timeOnly}`);
+    today.cleanup();
+
+    const old = render({ timestamp: new Date(2023, 10, 14, 15, 4).getTime() });
+    expect(old.container.textContent).toContain('2023');
+    expect(old.container.textContent).toMatch(/Nov/);
+    old.cleanup();
   });
 });

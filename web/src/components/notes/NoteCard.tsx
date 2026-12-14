@@ -248,20 +248,27 @@ function NoteCardImpl({
   return (
     <article
       data-note-id={note.id}
-      className={`group relative flex h-auto w-full overflow-hidden rounded-note text-left transition-all duration-150 hover:shadow-card-hover ${
+      // Board cards fill their grid row, so a row matches its tallest card while a row of
+      // one-liners stays short. A fixed minimum height turned every one-line note into a 160px box.
+      className={`group relative flex w-full overflow-hidden rounded-note text-left transition-all duration-150 hover:shadow-card-hover ${
         isList
-          ? 'flex-row items-stretch gap-0'
+          ? 'h-auto flex-row items-stretch gap-0'
           : isDense
-            ? 'min-h-32 flex-col p-4'
-            : 'min-h-40 flex-col p-5'
+            ? 'h-full flex-col p-4'
+            : 'h-full flex-col p-5'
       } ${showReorderHandle ? (isList ? 'pl-9' : 'pl-11') : ''} ${
         isSelected
           ? 'ring-2 ring-brand-primary ring-offset-2 ring-offset-true-surface'
           : note.color === 0
             ? 'border border-brand-outline hover:border-brand-muted/45'
             : ''
+      } ${
+        // On dark themes an uncoloured card shared the page's surface colour, so only a faint
+        // hairline (about 1.08:1) marked its edge. It sits one step up, as Compose lifts cards off
+        // its background; pure black keeps black cards and leans on the stronger outline instead.
+        note.color === 0 ? 'bg-true-surface dark:bg-true-surface-variant [.amoled_&]:bg-true-surface' : ''
       }`}
-      style={surface}
+      style={note.color === 0 ? { color: surface.color } : surface}
     >
       {/* Stretch control — keeps nested buttons valid (no role=button wrapping buttons). */}
       <button
@@ -290,10 +297,12 @@ function NoteCardImpl({
           className={`absolute ${isList ? 'left-2.5' : 'right-2.5'} top-2.5 z-10 flex size-6 items-center justify-center rounded-full pointer-events-auto transition-all ${CHROME_FOCUS} ${
             isSelected
               ? 'bg-brand-primary text-true-surface opacity-100 shadow-sm'
-              : // pointer-coarse: a touch device has no hover, and this checkbox is the only way into
-                // selection mode — pin, archive and trash all sit behind it. Hover-reveal alone
-                // left it invisible for every phone user, with the actions unreachable.
-                'pointer-coarse:opacity-100 opacity-0 group-hover:opacity-100 focus:opacity-100 group-focus-within:opacity-100 bg-true-surface/85 text-brand-muted hover:text-brand-primary hover:bg-true-surface shadow-sm border border-brand-outline/40'
+              : // pointer-coarse: a touch device has no hover. Showing the circle on every card all
+                // the time was clutter for a mode most visits never enter; long press starts
+                // selecting, as on Android, and from then on (data-selecting on the grid) every
+                // card shows its circle so the rest can be added with a tap. Until then the hidden
+                // circle lets taps through to the card, or a tap near the corner started selecting.
+                'pointer-coarse:pointer-events-none pointer-coarse:in-data-selecting:pointer-events-auto pointer-coarse:in-data-selecting:opacity-100 opacity-0 group-hover:opacity-100 focus:opacity-100 group-focus-within:opacity-100 bg-true-surface/85 text-brand-muted hover:text-brand-primary hover:bg-true-surface shadow-sm border border-brand-outline/40'
           }`}
         >
           {isSelected ? (
@@ -442,10 +451,11 @@ function NoteCardImpl({
       )}
       </div>
 
-      {/* Desktop hover/focus quick actions (UX-05). 32px each: the design system's pointer minimum (§5). */}
+      {/* Desktop hover/focus quick actions (UX-05). 32px each: the design system's pointer minimum (§5).
+          Not hit-testable while invisible, so a tap on a touch tablet can't archive or delete unseen. */}
       {!isSelected && (onPinToggle || onArchive || onRestore || onTrash || onMoveUp || onMoveDown) ? (
         <div
-          className="absolute right-2 bottom-2 z-10 hidden sm:flex items-center gap-0.5 rounded-full bg-true-surface border border-brand-outline/35 p-0.5 shadow-sm opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-150 pointer-events-auto"
+          className="absolute right-2 bottom-2 z-10 hidden sm:flex items-center gap-0.5 rounded-full bg-true-surface border border-brand-outline/35 p-0.5 shadow-sm opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-150 pointer-events-none group-hover:pointer-events-auto group-focus-within:pointer-events-auto"
           role="toolbar"
           aria-label="Note quick actions"
           data-quick-actions=""

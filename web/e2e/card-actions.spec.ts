@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { phoneContext } from './helpers/phoneContext';
 
 /**
  * Journey F — pin, archive and trash, and the affordance that leads to them.
@@ -8,6 +9,9 @@ import { expect, test } from '@playwright/test';
  * is no hover on a touch device, which left pin, archive and trash unreachable at every touch width
  * while looking perfectly fine on a desktop. Measured before the fix: opacity 0 at 390px with a
  * coarse pointer.
+ *
+ * The fix then showed that checkbox on every card on touch screens, which was clutter. Long press
+ * now enters selection mode on touch, and the checkboxes appear once it has started.
  *
  * These tests use their own contexts because `hasTouch` is a context option, not a media query that
  * `emulateMedia` can fake — and the whole point is the difference between a coarse and a fine
@@ -29,20 +33,27 @@ async function notesScreen(context: import('@playwright/test').BrowserContext, l
   return page;
 }
 
-test('on a touch device the way into selection mode is visible', async ({ browser }) => {
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+test('on a touch device long press is the way into selection mode', async ({ browser }) => {
+  const context = await phoneContext(browser);
   const page = await notesScreen(context, 'Touch affordance');
 
   const coarse = await page.evaluate(() => matchMedia('(pointer: coarse)').matches);
   expect(coarse, 'this context should report a coarse pointer, or the test proves nothing').toBe(true);
 
+  // The checkbox no longer sits on every card at rest (audit #13: clutter for a mode most visits
+  // never enter). Long press is the way in, as on Android, and it must lead to the actions.
   const checkbox = page.getByRole('checkbox').first();
-  await expect(checkbox, 'the selection checkbox must be visible without hover').toBeVisible();
-  const opacity = await checkbox.evaluate((el) => Number(getComputedStyle(el).opacity));
-  expect(opacity).toBeGreaterThan(0.9);
+  expect(await checkbox.evaluate((el) => Number(getComputedStyle(el).opacity))).toBe(0);
+
+  const card = (await page.locator('[data-note-open]').first().boundingBox())!;
+  await page.mouse.move(card.x + card.width / 2, card.y + card.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(700);
+  await page.mouse.up();
+  await expect(checkbox).toHaveAttribute('aria-checked', 'true');
+  await expect.poll(() => checkbox.evaluate((el) => Number(getComputedStyle(el).opacity))).toBeGreaterThan(0.9);
 
   // And it does what it is for: the destructive-capable actions become reachable.
-  await checkbox.click();
   await expect(page.getByRole('button', { name: 'Move to trash' })).toBeVisible({ timeout: 10_000 });
   await expect(page.getByRole('button', { name: 'Archive' }).first()).toBeVisible();
   await expect(page.getByRole('button', { name: 'Pin' }).first()).toBeVisible();
@@ -64,5 +75,26 @@ test('on a fine pointer the checkbox stays hover-revealed', async ({ browser }) 
   await page.getByRole('button', { name: 'Desktop affordance' }).first().hover();
   await page.waitForTimeout(500);
   expect(await checkbox.evaluate((el) => Number(getComputedStyle(el).opacity))).toBeGreaterThan(0.9);
+  await context.close();
+});
+
+// The checkbox ran the long-press handler, which only adds to the selection, so a ticked
+// checkbox stayed ticked however often it was clicked. Shift-click shared the same path.
+test('a ticked checkbox unticks when clicked again, and shift-click toggles too', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, hasTouch: false });
+  const page = await notesScreen(context, 'Toggle me');
+  const card = page.getByRole('button', { name: 'Toggle me' }).first();
+  const checkbox = page.getByRole('checkbox', { name: 'Select Toggle me' });
+
+  await card.hover();
+  await checkbox.click();
+  await expect(checkbox).toHaveAttribute('aria-checked', 'true');
+  await checkbox.click();
+  await expect(checkbox).toHaveAttribute('aria-checked', 'false');
+
+  await card.click({ modifiers: ['Shift'] });
+  await expect(checkbox).toHaveAttribute('aria-checked', 'true');
+  await card.click({ modifiers: ['Shift'] });
+  await expect(checkbox).toHaveAttribute('aria-checked', 'false');
   await context.close();
 });

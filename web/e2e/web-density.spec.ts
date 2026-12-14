@@ -12,6 +12,8 @@ for (const theme of ['light', 'dark']) {
       }, theme);
       await page.goto('/');
       await page.getByRole('button', {name:'Continue without an account'}).click();
+      // Guest start-up replaces the notes with IndexedDB's; inject after that read.
+      await page.waitForFunction(() => (window as any).__NOTELIKEUS_NOTES_STORE__?.getState().status === 'ready');
       const now = Date.now();
       const notes = ['Ideas for a quieter workspace', 'A screenshot worth keeping', 'Weekend plans', 'Things to come back to', 'Small moments worth keeping', 'Read this later'].map((title, index) => createEmptyNote({
         id:`density-${index}`, localId:index + 1, title,
@@ -91,6 +93,8 @@ test('portrait and landscape previews retain all image edges', async ({page}) =>
   await page.setViewportSize({ width: 697, height: 884 });
   await page.goto('/');
   await page.getByRole('button',{name:'Continue without an account'}).click();
+  // Guest start-up replaces the notes with IndexedDB's; inject after that read.
+  await page.waitForFunction(() => (window as any).__NOTELIKEUS_NOTES_STORE__?.getState().status === 'ready');
   const notes = [createEmptyNote({id:'wide',localId:1,title:'Landscape screenshot'}),createEmptyNote({id:'tall',localId:2,title:'Portrait screenshot'})];
   await page.evaluate(async notes => {
     const metrics = (window as any).__NOTELIKEUS_THUMBNAIL_METRICS__;

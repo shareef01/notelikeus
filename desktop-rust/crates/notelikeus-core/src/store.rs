@@ -91,6 +91,11 @@ pub struct LocalState {
     /// separate), so the same guest notes are offered once. Account stores only; defaulted.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub guest_notes_settled: Option<String>,
+    /// What this device and the cloud last agreed each note was (its words' digest and its flags),
+    /// so a conflict can tell which side changed what and merge the flags (SDI-03). Defaulted: a
+    /// note without one resolves as before.
+    #[serde(default)]
+    pub synced_bases: BTreeMap<String, crate::conflict::SyncedBase>,
 }
 
 #[derive(Deserialize)]
@@ -252,12 +257,31 @@ impl Store {
             },
             Err(current_error) => match self.read_file(PREVIOUS_FILE) {
                 Ok(Some(state)) => {
-                    let corrupt_name = format!("{STATE_FILE}.corrupt-{}", now_epoch_ms());
-                    let _ = fs::rename(self.dir.join(STATE_FILE), self.dir.join(corrupt_name));
+                    // A failed quarantine is not fatal here: `save` re-checks the current file and
+                    // refuses to write until the damaged one is set aside.
+                    let _ = self.quarantine_current();
                     Ok(state)
                 }
                 _ => Err(current_error),
             },
+        }
+    }
+
+    /// Moves the current file aside as `state.nlkr.corrupt-<ms>`, keeping its bytes for recovery.
+    fn quarantine_current(&self) -> Result<(), Error> {
+        let corrupt = self.dir.join(format!("{STATE_FILE}.corrupt-{}", now_epoch_ms()));
+        fs::rename(self.dir.join(STATE_FILE), corrupt)?;
+        sync_dir(&self.dir)
+    }
+
+    /// Whether the current file is a sealed state of this account. Only authenticates; does not parse.
+    fn current_is_authentic(&self, current: &Path) -> Result<bool, Error> {
+        match crypto::open(&self.key, &self.aad(), &fs::read(current)?) {
+            Ok(mut plain) => {
+                crypto::wipe(&mut plain);
+                Ok(true)
+            }
+            Err(_) => Ok(false),
         }
     }
 
@@ -270,6 +294,9 @@ impl Store {
     /// A crash before 2 leaves the old current file; between 2 and 3, no current file and the old
     /// one as `.prev`, which [`Store::load`] reads; after 3, the new file. Rotating by rename rather
     /// than by copying the current file also halves the bytes written per save.
+    ///
+    /// A current file that does not authenticate is never rotated into `.prev` (that would replace
+    /// the last good backup); it is quarantined instead, and the save fails if it cannot be.
     pub fn save(&self, state: &LocalState) -> Result<(), Error> {
         if state.owner_id != self.owner_id {
             return Err(Error::InvalidInput("state belongs to another account".into()));
@@ -292,17 +319,22 @@ impl Store {
         let temp = self.dir.join(format!("{STATE_FILE}.{}.{seq}.tmp", std::process::id()));
         durable::write_new_synced(&temp, &sealed)?;
 
-        if current.exists()
-            && let Err(err) = durable::replace(&current, &prev)
-        {
-            let _ = fs::remove_file(&temp);
-            return Err(err.into());
+        if current.exists() {
+            let rotated = match self.current_is_authentic(&current) {
+                Ok(true) => durable::replace(&current, &prev).map_err(Error::from),
+                Ok(false) => self.quarantine_current(),
+                Err(err) => Err(err),
+            };
+            if let Err(err) = rotated {
+                let _ = fs::remove_file(&temp);
+                return Err(err);
+            }
         }
         if let Err(err) = durable::replace(&temp, &current) {
             let _ = fs::remove_file(&temp);
             return Err(err.into());
         }
-        Ok(())
+        sync_dir(&self.dir)
     }
 
     /// The account's sealed image files.
@@ -498,6 +530,16 @@ fn write_atomically(dir: &Path, target: &Path, bytes: &[u8]) -> Result<(), Error
         let _ = fs::remove_file(&temp);
         return Err(err.into());
     }
+    sync_dir(dir)
+}
+
+/// Makes a rename in `dir` durable. POSIX needs the folder synced; on Windows NTFS journals the
+/// rename itself and a folder cannot be opened as a file without extra flags, so there is nothing to do.
+pub(crate) fn sync_dir(dir: &Path) -> Result<(), Error> {
+    #[cfg(unix)]
+    fs::File::open(dir)?.sync_all()?;
+    #[cfg(not(unix))]
+    let _ = dir;
     Ok(())
 }
 

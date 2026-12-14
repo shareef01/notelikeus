@@ -20,7 +20,7 @@ pub use background::Mode;
 
 use notelikeus_app::clock::LocalDays;
 use notelikeus_app::query::{self, DateField, DatePreset, Filters, LabelMatch, NoteFlag, NoteScope, SMART_VIEWS};
-use notelikeus_app::{ChecklistItem, NoteView, NotesService, Scope, label_key};
+use notelikeus_app::{ChecklistItem, DraftBase, DraftSaved, NoteView, NotesService, Scope, label_key};
 use notelikeus_core::palette;
 use slint::{Color, ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
 
@@ -40,6 +40,8 @@ const LEAVE_EDITOR_WAIT: Duration = Duration::from_millis(400);
 const TOAST_FOR: Duration = Duration::from_secs(6);
 const CARD_LABELS: usize = 3;
 const CARD_ITEMS: usize = 6;
+/// Cards built per page of the grid (PERF-01): a few screens even at the compact density.
+const GRID_PAGE: usize = 200;
 
 /// The note in the editor: `id` is `None` until a draft's first save gives it one.
 #[derive(Default)]
@@ -49,6 +51,8 @@ struct Editing {
     /// The checklist as edited, for a checklist note (empty for text).
     checklist: Vec<ChecklistItem>,
     is_checklist: bool,
+    /// The words the draft was built on: what the editor opened, reloaded or last saved (SDI-01).
+    base: DraftBase,
 }
 
 /// What the toast's Undo does.
@@ -68,6 +72,7 @@ enum Confirm {
     /// After sign-in: import the guest notes (accept) or keep them separate (secondary).
     GuestNotes,
     DeleteCloudData,
+    DeleteLabel(String),
 }
 
 #[derive(Default)]
@@ -106,7 +111,7 @@ pub struct Controller {
     reminder_timer: Timer,
     reminder_heartbeat: Timer,
     notification_timer: Timer,
-    /// Re-reads the Windows contrast theme every couple of seconds (src/contrast.rs).
+    /// Re-reads the Windows contrast theme and text size every couple of seconds (src/contrast.rs, src/text_scale.rs).
     contrast_timer: Timer,
     fired_reminders: RefCell<HashSet<(String, i64)>>,
     reminders_initialized: Cell<bool>,
@@ -118,6 +123,11 @@ pub struct Controller {
     pictures: pictures::PicturesState,
     /// While the grid is being built (a picture arriving then waits for it to finish).
     refreshing: Cell<bool>,
+    /// How many cards the grid builds (PERF-01). Every built card is a live Slint component that each
+    /// frame walks, so a 10,000-note library used to build 10,000 of them: about 32 ms a frame and
+    /// 200 MiB. The grid builds a page and grows as the user scrolls towards its end; a new filter,
+    /// view or sort starts again from one page.
+    grid_limit: Cell<usize>,
 }
 
 impl Drop for Controller {
@@ -212,6 +222,14 @@ fn view_of(note: &NoteView) -> View {
     }
 }
 
+/// Applies the Windows text-size factor (src/text_scale.rs) to every type role. Writes only on a change,
+/// so the poll does not re-lay-out an unchanged window.
+pub fn apply_text_scale(ui: &AppWindow, factor: f32) {
+    if (ui.get_text_scale() - factor).abs() > f32::EPSILON {
+        ui.set_text_scale(factor);
+    }
+}
+
 /// Applies a Windows contrast theme's colours to the window, or returns it to the app palette with `None`.
 /// Writes only on a change, so the poll does not re-render an unchanged window.
 pub fn apply_contrast(ui: &AppWindow, colors: Option<crate::contrast::SystemColors>) {
@@ -256,6 +274,15 @@ fn model<T: Clone + 'static>(items: Vec<T>) -> ModelRc<T> {
 }
 
 /// Labels sorted as the web app shows them: by name, ignoring case.
+/// The Delete label confirmation's body, in Android's `delete_label_message_count` wording.
+fn delete_label_body(name: &str, count: usize) -> String {
+    match count {
+        0 => format!("No notes carry “{name}”. Only the label is deleted."),
+        1 => format!("“{name}” will be removed from 1 note. The note itself is kept."),
+        n => format!("“{name}” will be removed from {n} notes. The notes themselves are kept."),
+    }
+}
+
 fn sorted_labels(labels: &[String]) -> Vec<String> {
     let mut labels = labels.to_vec();
     labels.sort_by_key(|l| label_key(l));
@@ -278,6 +305,12 @@ impl Controller {
 
     /// As [`Controller::attach`]; [`Mode::Inline`] runs sign-in and sync on the calling thread, for
     /// tests that have no event loop to hand results back on.
+    /// The notes, for tests that stand in for a sync landing while the window is open.
+    #[doc(hidden)]
+    pub fn with_service_for_tests<R>(&self, f: impl FnOnce(&mut NotesService) -> R) -> R {
+        f(&mut self.svc())
+    }
+
     pub fn attach_with(ui: &AppWindow, service: NotesService, mode: Mode) -> Rc<Controller> {
         let data_dir = service.root_dir().to_path_buf();
         let initial_settings = crate::settings::load_settings(&data_dir);
@@ -309,6 +342,7 @@ impl Controller {
             account: account::AccountState::default(),
             pictures: pictures::PicturesState::default(),
             refreshing: Cell::new(false),
+            grid_limit: Cell::new(GRID_PAGE),
         });
         ui.set_swatches(model(
             palette::NOTE_COLORS
@@ -320,9 +354,16 @@ impl Controller {
         ui.set_theme_accent(initial_settings.accent);
         ui.set_theme_amoled(initial_settings.amoled);
         apply_contrast(ui, crate::contrast::current());
+        apply_text_scale(ui, crate::text_scale::current());
         ui.set_sort_order(initial_settings.sort_order);
         ui.set_view_density(initial_settings.view_density);
         ui.set_sidebar_collapsed(initial_settings.sidebar_collapsed);
+        if let Some(w) = initial_settings.window {
+            // Before the window is shown; main.rs then pulls it onto a monitor if that one is gone.
+            ui.window().set_position(slint::PhysicalPosition::new(w.x, w.y));
+            ui.window().set_size(slint::PhysicalSize::new(w.width, w.height));
+            ui.window().set_maximized(w.maximized);
+        }
         ui.set_app_version(env!("CARGO_PKG_VERSION").into());
 
         // While a worker holds the notes (a sync, a sign-in), service-touching requests wait in a queue
@@ -355,6 +396,7 @@ impl Controller {
         }
         wire!(on_new_note, |c| c.new_note());
         wire!(on_open_note, |c, id| c.open_note(&id));
+        wire!(on_show_more_notes, |c| c.show_more_notes());
         wire_ui!(on_editor_edited, |c| c.edited());
         wire!(on_close_editor, |c| c.close_editor());
         wire!(on_toggle_pin, |c| c.toggle_pin());
@@ -371,7 +413,9 @@ impl Controller {
         wire!(on_color_picked, |c, index, dark| c.pick_color(index as usize, dark));
         wire!(on_label_toggled, |c, name| c.toggle_label(&name));
         wire!(on_label_created, |c, name| c.create_label_for_note(&name));
-        wire!(on_item_edited, |c, position, text| c.item_edited(position as i64, &text));
+        // Touches only the draft, like `on_editor_edited`: deferring it past a sync would let the sync's
+        // end see a clean editor and rebuild the rows from the stored text.
+        wire_ui!(on_item_edited, |c, position, text| c.item_edited(position as i64, &text));
         wire!(on_item_toggled, |c, position| c.item_toggled(position as i64));
         wire!(on_item_removed, |c, position| c.item_removed(position as i64));
         wire!(on_item_added, |c| c.item_added());
@@ -396,7 +440,7 @@ impl Controller {
         wire!(on_open_labels, |c| c.open_labels());
         wire!(on_labels_created, |c, name| c.labels_created(&name));
         wire!(on_label_renamed, |c, old, new| c.label_renamed(&old, &new));
-        wire!(on_label_deleted, |c, name| c.label_deleted(&name));
+        wire!(on_label_deleted, |c, name| c.ask_delete_label(&name));
         wire!(on_toast_acted, |c| c.undo());
         wire!(on_autosave_due, |c| c.save_now());
         wire_ui!(on_persistence_poll_due, |c| c.poll_persistence());
@@ -487,12 +531,13 @@ impl Controller {
             });
         }
         if mode == Mode::Threads {
-            // Turning a contrast theme on or off, or switching between them, takes effect within two
-            // seconds without a restart.
+            // Turning a contrast theme on or off, switching between them, or moving the text-size slider
+            // takes effect within two seconds without a restart.
             let weak = controller.ui.clone();
             controller.contrast_timer.start(TimerMode::Repeated, Duration::from_secs(2), move || {
                 if let Some(ui) = weak.upgrade() {
                     apply_contrast(&ui, crate::contrast::current());
+                    apply_text_scale(&ui, crate::text_scale::current());
                 }
             });
         }
@@ -519,7 +564,8 @@ impl Controller {
         if !self.save_now() {
             return slint::CloseRequestResponse::KeepWindowShown;
         }
-        if !self.tray_available.get() || self.jobs.holds_notes() || !self.svc().has_pending_reminders() {
+        self.remember_window_geometry();
+        if !self.tray_available.get() || self.jobs.holds_notes() || !self.svc().has_pending_reminders(now_millis()) {
             if !self.jobs.holds_notes() && !self.flush_for_exit() {
                 return slint::CloseRequestResponse::KeepWindowShown;
             }
@@ -538,6 +584,35 @@ impl Controller {
             ));
         }
         slint::CloseRequestResponse::HideWindow
+    }
+
+    /// Keeps where the window is for the next launch (UX27-28). Maximised, the window's own rectangle is
+    /// the screen's, so the last restored rectangle is kept under the flag.
+    fn remember_window_geometry(&self) {
+        let Some(ui) = self.ui() else { return };
+        let window = ui.window();
+        if window.is_minimized() {
+            return;
+        }
+        let previous = self.settings.borrow().window;
+        let (position, size) = (window.position(), window.size());
+        let restored = crate::settings::WindowGeometry {
+            x: position.x,
+            y: position.y,
+            width: size.width,
+            height: size.height,
+            maximized: false,
+        };
+        let geometry = match (window.is_maximized(), previous) {
+            (true, Some(previous)) => crate::settings::WindowGeometry { maximized: true, ..previous },
+            (true, None) => crate::settings::WindowGeometry { maximized: true, ..restored },
+            (false, _) => restored,
+        };
+        if geometry.width == 0 || geometry.height == 0 || previous == Some(geometry) {
+            return;
+        }
+        self.settings.borrow_mut().window = Some(geometry);
+        self.save_current_settings();
     }
 
     fn save_current_settings(&self) {
@@ -610,6 +685,7 @@ impl Controller {
         ui.set_sort_order(sort);
         self.settings.borrow_mut().sort_order = sort;
         self.save_current_settings();
+        self.grid_limit.set(GRID_PAGE);
         if self.jobs.holds_notes() {
             self.jobs.defer(Box::new(|c| c.refresh()));
         } else {
@@ -772,6 +848,10 @@ impl Controller {
             }
         }
         self.refreshing.set(false);
+        // The build replaced every card; the one that had the focus gets it back (UX27-27).
+        if let Some(ui) = self.ui() {
+            ui.invoke_restore_card_focus();
+        }
     }
 
     fn build_grid(&self) {
@@ -816,8 +896,27 @@ impl Controller {
                 })
                 .collect()
         };
+        // Only the first pages are built (see `grid_limit`). Pinned notes come first in the grid, so the
+        // limit takes them first; masonry places cards in order, so a longer page never moves a card
+        // that was already on screen.
+        let limit = self.grid_limit.get().max(GRID_PAGE);
+        let mut notes = found.notes;
         if filters.scope == NoteScope::Active {
-            let (pinned, others): (Vec<_>, Vec<_>) = found.notes.into_iter().partition(|n| n.is_pinned);
+            notes.sort_by_key(|n| !n.is_pinned);
+        }
+        let more = notes.len().saturating_sub(limit);
+        notes.truncate(limit);
+        ui.set_more_notes(more as i32);
+        let found_notes = notes;
+        // Only the pictures the grid and the open editor show keep their pixels (PERF-02).
+        let mut keep: HashSet<String> =
+            found_notes.iter().filter_map(|n| n.images.first().map(|image| image.id.clone())).collect();
+        if let Some(open) = self.editing_id().and_then(|id| self.svc().note(&id)) {
+            keep.extend(open.images.iter().map(|image| image.id.clone()));
+        }
+        self.pictures.keep_thumbnails(&keep);
+        if filters.scope == NoteScope::Active {
+            let (pinned, others): (Vec<_>, Vec<_>) = found_notes.into_iter().partition(|n| n.is_pinned);
             let has_pinned = !pinned.is_empty();
             let has_other = !others.is_empty();
             ui.set_has_pinned_section(has_pinned);
@@ -825,11 +924,11 @@ impl Controller {
             ui.set_pinned_columns(model(if has_pinned { make_cols(pinned) } else { Vec::new() }));
             ui.set_columns(model(if has_other { make_cols(others) } else { Vec::new() }));
         } else {
-            let has_other = !found.notes.is_empty();
+            let has_other = !found_notes.is_empty();
             ui.set_has_pinned_section(false);
             ui.set_has_other_section(has_other);
             ui.set_pinned_columns(model(Vec::new()));
-            ui.set_columns(model(if has_other { make_cols(found.notes) } else { Vec::new() }));
+            ui.set_columns(model(if has_other { make_cols(found_notes) } else { Vec::new() }));
         }
         ui.set_note_count(shown as i32);
         ui.set_searching(filters.has_active());
@@ -908,6 +1007,17 @@ impl Controller {
             }
         }
         self.state.borrow_mut().filters = filters;
+        self.grid_limit.set(GRID_PAGE);
+        self.refresh();
+    }
+
+    /// The next page of cards, when the grid is scrolled near its end or "Show more notes" is chosen.
+    pub fn show_more_notes(&self) {
+        let Some(ui) = self.ui() else { return };
+        if ui.get_more_notes() <= 0 {
+            return;
+        }
+        self.grid_limit.set(self.grid_limit.get().saturating_add(GRID_PAGE));
         self.refresh();
     }
 
@@ -1034,6 +1144,20 @@ impl Controller {
                 })
                 .collect(),
         ));
+        drop(state);
+        self.show_stats(ui);
+    }
+
+    /// The status line's count: words in a text note, ticked items in a checklist.
+    fn show_stats(&self, ui: &AppWindow) {
+        let checklist = self
+            .state
+            .borrow()
+            .editing
+            .as_ref()
+            .filter(|e| e.is_checklist)
+            .map(|e| (e.checklist.iter().filter(|i| i.is_checked).count(), e.checklist.len()));
+        ui.set_editor_stats(view::note_stats(ui.get_editor_body().as_str(), checklist).into());
     }
 
     fn byte_to_char_idx(text: &str, byte_idx: i32) -> usize {
@@ -1141,6 +1265,7 @@ impl Controller {
             }
         }
         self.show_rows(ui, None);
+        ui.set_editor_menu_open(false);
         ui.set_options_open(false);
         ui.set_reminder_open(false);
         ui.set_link_dialog_open(false);
@@ -1152,15 +1277,22 @@ impl Controller {
         let Some(ui) = self.ui() else { return };
         self.editor_dirty_hint.set(false);
         let is_checklist = !note.checklist.is_empty();
+        let base = DraftBase::of(note);
+        let same_words = self.state.borrow().editing.as_ref().is_some_and(|e| e.base == base);
         if let Some(editing) = self.state.borrow_mut().editing.as_mut() {
             editing.dirty = false;
             editing.is_checklist = is_checklist;
             editing.checklist = note.checklist.clone();
+            editing.base = base;
         }
-        ui.set_editor_title(note.title.as_str().into());
-        ui.set_editor_body(note.content.as_str().into());
         self.show_note_details(&ui, note);
-        self.show_rows(&ui, None);
+        // Every sync reloads the open note. With the same words, rebuilding the rows would only take
+        // the focus and caret out of the checklist (UX27-27).
+        if !same_words {
+            ui.set_editor_title(note.title.as_str().into());
+            ui.set_editor_body(note.content.as_str().into());
+            self.show_rows(&ui, None);
+        }
     }
 
     pub fn new_note(&self) {
@@ -1187,6 +1319,7 @@ impl Controller {
             dirty: false,
             is_checklist: !note.checklist.is_empty(),
             checklist: note.checklist.clone(),
+            base: DraftBase::of(&note),
         });
         self.show_editor(&ui, Some(&note));
     }
@@ -1199,6 +1332,7 @@ impl Controller {
         }
         if let Some(ui) = self.ui() {
             ui.set_editor_footer("Saving…".into());
+            self.show_stats(&ui);
         }
         let weak = self.ui.clone();
         // The window owns the controller; reach it back through the window's callback rather than an Rc.
@@ -1214,10 +1348,10 @@ impl Controller {
     fn save_editor(&self, force: bool) -> Option<NoteView> {
         self.autosave.stop();
         let ui = self.ui()?;
-        let (id, dirty, is_checklist, checklist) = {
+        let (id, dirty, is_checklist, checklist, base) = {
             let state = self.state.borrow();
             let e = state.editing.as_ref()?;
-            (e.id.clone(), e.dirty || self.editor_dirty_hint.get(), e.is_checklist, e.checklist.clone())
+            (e.id.clone(), e.dirty || self.editor_dirty_hint.get(), e.is_checklist, e.checklist.clone(), e.base.clone())
         };
         if !dirty && !force {
             self.editor_dirty_hint.set(false);
@@ -1234,9 +1368,36 @@ impl Controller {
                 ui.set_editor_footer("Not saved yet".into());
                 return None;
             }
-            None => self.svc().create(&title, &body),
-            Some(id) if is_checklist => self.svc().update_checklist_note(id, &title, checklist),
-            Some(id) => self.svc().update(id, &title, &body),
+            None => self.svc().create(&title, &body).map(DraftSaved::Saved),
+            Some(id) => {
+                let draft = DraftBase { title, content: body, checklist };
+                self.svc().save_draft(id, &base, &draft, is_checklist)
+            }
+        };
+        let result = match result {
+            Ok(DraftSaved::Saved(saved)) => Ok(saved),
+            Ok(DraftSaved::Forked(copy)) => {
+                // The note changed on another device while this draft was open: the editor moves onto
+                // the copy, which holds these words, and the original keeps the other version.
+                ui.set_editor_title(copy.title.as_str().into());
+                self.show_note_details(&ui, &copy);
+                self.show_toast(
+                    "This note changed on another device. Your words were saved as a conflicted copy.",
+                    None,
+                    None,
+                );
+                Ok(copy)
+            }
+            Ok(DraftSaved::Gone) => {
+                self.editor_dirty_hint.set(false);
+                if let Some(e) = self.state.borrow_mut().editing.as_mut() {
+                    e.dirty = false;
+                }
+                self.close_sheet();
+                self.show_toast("That note was deleted on another device.", None, None);
+                return None;
+            }
+            Err(message) => Err(message),
         };
         match result {
             Ok(saved) => {
@@ -1244,6 +1405,7 @@ impl Controller {
                 if let Some(e) = self.state.borrow_mut().editing.as_mut() {
                     e.id = Some(saved.id.clone());
                     e.dirty = false;
+                    e.base = DraftBase::of(&saved);
                 }
                 ui.set_editor_saved_once(true);
                 self.show_persisted(&ui, saved.timestamp);
@@ -1586,7 +1748,7 @@ impl Controller {
     fn close_sheet(&self) {
         self.editor_dirty_hint.set(false);
         let mut state = self.state.borrow_mut();
-        state.editing = None;
+        let closed = state.editing.take().and_then(|editing| editing.id);
         state.link_selection = None;
         drop(state);
         if let Some(ui) = self.ui() {
@@ -1597,6 +1759,10 @@ impl Controller {
             ui.invoke_focus_main();
         }
         self.refresh();
+        // Back on the card the user opened, so the keyboard carries on from there (UX27-34).
+        if let (Some(ui), Some(id)) = (self.ui(), closed) {
+            ui.invoke_focus_card(id.as_str().into());
+        }
     }
 
     pub fn close_editor(&self) {
@@ -1802,6 +1968,7 @@ impl Controller {
             Some(Confirm::ImportBackup(path)) => self.import_backup(&path),
             Some(Confirm::GuestNotes) => self.import_guest_notes(),
             Some(Confirm::DeleteCloudData) => self.delete_cloud_data_confirmed(),
+            Some(Confirm::DeleteLabel(name)) => self.label_deleted(&name),
             None => {}
         }
     }
@@ -2060,6 +2227,7 @@ impl Controller {
                 if let Some(e) = self.state.borrow_mut().editing.as_mut() {
                     e.is_checklist = true;
                     e.checklist = note.checklist.clone();
+                    e.base = DraftBase::of(&note);
                 }
                 ui.set_editor_body("".into());
                 self.show_note_details(&ui, &note);
@@ -2082,6 +2250,7 @@ impl Controller {
                 if let Some(e) = self.state.borrow_mut().editing.as_mut() {
                     e.is_checklist = false;
                     e.checklist.clear();
+                    e.base = DraftBase::of(&note);
                 }
                 ui.set_editor_body(note.content.as_str().into());
                 self.show_note_details(&ui, &note);
@@ -2136,13 +2305,21 @@ impl Controller {
         }
     }
 
+    /// Deleting a label edits every note that carries it, and there is no undo, so it is asked
+    /// first, with the count, as on Android.
+    pub fn ask_delete_label(&self, name: &str) {
+        let count = self.svc().label_note_count(name);
+        let body = delete_label_body(name, count);
+        self.ask("Delete label?", &body, "Delete", Confirm::DeleteLabel(name.to_string()));
+    }
+
     pub fn label_deleted(&self, name: &str) {
         let Some(ui) = self.ui() else { return };
         let deleted = self.svc().delete_label(name);
         match deleted {
             Ok(()) => {
                 self.labels_changed(&ui);
-                self.show_toast(&format!("Label \"{name}\" deleted"), None, None);
+                self.show_toast(&format!("Label “{name}” deleted"), None, None);
             }
             Err(message) => self.show_toast(&message, None, None),
         }

@@ -4,6 +4,31 @@ All notable changes to Notelikeus are documented here.
 
 ## [Unreleased]
 
+### Removed
+- **The Windows MSI is no longer released.** The native Windows app (`NotelikeusRust-<version>-x86_64-pc-windows-msvc.zip`) is the only Windows download. To move notes from the MSI, see the 2.9.0 notes.
+
+## [2.9.0] — 2026-12-05
+
+### Added
+- **Word count in the Windows editor**, and "2 of 5 done" for a checklist, beside the save status.
+- **Tooltips on the Windows app's icon buttons**, with shortcuts where there is one (Bold, Ctrl+B).
+
+### Changed
+- **A tidier Windows note workspace.** One bar holds Back, Read, the formatting tools, Reminder, Colour and Pin; Archive and Move to trash are in a More menu, and the duplicate Add image button is gone. The title, labels, text and pictures scroll together, so a long title or a small window no longer squeezes the writing area to a few lines. Header, text and status line share one edge, body text has more line spacing, and labels wrap onto more lines. In a narrow window the formatting tools move to a second row.
+- **The Android editor's formatting tools stay at the bottom of the screen**, above the keyboard, instead of scrolling away at the top of a long note. On a narrow phone they scroll sideways.
+
+### Deprecated
+- **2.9.0 is the last release with the Windows MSI** (`Notelikeus-<version>.msi`, the older Kotlin desktop app). From 2.10.0 only the native Windows app is released: `NotelikeusRust-<version>-x86_64-pc-windows-msvc.zip`, installed with its `install.ps1`. The new app keeps its own notes, so move them first. If you're signed in, install the new app, sign in and let it sync. If you use the MSI without an account, your notes are only on this PC: in the MSI's settings choose **Export backup from this device**, then in the new app's settings choose **Import** and pick that file.
+
+### Fixed
+- **Changing the editor layout on the web (Dock, Full screen, Float) keeps your place.** The cursor jumped to the start and Ctrl+Z could no longer undo what you had just typed.
+- **Typing is never lost to a sync.** On Windows, checklist typing during a sync was no longer reverted, and the window no longer freezes while a sync runs and a picture loads. On Android, a new note no longer reopens blank after the app was closed in the background.
+- **Back and Escape on the web close a note at once**, instead of waiting for the cloud upload.
+- **An edit from another device keeps your cursor where it was**, on the web and Android.
+- **Undo and redo for a note's text on Android**, Enter in a checklist row adds the next item, and a removed item can be brought back.
+- **Windows keyboard use:** focus returns to where you were after closing a note or dialog; Ctrl+Enter, Ctrl+N and Ctrl+, work from an open note; the window reopens where you left it.
+- **A link to a note that isn't there** shows "Note not found" on the web instead of a blank editor.
+
 ## [2.8.0] — 2026-11-25
 
 ### Added

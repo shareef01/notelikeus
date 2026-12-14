@@ -31,6 +31,8 @@ interface SortSheetProps {
   onClose: () => void;
   sortOrder: SortOrder;
   onSelect: (order: SortOrder) => void;
+  /** The button that opened it: from tablet width up the menu drops down from it. */
+  anchor?: HTMLElement | null;
   /**
    * A search or filter is narrowing the list, so notes cannot be moved even under Manual: position
    * is a property of the whole list. Said under the Manual option instead of leaving it to fail.
@@ -48,7 +50,7 @@ interface SortSheetProps {
  * something is chosen.
  *
  * Built on ResponsiveSheet, which is this codebase's existing pattern for a short list of choices:
- * a bottom sheet on a phone, a centred modal above `md`, with the focus trap and Escape handling
+ * a bottom sheet on a phone and, above `md`, a menu under the Sort button, with the focus trap and Escape handling
  * that live in that component rather than being reimplemented here.
  *
  * `aria-pressed` rather than `role="radio"`, matching the filter chips these sit beside — the whole
@@ -59,10 +61,11 @@ export function SortSheet({
   onClose,
   sortOrder,
   onSelect,
+  anchor = null,
   reorderBlockedByFilters = false,
 }: SortSheetProps) {
   return (
-    <ResponsiveSheet open={open} onClose={onClose} ariaLabel="Sort notes" maxWidthClass="md:max-w-sm">
+    <ResponsiveSheet open={open} onClose={onClose} ariaLabel="Sort notes" maxWidthClass="md:max-w-sm" anchor={anchor}>
       <div className="px-5 pb-2 pt-1 sm:px-6">
         <h2 className="flex items-center gap-2 text-base font-semibold text-brand-primary">
           <SortIcon size={18} />

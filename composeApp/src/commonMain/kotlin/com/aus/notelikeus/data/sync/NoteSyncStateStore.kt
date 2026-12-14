@@ -120,6 +120,17 @@ interface NoteSyncStateStore {
 
     fun clearSyncedTimestamps(noteIds: Collection<Long>)
 
+    /**
+     * Note id -> [ConflictResolution.SyncedBase.encode] of that same synced version: its words' digest
+     * and its flags, so a conflict can merge flags instead of dropping one side's (SDI-03). Written
+     * with [updateSyncedTimestamps]; a note without one resolves by the older rule.
+     */
+    fun syncedBaseById(): Map<Long, String>
+
+    fun updateSyncedBases(bases: Map<Long, String>)
+
+    fun clearSyncedBases(noteIds: Collection<Long>)
+
     // ---- delete fingerprints ----
 
     /**

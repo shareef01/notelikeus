@@ -28,6 +28,7 @@ describe('Web Rapid Image Capture — EditorScreen paste and drag-and-drop', () 
     vi.spyOn(attachmentConfig, 'isR2AttachmentsEnabled').mockReturnValue(true);
 
     vi.spyOn(noteEditorHook, 'useNoteEditor').mockReturnValue({
+      routeStatus: 'ready',
       state: {
         id: 'note-1',
         title: 'Test Note',

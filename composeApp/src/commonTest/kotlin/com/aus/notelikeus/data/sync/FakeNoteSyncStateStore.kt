@@ -114,6 +114,17 @@ class FakeNoteSyncStateStore : NoteSyncStateStore {
 
     private val syncedTimestamps = mutableMapOf<Long, Long>()
     private val deletedDigests = mutableMapOf<Long, String>()
+    private val syncedBases = mutableMapOf<Long, String>()
+
+    override fun syncedBaseById(): Map<Long, String> = syncedBases.toMap()
+
+    override fun updateSyncedBases(bases: Map<Long, String>) {
+        syncedBases.putAll(bases)
+    }
+
+    override fun clearSyncedBases(noteIds: Collection<Long>) {
+        syncedBases.keys.removeAll(noteIds.toSet())
+    }
 
     override fun deletedDigestById(): Map<Long, String> = deletedDigests.toMap()
 
@@ -185,6 +196,7 @@ class FakeNoteSyncStateStore : NoteSyncStateStore {
         baselineDeleteRevisions.clear()
         syncedTimestamps.clear()
         deletedDigests.clear()
+        syncedBases.clear()
         reconciledAt = 0L
         mergedUserId = null
         wipeGenerationValue = 0L

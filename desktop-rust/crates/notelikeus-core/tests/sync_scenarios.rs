@@ -377,6 +377,15 @@ fn scenario_label(note: &notelikeus_core::model::Note) -> String {
         out.push_str(if item.is_checked { " [x] " } else { " [ ] " });
         out.push_str(&item.text);
     }
+    if note.is_archived {
+        out.push_str(" !archived");
+    }
+    if note.color != 0 {
+        out.push_str(&format!(" !color={}", note.color));
+    }
+    if note.is_pinned {
+        out.push_str(" !pinned");
+    }
     out
 }
 
@@ -415,6 +424,15 @@ fn apply_change(device: &mut Device, ids: &[String], change: &serde_json::Value)
             for item in note.checklist.iter_mut().filter(|i| i.text == text) {
                 item.is_checked = true;
             }
+        }
+        if let Some(pin) = change.get("pin").and_then(|v| v.as_bool()) {
+            note.is_pinned = pin;
+        }
+        if let Some(archive) = change.get("archive").and_then(|v| v.as_bool()) {
+            note.is_archived = archive;
+        }
+        if let Some(color) = change.get("color").and_then(|v| v.as_i64()) {
+            note.color = color as i32;
         }
     })
     .unwrap();
@@ -571,4 +589,121 @@ fn payload_invalid_skips_only_offending_note_and_syncs_siblings() {
     assert!(a.state.notes.contains_key(&bad), "skipped local note is kept safely");
     assert!(a.state.pending.contains_key(&bad), "skipped local note remains queued");
     assert!(!a.state.pending.contains_key(&good));
+}
+
+/// Seeded random histories (no new dependency): three devices create, edit, delete and sync while
+/// the server drops offline and loses replies. After everyone reconnects and syncs to quiescence:
+/// every device matches the cloud (convergence), every edit is either in the cloud at some point or
+/// was replaced or deleted by its own author first (no silent loss), and no words appear twice
+/// (retries make no duplicates).
+#[test]
+fn random_histories_converge_without_losing_or_duplicating_words() {
+    struct Rng(u64);
+    impl Rng {
+        fn below(&mut self, n: u64) -> u64 {
+            self.0 ^= self.0 << 13;
+            self.0 ^= self.0 >> 7;
+            self.0 ^= self.0 << 17;
+            self.0 % n
+        }
+    }
+
+    fn acknowledge(pending: &mut [BTreeMap<String, String>], server: &std::cell::RefCell<Server>) {
+        let cloud = cloud_contents(server);
+        for unacked in pending.iter_mut() {
+            unacked.retain(|_, words| !cloud.iter().any(|row| row.ends_with(&format!(": {words}"))));
+        }
+    }
+
+    let only: Option<u64> = std::env::var("NLK_SEED").ok().and_then(|v| v.parse().ok());
+    for seed in 1..=400u64 {
+        if only.is_some_and(|o| o != seed) {
+            continue;
+        }
+        let trace = only.is_some();
+        let s = server();
+        let mut devices = [Device::new(&s, 1_000), Device::new(&s, 1_000_000), Device::new(&s, 2_000_000)];
+        // Per device: note id -> the latest words it authored there that the cloud has not shown yet.
+        let mut pending: [BTreeMap<String, String>; 3] = Default::default();
+        let mut rng = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
+        let mut words = 0u32;
+
+        for _ in 0..40 {
+            let d = rng.below(3) as usize;
+            let ids: Vec<String> = devices[d].state.notes.keys().cloned().collect();
+            let op = rng.below(10);
+            if trace {
+                eprintln!("dev{d} op{op} ids={ids:?} offline={} cloud={:?}", s.borrow().offline, cloud_contents(&s));
+            }
+            match op {
+                0 | 1 => {
+                    words += 1;
+                    let w = format!("w{words}");
+                    let id = devices[d].create("t", &w);
+                    pending[d].insert(id, w);
+                }
+                2..=4 if !ids.is_empty() => {
+                    words += 1;
+                    let w = format!("w{words}");
+                    let id = &ids[rng.below(ids.len() as u64) as usize];
+                    let replaced = devices[d].state.notes[id].content.clone();
+                    devices[d].edit(id, &w);
+                    pending[d].retain(|_, words| *words != replaced);
+                    pending[d].insert(id.clone(), w);
+                }
+                5 if !ids.is_empty() => {
+                    let id = &ids[rng.below(ids.len() as u64) as usize];
+                    // The author removes these words, whichever note holds them now (a conflict may
+                    // have moved them to a copy with a new id). An edit above replaces them the same way.
+                    let gone = devices[d].state.notes[id].content.clone();
+                    devices[d].delete(id);
+                    pending[d].retain(|note, words| note != id && *words != gone);
+                }
+                6 => {
+                    let mut srv = s.borrow_mut();
+                    srv.offline = !srv.offline;
+                }
+                7 => s.borrow_mut().lose_next_reply = true,
+                _ => {
+                    let r = devices[d].sync();
+                    if trace {
+                        eprintln!("  sync -> {:?}", r.as_ref().map(|_| "ok").map_err(|e| format!("{e:?}")));
+                    }
+                    acknowledge(&mut pending, &s);
+                }
+            }
+        }
+
+        {
+            let mut srv = s.borrow_mut();
+            srv.offline = false;
+            srv.lose_next_reply = false;
+        }
+        for _ in 0..6 {
+            for device in devices.iter_mut() {
+                device.sync().unwrap_or_else(|e| panic!("seed {seed}: sync after reconnecting failed: {e:?}"));
+            }
+            acknowledge(&mut pending, &s);
+        }
+
+        let cloud = cloud_contents(&s);
+        if trace {
+            eprintln!("final cloud {cloud:?}");
+            for (i, device) in devices.iter().enumerate() {
+                eprintln!("final dev{i} {:?}", device.contents());
+            }
+        }
+        for (i, device) in devices.iter().enumerate() {
+            assert_eq!(device.contents(), cloud, "seed {seed}: device {i} did not converge");
+            assert!(device.state.pending.is_empty(), "seed {seed}: device {i} still has queued edits");
+        }
+        for (i, unacked) in pending.iter().enumerate() {
+            assert!(unacked.is_empty(), "seed {seed}: device {i}'s edits never reached the cloud: {unacked:?}");
+        }
+        let mut seen = std::collections::BTreeSet::new();
+        for row in &cloud {
+            let words = row.rsplit(": ").next().unwrap();
+            assert!(seen.insert(words.to_string()), "seed {seed}: duplicated words in the cloud: {cloud:?}");
+        }
+    }
 }

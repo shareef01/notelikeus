@@ -1,5 +1,6 @@
 package com.aus.notelikeus.ui.main
 import com.aus.notelikeus.domain.model.Note
+import com.aus.notelikeus.util.PlatformBackHandler
 import com.aus.notelikeus.ui.main.components.ConflictReviewDialog
 import com.aus.notelikeus.ui.main.components.DiagnosticsDialog
 import com.aus.notelikeus.ui.theme.Spacing
@@ -399,10 +400,22 @@ fun MainScreen(
         }
     }
 
+    fun undoForBack(back: LibraryBack) = when (back) {
+        LibraryBack.CLEAR_SELECTION -> viewModel.clearSelection()
+        LibraryBack.CLEAR_SEARCH -> viewModel.onSearchQueryChange("")
+    }
+
     LaunchedEffect(pendingOpenSettings) {
         if (pendingOpenSettings) {
             openSettings()
         }
+    }
+
+    // The system Back gesture does what Esc does: clear the selection, then the search, and only
+    // then leave. Without it, Back with notes selected closed the app.
+    val libraryBack = libraryBackFor(state.selectedNotes.size, state.searchQuery)
+    PlatformBackHandler(enabled = notesVisible && libraryBack != null) {
+        libraryBack?.let(::undoForBack)
     }
 
     if (notesVisible) Box(
@@ -424,13 +437,9 @@ fun MainScreen(
                     deleteSelection()
                     true
                 } else if (it.key == Key.Escape) {
-                    if (state.selectedNotes.isNotEmpty()) {
-                        viewModel.clearSelection()
-                        true
-                    } else if (state.searchQuery.isNotEmpty()) {
-                        viewModel.onSearchQueryChange("")
-                        true
-                    } else false
+                    val back = libraryBackFor(state.selectedNotes.size, state.searchQuery)
+                    if (back != null) undoForBack(back)
+                    back != null
                 } else false
             }
     ) {
@@ -784,6 +793,9 @@ fun MainScreen(
         showEmptyTrashConfirm = showEmptyTrashConfirm,
         showPermanentDeleteConfirm = showPermanentDeleteConfirm || swipedNoteToDelete != null,
         selectedCount = if (swipedNoteToDelete != null) 1 else state.selectedNotes.size,
+        // What Empty trash deletes: the whole trash (`state.notes`; a search narrows only
+        // `filteredNotes`), as on Windows.
+        trashCount = state.notes.size,
         onCloudSignOutConfirmDismiss = { showCloudSignOutConfirm = false },
         onCloudSignOut = { deleteCloudData ->
             showCloudSignOutConfirm = false

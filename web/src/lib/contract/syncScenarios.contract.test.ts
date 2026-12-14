@@ -136,6 +136,9 @@ interface ChangeSpec {
   edit?: string;
   labels?: string[];
   check?: string;
+  pin?: boolean;
+  archive?: boolean;
+  color?: number;
   create?: { title: string; content: string };
 }
 type Change = null | 'delete' | ChangeSpec | ChangeSpec[];
@@ -160,12 +163,21 @@ interface Labelled {
   content?: string;
   labels?: Array<{ name: string }>;
   checklist?: Array<{ text: string; isChecked: boolean; position: number }>;
+  // A device note (camelCase) or a cloud row (snake_case): the flags under either spelling.
+  isPinned?: boolean;
+  is_pinned?: boolean;
+  isArchived?: boolean;
+  is_archived?: boolean;
+  color?: number;
 }
-/** A note as the fixture writes it: `title: content #label… [x] item…`. */
+/** A note as the fixture writes it: `title: content #label… [x] item… !archived !color=N !pinned`. */
 const label = (n: Labelled) =>
   `${n.title ?? ''}: ${n.content ?? ''}` +
   (n.labels ?? []).map((l) => l.name).sort().map((name) => ` #${name}`).join('') +
-  [...(n.checklist ?? [])].sort((a, b) => a.position - b.position).map((i) => ` ${i.isChecked ? '[x]' : '[ ]'} ${i.text}`).join('');
+  [...(n.checklist ?? [])].sort((a, b) => a.position - b.position).map((i) => ` ${i.isChecked ? '[x]' : '[ ]'} ${i.text}`).join('') +
+  ((n.isArchived ?? n.is_archived) ? ' !archived' : '') +
+  (n.color ? ` !color=${n.color}` : '') +
+  ((n.isPinned ?? n.is_pinned) ? ' !pinned' : '');
 const cloudState = () => [...rows.values()].map((row) => label(row as unknown as Labelled)).sort();
 
 async function deviceState(): Promise<{ stored: string[]; shown: string[] }> {
@@ -217,6 +229,9 @@ async function actOffline(change: Change): Promise<void> {
         content: spec.edit ?? current.content,
         labels: spec.labels ? spec.labels.map((name) => labelFromName(name)) : current.labels,
         checklist: current.checklist.map((item) => (item.text === spec.check ? { ...item, isChecked: true } : item)),
+        isPinned: spec.pin ?? current.isPinned,
+        isArchived: spec.archive ?? current.isArchived,
+        color: spec.color ?? current.color,
         timestamp: current.timestamp + 100,
       });
     }
@@ -241,6 +256,9 @@ function actElsewhere(change: Change): void {
       content: spec.edit ?? row.content,
       labels: spec.labels ? spec.labels.map((name) => ({ name })) : row.labels,
       checklist: checklist.map((item) => (item.text === spec.check ? { ...item, isChecked: true } : item)),
+      is_pinned: spec.pin ?? row.is_pinned,
+      is_archived: spec.archive ?? row.is_archived,
+      color: spec.color ?? row.color,
       client_timestamp: (row.client_timestamp ?? 0) + 1,
       revision: ++seq,
       server_updated_at: 1_000_000 + seq,

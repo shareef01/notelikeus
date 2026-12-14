@@ -13,6 +13,9 @@ class SupabaseSessionStore(
     @Volatile private var session: SupabaseAuthSession? = persistence.load()
     private var incarnation = 0L
 
+    /** The session as it is now, for ending it on the server at sign-out (SEC-01). */
+    fun current(): SupabaseAuthSession? = session
+
     fun userId(): String? = session?.userId
     fun email(): String? = session?.email
     fun account(): CloudSessionAccount {

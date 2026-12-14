@@ -30,6 +30,11 @@ on:
         required: false
         default: '100'
         type: string
+      session_inactivity_hours:
+        description: 'Sign a device out after this many hours without the app refreshing its session (SEC security review follow-up; 2160 = 90 days). Pro plan only. Empty leaves the hosted setting as it is.'
+        required: false
+        default: ''
+        type: string
 
 permissions:
   contents: read
@@ -56,6 +61,7 @@ jobs:
       TURNSTILE_SECRET_KEY: ${{ secrets.TURNSTILE_SECRET_KEY }}
       EMAIL_LIMIT_PER_HOUR: ${{ inputs.email_limit_per_hour }}
       ENABLE_CAPTCHA: ${{ inputs.enable_captcha }}
+      SESSION_INACTIVITY_HOURS: ${{ inputs.session_inactivity_hours }}
 
     steps:
       - name: Checkout
@@ -74,6 +80,11 @@ jobs:
           fi
           if ! [[ "${EMAIL_LIMIT_PER_HOUR:-100}" =~ ^[1-9][0-9]{0,4}$ ]]; then
             echo "::error::email_limit_per_hour must be a whole number from 1 to 99999"
+            exit 1
+          fi
+          # The Management API takes hours, at most 8760 (a year).
+          if [ -n "$SESSION_INACTIVITY_HOURS" ] && ! { [[ "$SESSION_INACTIVITY_HOURS" =~ ^[1-9][0-9]{0,3}$ ]] && [ "$SESSION_INACTIVITY_HOURS" -le 8760 ]; }; then
+            echo "::error::session_inactivity_hours must be a whole number from 1 to 8760, or empty"
             exit 1
           fi
           if [ "$ENABLE_CAPTCHA" = "true" ]; then
@@ -164,6 +175,18 @@ jobs:
           else
             echo "::notice::SMTP_* secrets not set: only the code email templates are applied."
           fi
+          # Security review follow-up: a refresh token taken from a device that never signs out
+          # otherwise stays valid for ever. An inactivity timeout ends it once the app stops
+          # refreshing, without signing out people who use the app. No absolute timebox: that
+          # would make every active user sign in again on a schedule. Opt-in, because the setting
+          # is Pro-plan only and the API refuses the whole patch (HTTP 402) on Free.
+          if [ -n "$SESSION_INACTIVITY_HOURS" ]; then
+            jq --argjson hours "$SESSION_INACTIVITY_HOURS" '. + {sessions_inactivity_timeout: $hours}' \
+              patch.json > patch.tmp && mv patch.tmp patch.json
+            echo "session_inactivity_hours: devices are signed out after ${SESSION_INACTIVITY_HOURS}h without a refresh."
+          else
+            echo "::notice::session_inactivity_hours empty: the hosted session limits are left as they are."
+          fi
           jq 'with_entries(if .key == "smtp_pass" or .key == "security_captcha_secret" then .value = "***" else . end)
               | with_entries(if (.key | test("content$")) then .value = "(\(.value | length) chars)" else . end)' patch.json
 
@@ -177,6 +200,9 @@ jobs:
           echo "HTTP $status"
           if [ "$status" -lt 200 ] || [ "$status" -ge 300 ]; then
             jq . response.json || cat response.json
+            if [ "$status" = "402" ] && [ -n "$SESSION_INACTIVITY_HOURS" ]; then
+              echo "::error::HTTP 402: session limits need the Pro plan. Nothing was changed; rerun with session_inactivity_hours empty."
+            fi
             exit 1
           fi
           # A record of what the project now has, without template bodies or secrets.
@@ -187,5 +213,6 @@ jobs:
                confirmation_has_code: (.mailer_templates_confirmation_content // "" | contains("{{ .Token }}")),
                smtp_host, smtp_admin_email, rate_limit_email_sent, site_url,
                security_captcha_enabled, security_captcha_provider,
+               sessions_inactivity_timeout, sessions_timebox,
                hook_custom_access_token_enabled, hook_custom_access_token_uri}' response.json
           rm -f patch.json response.json

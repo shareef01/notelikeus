@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useBodyScrollLock } from '@/hooks/useBodyScrollLock';
-import { dismissFocusTrapExcept } from '@/hooks/useFocusTrap';
+import { dismissFocusTrapExcept, focusOrigin } from '@/hooks/useFocusTrap';
 
 const SETTINGS_PATH = '/settings';
 const HISTORY_KEY = 'notelikeusSettingsFromNotes';
@@ -35,13 +35,15 @@ export function useSettingsRoute() {
 
   function openSettings() {
     if (isSettingsPath()) return;
-    opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    opener.current = focusOrigin();
     window.history.pushState({ ...window.history.state, [HISTORY_KEY]: true }, '', SETTINGS_PATH);
     setSettingsOpen(true);
   }
 
-  function closeSettings() {
+  /** keepFocus: closed by going somewhere else, so focus stays on what was pressed. */
+  function closeSettings({ keepFocus = false }: { keepFocus?: boolean } = {}) {
     if (!isSettingsPath()) return;
+    if (keepFocus) opener.current = null;
     if (window.history.state?.[HISTORY_KEY]) {
       window.history.back();
     } else {

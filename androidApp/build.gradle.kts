@@ -54,7 +54,7 @@ android {
         applicationId = "com.aus.notelikeus"
         minSdk = 26
         targetSdk = 37
-        versionCode = 22
+        versionCode = 23
         // Same gradle.properties value composeApp compiles into AppConfig.versionName, so the
         // number stamped on the APK and the number the UI shows are the same number.
         versionName = providers.gradleProperty("notelikeus.versionName").get()
@@ -105,6 +105,16 @@ android {
                 "proguard-rules.pro"
             )
             signingConfig = signingConfigs.findByName("release")
+        }
+        // For timing on an emulator or device (docs/audits/PERFORMANCE.md): the release build's code
+        // and R8 output, signed with the debug key, profileable from the shell, and installed beside
+        // the normal app under its own id so measuring never touches that app's data.
+        create("benchmark") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            applicationIdSuffix = ".benchmark"
+            isProfileable = true
+            matchingFallbacks += listOf("release")
         }
     }
     

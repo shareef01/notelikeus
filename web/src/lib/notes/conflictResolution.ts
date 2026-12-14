@@ -96,3 +96,75 @@ export function authoredContentDigest(note: Note): string {
 export function isConflictedCopyTitle(title: string): boolean {
   return title === CONFLICTED_COPY_BLANK_TITLE || title.endsWith(CONFLICTED_COPY_SUFFIX);
 }
+
+/** A note's flags: everything a user changes that is not its words (SDI-03). */
+export interface NoteFlags {
+  isPinned: boolean;
+  color: number;
+  isArchived: boolean;
+  isTrashed: boolean;
+  reminderTimestamp: number | null;
+}
+
+/**
+ * What this device and the cloud last agreed a note was: its words' digest and its flags. Kept on
+ * the pending-push marker, so a refused push can tell which side changed what. Not a secret: the
+ * digest is the same 53-bit fingerprint the tombstones keep, and flags are not words.
+ */
+export interface SyncedBase {
+  digest: string;
+  flags: NoteFlags;
+}
+
+export function noteFlagsOf(note: Note): NoteFlags {
+  return {
+    isPinned: note.isPinned,
+    color: note.color,
+    isArchived: note.isArchived,
+    isTrashed: note.isTrashed,
+    reminderTimestamp: note.reminderTimestamp ?? null,
+  };
+}
+
+export function syncedBaseOf(note: Note): SyncedBase {
+  return { digest: authoredContentDigest(note), flags: noteFlagsOf(note) };
+}
+
+/** Each flag from [local] when it changed here since [base], otherwise from [cloud]. */
+export function mergeNoteFlags(local: NoteFlags, base: NoteFlags, cloud: NoteFlags): NoteFlags {
+  const pick = <K extends keyof NoteFlags>(key: K): NoteFlags[K] => (local[key] !== base[key] ? local[key] : cloud[key]);
+  return {
+    isPinned: pick('isPinned'),
+    color: pick('color'),
+    isArchived: pick('isArchived'),
+    isTrashed: pick('isTrashed'),
+    reminderTimestamp: pick('reminderTimestamp'),
+  };
+}
+
+const sameFlags = (a: NoteFlags, b: NoteFlags) =>
+  a.isPinned === b.isPinned && a.color === b.color && a.isArchived === b.isArchived &&
+  a.isTrashed === b.isTrashed && a.reminderTimestamp === b.reminderTimestamp;
+
+export type CloudMerge = { kind: 'accept' } | { kind: 'fork' } | { kind: 'merged'; note: Note };
+
+/**
+ * Combines [local] (unconfirmed) with [cloud] (the cloud's newer version) against [base], the version
+ * both last agreed on — the same rule as Rust `conflict::merge_with_cloud` and Kotlin
+ * `ConflictResolution.mergeWithCloud`, pinned by `contracts/sync/scenarios.json`. Words: whichever
+ * side changed them, and a fork only when both changed them differently. Flags: each from the side
+ * that changed it, this device's value when both did. The merged note is the cloud's otherwise.
+ */
+export function mergeWithCloud(local: Note, cloud: Note, base: SyncedBase): CloudMerge {
+  const wordsEqual = authoredContentEqual(local, cloud);
+  const localWordsChanged = authoredContentDigest(local) !== base.digest;
+  const cloudWordsChanged = authoredContentDigest(cloud) !== base.digest;
+  if (!wordsEqual && localWordsChanged && cloudWordsChanged) return { kind: 'fork' };
+  const flags = mergeNoteFlags(noteFlagsOf(local), base.flags, noteFlagsOf(cloud));
+  const words = localWordsChanged && !cloudWordsChanged
+    ? { title: local.title, content: local.content, labels: local.labels, checklist: local.checklist }
+    : {};
+  const merged: Note = { ...cloud, ...words, ...flags };
+  if (authoredContentEqual(merged, cloud) && sameFlags(flags, noteFlagsOf(cloud))) return { kind: 'accept' };
+  return { kind: 'merged', note: merged };
+}

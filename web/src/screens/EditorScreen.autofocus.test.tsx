@@ -31,6 +31,7 @@ describe('EditorScreen new-note autofocus', () => {
     });
     useUiStore.setState({ editorRoute: { mode: 'new' } });
     vi.spyOn(noteEditorHook, 'useNoteEditor').mockReturnValue({
+      routeStatus: 'ready',
       state: {
         id: null,
         title: '',

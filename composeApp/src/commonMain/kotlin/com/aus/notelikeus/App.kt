@@ -13,6 +13,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import com.aus.notelikeus.ui.auth.SignInGate
@@ -69,11 +70,12 @@ fun App(
     titleBar: @Composable () -> Unit = {}
 ) {
     val viewModel: MainViewModel = koinViewModel()
-    val state by viewModel.state.collectAsState()
+    val state by viewModel.state.collectAsStateWithLifecycle()
     
-    var isUnlocked by remember { mutableStateOf(false) }
+    // In the ViewModel, so a rotation keeps the app unlocked (UX27-15); see MainViewModel.appUnlocked.
+    var isUnlocked by viewModel::appUnlocked
     var needsUnlock by remember { mutableStateOf(false) }
-    var hasInitializedLock by remember { mutableStateOf(false) }
+    var hasInitializedLock by viewModel::appLockInitialized
 
     // autoSyncOnForeground documented a foreground pull and carried all its guards — a 30s
     // throttle, signed-in and auto-sync-enabled checks — but nothing ever called it. This is the

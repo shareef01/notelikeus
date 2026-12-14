@@ -6,6 +6,8 @@ test('opening and closing an older note does not change its date', async ({ page
   await expect(page.locator('#boot-splash')).toHaveCount(0);
   await page.getByRole('button', { name: 'Continue without an account' }).click();
   await expect(page.getByRole('button', { name: 'New note' }).first()).toBeVisible();
+  // Guest start-up replaces the notes with IndexedDB's; inject after that read (slower in WebKit).
+  await page.waitForFunction(() => (window as any).__NOTELIKEUS_NOTES_STORE__?.getState().status === 'ready');
   const older: Note = {
     id: '1', localId: 1, title: 'Older note', content: '**Reading** is _not editing_.\n# literal heading\n<b>literal HTML</b>',
     timestamp: Date.UTC(2020, 0, 1), serverUpdatedAt: null, position: 0, color: 0,

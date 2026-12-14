@@ -307,7 +307,7 @@ impl Blobs {
             let _ = fs::remove_file(&temp);
             return Err(err.into());
         }
-        Ok(())
+        crate::store::sync_dir(parent)
     }
 
     fn read(&self, id: &str, cached: bool) -> Result<Option<Vec<u8>>, Error> {

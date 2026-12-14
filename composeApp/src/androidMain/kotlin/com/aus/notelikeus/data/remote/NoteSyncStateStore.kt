@@ -263,6 +263,43 @@ class SharedPrefsNoteSyncStateStore(
         if (changed) writeLongMap(KEY_SYNCED_TIMESTAMPS, map)
     }
 
+    override fun syncedBaseById(): Map<Long, String> = readStringMap(KEY_SYNCED_BASES)
+
+    override fun updateSyncedBases(bases: Map<Long, String>) {
+        if (bases.isEmpty()) return
+        writeStringMap(KEY_SYNCED_BASES, syncedBaseById() + bases)
+    }
+
+    override fun clearSyncedBases(noteIds: Collection<Long>) {
+        if (noteIds.isEmpty()) return
+        val current = syncedBaseById()
+        val next = current - noteIds.toSet()
+        if (next.size != current.size) writeStringMap(KEY_SYNCED_BASES, next)
+    }
+
+    private fun readStringMap(key: String): Map<Long, String> {
+        val json = prefs.getString(key, null)
+        if (json.isNullOrBlank()) return emptyMap()
+        return runCatching {
+            val obj = JSONObject(json)
+            buildMap {
+                val keys = obj.keys()
+                while (keys.hasNext()) {
+                    val name = keys.next()
+                    val id = name.toLongOrNull() ?: continue
+                    val value = obj.optString(name)
+                    if (value.isNotEmpty()) put(id, value)
+                }
+            }
+        }.getOrDefault(emptyMap())
+    }
+
+    private fun writeStringMap(key: String, map: Map<Long, String>) {
+        val obj = JSONObject()
+        for ((id, value) in map) obj.put(id.toString(), value)
+        prefs.edit().putString(key, obj.toString()).apply()
+    }
+
     override fun deletedDigestById(): Map<Long, String> {
         val json = prefs.getString(KEY_DELETED_DIGESTS, null)
         if (json.isNullOrBlank()) return emptyMap()
@@ -416,6 +453,7 @@ class SharedPrefsNoteSyncStateStore(
         private const val KEY_BASELINE_DELETE_REVISIONS = "baseline_delete_revisions"
         private const val KEY_SYNCED_TIMESTAMPS = "synced_timestamps"
         private const val KEY_DELETED_DIGESTS = "deleted_digests"
+        private const val KEY_SYNCED_BASES = "synced_bases"
         private const val KEY_SIGN_OUT_PENDING = "sign_out_pending"
         private const val KEY_LAST_MERGED_USER_ID = "last_merged_user_id"
         private const val KEY_LAST_RECONCILED = "last_reconciled_at"

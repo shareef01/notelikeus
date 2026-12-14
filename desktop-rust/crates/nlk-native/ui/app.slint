@@ -127,7 +127,8 @@ component FilterChip inherits FocusScope {
     in property <string> text;
     in property <bool> on;
     callback clicked();
-    height: 32px;
+    // Grows with its label at a larger Windows text size (Type.scale) instead of clipping it.
+    height: max(32px, chip-label.preferred-height + 14px);
     width: chip-label.preferred-width + (root.on ? 42px : 26px);
     accessible-role: checkbox;
     accessible-checkable: true;
@@ -179,7 +180,7 @@ component SegmentTab inherits FocusScope {
     in property <string> text;
     in property <bool> on;
     callback clicked();
-    height: 26px;
+    height: max(26px, seg-label.preferred-height + 8px);
     width: seg-label.preferred-width + 22px;
     accessible-role: radio-button;
     accessible-checkable: true;
@@ -245,7 +246,7 @@ component ShortcutRow inherits HorizontalLayout {
     Rectangle {
         y: (parent.height - self.height) / 2;
         width: cap.preferred-width + 14px;
-        height: 22px;
+        height: max(22px, cap.preferred-height + 6px);
         border-radius: 6px;
         background: Theme.on-surface.transparentize(0.94);
         border-width: 1px;
@@ -337,7 +338,9 @@ component PillButton inherits FocusScope {
     in property <bool> strong: false;
     in property <bool> danger: false;
     callback clicked();
-    height: 36px;
+    /// The height at 100% text size; the pill grows past it with its label (Type.scale).
+    in property <length> base-height: 36px;
+    height: max(root.base-height, label-text.preferred-height + root.base-height - 16px);
     preferred-width: pill-row.preferred-width + 28px;
     focus-on-tab-navigation: root.enabled;
     focus-on-click: root.enabled;
@@ -394,7 +397,7 @@ component ThemeOption inherits FocusScope {
     in property <int> option-count: 3;
     callback clicked();
     callback move-option(int);
-    height: 36px;
+    height: max(36px, option-label.preferred-height + 20px);
     width: option-label.preferred-width + 28px;
     public function focus-option() { root.focus(); }
     accessible-role: radio-button;
@@ -491,8 +494,10 @@ component NavItem inherits FocusScope {
     in property <bool> selected;
     in property <bool> compact: false;
     callback clicked();
-    height: 40px;
+    height: max(40px, nav-label-height + 20px);
     preferred-width: root.compact ? 40px : nav-row.preferred-width;
+    // The label's line height at the current text size, so the row grows instead of clipping it.
+    property <length> nav-label-height: Type.body * 1.25;
     accessible-role: button;
     accessible-label: label;
     accessible-action-default => { root.clicked(); }
@@ -543,8 +548,8 @@ component NavItem inherits FocusScope {
             if !root.compact && root.count > 0: Rectangle {
                 y: (parent.height - self.height) / 2;
                 width: max(22px, count-text.preferred-width + 12px);
-                height: 22px;
-                border-radius: 11px;
+                height: max(22px, count-text.preferred-height + 6px);
+                border-radius: self.height / 2;
                 background: root.selected ? Theme.accent.transparentize(0.80) : Theme.accent.transparentize(0.92);
                 count-text := Text {
                     width: parent.width;
@@ -570,9 +575,9 @@ component Chip inherits Rectangle {
     in property <string> text;
     in property <color> fg: Theme.on-surface-secondary;
     in property <color> bg: Theme.on-surface.transparentize(0.9);
-    height: 24px;
+    height: max(24px, chip-text.preferred-height + 8px);
     width: chip-text.preferred-width + 18px;
-    border-radius: 12px;
+    border-radius: self.height / 2;
     background: root.bg;
     chip-text := Text {
         width: parent.width;
@@ -589,7 +594,20 @@ component Chip inherits Rectangle {
 component Card inherits FocusScope {
     in property <NoteCard> card;
     in property <bool> compact: false;
+    // The window wants this card focused. Taken when it turns true, or when the card is created
+    // with it already true: after a rebuild the request comes before the new cards exist.
+    in property <bool> focus-wanted;
+    callback focus-taken();
     callback clicked();
+    // Tells the window which note's card has the focus. A card destroyed by a rebuild never says it
+    // lost it, so the window can hand the focus to the new card for the same note (UX27-27).
+    callback focus-moved(has-focus: bool);
+    // Not by a card that already has it: until the next layout the old card of a rebuilt grid is still
+    // here, focused, and would use up the request meant for its replacement.
+    init => { if (root.focus-wanted && !self.has-focus) { root.focus(); root.focus-taken(); } }
+    changed focus-wanted => { if (root.focus-wanted && !self.has-focus) { root.focus(); root.focus-taken(); } }
+    focus-gained(reason) => { root.focus-moved(true); }
+    focus-lost(reason) => { root.focus-moved(false); }
     // A note colour tints the card, except under a Windows contrast theme (Theme.note-tint).
     property <bool> tinted: card.has-color && Theme.note-tint;
     property <color> fg: root.tinted ? (Theme.dark ? #ffffff : #151515) : Theme.on-surface;
@@ -669,8 +687,8 @@ component Card inherits FocusScope {
                     x: parent.width - self.width - 10px;
                     y: parent.height - self.height - 10px;
                     width: more-text.preferred-width + 14px;
-                    height: 22px;
-                    border-radius: 11px;
+                    height: max(22px, more-text.preferred-height + 6px);
+                    border-radius: self.height / 2;
                     background: #000000cc;
                     more-text := Text {
                         text: "+" + card.more-images;
@@ -724,12 +742,15 @@ component Card inherits FocusScope {
                         accessible-role: image;
                         accessible-label: card.reminder-overdue ? "Overdue reminder" : "Reminder";
                     }
+                    // Wraps rather than pushing past the card's edge when a large Windows text size leaves
+                    // the title's longest word and the time too little room on one line.
                     Text {
                         text: card.time;
                         horizontal-alignment: right;
                         font-size: Type.meta;
                         font-weight: 500;
                         color: root.fg-muted;
+                        wrap: word-wrap;
                     }
                 }
             }
@@ -817,6 +838,8 @@ component Sidebar inherits Rectangle {
     callback saved-deleted(string);
     callback edit-labels();
     callback open-settings();
+    public function focus-edit-labels() { edit-labels-item.focus(); }
+    public function focus-settings() { settings-item.focus(); }
     width: root.collapsed ? 72px : Theme.sidebar-width;
     background: Theme.surface;
 
@@ -852,17 +875,20 @@ component Sidebar inherits Rectangle {
                 horizontal-stretch: 1;
                 alignment: center;
                 spacing: 1px;
+                // Wrapped, so a large Windows text size breaks them onto lines inside the sidebar.
                 Text {
                     text: "Notelikeus";
                     font-size: Type.body-large;
                     font-weight: 700;
                     letter-spacing: -0.3px;
                     color: Theme.on-surface;
+                    wrap: word-wrap;
                 }
                 Text {
                     text: "Capture what matters";
                     font-size: Type.meta;
                     color: Theme.on-surface-secondary;
+                    wrap: word-wrap;
                 }
             }
         }
@@ -943,13 +969,13 @@ component Sidebar inherits Rectangle {
                 Rectangle { height: root.collapsed ? 10px : 18px; }
                 if !root.collapsed: HorizontalLayout { padding-left: 14px; SectionLabel { text: "MANAGE"; } }
                 if !root.collapsed: Rectangle { height: 6px; }
-                NavItem {
+                edit-labels-item := NavItem {
                     icon: Icons.label;
                     label: "Edit labels";
                     compact: root.collapsed;
                     clicked => { root.edit-labels(); }
                 }
-                NavItem {
+                settings-item := NavItem {
                     icon: Icons.settings;
                     label: "Settings";
                     compact: root.collapsed;
@@ -965,36 +991,51 @@ component Sidebar inherits Rectangle {
             padding-top: 8px;
             spacing: 10px;
             Rectangle { height: 1px; background: Theme.outline.transparentize(0.5); }
-            Rectangle {
+            // A FocusScope, so it is a Tab stop and answers Enter and Space (UX27-29).
+            collapse-scope := FocusScope {
                 height: 40px;
-                border-radius: 12px;
-                background: collapse-touch.has-hover ? Theme.hover : transparent;
                 accessible-role: button;
                 accessible-label: root.collapsed ? "Expand sidebar" : "Collapse sidebar";
                 accessible-action-default => { root.toggle-collapsed(); }
-                HorizontalLayout {
-                    padding-left: root.collapsed ? 0px : 14px;
-                    padding-right: root.collapsed ? 0px : 12px;
-                    spacing: 10px;
-                    alignment: root.collapsed ? center : start;
-                    Icon {
-                        y: (parent.height - self.height) / 2;
-                        width: 18px;
-                        height: 18px;
-                        path: root.collapsed ? Icons.chevron-right : Icons.chevron-left;
-                        color: Theme.on-surface-secondary;
+                key-pressed(event) => {
+                    if (event.text == Key.Space || event.text == Key.Return) {
+                        root.toggle-collapsed();
+                        return accept;
                     }
-                    if !root.collapsed: Text {
-                        text: "Collapse";
-                        vertical-alignment: center;
-                        font-size: Type.body;
-                        font-weight: 500;
-                        color: Theme.on-surface-secondary;
-                    }
+                    reject
                 }
-                collapse-touch := TouchArea {
-                    mouse-cursor: pointer;
-                    clicked => { root.toggle-collapsed(); }
+                Rectangle {
+                    border-radius: 12px;
+                    background: collapse-touch.has-hover ? Theme.hover : transparent;
+                    border-width: collapse-scope.has-focus ? 2px : 0;
+                    border-color: Theme.accent;
+                    HorizontalLayout {
+                        padding-left: root.collapsed ? 0px : 14px;
+                        padding-right: root.collapsed ? 0px : 12px;
+                        spacing: 10px;
+                        alignment: root.collapsed ? center : start;
+                        Icon {
+                            y: (parent.height - self.height) / 2;
+                            width: 18px;
+                            height: 18px;
+                            path: root.collapsed ? Icons.chevron-right : Icons.chevron-left;
+                            color: Theme.on-surface-secondary;
+                        }
+                        if !root.collapsed: Text {
+                            text: "Collapse";
+                            vertical-alignment: center;
+                            font-size: Type.body;
+                            font-weight: 500;
+                            color: Theme.on-surface-secondary;
+                        }
+                    }
+                    collapse-touch := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            collapse-scope.focus();
+                            root.toggle-collapsed();
+                        }
+                    }
                 }
             }
 
@@ -1006,12 +1047,30 @@ component Sidebar inherits Rectangle {
                     clicked => { root.sign-in(); }
                 }
             }
+            // Collapsed, the button carries the sync state the account area shows (UX27-32): the
+            // status as its tooltip, and a red dot and red icon on a problem.
             if root.collapsed && root.account-mode == 2: HorizontalLayout {
                 alignment: center;
-                IconButton {
-                    icon: Icons.sync;
-                    label: "Sync now";
-                    clicked => { root.sync(); }
+                Rectangle {
+                    width: collapsed-sync.width;
+                    height: collapsed-sync.height;
+                    collapsed-sync := IconButton {
+                        icon: Icons.sync;
+                        label: root.syncing ? "Syncing" : "Sync now";
+                        tip: root.syncing ? "Syncing…" : "Sync now · " + root.account-status;
+                        fg-color: root.account-problem ? Theme.danger : Theme.on-surface;
+                        clicked => { if (!root.syncing) { root.sync(); } }
+                    }
+                    if root.account-problem: Rectangle {
+                        x: parent.width - 12px;
+                        y: 4px;
+                        width: 8px;
+                        height: 8px;
+                        border-radius: 4px;
+                        background: Theme.danger;
+                        accessible-role: text;
+                        accessible-label: "Sync problem: " + root.account-status;
+                    }
                 }
             }
             if !root.collapsed && root.account-mode == 0: HorizontalLayout {
@@ -1107,7 +1166,7 @@ component Sidebar inherits Rectangle {
                         spacing: 6px;
                         PillButton {
                             horizontal-stretch: 1;
-                            height: 30px;
+                            base-height: 30px;
                             text: root.syncing ? "Syncing…" : "Sync now";
                             label: "Sync now";
                             enabled: !root.syncing;
@@ -1115,7 +1174,7 @@ component Sidebar inherits Rectangle {
                         }
                         PillButton {
                             horizontal-stretch: 1;
-                            height: 30px;
+                            base-height: 30px;
                             text: "Sign out";
                             clicked => { root.sign-out(); }
                         }
@@ -1138,7 +1197,8 @@ component SearchField inherits Rectangle {
     in property <bool> compact: false;
     callback edited(string);
     forward-focus: input;
-    height: 40px;
+    // Grows with the text at a larger Windows text size (Type.scale) instead of clipping it.
+    height: max(40px, Type.body * 1.25 + 20px);
     border-radius: 12px;
     background: Theme.dark ? Theme.surface-variant.transparentize(0.25) : Theme.surface;
     border-width: input.has-focus ? 1.5px : 1px;
@@ -1203,7 +1263,7 @@ component SearchField inherits Rectangle {
         if input.text == "" && !root.compact: Rectangle {
             y: (parent.height - self.height) / 2;
             width: hint.preferred-width + 14px;
-            height: 22px;
+            height: max(22px, hint.preferred-height + 6px);
             border-radius: 6px;
             background: Theme.on-surface.transparentize(0.94);
             border-width: 1px;
@@ -1230,7 +1290,7 @@ component Field inherits Rectangle {
     callback accepted();
     callback edited();
     forward-focus: input;
-    height: 40px;
+    height: max(40px, Type.body * 1.25 + 20px);
     border-radius: 10px;
     background: Theme.surface-variant;
     border-width: input.has-focus ? 1.5px : 1px;
@@ -1264,17 +1324,62 @@ component Field inherits Rectangle {
     }
 }
 
+/// One edge of a focus trap: a 1px stop that hands the focus straight back into its dialog.
+///
+/// Slint 1.19 has no modal focus scope, so Tab walks the whole window, including the library behind
+/// the scrim. A dialog puts one of these before and one after its content: Tab past the last control,
+/// or Shift+Tab before the first, lands here and `wrap` puts the focus back inside.
+component TrapEdge inherits FocusScope {
+    callback wrap();
+    width: 1px;
+    height: 1px;
+    focus-gained => { root.wrap(); }
+}
+
+/// The focusable heading of a modal surface: where the focus starts, and where it wraps to.
+/// Not a Tab stop of its own, so Tab from it goes to the first control.
+component DialogHeading inherits FocusScope {
+    in property <string> text;
+    focus-on-tab-navigation: false;
+    focus-on-click: false;
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.text;
+    public function take-focus() { root.focus(); }
+    Text {
+        width: 100%;
+        height: 100%;
+        text: root.text;
+        font-size: Type.title;
+        font-weight: 700;
+        color: Theme.on-surface;
+        wrap: word-wrap;
+    }
+}
+
 /// A dialog card, centred over a scrim. Clicking the scrim does nothing: dialogs close by their buttons.
+///
+/// The focus moves to the heading when the dialog opens, stays inside it while it is open (see
+/// `TrapEdge`), and comes back to the heading when a confirmation drawn over it (`covered`) closes.
+/// Where the focus goes when the dialog itself closes is the window's job.
 component Dialog inherits Rectangle {
     in property <string> title;
     in property <length> card-width: 440px;
+    /// True while another dialog is drawn over this one (a confirmation).
+    in property <bool> covered: false;
+    /// False for a dialog that puts the focus on one of its own controls when it opens.
+    in property <bool> focus-heading-on-open: true;
     background: Theme.scrim;
+    public function focus-heading() { heading.take-focus(); }
+    init => { if (root.focus-heading-on-open) { heading.take-focus(); } }
+    changed covered => { if (!self.covered) { heading.take-focus(); } }
     TouchArea { }
+    // Less margin in a short window, so a dialog at a large Windows text size keeps more of its height.
+    property <length> margin: root.height < 600px ? 16px : 40px;
     card := Rectangle {
         x: (parent.width - self.width) / 2;
-        y: max(40px, (parent.height - self.height) / 2);
+        y: max(root.margin, (parent.height - self.height) / 2);
         width: min(root.card-width, parent.width - 48px);
-        height: min(content.preferred-height, parent.height - 80px);
+        height: min(content.preferred-height, parent.height - 2 * root.margin);
         border-radius: Theme.radius-sheet;
         background: Theme.surface;
         border-width: 1px;
@@ -1283,17 +1388,23 @@ component Dialog inherits Rectangle {
         drop-shadow-color: #00000066;
         accessible-role: groupbox;
         accessible-label: root.title;
-        content := VerticalLayout {
-            padding: 24px;
-            spacing: 16px;
-            Text {
-                text: root.title;
-                font-size: Type.title;
-                font-weight: 700;
-                color: Theme.on-surface;
+        TrapEdge { x: 0; y: 0; wrap => { heading.take-focus(); } }
+        // Scrolls when the content is taller than the window (a large text size in a small window),
+        // so nothing is cut off and every button stays reachable.
+        card-scroll := ScrollView {
+            width: 100%;
+            height: 100%;
+            content-width: self.visible-width;
+            content-height: content.preferred-height;
+            content := VerticalLayout {
+                width: card-scroll.visible-width;
+                padding: 24px;
+                spacing: 16px;
+                heading := DialogHeading { text: root.title; }
+                @children
             }
-            @children
         }
+        TrapEdge { x: 0; y: 0; wrap => { heading.take-focus(); } }
     }
 }
 
@@ -1377,6 +1488,148 @@ component EditorPicture inherits FocusScope {
     }
 }
 
+
+/// The editor's formatting tools as one group: text marks, then structure, then attachments.
+/// Calls back instead of formatting, so the workspace can pass the body's selection along.
+component FormatTools inherits Rectangle {
+    in property <bool> text-mode: true;
+    in property <color> fg;
+    in property <color> divider;
+    callback bold();
+    callback italic();
+    callback link();
+    callback bullet();
+    callback checklist();
+    callback image();
+    height: 38px;
+    width: tools.preferred-width;
+    border-radius: 10px;
+    background: Theme.dark ? Theme.surface-variant : Theme.surface;
+    border-width: 1px;
+    border-color: root.divider.transparentize(0.25);
+    drop-shadow-blur: 8px;
+    drop-shadow-offset-y: 1px;
+    drop-shadow-color: #00000014;
+    accessible-role: groupbox;
+    accessible-label: "Formatting";
+    tools := HorizontalLayout {
+        padding: 3px;
+        spacing: 2px;
+        if root.text-mode: IconButton {
+            size: 30px;
+            radius: 7px;
+            focus-on-click: false;
+            fg-color: root.fg;
+            icon: Icons.bold;
+            label: "Bold";
+            tip: "Bold (Ctrl+B)";
+            clicked => { root.bold(); }
+        }
+        if root.text-mode: IconButton {
+            size: 30px;
+            radius: 7px;
+            focus-on-click: false;
+            fg-color: root.fg;
+            icon: Icons.italic;
+            label: "Italic";
+            tip: "Italic (Ctrl+I)";
+            clicked => { root.italic(); }
+        }
+        if root.text-mode: IconButton {
+            size: 30px;
+            radius: 7px;
+            focus-on-click: false;
+            fg-color: root.fg;
+            icon: Icons.link;
+            label: "Insert link";
+            tip: "Insert link (Ctrl+L)";
+            clicked => { root.link(); }
+        }
+        if root.text-mode: Rectangle {
+            y: (parent.height - self.height) / 2;
+            width: 1px;
+            height: 16px;
+            background: root.divider.transparentize(0.25);
+        }
+        if root.text-mode: IconButton {
+            size: 30px;
+            radius: 7px;
+            focus-on-click: false;
+            fg-color: root.fg;
+            icon: Icons.bullet-list;
+            label: "Bullet list";
+            clicked => { root.bullet(); }
+        }
+        if root.text-mode: IconButton {
+            size: 30px;
+            radius: 7px;
+            fg-color: root.fg;
+            icon: Icons.checklist;
+            label: "Make a checklist";
+            clicked => { root.checklist(); }
+        }
+        if root.text-mode: Rectangle {
+            y: (parent.height - self.height) / 2;
+            width: 1px;
+            height: 16px;
+            background: root.divider.transparentize(0.25);
+        }
+        IconButton {
+            size: 30px;
+            radius: 7px;
+            fg-color: root.fg;
+            icon: Icons.image;
+            label: "Add image";
+            clicked => { root.image(); }
+        }
+    }
+}
+
+/// A row of the workspace's overflow menu.
+component MenuItem inherits FocusScope {
+    in property <string> icon;
+    in property <string> text;
+    in property <bool> danger: false;
+    callback clicked();
+    height: max(40px, Type.body * 1.25 + 20px);
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { root.clicked(); }
+    key-pressed(event) => {
+        if (event.text == Key.Space || event.text == Key.Return) {
+            root.clicked();
+            return accept;
+        }
+        reject
+    }
+    Rectangle {
+        border-radius: Theme.radius-sm;
+        background: touch.has-hover || root.has-focus ? Theme.hover : transparent;
+        border-width: root.has-focus ? 2px : 0;
+        border-color: Theme.accent;
+        HorizontalLayout {
+            padding-left: 12px;
+            padding-right: 16px;
+            spacing: 12px;
+            Icon {
+                y: (parent.height - self.height) / 2;
+                path: root.icon;
+                color: root.danger ? Theme.danger : Theme.on-surface-secondary;
+            }
+            Text {
+                text: root.text;
+                vertical-alignment: center;
+                font-size: Type.body;
+                color: root.danger ? Theme.danger : Theme.on-surface;
+            }
+        }
+        touch := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.clicked(); }
+        }
+    }
+}
+
 component NoteWorkspace inherits Rectangle {
     in property <View> mode;
     in-out property <bool> reading;
@@ -1430,6 +1683,9 @@ component NoteWorkspace inherits Rectangle {
     callback format-italic(int, int);
     callback format-bullet(int, int);
     callback format-link(int, int);
+    // Words or ticked items, for the status line.
+    in property <string> stats;
+    in-out property <bool> menu-open;
     property <bool> read-only: root.mode == View.trash;
     property <color> fg: Theme.on-surface;
     property <color> fg-secondary: Theme.on-surface-secondary;
@@ -1438,9 +1694,19 @@ component NoteWorkspace inherits Rectangle {
     property <color> cb-bg: Theme.on-surface;
     property <color> cb-tick: Theme.background;
     property <color> divider: Theme.outline;
-    property <length> document-inset: max(24px, (self.width - Theme.document-width) / 2);
+    // One content edge for the header, banners, document and status line: the document column keeps
+    // a readable measure and centres in a wide window.
+    property <length> document-inset: max(self.width < 720px ? 16px : 24px, (self.width - Theme.document-width) / 2);
+    // Header buttons draw their icon 8px inside their 36px box: pull the row out so icons sit on the edge.
+    property <length> icon-inset: 8px;
+    // Under this width the formatting tools take a second header row instead of crowding the actions.
+    property <bool> stacked: self.width < 760px;
+    property <bool> show-tools: !root.read-only && !root.reading;
     forward-focus: body-input;
     background: Theme.surface;
+    // Bumped by the window to give the note the focus back after a dialog closes.
+    in property <int> focus-seq;
+    changed focus-seq => { root.focus(); }
 
     changed body-sel-seq => {
         body-input.set-selection-offsets(root.body-sel-anchor, root.body-sel-focus);
@@ -1451,112 +1717,128 @@ component NoteWorkspace inherits Rectangle {
         title-input.focus();
     }
 
+    // Swallow clicks so they do not fall through to the notes behind the workspace.
+    TouchArea { }
+
     VerticalLayout {
-        // Header: what this note can do where it is.
-        HorizontalLayout {
-            padding-top: 12px;
-            padding-bottom: 12px;
-            padding-left: 24px;
-            padding-right: 24px;
+        // 1. Header: back and Read, the formatting tools, then what this note can do where it is.
+        VerticalLayout {
+            padding-top: 10px;
+            padding-bottom: 10px;
+            padding-left: root.document-inset - root.icon-inset;
+            padding-right: root.document-inset - root.icon-inset;
             spacing: 6px;
-            back-to-notes := IconButton {
-                y: (parent.height - self.height) / 2;
-                size: 36px;
-                radius: 8px;
-                icon: Icons.back;
-                label: "Back to notes";
-                fg-color: root.fg;
-                clicked => { root.close(); }
-            }
-            if !root.is-checklist && !root.read-only && (root.body != "" || root.reading): PillButton {
-                y: (parent.height - self.height) / 2;
-                height: 34px;
-                text: root.reading ? "Edit note" : "Read note";
-                clicked => {
-                    if (root.reading) {
-                        root.reading = false;
-                        body-input.focus();
-                    } else { root.read-requested(); }
+            HorizontalLayout {
+                spacing: 6px;
+                back-to-notes := IconButton {
+                    y: (parent.height - self.height) / 2;
+                    size: 36px;
+                    radius: 8px;
+                    icon: Icons.back;
+                    label: "Back to notes";
+                    tip: "Back to notes (Esc)";
+                    fg-color: root.fg;
+                    clicked => { root.close(); }
+                }
+                if !root.is-checklist && !root.read-only && (root.body != "" || root.reading): PillButton {
+                    y: (parent.height - self.height) / 2;
+                    base-height: 34px;
+                    text: root.reading ? "Edit note" : "Read note";
+                    clicked => {
+                        root.menu-open = false;
+                        if (root.reading) {
+                            root.reading = false;
+                            body-input.focus();
+                        } else { root.read-requested(); }
+                    }
+                }
+                if !root.stacked && root.show-tools: HorizontalLayout {
+                    padding-left: 4px;
+                    FormatTools {
+                        y: (parent.height - self.height) / 2;
+                        text-mode: !root.is-checklist;
+                        fg: root.fg;
+                        divider: root.divider;
+                        bold => { root.format-bold(body-input.anchor-position-byte-offset, body-input.cursor-position-byte-offset); }
+                        italic => { root.format-italic(body-input.anchor-position-byte-offset, body-input.cursor-position-byte-offset); }
+                        link => { root.format-link(body-input.anchor-position-byte-offset, body-input.cursor-position-byte-offset); }
+                        bullet => { root.format-bullet(body-input.anchor-position-byte-offset, body-input.cursor-position-byte-offset); }
+                        checklist => { root.to-checklist(); }
+                        image => { root.add-image(); }
+                    }
+                }
+                Rectangle { horizontal-stretch: 1; }
+                if root.can-act && root.mode == View.notes: IconButton {
+                    y: (parent.height - self.height) / 2;
+                    size: 36px;
+                    radius: 8px;
+                    icon: Icons.notification;
+                    label: root.reminder-set ? "Change reminder" : "Set reminder";
+                    fg-color: root.fg;
+                    clicked => { root.open-reminder(); }
+                }
+                if root.can-act && !root.read-only: IconButton {
+                    y: (parent.height - self.height) / 2;
+                    size: 36px;
+                    radius: 8px;
+                    icon: Icons.palette;
+                    label: "Note options";
+                    tip: "Colour and labels";
+                    fg-color: root.fg;
+                    clicked => { root.open-options(); }
+                }
+                if root.can-act && root.mode == View.notes: IconButton {
+                    y: (parent.height - self.height) / 2;
+                    size: 36px;
+                    radius: 8px;
+                    icon: root.pinned ? Icons.pin-off : Icons.pin;
+                    label: root.pinned ? "Unpin" : "Pin";
+                    fg-color: root.fg;
+                    clicked => { root.toggle-pin(); }
+                }
+                if root.can-act && !root.read-only: IconButton {
+                    y: (parent.height - self.height) / 2;
+                    size: 36px;
+                    radius: 8px;
+                    icon: Icons.more-vert;
+                    label: "More note actions";
+                    tip: "More";
+                    fg-color: root.fg;
+                    clicked => { root.menu-open = !root.menu-open; }
+                }
+                if root.read-only: IconButton {
+                    y: (parent.height - self.height) / 2;
+                    size: 36px;
+                    radius: 8px;
+                    icon: Icons.restore;
+                    label: "Restore";
+                    fg-color: root.fg;
+                    clicked => { root.restore(); }
+                }
+                if root.read-only: IconButton {
+                    y: (parent.height - self.height) / 2;
+                    size: 36px;
+                    radius: 8px;
+                    icon: Icons.delete-forever;
+                    label: "Delete forever";
+                    fg-color: root.fg;
+                    clicked => { root.delete-forever(); }
                 }
             }
-            Rectangle { horizontal-stretch: 1; }
-            if root.mode != View.trash: IconButton {
-                y: (parent.height - self.height) / 2;
-                size: 36px;
-                radius: 8px;
-                icon: Icons.image;
-                label: "Add image";
-                fg-color: root.fg;
-                clicked => { root.add-image(); }
-            }
-            if root.can-act && root.mode == View.notes: IconButton {
-                y: (parent.height - self.height) / 2;
-                size: 36px;
-                radius: 8px;
-                icon: Icons.notification;
-                label: root.reminder-set ? "Change reminder" : "Set reminder";
-                fg-color: root.fg;
-                clicked => { root.open-reminder(); }
-            }
-            if root.can-act && root.mode != View.trash: IconButton {
-                y: (parent.height - self.height) / 2;
-                size: 36px;
-                radius: 8px;
-                icon: Icons.palette;
-                label: "Note options";
-                fg-color: root.fg;
-                clicked => { root.open-options(); }
-            }
-            if root.can-act && root.mode == View.notes: IconButton {
-                y: (parent.height - self.height) / 2;
-                size: 36px;
-                radius: 8px;
-                icon: root.pinned ? Icons.pin-off : Icons.pin;
-                label: root.pinned ? "Unpin" : "Pin";
-                fg-color: root.fg;
-                clicked => { root.toggle-pin(); }
-            }
-            if root.can-act && root.mode != View.trash: Rectangle {
-                y: (parent.height - self.height) / 2;
-                width: 1px;
-                height: 18px;
-                background: root.divider.transparentize(0.35);
-            }
-            if root.can-act && root.mode != View.trash: IconButton {
-                y: (parent.height - self.height) / 2;
-                size: 36px;
-                radius: 8px;
-                icon: root.mode == View.archive ? Icons.unarchive : Icons.archive;
-                label: root.mode == View.archive ? "Unarchive note" : "Archive note";
-                fg-color: root.fg;
-                clicked => { root.archive(); }
-            }
-            if root.can-act && root.mode != View.trash: IconButton {
-                y: (parent.height - self.height) / 2;
-                size: 36px;
-                radius: 8px;
-                icon: Icons.trash;
-                label: "Move to trash";
-                fg-color: root.fg;
-                clicked => { root.trash(); }
-            }
-            if root.mode == View.trash: IconButton {
-                y: (parent.height - self.height) / 2;
-                size: 36px;
-                radius: 8px;
-                icon: Icons.restore;
-                label: "Restore";
-                fg-color: root.fg;
-                clicked => { root.restore(); }
-            }
-            if root.mode == View.trash: IconButton {
-                y: (parent.height - self.height) / 2;
-                size: 36px;
-                radius: 8px;
-                icon: Icons.delete-forever;
-                label: "Delete forever";
-                fg-color: root.fg;
-                clicked => { root.delete-forever(); }
+            if root.stacked && root.show-tools: HorizontalLayout {
+                alignment: start;
+                padding-left: root.icon-inset;
+                FormatTools {
+                    text-mode: !root.is-checklist;
+                    fg: root.fg;
+                    divider: root.divider;
+                    bold => { root.format-bold(body-input.anchor-position-byte-offset, body-input.cursor-position-byte-offset); }
+                    italic => { root.format-italic(body-input.anchor-position-byte-offset, body-input.cursor-position-byte-offset); }
+                    link => { root.format-link(body-input.anchor-position-byte-offset, body-input.cursor-position-byte-offset); }
+                    bullet => { root.format-bullet(body-input.anchor-position-byte-offset, body-input.cursor-position-byte-offset); }
+                    checklist => { root.to-checklist(); }
+                    image => { root.add-image(); }
+                }
             }
         }
         Rectangle {
@@ -1564,13 +1846,22 @@ component NoteWorkspace inherits Rectangle {
             background: root.tinted ? (Theme.dark ? root.color-dark : root.color-light) : root.divider;
         }
 
+        // 2. Why the note cannot be edited, or how it came to be: wraps rather than clips.
         if root.read-only: Rectangle {
-            height: 40px;
             background: Theme.danger.transparentize(0.88);
-            Text {
-                text: "This note is in the trash. Restore it to edit.";
-                font-size: Type.body-small;
-                color: root.fg;
+            HorizontalLayout {
+                padding-top: 10px;
+                padding-bottom: 10px;
+                padding-left: root.document-inset;
+                padding-right: root.document-inset;
+                Text {
+                    text: "This note is in the trash. Restore it to edit.";
+                    font-size: Type.body-small;
+                    color: root.fg;
+                    wrap: word-wrap;
+                    accessible-role: text;
+                    accessible-label: self.text;
+                }
             }
         }
 
@@ -1578,9 +1869,10 @@ component NoteWorkspace inherits Rectangle {
         if root.conflict && !root.read-only: Rectangle {
             background: Theme.caution-fill.transparentize(0.84);
             HorizontalLayout {
-                padding: 10px;
-                padding-left: 40px;
-                padding-right: 40px;
+                padding-top: 8px;
+                padding-bottom: 8px;
+                padding-left: root.document-inset;
+                padding-right: root.document-inset;
                 spacing: 12px;
                 Text {
                     text: "This note was kept from a sync conflict so neither version was lost.";
@@ -1601,14 +1893,19 @@ component NoteWorkspace inherits Rectangle {
             }
         }
 
-        // Title, labels and body.
-        VerticalLayout {
-            padding-left: root.document-inset;
-            padding-right: root.document-inset;
-            padding-top: 24px;
-            padding-bottom: 12px;
-            spacing: 14px;
+        // 3. The document: title, labels, text and pictures scroll together, so a long title or a short
+        // window never squeezes the writing surface to a sliver.
+        doc-scroll := Flickable {
             vertical-stretch: 1;
+            content-height: max(self.height, doc.preferred-height);
+            doc := VerticalLayout {
+                width: doc-scroll.width;
+                height: max(doc-scroll.height, self.preferred-height);
+                padding-left: root.document-inset;
+                padding-right: root.document-inset;
+                padding-top: 24px;
+                padding-bottom: 32px;
+                spacing: 14px;
 
             Rectangle {
                 height: max(title-input.preferred-height, 40px);
@@ -1622,11 +1919,13 @@ component NoteWorkspace inherits Rectangle {
                 }
                 title-input := TextInput {
                     y: 0;
+                    width: parent.width;
                     text <=> root.title;
                     read-only: root.read-only || root.reading;
                     font-size: Type.editor-title;
                     font-weight: 600;
                     letter-spacing: -0.6px;
+                    line-height-factor: 1.1;
                     color: root.fg;
                     single-line: false;
                     wrap: word-wrap;
@@ -1634,6 +1933,11 @@ component NoteWorkspace inherits Rectangle {
                     accessible-label: "Title";
                     edited => { root.edited(); }
                     key-pressed(event) => {
+                        // Save and close, as in the body (UX27-30).
+                        if (event.modifiers.control && event.text == Key.Return) {
+                            root.close();
+                            return accept;
+                        }
                         if (event.text == Key.Return && !root.reading && !root.read-only) {
                             body-input.focus();
                             return accept;
@@ -1643,110 +1947,14 @@ component NoteWorkspace inherits Rectangle {
                 }
             }
 
-            if root.labels.length > 0: HorizontalLayout {
-                spacing: 6px;
-                alignment: start;
+            // Labels wrap onto more lines instead of running off the window.
+            if root.labels.length > 0: FlexboxLayout {
+                spacing-horizontal: 6px;
+                spacing-vertical: 6px;
                 for name in root.labels: Chip { text: name; fg: root.fg-secondary; bg: root.chip-bg; }
             }
 
-            // Text mode: Markdown formatting controls, checklist switch, and picture attachment.
-            if !root.is-checklist && !root.read-only && !root.reading: HorizontalLayout {
-                alignment: start;
-                Rectangle {
-                    height: 38px;
-                    width: tools.preferred-width;
-                    border-radius: 10px;
-                    background: Theme.dark ? Theme.surface-variant : Theme.surface;
-                    border-width: 1px;
-                    border-color: root.divider.transparentize(0.25);
-                    drop-shadow-blur: 8px;
-                    drop-shadow-offset-y: 1px;
-                    drop-shadow-color: #00000014;
-                    tools := HorizontalLayout {
-                        padding: 3px;
-                        spacing: 2px;
-                        IconButton {
-                            size: 30px;
-                            radius: 7px;
-                            focus-on-click: false;
-                            fg-color: root.fg;
-                            icon: Icons.bold;
-                            label: "Bold";
-                            clicked => {
-                                root.format-bold(body-input.anchor-position-byte-offset, body-input.cursor-position-byte-offset);
-                            }
-                        }
-                        IconButton {
-                            size: 30px;
-                            radius: 7px;
-                            focus-on-click: false;
-                            fg-color: root.fg;
-                            icon: Icons.italic;
-                            label: "Italic";
-                            clicked => {
-                                root.format-italic(body-input.anchor-position-byte-offset, body-input.cursor-position-byte-offset);
-                            }
-                        }
-                        IconButton {
-                            size: 30px;
-                            radius: 7px;
-                            focus-on-click: false;
-                            fg-color: root.fg;
-                            icon: Icons.link;
-                            label: "Insert link";
-                            clicked => {
-                                root.format-link(body-input.anchor-position-byte-offset, body-input.cursor-position-byte-offset);
-                            }
-                        }
-                        Rectangle {
-                            y: (parent.height - self.height) / 2;
-                            width: 1px;
-                            height: 16px;
-                            background: root.divider.transparentize(0.25);
-                        }
-                        IconButton {
-                            size: 30px;
-                            radius: 7px;
-                            focus-on-click: false;
-                            fg-color: root.fg;
-                            icon: Icons.bullet-list;
-                            label: "Bullet list";
-                            clicked => {
-                                root.format-bullet(body-input.anchor-position-byte-offset, body-input.cursor-position-byte-offset);
-                            }
-                        }
-                        IconButton {
-                            size: 30px;
-                            radius: 7px;
-                            fg-color: root.fg;
-                            icon: Icons.checklist;
-                            label: "Make a checklist";
-                            clicked => { root.to-checklist(); }
-                        }
-                        Rectangle {
-                            y: (parent.height - self.height) / 2;
-                            width: 1px;
-                            height: 16px;
-                            background: root.divider.transparentize(0.25);
-                        }
-                        IconButton {
-                            size: 30px;
-                            radius: 7px;
-                            fg-color: root.fg;
-                            icon: Icons.image;
-                            label: "Add image from toolbar";
-                            clicked => { root.add-image(); }
-                        }
-                    }
-                }
-            }
-
-            if root.reading && !root.is-checklist: preview-scroll := ScrollView {
-                vertical-stretch: 1;
-                content-width: self.visible-width;
-                content-height: preview-column.preferred-height;
-                preview-column := VerticalLayout {
-                    width: preview-scroll.visible-width;
+            if root.reading && !root.is-checklist: preview-column := VerticalLayout {
                     spacing: 16px;
                     padding-bottom: 16px;
                     for block in root.preview: HorizontalLayout {
@@ -1772,7 +1980,7 @@ component NoteWorkspace inherits Rectangle {
                                     EditorPicture {
                                         picture: block.picture;
                                         count: root.picture-count;
-                                        width: min(preview-column.width, min(540px, max(100px, 280px * block.picture.aspect)));
+                                        width: min(root.width - 2 * root.document-inset, min(540px, max(100px, 280px * block.picture.aspect)));
                                         height: min(280px, self.width / max(0.01, block.picture.aspect));
                                         opened => { root.open-picture(block.picture.index); }
                                     }
@@ -1813,26 +2021,31 @@ component NoteWorkspace inherits Rectangle {
                         }
                     }
                 }
-            }
 
-            // Keep the input mounted when reading so its selection survives a mode change.
-            body-scroll := Flickable {
+            // Keep the input mounted when reading so its selection survives a mode change. It takes the
+            // rest of the window, so a click anywhere below the text lands in it.
+            body-box := Rectangle {
                 vertical-stretch: root.is-checklist || root.reading ? 0 : 1;
+                min-height: root.is-checklist || root.reading ? 0px : body-input.preferred-height;
                 max-height: root.is-checklist || root.reading ? 0px : 100000px;
                 visible: !root.is-checklist && !root.reading;
-                content-height: max(self.height, body-input.preferred-height + 24px);
                 if body-input.text == "": Text {
                     x: 0;
                     y: 0;
                     text: root.read-only ? "" : "Start writing…";
                     font-size: Type.editor-body;
+                    line-height-factor: 1.25;
                     color: root.fg-muted;
                 }
                 body-input := TextInput {
-                    width: body-scroll.width;
+                    x: 0;
+                    y: 0;
+                    width: parent.width;
+                    height: parent.height;
                     text <=> root.body;
                     read-only: root.read-only;
                     font-size: Type.editor-body;
+                    line-height-factor: 1.25;
                     color: root.fg;
                     single-line: false;
                     wrap: word-wrap;
@@ -1858,25 +2071,28 @@ component NoteWorkspace inherits Rectangle {
                                 return accept;
                             }
                         }
+                        if (event.text == Key.UpArrow && self.cursor-position-byte-offset == 0) {
+                            title-input.focus();
+                            return accept;
+                        }
                         reject
                     }
-                    // Keep the caret in view as the note grows past the sheet.
+                    // Keep the caret in view as the note grows past the window.
                     cursor-position-changed(position) => {
-                        if (position.y + 40px > body-scroll.height - body-scroll.content-y) {
-                            body-scroll.content-y = min(0px, body-scroll.height - position.y - 40px);
-                        } else if (position.y < -body-scroll.content-y) {
-                            body-scroll.content-y = -position.y;
+                        if (!self.has-focus) { return; }
+                        let top = body-box.y + position.y;
+                        let line = Type.editor-body * 1.6;
+                        if (top + line + 24px > doc-scroll.height - doc-scroll.content-y) {
+                            doc-scroll.content-y = min(0px, doc-scroll.height - top - line - 24px);
+                        } else if (top - 8px < -doc-scroll.content-y) {
+                            doc-scroll.content-y = min(0px, -(top - 8px));
                         }
                     }
                 }
             }
 
             // Checklist mode: unticked items first, as the web app sorts them.
-            if root.is-checklist: list-scroll := Flickable {
-                vertical-stretch: 1;
-                content-height: max(self.height, list.preferred-height + 24px);
-                list := VerticalLayout {
-                    width: list-scroll.width;
+            if root.is-checklist: list := VerticalLayout {
                     alignment: start;
                     spacing: 8px;
                     for row in root.rows: HorizontalLayout {
@@ -1914,6 +2130,10 @@ component NoteWorkspace inherits Rectangle {
                                 accessible-label: row.text != "" ? "Edit " + row.text : "Edit empty item";
                                 edited => { root.item-edited(row.position, self.text); }
                                 key-pressed(event) => {
+                                    if (event.modifiers.control && event.text == Key.Return) {
+                                        root.close();
+                                        return accept;
+                                    }
                                     if (!root.read-only && event.text == Key.Return) {
                                         root.item-added();
                                         return accept;
@@ -1950,7 +2170,7 @@ component NoteWorkspace inherits Rectangle {
                         }
                     }
                 }
-            }
+
             // Attachments follow the body and open in the full-window viewer.
             if root.pictures.length > 0: strip := Flickable {
                 property <bool> position-actions: !root.reading && !root.is-checklist && !root.read-only
@@ -1984,21 +2204,69 @@ component NoteWorkspace inherits Rectangle {
                     }
                 }
             }
+            }
         }
 
+        // 4. Status: whether the words are safe, and how many there are.
         Rectangle { height: 1px; background: root.divider.transparentize(0.45); }
         HorizontalLayout {
-            padding-top: 11px;
-            padding-bottom: 11px;
+            padding-top: 10px;
+            padding-bottom: 10px;
             padding-left: root.document-inset;
             padding-right: root.document-inset;
+            spacing: 12px;
             Text {
+                horizontal-stretch: 1;
                 text: root.footer;
                 font-size: Type.meta;
                 font-weight: 500;
                 color: root.fg-muted;
+                overflow: elide;
                 accessible-role: text;
                 accessible-label: "Save status";
+                accessible-description: root.footer;
+            }
+            if root.stats != "": Text {
+                text: root.stats;
+                font-size: Type.meta;
+                color: root.fg-muted;
+                accessible-role: text;
+                accessible-label: root.stats;
+            }
+        }
+    }
+
+    // The overflow menu: actions used less often, kept out of reach of a stray click.
+    if root.menu-open: Rectangle {
+        TouchArea { clicked => { root.menu-open = false; } }
+        Rectangle {
+            x: parent.width - self.width - root.document-inset + root.icon-inset;
+            y: 52px;
+            width: 220px;
+            height: menu-items.preferred-height;
+            border-radius: Theme.radius-md;
+            background: Theme.surface;
+            border-width: 1px;
+            border-color: Theme.outline;
+            drop-shadow-blur: 16px;
+            drop-shadow-offset-y: 4px;
+            drop-shadow-color: #00000033;
+            accessible-role: list;
+            accessible-label: "Note actions";
+            menu-items := VerticalLayout {
+                padding: 6px;
+                spacing: 2px;
+                MenuItem {
+                    icon: root.mode == View.archive ? Icons.unarchive : Icons.archive;
+                    text: root.mode == View.archive ? "Unarchive note" : "Archive note";
+                    clicked => { root.menu-open = false; root.archive(); }
+                }
+                MenuItem {
+                    icon: Icons.trash;
+                    text: "Move to trash";
+                    danger: true;
+                    clicked => { root.menu-open = false; root.trash(); }
+                }
             }
         }
     }
@@ -2008,6 +2276,8 @@ export component AppWindow inherits Window {
     in-out property <int> theme-mode <=> Theme.mode;
     in-out property <int> theme-accent <=> Theme.accent-mode;
     in-out property <bool> theme-amoled <=> Theme.amoled;
+    /// The Windows text-size factor (src/text_scale.rs); scales every `Type` role.
+    in-out property <float> text-scale <=> Type.scale;
     in-out property <bool> sidebar-collapsed: false;
     in-out property <int> sort-order: 0; // 0 manual, 1 newest, 2 oldest.
     in-out property <int> view-density: 0; // 0 grid, 1 list, 2 compact.
@@ -2028,6 +2298,8 @@ export component AppWindow inherits Window {
     in property <bool> has-pinned-section: false;
     in property <bool> has-other-section: false;
     in property <int> note-count;
+    /// How many more notes match than the grid has built (PERF-01): the grid builds a page at a time.
+    in property <int> more-notes: 0;
     in property <int> count-notes;
     in property <int> count-archive;
     in property <int> count-trash;
@@ -2120,6 +2392,9 @@ export component AppWindow inherits Window {
     in property <bool> editor-reminder-set;
     in property <bool> editor-saved-once;
     in property <string> editor-footer;
+    // Words or ticked items in the open note, for the status line.
+    in property <string> editor-stats;
+    in-out property <bool> editor-menu-open;
     in property <bool> editor-has-color;
     in property <color> editor-color-light;
     in property <color> editor-color-dark;
@@ -2167,11 +2442,14 @@ export component AppWindow inherits Window {
     in property <string> toast-text;
     in property <string> toast-action;
 
-    property <bool> any-modal-open: root.editor-open || root.filters-open || root.viewer-open || root.signin-open
+    property <bool> any-modal-open: root.editor-open || root.dialog-open;
+    // A dialog or sheet over the window or the editor; the editor itself doesn't count (UX27-33).
+    property <bool> dialog-open: root.filters-open || root.viewer-open || root.signin-open
         || root.review-open || root.options-open || root.reminder-open || root.labels-open || root.naming
         || root.settings-open || root.diagnostics-open || root.about-open || root.delete-account-open
         || root.link-dialog-open || root.confirm-title != "";
 
+    property <int> settings-from: 0;
     property <length> min-card-w: root.view-density == 2 ? 230px : Theme.card-min-width;
     // How many card columns fit; Rust lays the cards out into that many.
     out property <int> column-count: root.view-density == 1
@@ -2245,6 +2523,8 @@ export component AppWindow inherits Window {
     callback background-done();
     callback new-note();
     callback open-note(string);
+    /// Builds the next page of cards.
+    callback show-more-notes();
     callback editor-edited();
     callback close-editor();
     pure callback render-preview(string, [Picture]) -> [DocumentBlock];
@@ -2288,34 +2568,87 @@ export component AppWindow inherits Window {
     changed diagnostics-open => { if (!self.diagnostics-open) { keys.focus(); } }
     changed about-open => { if (!self.about-open) { keys.focus(); } }
     changed delete-account-open => { if (!self.delete-account-open) { keys.focus(); } }
-    changed settings-open => { if (!self.settings-open) { keys.focus(); } }
+    // Settings opens from the sidebar, the account button or Ctrl+, (`settings-from` 1, 2, 0).
+    changed settings-open => {
+        if (!self.settings-open) {
+            if (root.settings-from == 1) { sidebar.focus-settings(); }
+            else if (root.settings-from == 2) { account-button.focus(); }
+            else { root.return-focus(); }
+            root.settings-from = 0;
+        }
+    }
     changed signin-open => { if (!self.signin-open) { keys.focus(); } }
-    changed review-open => { if (!self.review-open) { keys.focus(); } }
-    changed link-dialog-open => { if (!self.link-dialog-open) { keys.focus(); } }
-    changed reminder-open => { if (!self.reminder-open) { keys.focus(); } }
-    changed options-open => { if (!self.options-open) { keys.focus(); } }
-    changed labels-open => { if (!self.labels-open) { keys.focus(); } }
-    changed filters-open => { if (!self.filters-open) { keys.focus(); } }
+    changed review-open => { if (!self.review-open) { root.return-focus(); } }
+    changed link-dialog-open => { if (!self.link-dialog-open) { root.return-focus(); } }
+    changed reminder-open => { if (!self.reminder-open) { root.return-focus(); } }
+    changed options-open => { if (!self.options-open) { root.return-focus(); } }
+    changed labels-open => { if (!self.labels-open) { sidebar.focus-edit-labels(); } }
+    // Back to the control that opened it, so a keyboard user carries on where they were.
+    changed filters-open => { if (!self.filters-open) { filters-pill.focus-button(); } }
     changed viewer-open => {
         if (!self.viewer-open) {
             self.viewer-zoom-index = 0;
-            keys.focus();
+            root.return-focus();
         }
     }
-    changed confirm-title => { if (self.confirm-title == "") { keys.focus(); } }
+    changed confirm-title => { if (self.confirm-title == "" && !self.labels-open) { root.return-focus(); } }
 
     public function focus-search() {
         search.focus-search();
     }
 
-    // Back to the window after the editor closes, so the shortcuts keep working.
+    // Back to the window after the editor closes, so the shortcuts keep working; with a note open (the
+    // window restored from the tray), back to the note.
     public function focus-main() {
-        keys.focus();
+        root.return-focus();
+    }
+
+    // After a dialog over the editor closes: back to the note's words, so typing carries on (UX27-31).
+    function return-focus() {
+        if (root.editor-open && !root.editor-reading) {
+            root.editor-focus-seq += 1;
+        } else {
+            keys.focus();
+        }
+    }
+
+    // Which note's card has the focus, if one does (see Card.focus-moved).
+    property <string> focused-card-id;
+    property <string> card-focus-id;
+    property <bool> card-focus-pending;
+    // A card not built (on a later page) never takes the request: drop it rather than let the card
+    // grab the focus whenever it is built.
+    Timer {
+        interval: 250ms;
+        running: root.card-focus-pending;
+        triggered => { root.card-focus-pending = false; }
+    }
+    property <int> editor-focus-seq;
+    function card-focus-moved(id: string, on: bool) {
+        if (on) {
+            root.focused-card-id = id;
+        } else if (root.focused-card-id == id) {
+            root.focused-card-id = "";
+        }
+    }
+
+    // Focuses the card of note `id`, if it is built.
+    public function focus-card(id: string) {
+        root.card-focus-id = id;
+        root.card-focus-pending = true;
+    }
+
+    // After the grid is rebuilt: the card that had the focus is gone; give it to the new one (UX27-27).
+    public function restore-card-focus() {
+        if (root.focused-card-id != "" && !root.any-modal-open) {
+            root.focus-card(root.focused-card-id);
+        }
     }
 
     keys := FocusScope {
         key-pressed(event) => {
-            if (!root.any-modal-open && event.modifiers.control && (event.text == "n" || event.text == "N")) {
+            // Ctrl+N and Ctrl+, also work from an open note: both save it first (UX27-33).
+            if (!root.dialog-open && event.modifiers.control && (event.text == "n" || event.text == "N")) {
                 root.new-note();
                 return accept;
             }
@@ -2323,7 +2656,14 @@ export component AppWindow inherits Window {
                 search.focus-search();
                 return accept;
             }
-            if (!root.any-modal-open && event.modifiers.control && event.text == ",") {
+            // The toast's Undo, from the keyboard: the toast's button is not a Tab stop, and it goes
+            // in six seconds.
+            if (!root.any-modal-open && root.toast-action != "" && event.modifiers.control
+                && (event.text == "z" || event.text == "Z")) {
+                root.toast-acted();
+                return accept;
+            }
+            if (!root.dialog-open && event.modifiers.control && event.text == ",") {
                 root.settings-requested();
                 return accept;
             }
@@ -2369,14 +2709,20 @@ export component AppWindow inherits Window {
                 } else if (root.review-open) {
                     root.review-open = false;
                 } else if (root.signin-open) {
-                    root.signin-cancelled();
+                    // A code being checked can't be called back: the sign-in would still land.
+                    if (!(root.signin-busy && root.signin-step == 2)) {
+                        root.signin-cancelled();
+                    }
                 } else if (root.diagnostics-open) {
                     root.diagnostics-open = false;
                 } else if (root.about-open) {
                     root.about-open = false;
                 } else if (root.delete-account-open) {
-                    root.delete-account-open = false;
-                    root.delete-account-confirmation = "";
+                    // As its Cancel button: not while the deletion is under way.
+                    if (!root.deleting-account) {
+                        root.delete-account-open = false;
+                        root.delete-account-confirmation = "";
+                    }
                 } else if (root.settings-open) {
                     root.settings-open = false;
                 } else if (root.reminder-open) {
@@ -2389,6 +2735,8 @@ export component AppWindow inherits Window {
                     root.naming = false;
                 } else if (root.filters-open) {
                     root.filters-open = false;
+                } else if (root.editor-menu-open) {
+                    root.editor-menu-open = false;
                 } else if (root.editor-open) {
                     root.close-editor();
                 }
@@ -2399,7 +2747,7 @@ export component AppWindow inherits Window {
 
         HorizontalLayout {
             visible: !root.editor-open && !root.settings-open;
-            Sidebar {
+            sidebar := Sidebar {
                 view: root.view;
                 library-current: root.library-current;
                 count-notes: root.count-notes;
@@ -2423,7 +2771,10 @@ export component AppWindow inherits Window {
                 saved-applied(name) => { root.saved-applied(name); }
                 saved-deleted(name) => { root.saved-deleted(name); }
                 edit-labels => { root.open-labels(); }
-                open-settings => { root.settings-requested(); }
+                open-settings => {
+                    root.settings-from = 1;
+                    root.settings-requested();
+                }
             }
 
             VerticalLayout {
@@ -2450,6 +2801,8 @@ export component AppWindow inherits Window {
                         height: 40px;
                         width: density-seg.preferred-width;
                         border-radius: 12px;
+                        accessible-role: groupbox;
+                        accessible-label: "View";
                         background: Theme.dark ? Theme.surface-variant.transparentize(0.25) : Theme.surface;
                         border-width: 1px;
                         border-color: Theme.outline.transparentize(0.28);
@@ -2462,6 +2815,9 @@ export component AppWindow inherits Window {
                                 icon: Icons.list-view;
                                 label: "List view";
                                 filled: root.view-density == 1;
+                                // Which view is on, for a screen reader: the fill alone says it only by sight.
+                                accessible-checkable: true;
+                                accessible-checked: root.view-density == 1;
                                 fg-color: root.view-density == 1 ? Theme.background : Theme.on-surface-secondary;
                                 clicked => { root.density-picked(1); }
                             }
@@ -2471,6 +2827,9 @@ export component AppWindow inherits Window {
                                 icon: Icons.grid-view;
                                 label: "Grid view";
                                 filled: root.view-density == 0;
+                                // Which view is on, for a screen reader: the fill alone says it only by sight.
+                                accessible-checkable: true;
+                                accessible-checked: root.view-density == 0;
                                 fg-color: root.view-density == 0 ? Theme.background : Theme.on-surface-secondary;
                                 clicked => { root.density-picked(0); }
                             }
@@ -2480,25 +2839,41 @@ export component AppWindow inherits Window {
                                 icon: Icons.compact-view;
                                 label: "Compact view";
                                 filled: root.view-density == 2;
+                                // Which view is on, for a screen reader: the fill alone says it only by sight.
+                                accessible-checkable: true;
+                                accessible-checked: root.view-density == 2;
                                 fg-color: root.view-density == 2 ? Theme.background : Theme.on-surface-secondary;
                                 clicked => { root.density-picked(2); }
                             }
                         }
                     }
-                    Rectangle {
+                    account-button := FocusScope {
                         y: (parent.height - self.height) / 2;
                         width: 40px;
                         height: 40px;
-                        border-radius: 20px;
-                        background: avatar-touch.has-hover ? Theme.hover : Theme.surface;
-                        border-width: 1px;
-                        border-color: Theme.outline.transparentize(0.28);
                         accessible-role: button;
                         accessible-label: root.account-mode == 1 ? "Sign in to sync" : "Open account and settings";
-                        accessible-action-default => {
-                            if (root.account-mode == 1) { root.signin-opened(); }
-                            else { root.settings-requested(); }
+                        accessible-action-default => { self.activate(); }
+                        function activate() {
+                            if (root.account-mode == 1) {
+                                root.signin-opened();
+                            } else {
+                                root.settings-from = 2;
+                                root.settings-requested();
+                            }
                         }
+                        key-pressed(event) => {
+                            if (event.text == Key.Space || event.text == Key.Return) {
+                                self.activate();
+                                return accept;
+                            }
+                            reject
+                        }
+                    Rectangle {
+                        border-radius: 20px;
+                        background: avatar-touch.has-hover ? Theme.hover : Theme.surface;
+                        border-width: account-button.has-focus ? 2px : 1px;
+                        border-color: account-button.has-focus ? Theme.accent : Theme.outline.transparentize(0.28);
                         Rectangle {
                             x: (parent.width - self.width) / 2;
                             y: (parent.height - self.height) / 2;
@@ -2528,10 +2903,11 @@ export component AppWindow inherits Window {
                         avatar-touch := TouchArea {
                             mouse-cursor: pointer;
                             clicked => {
-                                if (root.account-mode == 1) { root.signin-opened(); }
-                                else { root.settings-requested(); }
+                                account-button.focus();
+                                account-button.activate();
                             }
                         }
+                    }
                     }
                 }
 
@@ -2549,9 +2925,9 @@ export component AppWindow inherits Window {
                             padding-right: 24px;
                             spacing: 10px;
                             alignment: start;
-                            PillButton {
+                            filters-pill := PillButton {
                                 y: (parent.height - self.height) / 2;
-                                height: 32px;
+                                base-height: 32px;
                                 strong: root.filter-count > 0;
                                 text: root.filter-count > 0 ? "Filters · " + root.filter-count : "Filters";
                                 label: "Filters";
@@ -2560,7 +2936,7 @@ export component AppWindow inherits Window {
                             }
                             if root.filters-active: PillButton {
                                 y: (parent.height - self.height) / 2;
-                                height: 32px;
+                                base-height: 32px;
                                 text: "Clear filters";
                                 clicked => { root.filters-cleared(); }
                             }
@@ -2572,9 +2948,11 @@ export component AppWindow inherits Window {
                             }
                             Rectangle {
                                 y: (parent.height - self.height) / 2;
-                                height: 32px;
+                                height: max(32px, sort-seg.preferred-height);
                                 width: sort-seg.preferred-width;
                                 border-radius: 10px;
+                                accessible-role: radio-group;
+                                accessible-label: "Sort";
                                 background: Theme.dark ? Theme.surface-variant.transparentize(0.35) : Theme.surface;
                                 border-width: 1px;
                                 border-color: Theme.outline.transparentize(0.35);
@@ -2667,10 +3045,13 @@ export component AppWindow inherits Window {
                 }
 
                 // The trash's banner, as the web app's.
+                // Padded and word-wrapped rather than a fixed 56px, so the sentence is not cut off when
+                // the notes area is narrow or the text is large.
                 if root.view == View.trash && root.count-trash > 0: Rectangle {
-                    height: 56px;
                     background: Theme.danger.transparentize(0.9);
                     HorizontalLayout {
+                        padding-top: 10px;
+                        padding-bottom: 10px;
                         padding-left: 24px;
                         padding-right: 24px;
                         spacing: 16px;
@@ -2679,7 +3060,10 @@ export component AppWindow inherits Window {
                             vertical-alignment: center;
                             font-size: Type.body-small;
                             color: Theme.on-surface;
+                            wrap: word-wrap;
                             horizontal-stretch: 1;
+                            accessible-role: text;
+                            accessible-label: self.text;
                         }
                         PillButton {
                             y: (parent.height - self.height) / 2;
@@ -2729,6 +3113,9 @@ export component AppWindow inherits Window {
                                         for card in column.cards: Card {
                                             card: card;
                                             compact: root.view-density == 2;
+                                            focus-wanted: root.card-focus-pending && root.card-focus-id == card.id;
+                                            focus-taken => { root.card-focus-pending = false; }
+                                            focus-moved(on) => { root.card-focus-moved(card.id, on); }
                                             clicked => { root.open-note(card.id); }
                                         }
                                     }
@@ -2757,9 +3144,29 @@ export component AppWindow inherits Window {
                                     for card in column.cards: Card {
                                         card: card;
                                         compact: root.view-density == 2;
+                                        focus-wanted: root.card-focus-pending && root.card-focus-id == card.id;
+                                        focus-taken => { root.card-focus-pending = false; }
+                                        focus-moved(on) => { root.card-focus-moved(card.id, on); }
                                         clicked => { root.open-note(card.id); }
                                     }
                                 }
+                            }
+
+                            // The grid builds a page of cards at a time, so a large library does not keep
+                            // thousands of cards alive (PERF-01). Scrolling near the end builds the next
+                            // page; the button does it from the keyboard or a screen reader.
+                            if root.more-notes > 0: HorizontalLayout {
+                                alignment: center;
+                                PillButton {
+                                    text: "Show more notes (" + root.more-notes + ")";
+                                    label: "Show more notes, " + root.more-notes + " not shown yet";
+                                    clicked => { root.show-more-notes(); }
+                                }
+                            }
+                        }
+                        changed content-y => {
+                            if root.more-notes > 0 && -self.content-y + self.visible-height >= self.content-height - 1200px {
+                                root.show-more-notes();
                             }
                         }
                     }
@@ -2884,6 +3291,8 @@ export component AppWindow inherits Window {
             pinned: root.editor-pinned;
             reminder-set: root.editor-reminder-set;
             footer: root.editor-footer;
+            stats: root.editor-stats;
+            menu-open <=> root.editor-menu-open;
             can-act: root.editor-saved-once;
             has-color: root.editor-has-color;
             color-light: root.editor-color-light;
@@ -2899,6 +3308,7 @@ export component AppWindow inherits Window {
             body-sel-anchor: root.editor-body-sel-anchor;
             body-sel-focus: root.editor-body-sel-focus;
             body-sel-seq: root.editor-body-sel-seq;
+            focus-seq: root.editor-focus-seq;
             add-image => { root.image-add-requested(); }
             open-picture(index) => { root.picture-opened(index); }
             position-picture(id, cursor) => { root.picture-positioned(id, cursor); }
@@ -2944,18 +3354,29 @@ export component AppWindow inherits Window {
             HorizontalLayout {
                 spacing: 8px;
                 alignment: start;
-                for swatch[index] in root.swatches: Rectangle {
+                // A FocusScope, so the colours can be picked from the keyboard (Tab, then Space or Enter).
+                for swatch[index] in root.swatches: swatch-scope := FocusScope {
                     width: 36px;
                     height: 36px;
-                    border-radius: 18px;
-                    background: swatch.none ? transparent : (Theme.dark ? swatch.dark : swatch.light);
-                    border-width: index == root.editor-color-index ? 2px : 1px;
-                    border-color: index == root.editor-color-index ? Theme.on-surface : (swatch-touch.has-hover ? Theme.on-surface-secondary : Theme.outline);
                     accessible-role: radio-button;
                     accessible-checkable: true;
                     accessible-checked: index == root.editor-color-index;
                     accessible-label: swatch.name;
                     accessible-action-default => { root.color-picked(index, Theme.dark); }
+                    key-pressed(event) => {
+                        if (event.text == Key.Space || event.text == Key.Return) {
+                            root.color-picked(index, Theme.dark);
+                            return accept;
+                        }
+                        reject
+                    }
+                Rectangle {
+                    border-radius: 18px;
+                    background: swatch.none ? transparent : (Theme.dark ? swatch.dark : swatch.light);
+                    border-width: swatch-scope.has-focus || index == root.editor-color-index ? 2px : 1px;
+                    border-color: swatch-scope.has-focus ? Theme.accent
+                        : index == root.editor-color-index ? Theme.on-surface
+                        : (swatch-touch.has-hover ? Theme.on-surface-secondary : Theme.outline);
                     if swatch.none: Path {
                         width: 22px;
                         height: 22px;
@@ -2973,8 +3394,12 @@ export component AppWindow inherits Window {
                     }
                     swatch-touch := TouchArea {
                         mouse-cursor: pointer;
-                        clicked => { root.color-picked(index, Theme.dark); }
+                        clicked => {
+                            swatch-scope.focus();
+                            root.color-picked(index, Theme.dark);
+                        }
                     }
+                }
                 }
             }
             Rectangle { height: 1px; background: Theme.outline.transparentize(0.45); }
@@ -2993,7 +3418,7 @@ export component AppWindow inherits Window {
                     width: options-labels.visible-width;
                     spacing: 2px;
                     for choice in root.label-choices: Rectangle {
-                        height: 38px;
+                        height: max(38px, Type.body * 1.25 + 18px);
                         border-radius: 8px;
                         background: label-row-touch.has-hover ? Theme.hover : transparent;
                         label-row-touch := TouchArea {
@@ -3063,12 +3488,28 @@ export component AppWindow inherits Window {
                 color: Theme.on-surface-secondary;
                 wrap: word-wrap;
             }
-            HorizontalLayout {
-                spacing: 8px;
-                alignment: start;
-                PillButton { text: "In 1 hour"; clicked => { root.reminder-preset(0); } }
-                PillButton { text: "Tomorrow 9:00"; clicked => { root.reminder-preset(1); } }
-                PillButton { text: "Next week"; clicked => { root.reminder-preset(2); } }
+            // A row of presets that stacks into a column when it does not fit: a large Windows text size
+            // in a narrow window. The hidden layout keeps out of the tab order and the accessibility tree.
+            Rectangle {
+                property <bool> stacked: preset-row.preferred-width > self.width;
+                height: self.stacked ? preset-column.preferred-height : preset-row.preferred-height;
+                preset-row := HorizontalLayout {
+                    visible: !parent.stacked;
+                    width: parent.width;
+                    spacing: 8px;
+                    alignment: start;
+                    PillButton { text: "In 1 hour"; clicked => { root.reminder-preset(0); } }
+                    PillButton { text: "Tomorrow 9:00"; clicked => { root.reminder-preset(1); } }
+                    PillButton { text: "Next week"; clicked => { root.reminder-preset(2); } }
+                }
+                preset-column := VerticalLayout {
+                    visible: parent.stacked;
+                    width: parent.width;
+                    spacing: 8px;
+                    PillButton { text: "In 1 hour"; clicked => { root.reminder-preset(0); } }
+                    PillButton { text: "Tomorrow 9:00"; clicked => { root.reminder-preset(1); } }
+                    PillButton { text: "Next week"; clicked => { root.reminder-preset(2); } }
+                }
             }
             Field {
                 text <=> root.reminder-input;
@@ -3101,6 +3542,7 @@ export component AppWindow inherits Window {
         }
 
         if root.link-dialog-open: Dialog {
+            focus-heading-on-open: false;
             title: "Insert link";
             card-width: 440px;
             init => { link-label-field.focus-field(); }
@@ -3155,6 +3597,7 @@ export component AppWindow inherits Window {
                 accessible-role: groupbox;
                 accessible-label: "Filters";
                 TouchArea { }
+                TrapEdge { x: 0; y: 0; wrap => { filters-heading.take-focus(); } }
                 VerticalLayout {
                     HorizontalLayout {
                         padding: 16px;
@@ -3164,13 +3607,12 @@ export component AppWindow inherits Window {
                             y: (parent.height - self.height) / 2;
                             path: Icons.filter;
                         }
-                        Text {
+                        filters-heading := DialogHeading {
+                            y: (parent.height - self.height) / 2;
+                            height: self.preferred-height;
                             text: "Filters";
-                            vertical-alignment: center;
-                            font-size: Type.title;
-                            font-weight: 700;
-                            color: Theme.on-surface;
                             horizontal-stretch: 1;
+                            init => { self.take-focus(); }
                         }
                         IconButton {
                             icon: Icons.close;
@@ -3205,37 +3647,51 @@ export component AppWindow inherits Window {
                             HorizontalLayout {
                                 spacing: 8px;
                                 alignment: start;
-                                for swatch[index] in root.swatches: Rectangle {
+                                // A FocusScope, as in Note options, so the colours work from the keyboard (UX27-29).
+                                for swatch[index] in root.swatches: filter-swatch := FocusScope {
                                     property <bool> on: root.filter-colors[index];
                                     width: 34px;
                                     height: 34px;
-                                    border-radius: 17px;
-                                    background: swatch.none ? transparent : (Theme.dark ? swatch.dark : swatch.light);
-                                    border-width: self.on ? 2px : 1px;
-                                    border-color: self.on ? Theme.on-surface : Theme.outline;
                                     accessible-role: checkbox;
                                     accessible-checkable: true;
                                     accessible-checked: self.on;
                                     accessible-label: swatch.name;
                                     accessible-action-default => { root.filter-color-toggled(index); }
-                                    if swatch.none && !root.filter-colors[index]: Path {
-                                        width: 20px;
-                                        height: 20px;
-                                        viewbox-width: 24;
-                                        viewbox-height: 24;
-                                        commands: "M5 19 L19 5";
-                                        stroke: Theme.muted;
-                                        stroke-width: 2px;
+                                    key-pressed(event) => {
+                                        if (event.text == Key.Space || event.text == Key.Return) {
+                                            root.filter-color-toggled(index);
+                                            return accept;
+                                        }
+                                        reject
                                     }
-                                    if root.filter-colors[index]: Icon {
-                                        width: 16px;
-                                        height: 16px;
-                                        path: Icons.check;
-                                        color: Theme.on-surface;
-                                    }
-                                    TouchArea {
-                                        mouse-cursor: pointer;
-                                        clicked => { root.filter-color-toggled(index); }
+                                    Rectangle {
+                                        border-radius: 17px;
+                                        background: swatch.none ? transparent : (Theme.dark ? swatch.dark : swatch.light);
+                                        border-width: filter-swatch.has-focus || filter-swatch.on ? 2px : 1px;
+                                        border-color: filter-swatch.has-focus ? Theme.accent
+                                            : filter-swatch.on ? Theme.on-surface : Theme.outline;
+                                        if swatch.none && !root.filter-colors[index]: Path {
+                                            width: 20px;
+                                            height: 20px;
+                                            viewbox-width: 24;
+                                            viewbox-height: 24;
+                                            commands: "M5 19 L19 5";
+                                            stroke: Theme.muted;
+                                            stroke-width: 2px;
+                                        }
+                                        if root.filter-colors[index]: Icon {
+                                            width: 16px;
+                                            height: 16px;
+                                            path: Icons.check;
+                                            color: Theme.on-surface;
+                                        }
+                                        TouchArea {
+                                            mouse-cursor: pointer;
+                                            clicked => {
+                                                filter-swatch.focus();
+                                                root.filter-color-toggled(index);
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -3299,7 +3755,7 @@ export component AppWindow inherits Window {
                                 spacing: 4px;
                                 Rectangle {
                                     horizontal-stretch: 1;
-                                    height: 40px;
+                                    height: max(40px, Type.body * 1.25 + 20px);
                                     border-radius: Theme.radius-md;
                                     background: row.current ? Theme.surface-variant : (saved-touch.has-hover ? Theme.hover : transparent);
                                     accessible-role: button;
@@ -3408,10 +3864,12 @@ export component AppWindow inherits Window {
                         }
                     }
                 }
+                TrapEdge { x: 0; y: 0; wrap => { filters-heading.take-focus(); } }
             }
         }
 
         if root.labels-open: Dialog {
+            covered: root.confirm-title != "";
             title: "Edit labels";
             card-width: 460px;
             HorizontalLayout {
@@ -3734,6 +4192,7 @@ export component AppWindow inherits Window {
                             ShortcutRow { label: "New note"; keys: "Ctrl N"; }
                             ShortcutRow { label: "Search notes"; keys: "Ctrl K"; }
                             ShortcutRow { label: "Open settings"; keys: "Ctrl ,"; }
+                            ShortcutRow { label: "Undo archive or trash"; keys: "Ctrl Z"; }
                             ShortcutRow { label: "Bold / Italic / Insert link"; keys: "Ctrl B / I / L"; }
                             ShortcutRow { label: "Toggle read mode"; keys: "Ctrl E"; }
                             ShortcutRow { label: "Save and close note"; keys: "Ctrl Enter"; }
@@ -3755,6 +4214,7 @@ export component AppWindow inherits Window {
 
         // 5. Sub-sheets & modal workflows above Settings
         if root.signin-open: Dialog {
+            focus-heading-on-open: false;
             title: root.signin-step == 2 ? "Enter your code" : "Sign in to Notelikeus";
             card-width: 440px;
             if root.signin-step == 0: Text {
@@ -3831,6 +4291,7 @@ export component AppWindow inherits Window {
                 alignment: end;
                 PillButton {
                     text: "Cancel";
+                    enabled: !(root.signin-busy && root.signin-step == 2);
                     clicked => { root.signin-cancelled(); }
                 }
                 if root.signin-step == 0: PillButton {
@@ -3866,14 +4327,13 @@ export component AppWindow inherits Window {
                 drop-shadow-color: #00000066;
                 accessible-role: groupbox;
                 accessible-label: "This note changed on two devices";
+                TrapEdge { x: 0; y: 0; wrap => { review-heading.take-focus(); } }
                 review-layout := VerticalLayout {
                     padding: 24px;
                     spacing: 12px;
-                    Text {
+                    review-heading := DialogHeading {
                         text: "This note changed on two devices";
-                        font-size: Type.title;
-                        font-weight: 700;
-                        color: Theme.on-surface;
+                        init => { self.take-focus(); }
                     }
                     Text {
                         text: "Nothing was lost. Pick what to keep. A version you don't keep goes to the trash, where you can still restore it.";
@@ -3960,10 +4420,12 @@ export component AppWindow inherits Window {
                         }
                     }
                 }
+                TrapEdge { x: 0; y: 0; wrap => { review-heading.take-focus(); } }
             }
         }
 
         if root.diagnostics-open: Dialog {
+            focus-heading-on-open: false;
             title: "Diagnostics";
             card-width: 620px;
             init => { diagnostics-export.focus-button(); }
@@ -4000,6 +4462,7 @@ export component AppWindow inherits Window {
         }
 
         if root.about-open: Dialog {
+            focus-heading-on-open: false;
             title: "About Notelikeus";
             card-width: 460px;
             init => { about-done.focus-button(); }
@@ -4251,6 +4714,7 @@ export component AppWindow inherits Window {
 
         // 7. Confirmation modal above all sheets & dialogs
         if root.confirm-title != "": Dialog {
+            focus-heading-on-open: false;
             title: root.confirm-title;
             init => { confirm-cancel.focus-button(); }
             Text {
@@ -4283,7 +4747,8 @@ export component AppWindow inherits Window {
         if root.toast-text != "": Rectangle {
             x: (parent.width - self.width) / 2;
             y: parent.height - self.height - (root.editor-open ? 64px : 32px);
-            width: toast-row.preferred-width;
+            // Never wider than the window: a long label name used to push the toast past both edges.
+            width: min(toast-row.preferred-width, parent.width - 48px);
             height: 44px;
             border-radius: 12px;
             background: Theme.on-surface;
@@ -4291,7 +4756,7 @@ export component AppWindow inherits Window {
             drop-shadow-offset-y: 4px;
             drop-shadow-color: #00000048;
             accessible-role: text;
-            accessible-label: root.toast-text;
+            accessible-label: root.toast-action == "" ? root.toast-text : root.toast-text + ". " + root.toast-action + " with Ctrl+Z";
             toast-row := HorizontalLayout {
                 padding-left: 18px;
                 padding-right: root.toast-action == "" ? 18px : 8px;
@@ -4301,11 +4766,13 @@ export component AppWindow inherits Window {
                     vertical-alignment: center;
                     font-size: Type.body;
                     color: Theme.background;
+                    overflow: elide;
+                    horizontal-stretch: 1;
                 }
                 if root.toast-action != "": Rectangle {
                     y: (parent.height - self.height) / 2;
                     width: action-text.preferred-width + 20px;
-                    height: 34px;
+                    height: max(34px, action-text.preferred-height + 12px);
                     border-radius: Theme.radius-sm;
                     background: action-touch.has-hover ? Theme.background.transparentize(0.85) : transparent;
                     accessible-role: button;

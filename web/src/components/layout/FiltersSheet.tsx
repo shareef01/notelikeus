@@ -29,6 +29,7 @@ import {
   findSavedFilter,
   type SavedFilter,
 } from '@/lib/query/savedFilters';
+import { isImeComposing } from '@/lib/ui/keyboard';
 
 /** Native `scope_*`: Notes / Archive / Trash, matching the drawer. */
 const SCOPES: Array<{ filter: NoteFilter; label: string }> = [
@@ -327,7 +328,7 @@ export function FiltersSheet({
                 // Escape here cancels the naming, not the whole sheet: stopping it at React's root
                 // keeps it from the focus trap's document listener. (Toggling the sheet's
                 // closeOnEscape instead re-ran the trap and threw focus back to its first control.)
-                if (event.key === 'Escape') {
+                if (event.key === 'Escape' && !isImeComposing(event.nativeEvent)) {
                   event.stopPropagation();
                   setNaming(false);
                 }

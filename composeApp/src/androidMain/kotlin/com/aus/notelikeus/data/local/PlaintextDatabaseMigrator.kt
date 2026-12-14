@@ -25,7 +25,8 @@ object PlaintextDatabaseMigrator {
     fun migrateToEncryptedIfNeeded(
         context: Context,
         databaseName: String,
-        passphrase: ByteArray
+        passphrase: ByteArray,
+        rawKey: SqlCipherRawKey? = null,
     ): DatabaseEncryptionOutcome {
         val databaseFile = context.getDatabasePath(databaseName)
         val encryptedTemp = context.getDatabasePath("$databaseName-encrypted-temp")
@@ -41,8 +42,15 @@ object PlaintextDatabaseMigrator {
 
         // Room opens the DB with the raw passphrase bytes via SupportOpenHelperFactory(byte[]),
         // which SQLCipher keys through sqlite3_key() and derives with PBKDF2. If the file already
-        // opens with that derivation there is nothing to migrate.
-        if (canOpenEncrypted(databaseFile, passphrase)) return DatabaseEncryptionOutcome.ENCRYPTED
+        // opens with that derivation there is nothing to migrate. The raw key is the same derivation
+        // done once in Kotlin (PERF-05), tried first because it costs no second KDF; the passphrase
+        // stays the fallback, so a raw key that failed could never send an encrypted database to
+        // quarantine.
+        val opensWithRawKey = rawKey?.forExistingDatabase(databaseFile)
+            ?.let { SqlCipherRawKey.opens(databaseFile, it) } == true
+        if (opensWithRawKey || canOpenEncrypted(databaseFile, passphrase)) {
+            return DatabaseEncryptionOutcome.ENCRYPTED
+        }
 
         if (!opensAsPlaintext(databaseFile)) {
             // Can't open it plaintext, and not with our current passphrase either. The app sets

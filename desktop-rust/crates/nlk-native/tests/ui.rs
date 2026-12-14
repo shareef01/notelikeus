@@ -33,6 +33,13 @@ fn press(ui: &AppWindow, label: &str) {
     element.invoke_accessible_default_action();
 }
 
+/// Archive and trash live in the editor's overflow menu: open it, then choose.
+fn press_in_menu(ui: &AppWindow, label: &str) {
+    press(ui, "More note actions");
+    press(ui, label);
+    assert!(!ui.get_editor_menu_open(), "choosing {label:?} closes the menu");
+}
+
 fn has(ui: &AppWindow, label: &str) -> bool {
     ElementHandle::find_by_accessible_label(ui, label).next().is_some()
 }
@@ -91,6 +98,9 @@ fn the_native_window_end_to_end() {
     checklists();
     search_views_and_saved_filters();
     reviewing_a_conflicted_copy();
+    a_sync_under_an_open_draft_keeps_both_versions();
+    edits_while_a_sync_holds_the_notes();
+    escape_does_not_cancel_a_code_being_checked();
     pictures_on_notes();
     pictures_between_paragraphs();
     appearance_density_sort_and_sidebar_persistence();
@@ -101,6 +111,8 @@ fn the_native_window_end_to_end() {
     diagnostics_dialog_and_non_leak_check();
     cloud_wipe_banner_and_modal_shortcut_gating();
     a_windows_contrast_theme_replaces_the_palette();
+    a_large_library_builds_the_grid_a_page_at_a_time();
+    only_the_pictures_on_screen_keep_their_pixels();
 }
 
 fn failed_local_write_keeps_the_note_open_until_it_can_be_saved() {
@@ -345,6 +357,82 @@ fn cloud_wipe_banner_and_modal_shortcut_gating() {
     remove_test_dir(dir);
 }
 
+/// SDI-01: a sync that changes (or deletes) the open note while the user is typing must not let the
+/// next autosave write the draft over the other device's words.
+fn a_sync_under_an_open_draft_keeps_both_versions() {
+    let dir = temp_dir("draft-under-sync");
+    let (ui, controller) = open(&dir);
+    press(&ui, "New note");
+    type_note(&ui, "Trip", "passport");
+    ui.invoke_autosave_due();
+    let id = controller.with_service_for_tests(|s| s.list()[0].id.clone());
+
+    // Typing continues; before the autosave fires, a sync brings in another device's edit.
+    type_note(
+        &ui,
+        "Trip",
+        "passport
+sunscreen",
+    );
+    controller.with_service_for_tests(|s| {
+        s.update(
+            &id,
+            "Trip",
+            "passport
+tickets",
+        )
+        .unwrap()
+    });
+    ui.invoke_autosave_due();
+    assert_eq!(ui.get_toast_text(), "This note changed on another device. Your words were saved as a conflicted copy.");
+    assert_eq!(ui.get_editor_title(), "Trip (conflicted copy)");
+    let stored = |id: &str| controller.with_service_for_tests(|s| s.note(id).map(|n| n.content));
+    assert_eq!(
+        stored(&id).as_deref(),
+        Some(
+            "passport
+tickets"
+        ),
+        "the other device's words stay"
+    );
+    let copy = controller.with_service_for_tests(|s| s.list().into_iter().find(|n| n.id != id).unwrap());
+    assert_eq!(
+        copy.content,
+        "passport
+sunscreen"
+    );
+
+    // The editor now edits the copy: later typing is an ordinary save of the copy, no further forks.
+    type_note(
+        &ui,
+        "Trip (conflicted copy)",
+        "passport
+sunscreen
+hat",
+    );
+    ui.invoke_autosave_due();
+    assert_eq!(
+        stored(&copy.id).as_deref(),
+        Some(
+            "passport
+sunscreen
+hat"
+        )
+    );
+    assert_eq!(controller.with_service_for_tests(|s| s.list().len()), 2);
+
+    // Deleted elsewhere with nothing typed since: the editor closes and says why.
+    press(&ui, "Back to notes");
+    press(&ui, "Trip");
+    controller.with_service_for_tests(|s| s.delete(&id).unwrap());
+    ui.invoke_editor_edited();
+    ui.invoke_autosave_due();
+    assert!(!ui.get_editor_open());
+    assert_eq!(ui.get_toast_text(), "That note was deleted on another device.");
+    assert_eq!(controller.with_service_for_tests(|s| s.list().len()), 1, "nothing resurrected");
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
 fn reviewing_a_conflicted_copy() {
     use slint::Model;
     let dir = temp_dir("review");
@@ -414,7 +502,7 @@ fn search_views_and_saved_filters() {
     press(&ui, "New note");
     type_note(&ui, "Receipts", "scanned");
     ui.invoke_autosave_due();
-    press(&ui, "Archive note");
+    press_in_menu(&ui, "Archive note");
 
     // Operators narrow; what the box cannot use is named; a typo shows near matches and says so.
     search(&ui, "label:work");
@@ -565,7 +653,7 @@ fn pin_search_delete_and_undo() {
 
     // Move to trash, then Undo brings it back.
     press(&ui, "Groceries");
-    press(&ui, "Move to trash");
+    press_in_menu(&ui, "Move to trash");
     assert!(!ui.get_editor_open());
     assert!(!card_titles(&ui).contains(&"Groceries".to_string()));
     assert_eq!(ui.get_toast_text(), "Note moved to trash");
@@ -596,22 +684,22 @@ fn archive_trash_restore_and_empty() {
 
     // Archive leaves Notes and shows up in Archive, where it can be unarchived.
     press(&ui, "Old receipts");
-    press(&ui, "Archive note");
+    press_in_menu(&ui, "Archive note");
     assert!(!ui.get_editor_open());
     assert_eq!(ui.get_toast_text(), "Note archived");
     assert!(!card_titles(&ui).contains(&"Old receipts".to_string()));
     assert_eq!(titles_in(&ui, "Archive"), ["Old receipts"]);
     assert_eq!((ui.get_count_notes(), ui.get_count_archive()), (2, 1));
     press(&ui, "Old receipts");
-    press(&ui, "Unarchive note");
+    press_in_menu(&ui, "Unarchive note");
     assert!(card_titles(&ui).is_empty(), "the archive is empty again");
     assert!(titles_in(&ui, "Notes").contains(&"Old receipts".to_string()));
 
     // A trashed note opens read-only: Restore or Delete forever, nothing else.
     press(&ui, "Passwords hint");
-    press(&ui, "Move to trash");
+    press_in_menu(&ui, "Move to trash");
     press(&ui, "Draft speech");
-    press(&ui, "Move to trash");
+    press_in_menu(&ui, "Move to trash");
     assert_eq!(ui.get_count_trash(), 2);
     let mut trashed = titles_in(&ui, "Trash");
     trashed.sort();
@@ -688,7 +776,12 @@ fn colours_and_labels() {
     assert!(ui.get_labels_open());
     ui.invoke_label_renamed("Home".into(), "House".into());
     assert_eq!(first_card(&ui).labels.iter().map(|l| l.to_string()).collect::<Vec<_>>(), ["House"]);
+    // Deleting edits every note that carries the label, so it is confirmed first, with the count.
     press(&ui, "Delete label House");
+    assert_eq!(ui.get_confirm_title(), "Delete label?");
+    assert_eq!(ui.get_confirm_body(), "“House” will be removed from 1 note. The note itself is kept.");
+    assert_eq!(first_card(&ui).labels.row_count(), 1, "nothing is deleted before the confirmation");
+    press(&ui, "Delete");
     assert_eq!(first_card(&ui).labels.row_count(), 0);
     assert_eq!(card_titles(&ui), ["Garden"]);
     ui.set_labels_open(false);
@@ -749,6 +842,46 @@ fn checklists() {
     press(&ui, "Back to notes");
     assert_eq!(ui.get_note_count(), 2);
     remove_test_dir(dir);
+}
+
+/// While a sync holds the notes, typing in a checklist row must count as an edit at once: if it waits
+/// for the sync, the end of the sync sees a clean editor and rebuilds the rows from the stored text.
+fn edits_while_a_sync_holds_the_notes() {
+    use slint::Model;
+    let dir = temp_dir("edits-under-sync");
+    let (ui, controller) = open(&dir);
+    press(&ui, "New note");
+    type_note(&ui, "Packing", "passport");
+    press(&ui, "Make a checklist");
+    let passport = ui.get_editor_rows().row_data(0).unwrap().position;
+    assert_ne!(ui.get_editor_footer(), "Saving…");
+
+    controller.while_a_sync_holds_the_notes_for_tests(|| {
+        ui.invoke_item_edited(passport, "passport and visa".into());
+        assert_eq!(ui.get_editor_footer(), "Saving…", "the row edit registered while the sync ran");
+    });
+    ui.invoke_autosave_due();
+    let stored = controller.with_service_for_tests(|s| s.list()[0].checklist[0].text.clone());
+    assert_eq!(stored, "passport and visa");
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+/// A code being checked can't be called back, so Escape and Cancel must not pretend to cancel it: the
+/// sign-in would land after the dialog closed.
+fn escape_does_not_cancel_a_code_being_checked() {
+    let dir = temp_dir("signin-escape");
+    let (ui, _controller) = open(&dir);
+    ui.set_signin_open(true);
+    ui.set_signin_step(2);
+    ui.set_signin_busy(true);
+    send_escape(&ui);
+    assert!(ui.get_signin_open(), "Escape is ignored while the code is checked");
+    let cancel = ElementHandle::find_by_accessible_label(&ui, "Cancel").next().expect("a Cancel button");
+    assert_eq!(cancel.accessible_enabled(), Some(false), "and Cancel is disabled");
+    ui.set_signin_busy(false);
+    send_escape(&ui);
+    assert!(!ui.get_signin_open(), "otherwise Escape cancels");
+    std::fs::remove_dir_all(dir).unwrap();
 }
 
 fn png(width: u32, height: u32) -> Vec<u8> {
@@ -824,7 +957,7 @@ fn pictures_on_notes() {
     let (ui, _controller) = open(&dir);
     press(&ui, "Garden plan");
     assert_eq!(ui.get_editor_pictures().row_count(), 1);
-    press(&ui, "Move to trash");
+    press_in_menu(&ui, "Move to trash");
     press(&ui, "Trash");
     press(&ui, "Garden plan");
     assert!(!has(&ui, "Add image"));
@@ -927,4 +1060,64 @@ fn remove_test_dir(dir: impl AsRef<std::path::Path>) {
         }
     }
     panic!("could not remove {}", dir.as_ref().display());
+}
+
+/// PERF-01: a large library builds a page of cards, not one card per note, and grows as it is asked to.
+fn a_large_library_builds_the_grid_a_page_at_a_time() {
+    let dir = temp_dir("grid-pages");
+    {
+        let mut service =
+            NotesService::open(&dir, Box::new(PlaintextKeyProtectorForTests), Box::new(SystemIds), None).unwrap();
+        for i in 0..450 {
+            service.create(&format!("Note {i:03}"), "words").unwrap();
+        }
+        // Found by title: notes made in the same millisecond tie on timestamp and then sort by random id.
+        let oldest = service.list().into_iter().find(|n| n.title == "Note 000").unwrap().id;
+        service.set_pinned(&oldest, true).unwrap();
+    }
+    let (ui, _controller) = open(&dir);
+    assert_eq!(ui.get_note_count(), 450, "the count is every match");
+    assert_eq!(all_cards(&ui).len(), 200, "one page of cards is built");
+    assert_eq!(ui.get_more_notes(), 250);
+    assert_eq!(card_titles(&ui)[0], "Note 000", "the pinned note is on the first page, first");
+
+    // The "Show more notes" button sits below the cards (out of the element search's view here), and
+    // scrolling near the end calls the same callback.
+    ui.invoke_show_more_notes();
+    assert_eq!(all_cards(&ui).len(), 400);
+    let first_page: Vec<_> = card_titles(&ui).into_iter().take(5).collect();
+    ui.invoke_show_more_notes();
+    assert_eq!(all_cards(&ui).len(), 450);
+    assert_eq!(ui.get_more_notes(), 0);
+    assert_eq!(card_titles(&ui).into_iter().take(5).collect::<Vec<_>>(), first_page, "a longer page moves nothing");
+
+    // A new search starts again from one page.
+    ui.invoke_query_edited("Note".into());
+    assert_eq!(all_cards(&ui).len(), 200);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// PERF-02: decoded thumbnails are kept for the cards that are built, not for every picture shown once.
+fn only_the_pictures_on_screen_keep_their_pixels() {
+    let dir = temp_dir("thumbnail-memory");
+    {
+        let mut service =
+            NotesService::open(&dir, Box::new(PlaintextKeyProtectorForTests), Box::new(SystemIds), None).unwrap();
+        let picture = png(64, 48);
+        for i in 0..230 {
+            let id = service.create(&format!("Picture {i:03}"), "").unwrap().id;
+            service.add_image(&id, &picture).unwrap();
+        }
+    }
+    let (ui, controller) = open(&dir);
+    assert_eq!(all_cards(&ui).len(), 200);
+    assert!(all_cards(&ui).iter().all(|card| card.has_cover && card.cover.ready), "every built card shows its picture");
+    assert_eq!(controller.decoded_thumbnails_for_tests(), 200);
+    ui.invoke_show_more_notes();
+    assert_eq!(controller.decoded_thumbnails_for_tests(), 230);
+    ui.invoke_query_edited("Picture 00".into());
+    let shown = all_cards(&ui).len();
+    assert!((10..30).contains(&shown), "{shown}");
+    assert_eq!(controller.decoded_thumbnails_for_tests(), shown, "pictures no longer on a built card are let go");
+    let _ = std::fs::remove_dir_all(&dir);
 }

@@ -7,7 +7,7 @@ import {
 } from '@/store/editorTypes';
 import { useNoteLabels } from '@/hooks/useNoteLabels';
 import { MAX_NOTE_CONTENT_CHARS, MAX_NOTE_TITLE_CHARS } from '@/lib/backup/constants';
-import { saveNote, removeNote } from '@/lib/notes/noteActions';
+import { saveNote, removeNote, type CloudSaveQueue } from '@/lib/notes/noteActions';
 import { reserveLocalNoteId } from '@/lib/local/notesLocalRepository';
 import { captureOwnerScope } from '@/lib/local/ownerScope';
 import { markEditorSavePending, markEditorSaveSettled } from '@/lib/notes/pendingEditorSaves';
@@ -71,6 +71,8 @@ function isNoteEmpty(state: EditorState): boolean {
   );
 }
 
+export type EditorRouteStatus = 'ready' | 'loading' | 'missing';
+
 export function useNoteEditor(noteId: string | 'new' | null) {
   const sourceTimestamp = useNotesStore((state) => {
     if (!noteId || noteId === 'new') return null;
@@ -81,6 +83,13 @@ export function useNoteEditor(noteId: string | 'new' | null) {
     return state.notes.find((note) => note.id === noteId)?.serverUpdatedAt ?? null;
   });
   const allLabels = useNoteLabels();
+  // Whether the route's note is in the store, and whether the store has finished loading: an edit
+  // route that isn't loaded yet shows "Loading note…" or "Note not found", never a blank editor
+  // whose typing would go nowhere (UX27-35).
+  const routeNoteInStore = useNotesStore((s) =>
+    !noteId || noteId === 'new' || s.notes.some((note) => note.id === noteId),
+  );
+  const notesLoadStatus = useNotesStore((s) => s.status);
 
   const [state, setState] = useState<EditorState>(() => {
     if (noteId && noteId !== 'new') {
@@ -99,11 +108,15 @@ export function useNoteEditor(noteId: string | 'new' | null) {
   const draftRevision = useRef(0);
   const conversion = useRef<{before: ContentMode; after: ContentMode; undone: boolean} | null>(null);
   const saveChain = useRef<Promise<unknown>>(Promise.resolve());
+  // The uploads behind this editor's saves, in order. Saves resolve on the local write (see saveNote).
+  const cloudQueue = useRef<CloudSaveQueue>({ tail: Promise.resolve() });
   const autosaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const stateRef = useRef(state);
   /** The version this editor last loaded or wrote — tells its own echo from another device's edit. */
   const lastSavedRef = useRef<Note | null>(buildNoteFromEditor(state));
-  const loadedRouteRef = useRef<string | null>(noteId);
+  // A route whose note isn't in the store yet hasn't loaded: the noteId effect loads it when it
+  // arrives, and persistNow won't save the blank draft in the meantime.
+  const loadedRouteRef = useRef<string | null>(noteId === 'new' || state.id === noteId ? noteId : null);
   const routeRef = useRef(noteId);
   const lastContentEditRef = useRef<TextEdit>({
     text: state.content,
@@ -243,7 +256,7 @@ export function useNoteEditor(noteId: string | 'new' | null) {
       }
 
       ownerScope.current.assertActive();
-      await saveNote(note);
+      await saveNote(note, { cloud: cloudQueue.current });
       lastSavedRef.current = note;
       // Only once the copy is saved: until then the draft's own staged images are the ones to keep.
       if (forkedFrom) await releaseCopiedPendingAttachments(forkedFrom, stored ?? null);
@@ -431,8 +444,15 @@ export function useNoteEditor(noteId: string | 'new' | null) {
   };
   const draft = buildNoteFromEditor(state);
   const isDirty = draft ? !lastSavedRef.current || !notesUserContentEqual(draft, lastSavedRef.current) : !isNoteEmpty(state);
+  const routeStatus: EditorRouteStatus =
+    !noteId || noteId === 'new' || state.id === noteId || routeNoteInStore
+      ? 'ready'
+      : notesLoadStatus === 'ready' || notesLoadStatus === 'error'
+        ? 'missing'
+        : 'loading';
   return {
     state,
+    routeStatus,
     isDirty,
     canUndoConversion: !!conversion.current && !conversion.current.undone && sameMode(state, conversion.current.after),
     canRedoConversion: !!conversion.current?.undone && sameMode(state, conversion.current.before),
@@ -539,6 +559,14 @@ export function useNoteEditor(noteId: string | 'new' | null) {
       }
       if (reminderTimestamp <= Date.now()) {
         useToastStore.getState().show('Choose a future date and time', 'error');
+        return;
+      }
+      // Safari in an ordinary iPhone or iPad tab has no notifications at all, so there is no site
+      // setting to point to; the app gets them once it is added to the Home Screen.
+      if (!('Notification' in window)) {
+        useToastStore
+          .getState()
+          .show('This browser can’t show reminders. On iPhone or iPad, add Notelikeus to your Home Screen first.', 'error');
         return;
       }
       const granted = await requestNotificationPermission();

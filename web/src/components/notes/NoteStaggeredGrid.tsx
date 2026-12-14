@@ -5,7 +5,7 @@ import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { getDateHeader } from '@/lib/text/dateTime';
 import type { ViewColumns } from '@/store/uiStore';
 import type { Note, NoteFilter } from '@/types/note';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 interface NoteListActions {
   onArchive: (note: Note) => void;
@@ -24,6 +24,7 @@ interface NoteStaggeredGridProps {
   sortOrder?: 'manual' | 'newest' | 'oldest';
   onNoteClick: (note: Note) => void;
   onNoteLongPress: (note: Note) => void;
+  onNoteToggleSelect: (note: Note) => void;
   selectedNoteIds: string[];
   selectionMode: boolean;
   onLabelClick?: (labelName: string) => void;
@@ -41,8 +42,9 @@ interface NoteStaggeredGridProps {
 }
 
 /**
- * Grid/dense pack with CSS columns (masonry-like). List is a single readable column.
- * Column widths differ enough that List / Grid / Compact feel like real size options.
+ * Grid/dense lay cards out in rows, so they read left to right in list order. CSS columns filled
+ * each column top to bottom first, which put the second note under the first. List is a single
+ * readable column. Column widths differ enough that List / Grid / Compact feel like real size options.
  *
  * Comfortable and compact views retain readable card widths instead of squeezing
  * five narrow columns into a desktop board. Loading uses the same column metrics.
@@ -53,6 +55,24 @@ export const CARD_MIN_PX: Record<2 | 3, number> = {
   /** Compact multi-column board */
   3: 260,
 };
+
+export const BOARD_GAP_PX = 16;
+
+/**
+ * How far a card may shrink so a board still shows two columns. Beside the open sidebar a tablet
+ * leaves about 513px, where the full minimum gave Grid one full-width column: it looked like List.
+ */
+const CARD_FLOOR_RATIO = 0.75;
+
+export function boardGridStyle(cardMin: number): React.CSSProperties {
+  // Up to two columns' worth of room, a card gives way down to the floor rather than drop to one
+  // column; a phone, narrower than two floors, still gets one full-width card.
+  const track = `max(${cardMin * CARD_FLOOR_RATIO}px, min(${cardMin}px, calc((100% - ${BOARD_GAP_PX}px) / 2)))`;
+  return {
+    gridTemplateColumns: `repeat(auto-fill, minmax(min(${track}, 100%), 1fr))`,
+    gap: BOARD_GAP_PX,
+  };
+}
 
 const DENSITY: Record<ViewColumns, NoteCardDensity> = {
   1: 'list',
@@ -65,6 +85,7 @@ const REORDER_THRESHOLD_PX = 72;
 interface NoteHandlers {
   open: () => void;
   longPress: () => void;
+  toggleSelect: () => void;
   pin: () => void;
   archive: () => void;
   restore: () => void;
@@ -125,6 +146,27 @@ function buildBoardItems(
 const INITIAL_RENDER_COUNT = 80;
 const CHUNK_RENDER_COUNT = 60;
 const WINDOWED_BOARD_THRESHOLD = 1_500;
+// Safari ships no CSS scroll anchoring (and its test builds that parse `overflow-anchor` still moved
+// the cards), so a note added, pinned or removed above the reader shifted what they were reading.
+// The grid keeps the first visible card in place itself. Where the browser already anchored, the
+// card has not moved and there is nothing to correct.
+
+interface ScrollAnchor { id: string; top: number }
+
+/** The first card whose bottom is below the top of the viewport. Cards run in reading order. */
+function readScrollAnchor(grid: HTMLElement | null): ScrollAnchor | null {
+  if (!grid || window.scrollY <= 0) return null;
+  const cards = grid.querySelectorAll<HTMLElement>('[data-note-open]');
+  let low = 0;
+  let high = cards.length;
+  while (low < high) {
+    const mid = (low + high) >> 1;
+    if (cards[mid]!.getBoundingClientRect().bottom > 0) high = mid;
+    else low = mid + 1;
+  }
+  const card = cards[low];
+  return card?.dataset.noteOpen ? { id: card.dataset.noteOpen, top: card.getBoundingClientRect().top } : null;
+}
 const WINDOWED_SECTION_SIZE = 80;
 const WINDOWED_HANDLER_CACHE_LIMIT = WINDOWED_SECTION_SIZE * 6;
 
@@ -142,6 +184,7 @@ export function NoteStaggeredGrid({
   sortOrder = 'manual',
   onNoteClick,
   onNoteLongPress,
+  onNoteToggleSelect,
   selectedNoteIds,
   selectionMode,
   onLabelClick,
@@ -170,7 +213,7 @@ export function NoteStaggeredGrid({
     () => buildBoardItems(notes, sortOrder, searchQuery, groupByDate),
     [notes, sortOrder, searchQuery, groupByDate],
   );
-  // Section boundaries change how CSS columns balance. Use them on large collections.
+  // Each section starts a new row of the board. Use them on large collections only.
   const windowBoard = boardItems.length > WINDOWED_BOARD_THRESHOLD
     && typeof IntersectionObserver !== 'undefined';
 
@@ -232,13 +275,38 @@ export function NoteStaggeredGrid({
     next?.focus();
   }, [notes, windowBoard]);
 
+  const scrollAnchor = useRef<ScrollAnchor | null>(null);
+  useEffect(() => {
+    let frame = 0;
+    const onScroll = () => {
+      frame ||= requestAnimationFrame(() => {
+        frame = 0;
+        scrollAnchor.current = readScrollAnchor(gridRef.current);
+      });
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      cancelAnimationFrame(frame);
+    };
+  }, []);
+  useLayoutEffect(() => {
+    const anchor = scrollAnchor.current;
+    const card = anchor && gridRef.current?.querySelector<HTMLElement>(`[data-note-open="${CSS.escape(anchor.id)}"]`);
+    if (anchor && card && window.scrollY > 0) {
+      const moved = card.getBoundingClientRect().top - anchor.top;
+      if (Math.abs(moved) >= 1) window.scrollBy(0, moved);
+    }
+    scrollAnchor.current = readScrollAnchor(gridRef.current);
+  }, [boardItems]);
+
   // Stable callbacks per note (A13). NoteCard is memoised, but every render handed each card new
   // closures, so the memo never held: ticking one checkbox re-rendered all 500 cards of a large
   // list, measured at 0.9 s on a 4x-throttled CPU. Each note now keeps one set of handlers for its
   // lifetime, and they call whatever the latest props are, so a card re-renders only when its own
   // note or its own state changes.
-  const latest = useRef({ notes, onNoteClick, onNoteLongPress, onLabelClick, listActions, onMoveNoteBy });
-  latest.current = { notes, onNoteClick, onNoteLongPress, onLabelClick, listActions, onMoveNoteBy };
+  const latest = useRef({ notes, onNoteClick, onNoteLongPress, onNoteToggleSelect, onLabelClick, listActions, onMoveNoteBy });
+  latest.current = { notes, onNoteClick, onNoteLongPress, onNoteToggleSelect, onLabelClick, listActions, onMoveNoteBy };
   const handlerCache = useRef(new Map<string, NoteHandlers>());
   const handlersFor = (noteId: string): NoteHandlers => {
     const cached = handlerCache.current.get(noteId);
@@ -258,6 +326,7 @@ export function NoteStaggeredGrid({
     const created: NoteHandlers = {
       open: withNote((note) => latest.current.onNoteClick(note)),
       longPress: withNote((note) => latest.current.onNoteLongPress(note)),
+      toggleSelect: withNote((note) => latest.current.onNoteToggleSelect(note)),
       pin: withNote((note) => latest.current.listActions?.onPinToggle?.(note)),
       archive: leavingList((note) => latest.current.listActions?.onArchive(note)),
       restore: leavingList((note) => latest.current.listActions?.onRestore(note)),
@@ -297,7 +366,7 @@ export function NoteStaggeredGrid({
       density,
       onClick: handlers.open,
       onLongPress: handlers.longPress,
-      onToggleSelect: handlers.longPress,
+      onToggleSelect: handlers.toggleSelect,
       onLabelClick: onLabelClick ? labelClick : undefined,
       searchQuery,
       isSelected: selectedSet.has(note.id),
@@ -405,13 +474,7 @@ export function NoteStaggeredGrid({
         // Space above every group but the first. The header used to carry `first:pt-0`, but it
         // is always its wrapper's first child, so no header had space above it and "Today" sat
         // against the last pinned card.
-        <div
-          key={item.key}
-          className={`[&:not(:first-child)]:pt-2 ${
-            isList ? 'col-span-full' : 'mb-2 w-full break-inside-avoid'
-          }`}
-          style={isList ? undefined : { columnSpan: 'all' }}
-        >
+        <div key={item.key} className="col-span-full [&:not(:first-child)]:pt-2">
           <NoteSectionHeader title={item.title} />
         </div>
       );
@@ -445,7 +508,7 @@ export function NoteStaggeredGrid({
       <div
         key={note.id}
         data-board-index={windowBoard ? index : undefined}
-        className={`min-w-0 ${isList ? '' : 'mb-4 break-inside-avoid'}`}
+        className="min-w-0"
         style={windowBoard ? undefined : CARD_CONTENT_VISIBILITY_STYLE[viewPreference]}
       >
         {renderCard(note)}
@@ -453,8 +516,9 @@ export function NoteStaggeredGrid({
     );
   };
 
-  const columnStyle = { columnWidth: cardMin, columnGap: 16 };
+  const boardStyle = boardGridStyle(cardMin);
   const listLayout = 'grid grid-cols-1 gap-2.5 sm:gap-3';
+  const boardLayout = 'grid';
   return (
     <div
       ref={gridRef}
@@ -466,9 +530,9 @@ export function NoteStaggeredGrid({
       className={`w-full px-shell pb-24 pt-2 ${
         isList
           ? `mx-auto max-w-content ${windowBoard ? 'flex flex-col gap-2.5 sm:gap-3' : listLayout}`
-          : 'mx-auto max-w-board'
+          : `mx-auto max-w-board ${windowBoard ? 'flex flex-col gap-4' : boardLayout}`
       }`}
-      style={isList || windowBoard ? undefined : columnStyle}
+      style={isList || windowBoard ? undefined : boardStyle}
     >
       {windowBoard
         ? Array.from({ length: Math.ceil(visibleItems.length / WINDOWED_SECTION_SIZE) }, (_, section) => {
@@ -476,8 +540,8 @@ export function NoteStaggeredGrid({
             return (
               <WindowedBoardSection
                 key={`${queryKey}:${start}`}
-                className={isList ? listLayout : 'flow-root'}
-                style={isList ? undefined : columnStyle}
+                className={isList ? listLayout : boardLayout}
+                style={isList ? undefined : boardStyle}
               >
                 {() => visibleItems.slice(start, start + WINDOWED_SECTION_SIZE).map(renderItem)}
               </WindowedBoardSection>
@@ -488,8 +552,7 @@ export function NoteStaggeredGrid({
         <div
           ref={sentinelRef}
           data-sentinel="notes-grid"
-          className={isList ? 'col-span-full h-8 w-full' : 'h-8 w-full break-inside-avoid'}
-          style={isList ? undefined : { columnSpan: 'all' }}
+          className="col-span-full h-8 w-full"
           aria-hidden="true"
         />
       ) : null}

@@ -13,6 +13,7 @@ import {
   getTotalActiveThumbnailRefCount,
 } from '@/lib/attachments/attachmentThumbnailCache';
 import { storePendingAttachment } from '@/lib/attachments/pendingAttachmentStore';
+import { putNotes } from '@/lib/local/notesLocalRepository';
 
 if (import.meta.env.MODE === 'e2e' || import.meta.env.DEV) {
   (window as unknown as { __NOTELIKEUS_NOTES_STORE__?: typeof useNotesStore }).__NOTELIKEUS_NOTES_STORE__ = useNotesStore;
@@ -26,6 +27,10 @@ if (import.meta.env.MODE === 'e2e' || import.meta.env.DEV) {
     getCachedThumbnailCount,
     getTotalActiveThumbnailRefCount,
     storePendingAttachment,
+  };
+  // e2e/performance.spec.ts seeds a large library on disk to time a cold start from it.
+  (window as unknown as { __NOTELIKEUS_LOCAL_NOTES__?: { putNotes: typeof putNotes } }).__NOTELIKEUS_LOCAL_NOTES__ = {
+    putNotes,
   };
 }
 

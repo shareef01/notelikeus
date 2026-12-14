@@ -27,7 +27,7 @@ rfd = "0.15"
 
 [target.'cfg(windows)'.dependencies]
 raw-window-handle = "0.6"
-windows-sys = { workspace = true, features = ["Win32_UI_WindowsAndMessaging", "Win32_UI_Shell", "Win32_UI_Accessibility", "Win32_Graphics_Gdi", "Win32_Graphics_Dwm"] }
+windows-sys = { workspace = true, features = ["Win32_UI_WindowsAndMessaging", "Win32_UI_Shell", "Win32_UI_Accessibility", "Win32_Graphics_Gdi", "Win32_Graphics_Dwm", "Win32_System_Registry"] }
 
 [build-dependencies]
 slint-build = "=1.19.0"
@@ -35,5 +35,7 @@ slint-build = "=1.19.0"
 [dev-dependencies]
 # renderer-software: tests/screens.rs draws the real window headlessly (Window::take_snapshot).
 i-slint-backend-testing = { version = "=1.19.0", features = ["renderer-software"] }
+# tests/library_screens.rs reads which item has the keyboard focus (WindowInner::focus_item).
+i-slint-core = "=1.19.0"
 ureq.workspace = true
 serde_json.workspace = true

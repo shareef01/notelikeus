@@ -1,6 +1,9 @@
 package com.aus.notelikeus.data.remote
 
 import com.aus.notelikeus.util.AppConfig
+import com.aus.notelikeus.util.AppLog
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withTimeoutOrNull
 
 class SupabaseSessionManager(
     private val authApi: SupabaseAuthApi,
@@ -39,8 +42,39 @@ class SupabaseSessionManager(
         }
     }
 
+    /**
+     * Signs out here, then ends the session on the server too (SEC-01).
+     *
+     * Clearing the local session alone left its refresh token valid at Supabase Auth, so a copy taken
+     * from the device beforehand could keep the account open. The local sign-out comes first and is
+     * the result: ending it on the server is best effort, bounded by [REVOKE_TIMEOUT_MS], and never
+     * turns a sign-out into a failure, so signing out offline still works.
+     */
     override suspend fun signOut(): Result<Unit> = runCatching {
+        val ended = sessionStore.current()
         sessionStore.clear()
+        if (ended != null) endOnServer(ended)
+    }
+
+    private suspend fun endOnServer(ended: SupabaseAuthSession) {
+        try {
+            val done = withTimeoutOrNull(REVOKE_TIMEOUT_MS) {
+                try {
+                    authApi.signOut(ended.accessToken)
+                } catch (refused: SupabaseTransportException) {
+                    // GoTrue needs a live access token. An expired one is refused; the refresh token
+                    // buys a fresh one (rotating the old one away), and that session is ended instead.
+                    val refreshToken = ended.refreshToken
+                    if (refused.statusCode !in setOf(401, 403) || refreshToken == null) throw refused
+                    authApi.signOut(authApi.refreshSession(refreshToken).accessToken)
+                }
+            }
+            if (done == null) AppLog.warn(TAG, "Server-side sign-out timed out")
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            AppLog.warn(TAG, "Server-side sign-out did not complete: ${error.javaClass.simpleName}")
+        }
     }
 
     override suspend fun ensureSignedIn(): Result<String> {
@@ -62,6 +96,12 @@ class SupabaseSessionManager(
             error.message?.isNotBlank() == true -> "Supabase error — ${error.message}"
             else -> "Supabase error — ${error.javaClass.simpleName}"
         }
+    }
+
+    private companion object {
+        const val TAG = "SupabaseSession"
+        /** How long a sign-out may spend ending the session on the server before giving up. */
+        const val REVOKE_TIMEOUT_MS = 10_000L
     }
 }
 

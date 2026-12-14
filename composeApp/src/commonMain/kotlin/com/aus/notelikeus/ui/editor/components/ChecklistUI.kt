@@ -7,7 +7,14 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -40,73 +47,100 @@ fun ChecklistUI(
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
+    // The ids there were when an item was added: the row that isn't among them is the new one, and
+    // takes the focus when it appears (UX27-26).
+    var idsBeforeAdd by remember { mutableStateOf<Set<Long>?>(null) }
+    fun addItem() {
+        idsBeforeAdd = items.mapNotNull { it.id }.toSet()
+        onAdd()
+    }
 
     Column(modifier = modifier) {
         items.forEach { item ->
             val itemId = item.id ?: return@forEach
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = Spacing.xs)
-                    .heightIn(min = Size.touchTarget),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                // What the checkbox is checking. Its label lives in a separate text field node,
-                // so without this it announced "checkbox, checked" and nothing else -- identical
-                // for every row, and useless on a list of them.
-                val itemLabel = item.text.ifBlank { stringResource(Res.string.cd_untitled_item) }
-
-                Checkbox(
-                    checked = item.isChecked,
-                    onCheckedChange = {
-                        haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
-                        onUpdate(itemId, item.text, it)
-                    },
-                    modifier = Modifier.semantics { contentDescription = itemLabel },
-                    colors = CheckboxDefaults.colors(
-                        checkedColor = contentColor,
-                        uncheckedColor = contentColor.copy(alpha = NoteEmphasis.Icon),
-                        checkmarkColor = contentColor.getContentColor()
-                    )
-                )
-
-                BasicTextField(
-                    value = item.text,
-                    onValueChange = { onUpdate(itemId, it, item.isChecked) },
-                    modifier = Modifier.weight(1f),
-                    textStyle = AppType.editorBody.copy(
-                        color = contentColor,
-                        textDecoration = if (item.isChecked) TextDecoration.LineThrough else TextDecoration.None
-                    ),
-                    visualTransformation = remember(contentColor) {
-                        MarkdownVisualTransformation(contentColor)
-                    },
-                    cursorBrush = SolidColor(contentColor),
-                    decorationBox = { innerTextField ->
-                        if (item.text.isEmpty()) {
-                            Text(
-                                text = stringResource(Res.string.list_item_hint),
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = contentColor.copy(alpha = NoteEmphasis.Secondary)
-                            )
+            // Keyed by item: ticking re-sorts the list, and focus and selection must follow the item, not its slot.
+            key(itemId) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = Spacing.xs)
+                        .heightIn(min = Size.touchTarget),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    // What the checkbox is checking. Its label lives in a separate text field node,
+                    // so without this it announced "checkbox, checked" and nothing else -- identical
+                    // for every row, and useless on a list of them.
+                    val itemLabel = item.text.ifBlank { stringResource(Res.string.cd_untitled_item) }
+                    val focusRequester = remember { FocusRequester() }
+                    LaunchedEffect(itemId) {
+                        val before = idsBeforeAdd
+                        if (before != null && itemId !in before) {
+                            idsBeforeAdd = null
+                            focusRequester.requestFocus()
                         }
-                        innerTextField()
                     }
-                )
 
-                IconButton(onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
-                    onRemove(itemId)
-                }) {
-                    Icon(
-                        Icons.Default.Close,
-                        // Named, because "Remove item" repeated down a list identifies nothing.
-                        contentDescription = stringResource(
-                            Res.string.cd_remove_named_item,
-                            itemLabel
-                        ),
-                        tint = contentColor.copy(alpha = NoteEmphasis.Icon)
+                    Checkbox(
+                        checked = item.isChecked,
+                        onCheckedChange = {
+                            haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
+                            onUpdate(itemId, item.text, it)
+                        },
+                        modifier = Modifier.semantics { contentDescription = itemLabel },
+                        colors = CheckboxDefaults.colors(
+                            checkedColor = contentColor,
+                            uncheckedColor = contentColor.copy(alpha = NoteEmphasis.Icon),
+                            checkmarkColor = contentColor.getContentColor()
+                        )
                     )
+
+                    BasicTextField(
+                        value = item.text,
+                        onValueChange = { text ->
+                            // Enter (one new line break, typed) adds an item, as on the web; a paste
+                            // with line breaks is kept as it is.
+                            val typedEnter = text.length == item.text.length + 1 &&
+                                text.count { it == '\n' } == item.text.count { it == '\n' } + 1
+                            when {
+                                !typedEnter -> onUpdate(itemId, text, item.isChecked)
+                                item.text.isNotBlank() -> addItem()
+                            }
+                        },
+                        modifier = Modifier.weight(1f).focusRequester(focusRequester),
+                        textStyle = AppType.editorBody.copy(
+                            color = contentColor,
+                            textDecoration = if (item.isChecked) TextDecoration.LineThrough else TextDecoration.None
+                        ),
+                        visualTransformation = remember(contentColor) {
+                            MarkdownVisualTransformation(contentColor)
+                        },
+                        cursorBrush = SolidColor(contentColor),
+                        decorationBox = { innerTextField ->
+                            if (item.text.isEmpty()) {
+                                Text(
+                                    text = stringResource(Res.string.list_item_hint),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = contentColor.copy(alpha = NoteEmphasis.Secondary)
+                                )
+                            }
+                            innerTextField()
+                        }
+                    )
+
+                    IconButton(onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
+                        onRemove(itemId)
+                    }) {
+                        Icon(
+                            Icons.Default.Close,
+                            // Named, because "Remove item" repeated down a list identifies nothing.
+                            contentDescription = stringResource(
+                                Res.string.cd_remove_named_item,
+                                itemLabel
+                            ),
+                            tint = contentColor.copy(alpha = NoteEmphasis.Icon)
+                        )
+                    }
                 }
             }
         }
@@ -114,7 +148,7 @@ fun ChecklistUI(
         TextButton(
             onClick = {
                 haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
-                onAdd()
+                addItem()
             },
             modifier = Modifier.padding(start = Spacing.xs)
         ) {

@@ -68,3 +68,28 @@ it('AUD-E04 keeps a late deletion out of B tombstones and UI', async () => {
   restorePendingDeletions('A');
   expect(useTombstoneStore.getState().isDeleted('1')).toBe(true);
 });
+
+it('with a cloud queue, a save settles on the local write and uploads stay in order', async () => {
+  const uploads: string[] = [];
+  let releaseFirst!: () => void;
+  mocks.upsert
+    .mockImplementationOnce(async (_uid, note) => {
+      await new Promise<void>((resolve) => { releaseFirst = resolve; });
+      uploads.push(note.content);
+    })
+    .mockImplementation(async (_uid, note) => { uploads.push(note.content); });
+  const cloud = { tail: Promise.resolve() };
+  const first = createEmptyNote({ id: '2', localId: 2, content: 'first' });
+  const second = { ...first, content: 'second', timestamp: first.timestamp + 1 };
+
+  // Neither save waits for the hanging upload: Back and Escape must not wait on the network.
+  await saveNote(first, { cloud });
+  await saveNote(second, { cloud });
+  expect(mocks.put).toHaveBeenCalledTimes(2);
+  expect(useNotesStore.getState().notes.find((n) => n.id === '2')?.content).toBe('second');
+  expect(uploads).toEqual([]);
+
+  releaseFirst();
+  await cloud.tail;
+  expect(uploads).toEqual(['first', 'second']);
+});

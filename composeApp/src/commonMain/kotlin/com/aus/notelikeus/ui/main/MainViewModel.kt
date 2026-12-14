@@ -1,5 +1,8 @@
 package com.aus.notelikeus.ui.main
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.aus.notelikeus.data.backup.BackupBundleOperations
@@ -102,6 +105,14 @@ class MainViewModel(
     private var notesLoaded = false
     private val pendingHiddenIds = mutableSetOf<Long>()
     private var filterGeneration = 0
+
+    /**
+     * App lock state, here rather than in the composition so a rotation doesn't ask again
+     * (UX27-15). Deliberately not saved state: a ViewModel does not outlive its process, so a
+     * restored process starts locked and asks, as it must.
+     */
+    var appUnlocked by mutableStateOf(false)
+    var appLockInitialized by mutableStateOf(false)
 
     init {
         observeScope(_state.value.query.scope)
@@ -657,23 +668,32 @@ class MainViewModel(
 
     // ---- manual reorder ----
 
-    fun previewMoveNote(fromIndex: Int, toIndex: Int) {
+    /** Returns whether the note moved: pinned and unpinned notes do not trade places. */
+    fun previewMoveNote(fromIndex: Int, toIndex: Int): Boolean {
         val filtered = _state.value.filteredNotes
-        if (fromIndex !in filtered.indices || toIndex !in filtered.indices) return
-        if (filtered[fromIndex].isPinned != filtered[toIndex].isPinned) return
+        if (fromIndex !in filtered.indices || toIndex !in filtered.indices) return false
+        if (filtered[fromIndex].isPinned != filtered[toIndex].isPinned) return false
 
-        val fromId = filtered[fromIndex].id ?: return
-        val toId = filtered[toIndex].id ?: return
+        val fromId = filtered[fromIndex].id ?: return false
+        val toId = filtered[toIndex].id ?: return false
 
         val fullNotes = _state.value.notes.toMutableList()
         val fromFull = fullNotes.indexOfFirst { it.id == fromId }
         val toFull = fullNotes.indexOfFirst { it.id == toId }
-        if (fromFull < 0 || toFull < 0) return
+        if (fromFull < 0 || toFull < 0) return false
 
         val item = fullNotes.removeAt(fromFull)
         fullNotes.add(toFull, item)
-        _state.update { it.copy(notes = fullNotes) }
-        recompute()
+        // The drag's next step reads its indices from filteredNotes, so the same move is applied to
+        // it here. No query pass is run: manual order sorts by the stored position, which the drag
+        // only writes on the drop, so a pass would put the card back and the next step would move
+        // another note. Reordering is allowed only in manual order with no filters, so this list is
+        // the pass's answer anyway; bumping the generation discards any pass still in flight.
+        val visible = filtered.toMutableList()
+        visible.add(toIndex, visible.removeAt(fromIndex))
+        filterGeneration++
+        _state.update { it.copy(notes = fullNotes, filteredNotes = visible) }
+        return true
     }
 
     fun commitNoteOrder() {

@@ -180,6 +180,30 @@ class NoteActionsControllerTest {
         assertNull(state.value.pendingActionFailure, "a generation refusal was reported as a failure")
         assertTrue(hidden.isEmpty(), "a stale action left the note optimistically hidden")
     }
+
+    // ---- Empty trash empties the whole trash, as on Windows ----
+
+    @Test
+    fun emptyTrashDeletesEveryTrashedNoteEvenUnderASearch() = runTest {
+        val groceries = note.copy(id = 1L, title = "Groceries", isTrashed = true)
+        val taxes = note.copy(id = 2L, title = "Taxes", isTrashed = true)
+        val repository = FakeNoteRepository()
+        val state = MutableStateFlow(
+            MainState(
+                // `notes` is the whole trash; a search only narrows `filteredNotes`.
+                notes = listOf(groceries, taxes),
+                filteredNotes = listOf(groceries),
+                query = NoteQuery(text = "Groceries", scope = NoteScope.TRASH),
+            )
+        )
+        val hidden = mutableSetOf<Long>()
+
+        controller(repository, state, hidden, this).emptyTrash()
+        advanceUntilIdle()
+
+        assertEquals(setOf(1L, 2L), repository.deletedNotes.mapNotNull { it.id }.toSet())
+        assertEquals(setOf(1L, 2L), hidden)
+    }
 }
 
 private const val UID = "test-uid"

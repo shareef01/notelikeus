@@ -55,7 +55,14 @@ class FileAttachmentStagingStore(
             val target = owner / "$id$BYTES_SUFFIX"
             val temp = owner / "$id$TEMP_SUFFIX"
             val aad = stagingAad(ownerId = ownerId, attachmentId = attachmentId)
-            val sealed = protector.seal(bytes, aad)
+            val sealed = try {
+                protector.seal(bytes, aad)
+            } catch (error: Exception) {
+                // The key could not seal even after the protector's own recovery. Refuse the
+                // picture rather than write it in plaintext; the caller reports the failure.
+                AppLog.warn(TAG, "Sealing staged attachment bytes failed", error)
+                return@withContext null
+            }
             fileSystem.write(temp) { write(sealed) }
             fileSystem.atomicMove(temp, target)
             writeMetadata(owner, id, staged)

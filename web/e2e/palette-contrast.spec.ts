@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { createNoteWithTitle } from './helpers/newNote';
+import { createEmptyNote } from '../src/types/note';
 
 /**
  * The palette check the hardening phase asks for: dark, AMOLED and note colours, measured as painted
@@ -136,15 +137,29 @@ for (const [name, theme] of Object.entries(THEMES)) {
 
     for (const field of ['Note title', 'Note body']) {
       const painted = await page.getByRole('textbox', { name: field }).first().evaluate((el) => {
-        const placeholder = getComputedStyle(el, '::placeholder');
+        // The body is a contenteditable div, where ::placeholder means nothing (Chromium answered with
+        // the text colour, WebKit with an unused rule): its hint is the empty paragraph's ::before.
+        const hint = el.querySelector('p.is-editor-empty');
+        const placeholder = el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement || !hint
+          ? getComputedStyle(el, '::placeholder')
+          : getComputedStyle(hint, '::before');
         let surface = el.parentElement;
         while (surface && /rgba\(0, 0, 0, 0\)|transparent/.test(getComputedStyle(surface).backgroundColor)) {
           surface = surface.parentElement;
         }
+        // WebKit reports colours in the space they were written in (oklab here); painting one pixel
+        // turns any CSS colour into sRGB bytes.
+        const srgb = (css: string) => {
+          const ctx = document.createElement('canvas').getContext('2d')!;
+          ctx.fillStyle = css;
+          ctx.fillRect(0, 0, 1, 1);
+          const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+          return `rgba(${r}, ${g}, ${b}, ${a / 255})`;
+        };
         return {
-          color: placeholder.color,
+          color: srgb(placeholder.color),
           opacity: Number(placeholder.opacity),
-          background: surface ? getComputedStyle(surface).backgroundColor : 'rgb(255, 255, 255)',
+          background: srgb(surface ? getComputedStyle(surface).backgroundColor : 'rgb(255, 255, 255)'),
         };
       });
       // Tailwind's base styles give ::placeholder a half-transparent currentColor, so the colour's
@@ -170,5 +185,58 @@ for (const [name, theme] of Object.entries(THEMES)) {
       const ratio = contrastRatio(rgbOf(swatch.border), pageBg);
       expect(ratio, `"${swatch.label}" outline in ${name}`).toBeGreaterThanOrEqual(3);
     }
+  });
+}
+
+/**
+ * An uncoloured card used the page's own surface colour with a 35% hairline, about 1.08:1 against
+ * the page on dark themes: the card's edge disappeared and its text floated. Dark themes now raise
+ * the card fill, and pure black keeps black cards with a stronger outline.
+ */
+const DARK_CARD_THEMES = {
+  dark: THEMES.dark,
+  amoled: THEMES.amoled,
+  midnight: { base: 'dark', accent: 'blue', amoled: false },
+} as const;
+
+for (const [name, theme] of Object.entries(DARK_CARD_THEMES)) {
+  test(`an uncoloured card's edge stands out from the page in the ${name} theme`, async ({ page }) => {
+    await page.addInitScript((t) => {
+      localStorage.setItem('notelikeus-settings', JSON.stringify({ state: { theme: t }, version: 1 }));
+    }, theme as unknown as object);
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Continue without an account' }).click();
+    // Guest start-up replaces the notes with IndexedDB's; inject after that read.
+    await page.waitForFunction(() => (window as any).__NOTELIKEUS_NOTES_STORE__?.getState().status === 'ready');
+    await page.evaluate((note) => {
+      (window as any).__NOTELIKEUS_NOTES_STORE__.getState().setNotes([note]);
+    }, createEmptyNote({ id: 'edge-card', localId: 1, title: 'Edge', content: 'Plain card', position: 0 }));
+    const card = page.locator('[data-note-id="edge-card"]');
+    await expect(card).toBeVisible();
+    const painted = await card.evaluate((el) => {
+      let behind = el.parentElement;
+      while (behind && /rgba\(0, 0, 0, 0\)|transparent/.test(getComputedStyle(behind).backgroundColor)) {
+        behind = behind.parentElement;
+      }
+      const style = getComputedStyle(el);
+      // Paint the border over the card's own fill, as the browser does, and read the pixel back:
+      // computed colours can come back as oklab() with alpha.
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 1;
+      const ctx = canvas.getContext('2d')!;
+      const pixel = (...layers: string[]) => {
+        ctx.clearRect(0, 0, 1, 1);
+        for (const layer of layers) {
+          ctx.fillStyle = layer;
+          ctx.fillRect(0, 0, 1, 1);
+        }
+        return Array.from(ctx.getImageData(0, 0, 1, 1).data.subarray(0, 3));
+      };
+      return {
+        page: pixel(behind ? getComputedStyle(behind).backgroundColor : 'rgb(0, 0, 0)'),
+        edge: pixel(style.backgroundColor, style.borderTopColor),
+      };
+    });
+    expect(contrastRatio(painted.edge, painted.page), `card edge in ${name}`).toBeGreaterThanOrEqual(1.2);
   });
 }

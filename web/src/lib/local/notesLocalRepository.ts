@@ -8,6 +8,7 @@ import {
 } from '@/lib/local/notesSealing';
 import { META_STORE, NOTES_STORE } from '@/lib/local/constants';
 import { withStore } from '@/lib/local/idb';
+import { syncedBaseOf, type SyncedBase } from '@/lib/notes/conflictResolution';
 import { nextLocalNoteIdAfter, type Note } from '@/types/note';
 import { useSyncStatusStore } from '@/store/syncStatusStore';
 
@@ -66,6 +67,58 @@ export interface PendingPush {
    * value it read, so an edit made while the push was in flight is never marked as confirmed.
    */
   seq: number;
+  /**
+   * What the note was when the cloud last confirmed it (words' digest and flags), taken from the
+   * stored row when the first unconfirmed edit is made. A refused push merges against it (SDI-03).
+   * Absent on markers written by older builds, and on notes the cloud has never seen.
+   */
+  base?: SyncedBase;
+}
+
+/**
+ * The confirmed version of each of [notes] that has no unconfirmed edit yet, read before that edit
+ * is written: the stored row is then exactly what the cloud last confirmed. Best effort — a row
+ * that cannot be opened just has no base, and its conflicts resolve by the older rule.
+ */
+async function confirmedBasesBefore(ownerId: string, notes: Note[]): Promise<Map<string, SyncedBase>> {
+  const bases = new Map<string, SyncedBase>();
+  const wanted = notes.filter((note) => !hasPendingPush(ownerId, note.id));
+  if (wanted.length === 0) return bases;
+  const db = await import('@/lib/local/idb').then((m) => m.getNotesDatabase());
+  const records = new Map<string, StoredNoteRecord>();
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction([NOTES_STORE], 'readonly');
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error ?? new Error('confirmedBasesBefore failed'));
+    tx.onabort = () => reject(tx.error ?? new Error('confirmedBasesBefore aborted'));
+    for (const note of wanted) {
+      const request = tx.objectStore(NOTES_STORE).get([ownerId, note.id]);
+      request.onsuccess = () => {
+        if (request.result) records.set(note.id, request.result as StoredNoteRecord);
+      };
+    }
+  }).catch(() => {});
+  for (const [id, record] of records) {
+    try {
+      bases.set(id, syncedBaseOf(await openStoredNote(ownerId, record.note)));
+    } catch {
+      // Unreadable: no base, older rule.
+    }
+  }
+  return bases;
+}
+
+/** The marker for an edit of [noteId]: the first edit's base revision and base, a bumped seq. */
+function nextMarker(
+  previous: PendingPush | undefined,
+  revision: number | undefined,
+  base: SyncedBase | undefined,
+): PendingPush {
+  if (previous) return { ...previous, seq: previous.seq + 1 };
+  const marker: PendingPush = { baseRevision: revision ?? null, seq: 1 };
+  // Only a note the cloud holds has a confirmed version to merge against.
+  if (revision != null && base) marker.base = base;
+  return marker;
 }
 
 /**
@@ -341,15 +394,12 @@ function mergeKnownCloudIds(
  * cloud version until a push succeeds, so the server can still tell whether someone else changed it.
  */
 export async function putLocalEdit(ownerId: string, note: Note, removed: import('@/types/attachment').Attachment[] = []): Promise<void> {
+  const bases = await confirmedBasesBefore(ownerId, [note]);
   const record = await toStoredRecord(ownerId, note);
   await withNotesAndMeta(ownerId, (notes, meta) => {
     notes.put(record);
     const pending = { ...meta.pendingPushes };
-    const previous = pending[note.id];
-    pending[note.id] = {
-      baseRevision: previous ? previous.baseRevision : (meta.noteRevisions?.[note.id] ?? null),
-      seq: (previous?.seq ?? 0) + 1,
-    };
+    pending[note.id] = nextMarker(pending[note.id], meta.noteRevisions?.[note.id], bases.get(note.id));
     const removals = { ...meta.pendingAttachmentRemovals };
     const retained = new Set(note.attachments.map(a => a.id));
     const waiting = [...new Map([...(removals[note.id] ?? []), ...removed]
@@ -367,16 +417,13 @@ export async function putLocalEdit(ownerId: string, note: Note, removed: import(
  */
 export async function putLocalEdits(ownerId: string, notes: Note[]): Promise<void> {
   if (notes.length === 0) return;
+  const bases = await confirmedBasesBefore(ownerId, notes);
   const records = await Promise.all(notes.map((note) => toStoredRecord(ownerId, note)));
   await withNotesAndMeta(ownerId, (store, meta) => {
     const pending = { ...meta.pendingPushes };
     notes.forEach((note, index) => {
       store.put(records[index]);
-      const previous = pending[note.id];
-      pending[note.id] = {
-        baseRevision: previous ? previous.baseRevision : (meta.noteRevisions?.[note.id] ?? null),
-        seq: (previous?.seq ?? 0) + 1,
-      };
+      pending[note.id] = nextMarker(pending[note.id], meta.noteRevisions?.[note.id], bases.get(note.id));
     });
     return { ...meta, pendingPushes: pending };
   });
@@ -448,7 +495,8 @@ export async function settlePendingPush(
       notes.put(record);
       result.outcome = 'settled';
     } else {
-      pending[accepted.id] = { ...marker, baseRevision: revision ?? marker.baseRevision };
+      // The newer edit now builds on what the cloud just accepted: that is its base too.
+      pending[accepted.id] = { ...marker, baseRevision: revision ?? marker.baseRevision, base: syncedBaseOf(accepted) };
       result.outcome = 'rebased';
     }
     return { ...meta, pendingPushes: pending };

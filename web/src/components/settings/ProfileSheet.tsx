@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { version } from '../../../package.json';
 import { ThemePicker } from '@/components/settings/ThemePicker';
 import { CHROME_FOCUS } from '@/lib/ui/focusStyles';
@@ -159,6 +160,8 @@ function SettingsChoice<T extends string | number>({
 interface ProfileSheetProps {
   open: boolean;
   onClose: () => void;
+  /** The notes' place in the page. From tablet width up Settings fills it, beside the sidebar. */
+  container?: HTMLElement | null;
   noteCount: number;
   viewColumns: ViewColumns;
   sortOrder: 'manual' | 'newest' | 'oldest';
@@ -187,6 +190,7 @@ interface ProfileSheetProps {
 export function ProfileSheet({
   open,
   onClose,
+  container = null,
   noteCount,
   viewColumns,
   sortOrder,
@@ -218,7 +222,8 @@ export function ProfileSheet({
     document.title = 'Settings | Notelikeus';
     backRef.current?.focus();
     return () => { document.title = previousTitle; };
-  }, [open]);
+    // container: the page mounts again when it moves into place, and focus has to follow it.
+  }, [open, container]);
 
   if (!open) return null;
 
@@ -234,9 +239,9 @@ export function ProfileSheet({
       ? 'Notes stay in this browser'
       : 'Notes stay on this device';
 
-  return (
+  const page = (
     <main
-      className="fixed inset-0 z-30 flex flex-col bg-true-surface"
+      className="fixed inset-0 z-30 flex flex-col bg-true-surface md:sticky md:top-0 md:z-auto md:h-dvh"
       aria-labelledby="settings-title"
     >
       <header className="shrink-0 border-b border-brand-outline/40 pt-safe">
@@ -382,4 +387,5 @@ export function ProfileSheet({
       </div>
     </main>
   );
+  return container ? createPortal(page, container) : page;
 }

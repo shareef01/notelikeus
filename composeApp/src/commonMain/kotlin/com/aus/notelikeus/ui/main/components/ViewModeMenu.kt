@@ -268,3 +268,13 @@ fun sortOrderLabelRes(order: NoteSortOrder): StringResource = when (order) {
     NoteSortOrder.NEWEST -> Res.string.sort_newest
     NoteSortOrder.OLDEST -> Res.string.sort_oldest
 }
+
+/**
+ * Short sort labels, for chips. The menu and the "Sorted by" message keep "Manual (drag to
+ * reorder)", which teaches the gesture; on a chip it was the widest control in the library header,
+ * and at 320dp it pushed the view-mode button off screen (LP-A05).
+ */
+fun sortOrderShortLabelRes(order: NoteSortOrder): StringResource = when (order) {
+    NoteSortOrder.MANUAL -> Res.string.sort_manual_short
+    else -> sortOrderLabelRes(order)
+}

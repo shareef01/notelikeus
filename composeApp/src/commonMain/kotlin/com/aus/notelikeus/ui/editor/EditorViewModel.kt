@@ -63,6 +63,9 @@ data class EditorState(
     val noteNotFound: Boolean = false,
     val isSaving: Boolean = false,
     val isSavedLocally: Boolean = false,
+    /** The body has typing to undo or redo (UX27-20). */
+    val canUndoText: Boolean = false,
+    val canRedoText: Boolean = false,
     /** A save (autosave included) failed: the editor still holds the only copy of the edit. */
     val saveFailed: Boolean = false,
     /**
@@ -91,6 +94,9 @@ data class EditorState(
     val conflictCopy: Boolean = false,
 )
 
+/** Whether the body holds nothing but the `[] ` checklist shortcut just typed. */
+private fun String.isBlankExceptChecklistShortcut(): Boolean = trim() == "[]" || trim() == "[ ]"
+
 class EditorViewModel(
     private val repository: NoteRepository,
     private val reminderManager: ReminderManager,
@@ -117,6 +123,14 @@ class EditorViewModel(
 
     private val _state = MutableStateFlow(EditorState())
     val state: StateFlow<EditorState> = _state.asStateFlow()
+
+    /**
+     * An edit is waiting for the autosave. [EditorState.isSavedLocally] still describes the last save,
+     * so without this the footer said "Saved" over words that weren't yet (UX27-18). Kept out of
+     * [state] so an edit still changes the state once.
+     */
+    private val _autosavePending = MutableStateFlow(false)
+    val autosavePending: StateFlow<Boolean> = _autosavePending.asStateFlow()
 
     private var autosaveJob: Job? = null
     private val saveMutex = Mutex()
@@ -191,7 +205,14 @@ class EditorViewModel(
             it.copy(
                 title = stored.title,
                 content = stored.content,
-                contentValue = TextFieldValue(stored.content),
+                // The caret stays where the user put it, clamped to the new words (UX27-22).
+                contentValue = TextFieldValue(
+                    stored.content,
+                    selection = TextRange(
+                        it.contentValue.selection.start.coerceAtMost(stored.content.length),
+                        it.contentValue.selection.end.coerceAtMost(stored.content.length),
+                    ),
+                ),
                 color = stored.color,
                 isPinned = stored.isPinned,
                 isArchived = stored.isArchived,
@@ -207,8 +228,17 @@ class EditorViewModel(
             )
         }
         persistedSnapshot = _state.value.asPersistedContent()
+        clearTextHistory()
     }
-    private var noteId: Long? = savedStateHandle.get<Long>("noteId")?.takeIf { it != -1L }
+    /** The note the route asked for; null for a new note. */
+    private var routeNoteId: Long? = savedStateHandle.get<Long>("noteId")?.takeIf { it != -1L }
+
+    /**
+     * The note this editor is on: the route's, or the row its first save created (or a conflicted
+     * copy moved it to). Kept in [savedStateHandle] under [ADOPTED_NOTE_ID_KEY], so a restored
+     * process reopens that note instead of a blank one (UX27-16).
+     */
+    private var noteId: Long? = savedStateHandle.get<Long>(ADOPTED_NOTE_ID_KEY) ?: routeNoteId
     private var routedInitialColor: Int? =
         savedStateHandle.get<Int>("initialColor")?.takeIf { it != Int.MIN_VALUE }
 
@@ -231,6 +261,11 @@ class EditorViewModel(
     private var colorEdited = false
     private var attachmentsEdited = false
     private val removedAttachments = mutableListOf<Attachment>()
+    // The body before each burst of typing, for Undo and Redo (UX27-20). A pause longer than
+    // [TEXT_UNDO_BURST_MS] starts a new step, so Undo takes back a phrase rather than a letter.
+    private val textUndo = ArrayDeque<TextFieldValue>()
+    private val textRedo = ArrayDeque<TextFieldValue>()
+    private var lastTextEditAt: Long? = null
     private val userHasEdited: Boolean
         get() = titleEdited || contentEdited || checklistEdited || colorEdited || attachmentsEdited
 
@@ -285,10 +320,29 @@ class EditorViewModel(
      * which meant the colour picked before creating a note was silently dropped on desktop.
      */
     fun setRouteArgs(id: Long?, initialColor: Int?) {
-        if (noteId == id && routedInitialColor == initialColor) return
-        noteId = id
+        // Compared with the route, not the note: the same route applied again (a rotation, a
+        // restored process) must keep a note this editor has since saved or forked.
+        if (routeNoteId == id && routedInitialColor == initialColor) return
+        routeNoteId = id
         routedInitialColor = initialColor
+        savedStateHandle.remove<Long>(ADOPTED_NOTE_ID_KEY)
+        noteId = id
+        // What was typed into the previous note is not an edit of this one: without the reset the
+        // load merged it over the note it opened (UX27-44).
+        titleEdited = false
+        contentEdited = false
+        checklistEdited = false
+        colorEdited = false
+        attachmentsEdited = false
+        removedAttachments.clear()
+        clearTextHistory()
         loadNote()
+    }
+
+    /** The editor now edits row [id], which its route doesn't name. */
+    private fun adoptNoteId(id: Long) {
+        noteId = id
+        savedStateHandle[ADOPTED_NOTE_ID_KEY] = id
     }
 
     fun setInitialContent(title: String?, content: String?) {
@@ -456,9 +510,16 @@ class EditorViewModel(
         val oldValue = _state.value.contentValue
         val result = SmartTextProcessor.process(value, oldValue)
         
-        if (result.structureChanged) {
+        if (!result.structureChanged) {
+            applyEditedText(result.value)
+        } else if (value.text.isBlankExceptChecklistShortcut()) {
+            // The `[] ` shortcut starts a checklist in an empty note. Cleared first, so the trigger
+            // itself doesn't become a "[]" item.
+            _state.update { it.copy(content = "", contentValue = TextFieldValue("")) }
             convertContentToChecklist()
         } else {
+            // In a note with words it would convert every line, lossily and with no undo
+            // (UX27-17). The menu's explicit conversion is still there for that.
             applyEditedText(result.value)
         }
     }
@@ -708,6 +769,8 @@ class EditorViewModel(
     private suspend fun persistNote(
         commitToken: LocalCommitToken,
     ): PersistNoteOutcome = saveMutex.withLock {
+        // This save takes every edit made so far; a later one sets the flag again.
+        _autosavePending.value = false
         val currentState = clampStateToSyncLimits(_state.value)
         if (currentState.isNewEmptyDraft()
         ) {
@@ -763,6 +826,7 @@ class EditorViewModel(
             )
             // The note exists locally from here on. Adopt the id before anything can fail, so a
             // retry updates this row instead of inserting another one.
+            adoptNoteId(newId)
             _state.update {
                 it.copy(
                     id = newId,
@@ -797,6 +861,7 @@ class EditorViewModel(
                         }
                     }
                     val saved = copy.copy(id = copyId, attachments = copy.attachments.map { it.copy(noteId = copyId) })
+                    adoptNoteId(copyId)
                     loadedServerUpdatedAt = null
                     persistedSnapshot = saved.persistedContent()
                     _state.update {
@@ -1091,21 +1156,69 @@ class EditorViewModel(
         applyEditedText(transform(_state.value.contentValue))
     }
 
-    private fun applyEditedText(value: TextFieldValue) {
+    private fun applyEditedText(value: TextFieldValue, record: Boolean = true) {
         contentEdited = true
         val updated = clampTextField(value, NoteBackupImporter.MAX_CONTENT_CHARS)
         val current = _state.value
         if (current.content != updated.text && current.attachments.any { it.placement != null }) {
             attachmentsEdited = true
         }
+        if (record && current.content != updated.text) recordTextEdit(current.contentValue)
         _state.update { currentState ->
             currentState.copy(
                 contentValue = updated,
                 content = updated.text,
+                canUndoText = textUndo.isNotEmpty(),
+                canRedoText = textRedo.isNotEmpty(),
                 attachments = rebaseAttachmentPlacements(currentState.attachments, currentState.content, updated.text),
                 truncatedToSyncLimit = currentState.truncatedToSyncLimit ||
                     updated.text.length < value.text.length,
             )
+        }
+        triggerAutosave()
+    }
+
+    private fun recordTextEdit(before: TextFieldValue) {
+        val now = DateUtils.currentTimeMillis()
+        val newStep = lastTextEditAt?.let { now - it > TEXT_UNDO_BURST_MS } ?: true
+        if (newStep || textUndo.isEmpty()) {
+            textUndo.addLast(before)
+            if (textUndo.size > TEXT_UNDO_LIMIT) textUndo.removeFirst()
+        }
+        lastTextEditAt = now
+        textRedo.clear()
+    }
+
+    /** History refers to words that are gone: a note loaded or replaced, or the body converted. */
+    private fun clearTextHistory() {
+        textUndo.clear()
+        textRedo.clear()
+        lastTextEditAt = null
+        _state.update { it.copy(canUndoText = false, canRedoText = false) }
+    }
+
+    fun undoText() {
+        val previous = textUndo.removeLastOrNull() ?: return
+        textRedo.addLast(_state.value.contentValue)
+        lastTextEditAt = null
+        applyEditedText(previous, record = false)
+    }
+
+    fun redoText() {
+        val next = textRedo.removeLastOrNull() ?: return
+        textUndo.addLast(_state.value.contentValue)
+        lastTextEditAt = null
+        applyEditedText(next, record = false)
+    }
+
+    /** Puts back a checklist item the user removed, where it was (UX27-20). */
+    fun restoreChecklistItem(item: ChecklistItem, index: Int) {
+        checklistEdited = true
+        _state.update { currentState ->
+            if (currentState.checklist.any { it.id == item.id }) return@update currentState
+            val list = currentState.checklist.toMutableList()
+            list.add(index.coerceIn(0, list.size), item)
+            currentState.copy(checklist = list)
         }
         triggerAutosave()
     }
@@ -1172,6 +1285,7 @@ class EditorViewModel(
                 checklist = items
             )
         }
+        clearTextHistory()
         triggerAutosave()
     }
 
@@ -1185,6 +1299,7 @@ class EditorViewModel(
                 checklist = emptyList()
             )
         }
+        clearTextHistory()
         triggerAutosave()
     }
 
@@ -1198,6 +1313,7 @@ class EditorViewModel(
 
     private fun triggerAutosave() {
         autosaveJob?.cancel()
+        _autosavePending.value = _state.value.let { !it.isNewEmptyDraft() && !isUnchangedSinceLastPersist(it) }
         // Captured HERE, synchronously, before the coroutine is even launched: the token has to
         // describe the dataset the edit originated in, which is unknowable once the debounce has
         // elapsed and the account may have moved on. Reading it inside the coroutine (or worse,
@@ -1298,6 +1414,7 @@ class EditorViewModel(
             runCatching { attachmentSync?.releaseStagedAttachments(orphaned) }
         }
         _state.update { it.copy(saveFailed = false) }
+        _autosavePending.value = false
     }
 
     /**
@@ -1310,5 +1427,8 @@ class EditorViewModel(
 
     private companion object {
         const val TAG = "EditorViewModel"
+        const val ADOPTED_NOTE_ID_KEY = "adoptedNoteId"
+        const val TEXT_UNDO_BURST_MS = 1_000L
+        const val TEXT_UNDO_LIMIT = 100
     }
 }

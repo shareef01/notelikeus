@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
+import androidx.compose.material.icons.automirrored.filled.Redo
+import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -16,6 +18,7 @@ import notelikeus.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.unit.dp
 import com.aus.notelikeus.ui.theme.NoteEmphasis
+import com.aus.notelikeus.ui.theme.Chrome
 import com.aus.notelikeus.ui.theme.Spacing
 import com.aus.notelikeus.ui.theme.Size
 import com.aus.notelikeus.ui.theme.Elevation
@@ -32,6 +35,11 @@ fun RichTextToolbar(
     surfaceColor: Color = MaterialTheme.colorScheme.surfaceVariant,
     /** The note body. Bold, Italic and List hand focus back to it, so typing carries on. */
     returnFocusTo: FocusRequester? = null,
+    /** Undo and Redo for the body's typing (UX27-20); absent, the buttons are not shown. */
+    onUndoClick: (() -> Unit)? = null,
+    onRedoClick: (() -> Unit)? = null,
+    canUndo: Boolean = false,
+    canRedo: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     // The surface is used exactly as given. It used to be `surfaceColor.copy(alpha = 0.95f)`,
@@ -66,6 +74,26 @@ fun RichTextToolbar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
         ) {
+            if (onUndoClick != null && onRedoClick != null) {
+                IconButton(onClick = { onUndoClick(); returnFocusTo?.requestFocus() }, enabled = canUndo) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.Undo,
+                        contentDescription = stringResource(Res.string.action_undo),
+                        tint = contentColor.copy(alpha = if (canUndo) 1f else Chrome.Disabled),
+                    )
+                }
+                IconButton(onClick = { onRedoClick(); returnFocusTo?.requestFocus() }, enabled = canRedo) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.Redo,
+                        contentDescription = stringResource(Res.string.action_redo),
+                        tint = contentColor.copy(alpha = if (canRedo) 1f else Chrome.Disabled),
+                    )
+                }
+                VerticalDivider(
+                    modifier = Modifier.height(Size.iconLarge).padding(horizontal = Spacing.xs),
+                    color = contentColor.copy(alpha = NoteEmphasis.Decorative)
+                )
+            }
             IconButton(onClick = { onBoldClick(); returnFocusTo?.requestFocus() }) {
                 Icon(Icons.Default.FormatBold, contentDescription = stringResource(Res.string.format_bold), tint = contentColor)
             }

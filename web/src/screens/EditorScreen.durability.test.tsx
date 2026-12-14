@@ -32,6 +32,7 @@ describe('Web Rapid Image Capture — Durability and Lifecycle', () => {
     vi.spyOn(attachmentConfig, 'isR2AttachmentsEnabled').mockReturnValue(true);
 
     vi.spyOn(noteEditorHook, 'useNoteEditor').mockReturnValue({
+      routeStatus: 'ready',
       state: {
         id: null,
         title: '',

@@ -50,11 +50,11 @@ test('a failed local save keeps the editor open with the text intact', async ({ 
   const titleField = page.getByRole('textbox', { name: 'Note title' }).first();
   await expect(titleField).toBeVisible({ timeout: 15_000 });
   await titleField.fill('Failed save note');
-  await page.getByRole('textbox', { name: 'Note body' }).first().fill(body);
-
+  // Fail before the last edit: the 1 s autosave could otherwise land first and leave Escape nothing to fail.
   await page.evaluate(() => {
     (window as unknown as { __failNotes?: boolean }).__failNotes = true;
   });
+  await page.getByRole('textbox', { name: 'Note body' }).first().fill(body);
 
   // Escape asks to leave. The write fails, so the editor must stay put.
   await page.keyboard.press('Escape');
@@ -84,11 +84,11 @@ test('retrying after the failure clears the error and keeps the editor open with
   const title = `Retry note ${Date.now()}`;
   await titleField.fill(title);
   const bodyField = page.getByRole('textbox', { name: 'Note body' }).first();
-  await bodyField.fill(body);
-
+  // Fail before the last edit, as above.
   await page.evaluate(() => {
     (window as unknown as { __failNotes?: boolean }).__failNotes = true;
   });
+  await bodyField.fill(body);
   await page.keyboard.press('Escape');
   await expect(page.getByRole('alert')).toBeVisible({ timeout: 15_000 });
 

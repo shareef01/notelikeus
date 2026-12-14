@@ -4,6 +4,7 @@
 //! keeps the note and the local words become a "(conflicted copy)".
 
 use crate::model::Note;
+use serde::{Deserialize, Serialize};
 
 pub const COPY_SUFFIX: &str = " (conflicted copy)";
 pub const BLANK_COPY_TITLE: &str = "Conflicted copy";
@@ -42,6 +43,108 @@ pub fn authored_content_equal(a: &Note, b: &Note) -> bool {
         c.into_iter().map(|(_, checked, text)| (checked, text)).collect::<Vec<_>>()
     };
     a.title == b.title && a.content == b.content && labels(a) == labels(b) && checklist(a) == checklist(b)
+}
+
+/// A note's flags: everything a user changes that is not its words.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NoteFlags {
+    pub is_pinned: bool,
+    pub color: i32,
+    pub is_archived: bool,
+    pub is_trashed: bool,
+    pub reminder_timestamp: Option<i64>,
+}
+
+impl NoteFlags {
+    pub fn of(note: &Note) -> Self {
+        NoteFlags {
+            is_pinned: note.is_pinned,
+            color: note.color,
+            is_archived: note.is_archived,
+            is_trashed: note.is_trashed,
+            reminder_timestamp: note.reminder_timestamp,
+        }
+    }
+
+    fn apply_to(self, note: &mut Note) {
+        note.is_pinned = self.is_pinned;
+        note.color = self.color;
+        note.is_archived = self.is_archived;
+        note.is_trashed = self.is_trashed;
+        note.reminder_timestamp = self.reminder_timestamp;
+    }
+
+    /// Each flag from `local` when it changed here since `base`, otherwise from `cloud`.
+    pub fn merge(local: Self, base: Self, cloud: Self) -> Self {
+        fn pick<T: PartialEq>(local: T, base: T, cloud: T) -> T {
+            if local != base { local } else { cloud }
+        }
+        NoteFlags {
+            is_pinned: pick(local.is_pinned, base.is_pinned, cloud.is_pinned),
+            color: pick(local.color, base.color, cloud.color),
+            is_archived: pick(local.is_archived, base.is_archived, cloud.is_archived),
+            is_trashed: pick(local.is_trashed, base.is_trashed, cloud.is_trashed),
+            reminder_timestamp: pick(local.reminder_timestamp, base.reminder_timestamp, cloud.reminder_timestamp),
+        }
+    }
+}
+
+/// What this device and the cloud last agreed a note was: the digest of its words and its flags.
+/// Recorded whenever the two match (a pull accepted, a push applied), and used only to tell which
+/// side changed what when they next disagree (SDI-03).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncedBase {
+    pub digest: String,
+    pub flags: NoteFlags,
+}
+
+impl SyncedBase {
+    pub fn of(note: &Note) -> Self {
+        SyncedBase { digest: authored_content_digest(note), flags: NoteFlags::of(note) }
+    }
+}
+
+/// How a version this device has not had confirmed meets the cloud's newer one.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Merge {
+    /// The cloud's version is the answer as it is.
+    Accept,
+    /// Both sides changed the words differently: the local words become a conflicted copy.
+    Fork,
+    /// Both sides changed different things: this version holds both, and must be uploaded.
+    Merged(Box<Note>),
+}
+
+/// Combines `local` (unconfirmed) with `cloud` (the cloud's current version) against `base`, the
+/// version both last agreed on. Words: whichever side changed them; both changed them the same way
+/// is no conflict; both changed them differently is a [`Merge::Fork`], as before. Flags: each one
+/// from the side that changed it, this device's value when both did ([`NoteFlags::merge`]).
+/// Without a base nothing can be attributed, and the old rule stands: same words accept the cloud,
+/// different words fork.
+pub fn merge_with_cloud(local: &Note, cloud: &Note, base: Option<&SyncedBase>) -> Merge {
+    let words_equal = authored_content_equal(local, cloud);
+    let Some(base) = base else { return if words_equal { Merge::Accept } else { Merge::Fork } };
+    let local_words_changed = authored_content_digest(local) != base.digest;
+    let cloud_words_changed = authored_content_digest(cloud) != base.digest;
+    if !words_equal && local_words_changed && cloud_words_changed {
+        return Merge::Fork;
+    }
+    let flags = NoteFlags::merge(NoteFlags::of(local), base.flags, NoteFlags::of(cloud));
+    let mut merged = cloud.clone();
+    if local_words_changed && !cloud_words_changed {
+        merged.title = local.title.clone();
+        merged.content = local.content.clone();
+        merged.labels = local.labels.clone();
+        merged.checklist = local.checklist.clone();
+    }
+    flags.apply_to(&mut merged);
+    if authored_content_equal(&merged, cloud) && flags == NoteFlags::of(cloud) {
+        Merge::Accept
+    } else {
+        Merge::Merged(Box::new(merged))
+    }
 }
 
 /// Whether the server stamps (and, on a tie, the client clocks) favour the cloud copy.
@@ -236,6 +339,56 @@ fn mark_against(lines: &[String], other: &[String]) -> Vec<ReviewLine> {
 pub fn compare_versions(a: &Note, b: &Note) -> (Vec<ReviewLine>, Vec<ReviewLine>) {
     let (lines_a, lines_b) = (review_lines(a), review_lines(b));
     (mark_against(&lines_a, &lines_b), mark_against(&lines_b, &lines_a))
+}
+
+#[cfg(test)]
+mod merge_tests {
+    use super::*;
+
+    fn note(content: &str) -> Note {
+        Note { id: "1".into(), title: "Groceries".into(), content: content.into(), ..Note::new(1, 0) }
+    }
+
+    #[test]
+    fn flags_changed_on_different_sides_both_survive() {
+        let base_note = note("milk");
+        let base = SyncedBase::of(&base_note);
+        let local = Note { is_trashed: true, ..base_note.clone() };
+        let cloud = Note { reminder_timestamp: Some(9_000), color: 4, ..base_note.clone() };
+        let Merge::Merged(merged) = merge_with_cloud(&local, &cloud, Some(&base)) else { panic!("expected a merge") };
+        assert!(merged.is_trashed, "trashed here");
+        assert_eq!((merged.reminder_timestamp, merged.color), (Some(9_000), 4), "set elsewhere");
+    }
+
+    #[test]
+    fn words_changed_on_one_side_only_are_kept_without_a_copy() {
+        let base_note = note("milk");
+        let base = SyncedBase::of(&base_note);
+        let local = Note { content: "milk, bread".into(), ..base_note.clone() };
+        let cloud = Note { is_archived: true, ..base_note.clone() };
+        let Merge::Merged(merged) = merge_with_cloud(&local, &cloud, Some(&base)) else { panic!("expected a merge") };
+        assert_eq!((merged.content.as_str(), merged.is_archived), ("milk, bread", true));
+        // A cloud that already holds everything is accepted as is.
+        assert_eq!(merge_with_cloud(&base_note, &cloud, Some(&base)), Merge::Accept);
+    }
+
+    #[test]
+    fn different_words_on_both_sides_still_fork() {
+        let base_note = note("milk");
+        let base = SyncedBase::of(&base_note);
+        let local = Note { content: "milk, bread".into(), is_pinned: true, ..base_note.clone() };
+        let cloud = Note { content: "milk, eggs".into(), ..base_note };
+        assert_eq!(merge_with_cloud(&local, &cloud, Some(&base)), Merge::Fork);
+    }
+
+    #[test]
+    fn without_a_base_the_old_rule_stands() {
+        // Negative control: the flags cannot be attributed, so the cloud's are kept, as before SDI-03.
+        let local = Note { is_pinned: true, ..note("milk") };
+        let cloud = Note { is_archived: true, ..note("milk") };
+        assert_eq!(merge_with_cloud(&local, &cloud, None), Merge::Accept);
+        assert_eq!(merge_with_cloud(&note("bread"), &cloud, None), Merge::Fork);
+    }
 }
 
 #[cfg(test)]

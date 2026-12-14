@@ -1,6 +1,8 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { createNoteWithTitle } from './helpers/newNote';
 import { reloadWhenServiceWorkerControls } from './helpers/reload';
+import { selectNote } from './helpers/selectNote';
+import { phoneContext } from './helpers/phoneContext';
 
 /**
  * Journey F, part two: what pin, archive and trash do to the data.
@@ -55,10 +57,6 @@ const barAction = (page: Page, name: string) => {
   return name === 'Archive' ? all.last() : all.first();
 };
 
-async function selectNote(page: Page, fragment: string): Promise<void> {
-  await page.getByRole('checkbox', { name: fragment, exact: false }).first().click({ force: true });
-  await page.waitForTimeout(700);
-}
 
 async function leaveSelection(page: Page): Promise<void> {
   const clear = barAction(page, 'Clear selection');
@@ -76,7 +74,7 @@ async function openView(page: Page, view: RegExp): Promise<void> {
 }
 
 const newGuest = (browser: import('@playwright/test').Browser) =>
-  browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  phoneContext(browser);
 
 test('the selection checkbox is named after its note', async ({ browser }) => {
   const context = await newGuest(browser);

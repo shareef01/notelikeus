@@ -34,6 +34,8 @@ interface MainDialogsProps {
   onOpenChange: (next: Partial<MainDialogState>) => void;
   settingsOpen: boolean;
   onCloseSettings: () => void;
+  /** Where Settings is drawn: the notes' place, so the sidebar stays beside it. */
+  settingsContainer?: HTMLElement | null;
 
   noteCount: number;
   trashedCount: number;
@@ -42,6 +44,8 @@ interface MainDialogsProps {
   viewColumns: ViewColumns;
   onViewColumnsSelect: (columns: ViewColumns) => void;
   sortOrder: React.ComponentProps<typeof ProfileSheet>['sortOrder'];
+  /** The Sort button that opened the sort menu. */
+  sortAnchor?: HTMLElement | null;
   /** Every surface chooses rather than cycles now: the toolbar's sheet and the settings group. */
   onSortSelect: (order: 'manual' | 'newest' | 'oldest') => void;
   /** A search or filter is active, so even Manual cannot move notes; said in the sort sheet. */
@@ -90,12 +94,14 @@ export function MainDialogs({
   onOpenChange,
   settingsOpen,
   onCloseSettings,
+  settingsContainer = null,
   noteCount,
   trashedCount,
   selectedCount,
   viewColumns,
   onViewColumnsSelect,
   sortOrder,
+  sortAnchor = null,
   onSortSelect,
   reorderBlockedByFilters = false,
   theme,
@@ -126,6 +132,7 @@ export function MainDialogs({
       <ProfileSheet
         open={settingsOpen}
         onClose={onCloseSettings}
+        container={settingsContainer}
         noteCount={noteCount}
         viewColumns={viewColumns}
         sortOrder={sortOrder}
@@ -155,6 +162,7 @@ export function MainDialogs({
         open={open.sortSheet}
         onClose={() => onOpenChange({ sortSheet: false })}
         sortOrder={sortOrder}
+        anchor={sortAnchor}
         onSelect={onSortSelect}
         reorderBlockedByFilters={reorderBlockedByFilters}
       />

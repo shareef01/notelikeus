@@ -42,6 +42,7 @@ class MainDialogsCloudWipeTest {
                 showEmptyTrashConfirm = false,
                 showPermanentDeleteConfirm = false,
                 selectedCount = 0,
+                trashCount = 0,
                 onCloudSignOutConfirmDismiss = {},
                 onCloudSignOut = {},
                 onCloudRestoreConfirmDismiss = {},

@@ -121,7 +121,7 @@ See [SECURITY.md](SECURITY.md) and the [privacy policy](PRIVACY_POLICY.md).
 
 ```
 web/                  React PWA
-desktop-rust/         Native Windows Rust workspace (nlk-native, notelikeus-app, notelikeus-core, nlk-tauri, nlk-cli)
+desktop-rust/         Native Windows Rust workspace (nlk-native, notelikeus-app, notelikeus-core, nlk-cli)
 composeApp/           Shared Kotlin: domain, sync engine, Room, Compose UI, desktop target
 androidApp/           Android entry point, widget, App Functions
 supabase/             Migrations and pgTAP tests
@@ -132,4 +132,6 @@ docs/                 Architecture, decisions, audits, runbooks
 
 ## License
 
-All rights reserved. Copyright © 2026.
+Copyright © 2026 shareef01. Licensed under the GNU Affero General Public License, version 3 only
+(`AGPL-3.0-only`): see [LICENSE](LICENSE). If you run a changed version for others over a network, you must offer
+them its source. Contributions are accepted under the same licence; see [CONTRIBUTING.md](CONTRIBUTING.md).

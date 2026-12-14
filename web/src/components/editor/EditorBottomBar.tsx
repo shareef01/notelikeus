@@ -1,4 +1,6 @@
-import { NOTE_SYNC_LABELS, noteSyncStatus, showsEditedTime } from '@/lib/sync/noteSyncStatus';
+import { NOTE_SYNC_LABELS, noteSyncStatus, showsEditedTime, type NoteSyncStatus } from '@/lib/sync/noteSyncStatus';
+
+const ANNOUNCED_STATUSES: ReadonlySet<NoteSyncStatus> = new Set(['save-failed', 'offline', 'sync-failed']);
 
 /** The footer sits on the note's own colour, so its focus ring follows the text colour. */
 const FOOTER_FOCUS =
@@ -21,6 +23,8 @@ interface EditorBottomBarProps {
   contentColor: string;
   reminderTimestamp?: number | null;
   onRetrySave?: () => void;
+  /** "Undo conversion" or "Redo conversion": here so it can come and go without moving the note. */
+  conversion?: { label: string; onClick: () => void } | null;
   onMoreClick: () => void;
 }
 
@@ -49,12 +53,18 @@ export function EditorBottomBar({
   contentColor,
   reminderTimestamp = null,
   onRetrySave,
+  conversion = null,
   onMoreClick,
 }: EditorBottomBarProps) {
+  const edited = new Date(timestamp);
+  // A time alone reads as today: an edit from another day says which day.
   const editedLabel = new Intl.DateTimeFormat(undefined, {
+    ...(edited.toDateString() === new Date().toDateString()
+      ? {}
+      : { day: 'numeric', month: 'short', ...(edited.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) }),
     hour: 'numeric',
     minute: '2-digit',
-  }).format(new Date(timestamp));
+  }).format(edited);
   const reminderLabel = formatReminderLabel(reminderTimestamp);
 
   const status = noteSyncStatus({
@@ -70,13 +80,17 @@ export function EditorBottomBar({
   const label = NOTE_SYNC_LABELS[status];
   const statusText = showsEditedTime(status) ? `${label} • ${editedLabel}` : label;
   const isError = status === 'save-failed';
+  // Read out only what needs the user: "Saving…" then "Synced" after every pause in typing was noise
+  // (UX27-42). The label on screen still shows every state.
+  const announcement = ANNOUNCED_STATUSES.has(status) ? label : '';
 
   return (
     <footer
       className={`relative z-10 flex w-full shrink-0 items-center justify-between gap-2 pb-safe-action pt-2 ${className}`}
       style={{ color: contentColor }}
     >
-      <div className="min-w-0 flex-1 text-left text-xs font-medium sm:text-[13px]" role="status" aria-live="polite">
+      <p className="sr-only" role="status" aria-live="polite">{announcement}</p>
+      <div className="min-w-0 flex-1 text-left text-xs font-medium sm:text-[13px]" data-testid="editor-save-status">
         {isError ? (
           <div className="flex items-center justify-start gap-1 text-red-700 dark:text-red-400">
             <span>{statusText}</span>
@@ -99,7 +113,16 @@ export function EditorBottomBar({
           <div className="mt-0.5 font-semibold opacity-90">{reminderLabel}</div>
         ) : null}
       </div>
-      <div className="ml-3 flex shrink-0 justify-end">
+      <div className="ml-3 flex shrink-0 justify-end gap-1">
+        {conversion ? (
+          <button
+            type="button"
+            onClick={conversion.onClick}
+            className={`min-h-10 rounded-xl px-2.5 text-xs font-semibold hover:bg-[color-mix(in_srgb,currentColor_10%,transparent)] ${FOOTER_FOCUS}`}
+          >
+            {conversion.label}
+          </button>
+        ) : null}
         <button
           type="button"
           onClick={onMoreClick}

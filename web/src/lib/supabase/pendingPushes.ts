@@ -15,7 +15,7 @@ import {
   resolveConflictedPush,
   settlePendingPush,
 } from '@/lib/local/notesLocalRepository';
-import { conflictedCopyOf } from '@/lib/notes/conflictResolution';
+import { conflictedCopyOf, mergeWithCloud } from '@/lib/notes/conflictResolution';
 import { notesUserContentEqual } from '@/lib/notes/noteEquality';
 import { loadRevisionState } from '@/lib/supabase/revisionStore';
 import { applyNoteChange, NoteConflictError } from '@/lib/supabase/supabaseSyncEngine';
@@ -185,9 +185,27 @@ async function flushOne(userId: string, noteId: string, result: PendingFlushResu
       if (isActive()) await settleAccepted(userId, pending.note, marker.seq, accepted, result, isActive);
       return;
     }
+    // With the version both last agreed on, the two sides merge: words from whichever changed
+    // them, each flag from the side that changed it (SDI-03). A fork is left for words changed
+    // differently on both sides. Markers from older builds have no base and keep the older rule.
+    const merge = error.current && marker.base ? mergeWithCloud(note, error.current, marker.base) : null;
     // The cloud's version carries no attachments (the payload has none), so the comparison leaves
     // them out; comparing them made every note with an image look changed elsewhere.
-    if (error.current && notesUserContentEqual({ ...note, attachments: [] }, error.current)) {
+    const sameAsCloud = error.current != null && notesUserContentEqual({ ...note, attachments: [] }, error.current);
+    if (merge?.kind === 'merged') {
+      // Both changes in one version, written over the cloud's revision (the conflict recorded it).
+      const revision = (await loadRevisionState(userId)).noteRevisions[note.id] ?? null;
+      if (!isActive()) return;
+      accepted = await applyNoteChange(
+        userId,
+        { ...merge.note, attachments: note.attachments, timestamp: note.timestamp },
+        revision,
+      );
+    } else if (error.current && merge?.kind === 'accept' && !sameAsCloud) {
+      // The cloud already says everything this edit did (its words changed only there). The
+      // attachments stay this device's: the payload cannot speak for them.
+      accepted = { ...error.current, attachments: note.attachments };
+    } else if (error.current && (merge ? merge.kind === 'accept' : sameAsCloud)) {
       accepted = await adoptSameVersion(userId, note, error.current);
     } else {
       await keepBothVersions(userId, note, marker.seq, error.current, result, isActive);

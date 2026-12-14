@@ -9,6 +9,7 @@ import com.aus.notelikeus.data.local.DatabaseKeyManager
 import com.aus.notelikeus.data.local.DatabaseMigrations
 import com.aus.notelikeus.data.local.NotelikeusDatabase
 import com.aus.notelikeus.data.local.PlaintextDatabaseMigrator
+import com.aus.notelikeus.data.local.SqlCipherRawKey
 import com.aus.notelikeus.data.local.getDatabaseBuilder
 import com.aus.notelikeus.data.local.settingsDataStore
 import com.aus.notelikeus.domain.platform.PlatformWidgetManager
@@ -79,11 +80,15 @@ actual val platformModule = module {
         val context = get<android.content.Context>()
         val keyManager = get<DatabaseKeyManager>()
         val passphrase = keyManager.getPassphrase()
-        
+        // Derives SQLCipher's key once for the process, so neither the migrator's check nor any of
+        // Room's connections runs the 256,000-round KDF again (PERF-05).
+        val rawKey = SqlCipherRawKey(passphrase)
+
         val outcome = PlaintextDatabaseMigrator.migrateToEncryptedIfNeeded(
             context,
             NotelikeusDatabase.DATABASE_NAME,
-            passphrase
+            passphrase,
+            rawKey,
         )
 
         val builder = getDatabaseBuilder()
@@ -91,7 +96,8 @@ actual val platformModule = module {
         // it is — with the platform SQLite — rather than failing an encrypted open or starting
         // empty. The next launch tries the migration again (F-10).
         if (outcome != DatabaseEncryptionOutcome.PLAINTEXT_RETAINED) {
-            builder.openHelperFactory(SupportOpenHelperFactory(passphrase))
+            val databaseFile = context.getDatabasePath(NotelikeusDatabase.DATABASE_NAME)
+            builder.openHelperFactory(SupportOpenHelperFactory(rawKey.keyForOpenHelper(databaseFile)))
         }
         builder
             .addMigrations(*DatabaseMigrations.ALL)

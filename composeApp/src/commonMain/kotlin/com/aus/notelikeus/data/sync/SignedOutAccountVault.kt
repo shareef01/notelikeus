@@ -170,6 +170,8 @@ internal data class SyncStateSnapshot(
     val knownCloudIds: Set<Long> = emptySet(),
     val knownServerRevisions: Map<Long, Long> = emptyMap(),
     val syncedTimestamps: Map<Long, Long> = emptyMap(),
+    /** Defaulted: a vault written before SDI-03 restores without bases. */
+    val syncedBases: Map<Long, String> = emptyMap(),
     val wipeGeneration: Long = 0,
     val uploadsBlockedAfterCloudWipe: Boolean = false,
 ) {
@@ -189,6 +191,7 @@ internal data class SyncStateSnapshot(
         store.setKnownCloudIds(store.knownCloudIds() + knownCloudIds)
         store.updateKnownServerRevisions(knownServerRevisions)
         store.updateSyncedTimestamps(syncedTimestamps)
+        store.updateSyncedBases(syncedBases)
         if (wipeGeneration > store.wipeGeneration()) store.setWipeGeneration(wipeGeneration)
         if (uploadsBlockedAfterCloudWipe) store.blockUploadsAfterCloudWipe()
         store.setLastMergedUserId(ownerUid)
@@ -206,6 +209,7 @@ internal data class SyncStateSnapshot(
             knownCloudIds = store.knownCloudIds(),
             knownServerRevisions = store.knownServerRevisionById(),
             syncedTimestamps = store.syncedTimestampById(),
+            syncedBases = store.syncedBaseById(),
             wipeGeneration = store.wipeGeneration(),
             uploadsBlockedAfterCloudWipe = store.uploadsBlockedAfterCloudWipe(),
         )

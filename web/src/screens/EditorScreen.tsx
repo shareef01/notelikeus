@@ -37,7 +37,8 @@ import { CHROME_FOCUS } from '@/lib/ui/focusStyles';
 import { shareText } from '@/lib/share/shareText';
 import { noteSurfaceStyle } from '@/theme/contrast';
 import {
-  FULLSCREEN_EDITOR_SHELL_CLASS,
+  editorShellClasses,
+  editorShellKind,
   editorWritingColumnClass,
 } from '@/screens/main/editorShellLayout';
 import { useNotePaletteDark } from '@/theme/useNotePaletteDark';
@@ -279,6 +280,14 @@ export function EditorScreen({ route }: EditorScreenProps) {
     return () => cancelAnimationFrame(id);
   }, [noteId, hasChecklist, rich.editor]);
 
+  // Set when Backspace removes a checklist's last item; the body editor takes the focus once shown.
+  const focusBodyWhenText = useRef(false);
+  useEffect(() => {
+    if (hasChecklist || !focusBodyWhenText.current || !rich.editor) return;
+    focusBodyWhenText.current = false;
+    rich.editor.commands.focus('end');
+  }, [hasChecklist, rich.editor]);
+
   const focusContentField = () => {
     if (!hasChecklist) rich.editor?.commands.focus();
   };
@@ -374,97 +383,68 @@ export function EditorScreen({ route }: EditorScreenProps) {
     </div>
   ) : null;
 
-  const editorShell = (children: ReactNode) => {
-    if (!isTabletUp) {
-      return (
-        <div
-          className="fixed inset-0 z-40 flex flex-col bg-black/40"
-          onPaste={handlePaste}
-          onDragEnter={handleDragEnter}
-          onDragOver={handleDragOver}
-          onDragLeave={handleDragLeave}
-          onDrop={(e) => void handleDrop(e)}
-        >
-          <div
-            ref={overlayPanelRef}
-            role="dialog"
-            aria-modal="true"
-            aria-label="Note editor"
-            className="relative flex h-full w-full flex-col"
-            data-editor-surface="" style={surface}
-          >
-            {dropOverlay}
-            {children}
-          </div>
-        </div>
-      );
-    }
+  // One frame for every layout, restyled rather than rebuilt (see editorShellClasses). Each layout
+  // used to return its own element tree, so changing layout remounted the note: the caret went to
+  // the start, the selection and scroll position were lost, and Ctrl+Z could no longer undo what
+  // had just been typed.
+  const shellKind = editorShellKind(editorLayout, isTabletUp);
+  const shellClasses = editorShellClasses(shellKind);
+  const isDialogShell = shellKind !== 'dock';
+  const setShellPanel = useCallback(
+    (node: HTMLDivElement | null) => {
+      floatPanelRef.current = shellKind === 'float' ? node : null;
+      overlayPanelRef.current = shellKind === 'phone' || shellKind === 'fullscreen' ? node : null;
+    },
+    [shellKind, floatPanelRef, overlayPanelRef],
+  );
 
-    if (editorLayout === 'dock') {
-      return (
-        <div
-          ref={dockRef}
-          className="relative flex h-full w-full flex-col"
-          onPaste={handlePaste}
-          onDragEnter={handleDragEnter}
-          onDragOver={handleDragOver}
-          onDragLeave={handleDragLeave}
-          onDrop={(e) => void handleDrop(e)}
-        >
-          <div className="relative flex h-full w-full flex-col" data-editor-surface="" style={surface}>
-            {dropOverlay}
-            {children}
-          </div>
-        </div>
-      );
-    }
+  // The dock isn't a dialog, so nothing hands the focus back when it closes: give it to the note's
+  // card, or the search field, unless the user has already put it somewhere else (UX27-36).
+  const dockCloseFocus = useRef({ shellKind, noteId: state.id });
+  dockCloseFocus.current = { shellKind, noteId: state.id ?? dockCloseFocus.current.noteId };
+  useEffect(() => {
+    const dock = dockRef;
+    return () => {
+      const { shellKind: kind, noteId: closedId } = dockCloseFocus.current;
+      if (kind !== 'dock') return;
+      const panel = dock.current;
+      requestAnimationFrame(() => {
+        const active = document.activeElement;
+        if (active && active !== document.body && active.isConnected && !panel?.contains(active)) return;
+        const card = closedId
+          ? document.querySelector<HTMLElement>(`[data-note-open="${CSS.escape(closedId)}"]`)
+          : null;
+        (card ?? document.querySelector<HTMLElement>('input[type="search"]'))?.focus();
+      });
+    };
+  }, []);
 
-    if (editorLayout === 'fullscreen') {
-      return (
-        <div
-          ref={overlayPanelRef}
-          role="dialog"
-          aria-modal="true"
-          aria-label="Note editor"
-          className={FULLSCREEN_EDITOR_SHELL_CLASS}
-          data-editor-surface="" style={surface}
-          onPaste={handlePaste}
-          onDragEnter={handleDragEnter}
-          onDragOver={handleDragOver}
-          onDragLeave={handleDragLeave}
-          onDrop={(e) => void handleDrop(e)}
-        >
-          {dropOverlay}
-          <div className="relative flex h-full w-full flex-col">{children}</div>
-        </div>
-      );
-    }
-
-    return (
+  const editorShell = (children: ReactNode) => (
+    <div
+      ref={shellKind === 'dock' ? dockRef : undefined}
+      className={shellClasses.outer}
+      onClick={shellKind === 'float' ? onFloatClose : undefined}
+      onPaste={handlePaste}
+      onDragEnter={handleDragEnter}
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={(e) => void handleDrop(e)}
+    >
       <div
-        className="fixed inset-0 z-40 flex items-center justify-center bg-black/45 p-4 sm:p-6"
-        onClick={onFloatClose}
-        onPaste={handlePaste}
-        onDragEnter={handleDragEnter}
-        onDragOver={handleDragOver}
-        onDragLeave={handleDragLeave}
-        onDrop={(e) => void handleDrop(e)}
+        ref={setShellPanel}
+        className={shellClasses.panel}
+        data-editor-surface=""
+        style={surface}
+        onClick={shellKind === 'float' ? (event) => event.stopPropagation() : undefined}
+        role={isDialogShell ? 'dialog' : undefined}
+        aria-modal={isDialogShell ? 'true' : undefined}
+        aria-label={isDialogShell ? 'Note editor' : undefined}
       >
-        <div
-          ref={floatPanelRef}
-          className="relative flex h-[min(52rem,90dvh)] w-full max-w-[60rem] flex-col overflow-hidden rounded-note border border-brand-outline/40 shadow-2xl animate-in fade-in zoom-in-95 duration-200"
-          data-editor-surface="" style={surface}
-          onClick={(event) => event.stopPropagation()}
-          role="dialog"
-          aria-modal="true"
-          aria-label="Note editor"
-        >
-          {dropOverlay}
-          {children}
-        </div>
+        {dropOverlay}
+        {children}
       </div>
-    );
-  };
+    </div>
+  );
 
   // A radiogroup is a single tab stop whose selection moves with the arrow keys. The markup
   // already claimed those roles, so without the roving tabindex and key handling below the
@@ -476,15 +456,14 @@ export function EditorScreen({ route }: EditorScreenProps) {
     setEditorLayout(EDITOR_LAYOUTS[bounded].id);
   };
 
-  // Restoring focus after an arrow key has to survive a remount, which is why the intent is
-  // held outside the component. MainScreen renders the editor from two different branches —
-  // docked and overlay — so changing the layout moves it in the tree and React unmounts and
-  // rebuilds the whole screen. Every ref and piece of local state is new by the time this runs,
-  // and the rebuilt screen focuses the note body, so a keyboard user pressing ArrowRight saw
-  // selection move while focus jumped out of the control entirely.
+  // Restoring focus after an arrow key. The editor itself no longer remounts on a layout change
+  // (one slot in MainScreen, one shell here), but the intent is still held outside the component
+  // and applied after the re-render, so the focused radio follows the selection even when the
+  // control is redrawn in a different part of the header. Before, the whole screen was rebuilt and
+  // focused the note body, so a keyboard user pressing ArrowRight saw selection move while focus
+  // jumped out of the control entirely.
   //
-  // The rAF matters too: it lands after the remounted screen's own focus effect, which would
-  // otherwise win.
+  // The rAF lands after any focus effect the re-render runs, which would otherwise win.
   useEffect(() => {
     const target = pendingLayoutFocusIndex;
     if (target == null) return;
@@ -554,6 +533,39 @@ export function EditorScreen({ route }: EditorScreenProps) {
   ) : null;
 
 
+  if (editor.routeStatus !== 'ready') {
+    // Read-only until the note is here: nothing typed now could be saved (UX27-35).
+    return editorShell(
+      <>
+        <header className={`shrink-0 border-b border-brand-outline/40 pt-safe ${editorGutterClass}`}>
+          <div className={`flex min-h-14 w-full items-center py-1 ${writingColumnClass}`}>
+            <button
+              type="button"
+              onClick={closeEditor}
+              className={`flex size-11 shrink-0 items-center justify-center rounded-full border border-brand-outline/40 bg-true-surface-variant/50 hover:bg-brand-primary/10 ${CHROME_FOCUS}`}
+              aria-label="Back"
+              title="Back to notes"
+            >
+              <ArrowBackIcon size={20} />
+            </button>
+          </div>
+        </header>
+        <div className="flex flex-1 flex-col items-center justify-center gap-2 p-8 text-center" role="status">
+          {editor.routeStatus === 'loading' ? (
+            <p className="text-sm text-brand-secondary">Loading note…</p>
+          ) : (
+            <>
+              <p className="font-semibold">Note not found</p>
+              <p className="max-w-sm text-sm text-brand-secondary">
+                It may have been deleted, or it hasn’t synced to this device yet.
+              </p>
+            </>
+          )}
+        </div>
+      </>,
+    );
+  }
+
   return editorShell(
     <>
       <header
@@ -591,7 +603,7 @@ export function EditorScreen({ route }: EditorScreenProps) {
               onClick={editor.togglePin}
               className={`flex size-10 items-center justify-center rounded-full transition-colors ${CHROME_FOCUS} ${state.isPinned ? 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200' : 'hover:bg-brand-primary/10'}`}
               aria-pressed={state.isPinned}
-              aria-label={state.isPinned ? 'Unpin' : 'Pin'}
+              aria-label="Pin"
               title={state.isPinned ? 'Unpin note' : 'Pin note'}
             >
               <PinIcon size={20} className={state.isPinned ? 'opacity-100' : 'opacity-80'} />
@@ -601,7 +613,7 @@ export function EditorScreen({ route }: EditorScreenProps) {
               onClick={editor.toggleArchive}
               className={`flex size-10 items-center justify-center rounded-xl hover:bg-brand-primary/5 ${CHROME_FOCUS}`}
               aria-pressed={state.isArchived}
-              aria-label={state.isArchived ? 'Unarchive' : 'Archive'}
+              aria-label="Archive"
               title={state.isArchived ? 'Unarchive note' : 'Archive note'}
             >
               <ArchiveIcon size={20} className={state.isArchived ? 'opacity-100' : 'opacity-80'} />
@@ -621,6 +633,8 @@ export function EditorScreen({ route }: EditorScreenProps) {
         }}
         onClick={(event) => {
           const target = event.target as HTMLElement;
+          // React bubbles clicks out of portals: one in the image viewer would focus the body behind it.
+          if (!event.currentTarget.contains(target)) return;
           if (
             target.closest(
               'input, textarea, [contenteditable], button, a, [aria-label="Text formatting"], [role="toolbar"]',
@@ -631,7 +645,7 @@ export function EditorScreen({ route }: EditorScreenProps) {
           focusContentField();
         }}
       >
-        <div className={['flex w-full flex-col', writingColumnClass].filter(Boolean).join(' ')}>
+        <div className={['flex w-full flex-1 flex-col', writingColumnClass].filter(Boolean).join(' ')}>
           {state.conflictCopy || isConflictedCopyTitle(state.title) ? (
             <div
               role="status"
@@ -714,11 +728,6 @@ export function EditorScreen({ route }: EditorScreenProps) {
             </div>
           ) : null}
 
-          {(editor.canUndoConversion || editor.canRedoConversion) && <button type="button"
-            className={`mt-3 self-start rounded-note px-3 py-2 text-sm text-brand-primary ${CHROME_FOCUS}`}
-            onClick={() => editor.canUndoConversion ? editor.undoConversion() : editor.redoConversion()}>
-            {editor.canUndoConversion ? 'Undo conversion' : 'Redo conversion'}
-          </button>}
           {hasChecklist ? (
             <ChecklistEditor
               items={state.checklist}
@@ -727,6 +736,7 @@ export function EditorScreen({ route }: EditorScreenProps) {
               onAdd={editor.addChecklistItem}
               onRemove={editor.removeChecklistItem}
               onConvertToText={editor.convertChecklistToContent}
+              onEmptied={() => { focusBodyWhenText.current = true; }}
             />
           ) : (
             <>
@@ -767,7 +777,7 @@ export function EditorScreen({ route }: EditorScreenProps) {
 
               <EditorContent
                 editor={rich.editor}
-                className={`mt-4 ${state.attachments.length ? 'has-note-attachments' : ''}`}
+                className={`mt-4 flex flex-col ${state.attachments.length ? 'has-note-attachments' : 'flex-1'}`}
                 style={{ color: contentColor }}
               />
 
@@ -828,6 +838,11 @@ export function EditorScreen({ route }: EditorScreenProps) {
             contentColor={contentColor}
             reminderTimestamp={state.reminderTimestamp}
             onRetrySave={() => void handleRetrySave()}
+            conversion={editor.canUndoConversion
+              ? { label: 'Undo conversion', onClick: () => editor.undoConversion() }
+              : editor.canRedoConversion
+                ? { label: 'Redo conversion', onClick: () => editor.redoConversion() }
+                : null}
             onMoreClick={() => setShowOptions(true)}
           />
         </div>
@@ -847,6 +862,7 @@ export function EditorScreen({ route }: EditorScreenProps) {
         onDeleteNote={() => void handleDelete()}
         onShareNote={() => void handleShareNote()}
         onExportMarkdown={handleExportMarkdown}
+        hasShareableText={Boolean(formatNoteForSharing(state.title, state.content, state.checklist))}
       />
       <LinkDialog
         open={showLinkDialog}

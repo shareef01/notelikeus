@@ -304,7 +304,7 @@ fun ProfileSheet(
                 title = stringResource(Res.string.sort_order),
                 options = NoteSortOrder.entries,
                 selected = sortOrder,
-                labelFor = { stringResource(sortOrderChoiceLabelRes(it)) },
+                labelFor = { stringResource(sortOrderShortLabelRes(it)) },
                 onSelect = {
                     haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
                     onSortOrderChange(it)
@@ -448,12 +448,6 @@ private enum class SettingsViewChoice(val mode: NoteViewMode) {
 }
 
 private val SettingsViewChoices = SettingsViewChoice.entries
-
-/** Short labels for the sort chips; the menu's "Manual (drag to reorder)" is too long for one. */
-private fun sortOrderChoiceLabelRes(order: NoteSortOrder): StringResource = when (order) {
-    NoteSortOrder.MANUAL -> Res.string.sort_manual_short
-    else -> sortOrderLabelRes(order)
-}
 
 /** A settings row whose options are all visible, as chips under its title. */
 @OptIn(ExperimentalLayoutApi::class)

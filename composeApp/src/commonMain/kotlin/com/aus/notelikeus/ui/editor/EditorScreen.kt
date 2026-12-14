@@ -1,7 +1,7 @@
 package com.aus.notelikeus.ui.editor
 
 import androidx.compose.animation.*
-import com.aus.notelikeus.util.PlatformBackHandler
+import com.aus.notelikeus.util.PlatformPredictiveBackHandler
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
@@ -21,6 +21,7 @@ import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -29,6 +30,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -43,6 +45,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.toArgb
@@ -95,6 +98,23 @@ private val EditorBodyMinHeight = 280.dp
 /** Readable measure for large screens; content centers inside the note-colored surface. */
 private val EditorContentMaxWidth = Size.readingMeasure
 
+/**
+ * Below this much window height above the keyboard, the top bar and the status line give way to the
+ * text. The editor's fixed parts (top bar, status line, tool row, padding and system bars) take
+ * about 230dp before any line of the note; this leaves room for a few lines on top of that.
+ */
+internal val EditorChromeMinRoomAboveKeyboard = 340.dp
+
+/**
+ * Whether the editor drops its top bar and status line to keep the note visible (EDIT-A1).
+ *
+ * A phone in landscape is about 410dp tall and the keyboard takes about 260dp of it, which left the
+ * body no height at all: the caret and the typed text were off screen. Back stays on the system
+ * gesture and More stays on the tool row, and hiding the keyboard brings both bars back.
+ */
+internal fun collapseEditorChrome(keyboardUp: Boolean, roomAboveKeyboard: Dp): Boolean =
+    keyboardUp && roomAboveKeyboard < EditorChromeMinRoomAboveKeyboard
+
 @OptIn(
     ExperimentalMaterial3Api::class,
     ExperimentalSharedTransitionApi::class,
@@ -108,7 +128,8 @@ fun EditorScreen(
     isExpanded: Boolean = false,
     focusNewNoteBody: Boolean = true,
 ) {
-    val state by viewModel.state.collectAsState()
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val autosavePending by viewModel.autosavePending.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val attachmentsEnabled = viewModel.isAttachmentsEnabled()
@@ -146,8 +167,15 @@ fun EditorScreen(
             state.attachments.filterNot { it.id in inlineIds }
         }
     }
-    val compactBody = !AppConfig.isDesktop &&
-        (state.attachments.isNotEmpty() || WindowInsets.ime.getBottom(LocalDensity.current) > 0)
+    val density = LocalDensity.current
+    val imeBottom = WindowInsets.ime.getBottom(density)
+    val keyboardUp = !AppConfig.isDesktop && imeBottom > 0
+    val compactBody = !AppConfig.isDesktop && (state.attachments.isNotEmpty() || keyboardUp)
+    val windowHeightPx = LocalWindowInfo.current.containerSize.height
+    val collapseChrome = collapseEditorChrome(
+        keyboardUp = keyboardUp,
+        roomAboveKeyboard = with(density) { (windowHeightPx - imeBottom).coerceAtLeast(0).toDp() },
+    )
     // Saveable, so rotating the phone does not close a dialog the user is half way through:
     // the activity is recreated on a configuration change and plain remember starts over (U-23).
     var showBottomSheet by rememberSaveable { mutableStateOf(false) }
@@ -174,7 +202,13 @@ fun EditorScreen(
     // away cannot discard the edit — and when that write fails, stay: the editor is holding the
     // only copy of what the user typed, and a log line is not somewhere they can get it back from.
     // Leaving is then their explicit choice, through the discard action on the failure snackbar.
+    // One leave at a time: a second Back while the save runs is swallowed here, not passed on, or
+    // it popped the editor and then the library behind it (UX27-21).
+    var leaving by remember { mutableStateOf(false) }
+    var backProgress by remember { mutableFloatStateOf(0f) }
     fun saveThenLeave() {
+        if (leaving) return
+        leaving = true
         scope.launch {
             when (viewModel.saveLocallyAndAwait()) {
                 is LocalSaveResult.Saved, LocalSaveResult.Unchanged -> onBack()
@@ -183,12 +217,18 @@ fun EditorScreen(
                 // that is gone. The refusal is deliberate, not a write failure, so it is not
                 // reported as one — and it is not a claim that the edit was persisted.
                 LocalSaveResult.AccountChanged -> onBack()
-                is LocalSaveResult.Failed -> Unit // The snackbar below offers retry or discard.
+                is LocalSaveResult.Failed -> {
+                    // The snackbar below offers retry or discard.
+                    leaving = false
+                    backProgress = 0f
+                }
             }
         }
     }
 
-    PlatformBackHandler { saveThenLeave() }
+    // The predictive-back gesture shrinks the note as it is dragged, then saves and leaves only when
+    // committed (UX27-24); letting go restores it.
+    PlatformPredictiveBackHandler(onProgress = { backProgress = it }) { saveThenLeave() }
 
     val isNewTextNote = state.isNoteLoaded && state.id == null && state.checklist.isEmpty()
     LaunchedEffect(state.id, isNewTextNote, focusNewNoteBody, readingBody) {
@@ -209,6 +249,8 @@ fun EditorScreen(
     val reminderSetWhileRunningMsg = stringResource(Res.string.reminder_set_confirmation_while_running)
     val reminderPermissionDeniedMsg = stringResource(Res.string.reminder_permission_denied)
     val reminderMustBeFutureMsg = stringResource(Res.string.reminder_must_be_future)
+    val checklistItemRemovedMsg = stringResource(Res.string.checklist_item_removed)
+    val undoLabel = stringResource(Res.string.action_undo)
     val noteArchivedMsg = stringResource(Res.string.note_archived)
     val noteTrashedMsg = stringResource(Res.string.note_trashed)
     val noteSaveFailedMsg = stringResource(Res.string.note_save_failed_kept)
@@ -344,11 +386,19 @@ fun EditorScreen(
     val noteUnpinnedMsg = stringResource(Res.string.note_unpinned)
 
     Surface(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().graphicsLayer {
+            val scale = 1f - PREDICTIVE_BACK_SHRINK * backProgress
+            scaleX = scale
+            scaleY = scale
+        },
         color = noteColor,
         contentColor = contentColor
     ) {
         Scaffold(
+            // The activity draws edge to edge, so `adjustResize` no longer shrinks the window for the
+            // keyboard: without `imePadding` the keyboard covered the save status, the More button and
+            // the caret once a note grew past it, and the text never scrolled up. Insets padding
+            // consumes what it applies, so the keyboard adds only the part above the navigation bar.
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
@@ -358,7 +408,7 @@ fun EditorScreen(
             contentColor = contentColor,
             snackbarHost = { AppSnackbar(hostState = snackbarHostState) },
             topBar = {
-                CenterAlignedTopAppBar(
+                if (!collapseChrome) CenterAlignedTopAppBar(
                     colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
                         containerColor = Color.Transparent,
                         titleContentColor = contentColor,
@@ -437,9 +487,12 @@ fun EditorScreen(
                                 onBack()
                             })
                         }) {
+                            // On an archived note the same button unarchives: say so.
                             Icon(
-                                Icons.Default.Archive,
-                                contentDescription = stringResource(Res.string.cd_archive_note),
+                                if (state.isArchived) Icons.Default.Unarchive else Icons.Default.Archive,
+                                contentDescription = stringResource(
+                                    if (state.isArchived) Res.string.cd_unarchive_note else Res.string.cd_archive_note
+                                ),
                                 modifier = Modifier.size(Size.iconLarge)
                             )
                         }
@@ -450,7 +503,7 @@ fun EditorScreen(
                 EditorBottomBar(
                     timestamp = state.timestamp,
                     reminderTimestamp = state.reminderTimestamp,
-                    isSaving = state.isSaving,
+                    isSaving = state.isSaving || autosavePending,
                     saveFailed = state.saveFailed,
                     isSavedLocally = state.isSavedLocally,
                     cloudSyncStatus = state.cloudSyncStatus,
@@ -460,7 +513,34 @@ fun EditorScreen(
                     isOnline = state.isOnline,
                     onRetrySave = { viewModel.saveNote() },
                     onMoreClick = { showBottomSheet = true },
-                    contentColor = contentColor
+                    contentColor = contentColor,
+                    showStatus = !collapseChrome,
+                    // Pinned in the bar (above the keyboard) rather than in the scrolling text, so
+                    // formatting is in reach at the end of a long note, not only at its top.
+                    // Hidden while reading, as the in-text toolbar was.
+                    toolbar = if (state.checklist.isEmpty() && !readingBody) {
+                        {
+                            RichTextToolbar(
+                                onBoldClick = { viewModel.applyBoldToSelection() },
+                                onItalicClick = { viewModel.applyItalicToSelection() },
+                                onListClick = { viewModel.applyBulletListToSelection() },
+                                onChecklistClick = { viewModel.convertContentToChecklist() },
+                                onLinkClick = { showLinkDialog = true },
+                                onAddImageClick = if (attachmentsEnabled) pickAttachment else null,
+                                contentColor = contentColor,
+                                // A wash of the note's own content colour, so the toolbar reads as
+                                // part of the note rather than a panel floating over it.
+                                surfaceColor = contentColor.copy(alpha = NoteEmphasis.Wash),
+                                returnFocusTo = bodyFocusRequester,
+                                onUndoClick = { viewModel.undoText() },
+                                onRedoClick = { viewModel.redoText() },
+                                canUndo = state.canUndoText,
+                                canRedo = state.canRedoText,
+                            )
+                        }
+                    } else {
+                        null
+                    }
                 )
             }
         ) { padding ->
@@ -492,7 +572,7 @@ fun EditorScreen(
                         .verticalScroll(editorScroll)
                         .padding(
                             horizontal = EditorHorizontalPadding,
-                            vertical = EditorVerticalPadding
+                            vertical = if (collapseChrome) Spacing.sm else EditorVerticalPadding
                         )
                 ) {
                     BasicTextField(
@@ -577,24 +657,6 @@ fun EditorScreen(
                         }
                         Spacer(Modifier.height(Spacing.sm))
                     }
-                    if (state.checklist.isEmpty() && !readingBody) {
-                        RichTextToolbar(
-                            onBoldClick = { viewModel.applyBoldToSelection() },
-                            onItalicClick = { viewModel.applyItalicToSelection() },
-                            onListClick = { viewModel.applyBulletListToSelection() },
-                            onChecklistClick = { viewModel.convertContentToChecklist() },
-                            onLinkClick = { showLinkDialog = true },
-                            onAddImageClick = if (attachmentsEnabled) pickAttachment else null,
-                            contentColor = contentColor,
-                            // A wash of the note's own content colour, so the toolbar reads as
-                            // part of the note rather than a panel floating over it.
-                            surfaceColor = contentColor.copy(alpha = NoteEmphasis.Wash),
-                            returnFocusTo = bodyFocusRequester,
-                            modifier = Modifier
-                                .padding(bottom = Spacing.md)
-                                .align(Alignment.Start)
-                        )
-                    }
                     if (state.checklist.isNotEmpty()) {
                         ChecklistUI(
                             items = state.checklist,
@@ -602,7 +664,24 @@ fun EditorScreen(
                                 viewModel.updateChecklistItem(id, text, checked)
                             },
                             onAdd = { viewModel.addChecklistItem() },
-                            onRemove = { viewModel.removeChecklistItem(it) },
+                            onRemove = { id ->
+                                // Removing an item can be taken back (UX27-20).
+                                val index = state.checklist.indexOfFirst { it.id == id }
+                                val removed = state.checklist.getOrNull(index)
+                                viewModel.removeChecklistItem(id)
+                                if (removed != null && (removed.text.isNotBlank() || removed.isChecked)) {
+                                    scope.launch {
+                                        val result = snackbarHostState.showSnackbar(
+                                            message = checklistItemRemovedMsg,
+                                            actionLabel = undoLabel,
+                                            duration = SnackbarDuration.Short,
+                                        )
+                                        if (result == SnackbarResult.ActionPerformed) {
+                                            viewModel.restoreChecklistItem(removed, index)
+                                        }
+                                    }
+                                }
+                            },
                             contentColor = contentColor
                         )
                     } else if (readingBody) {
@@ -680,7 +759,8 @@ fun EditorScreen(
                             },
                         )
                     }
-                    Spacer(modifier = Modifier.height(80.dp)) // Leave space for bottom bars
+                    // Breathing room under the last line; the Scaffold already keeps the bars clear of it.
+                    Spacer(modifier = Modifier.height(Spacing.xxxl))
                 }
             }
         }
@@ -749,10 +829,17 @@ fun EditorScreen(
                 onConfirm = { confirmReminder(it) },
                 onRemove = if (state.reminderTimestamp != null) {
                     {
-                        viewModel.clearReminder()
                         showReminderDialog = false
+                        // Confirmed once the removal is saved, as setting one is (UX27-23).
                         scope.launch {
-                            snackbarHostState.showSnackbar(reminderRemovedMsg)
+                            viewModel.clearReminder()
+                            // Unchanged: the save clearReminder started already wrote it.
+                            when (viewModel.saveLocallyAndAwait()) {
+                                is LocalSaveResult.Saved, LocalSaveResult.Unchanged ->
+                                    snackbarHostState.showSnackbar(reminderRemovedMsg)
+                                LocalSaveResult.AccountChanged -> Unit
+                                is LocalSaveResult.Failed -> Unit // Reported by the save-failure snackbar.
+                            }
                         }
                     }
                 } else null,
@@ -1084,3 +1171,6 @@ fun LinkDialog(
         }
     )
 }
+
+/** How much the note shrinks at the end of a predictive-back drag, as Material's guidance shows. */
+private const val PREDICTIVE_BACK_SHRINK = 0.1f

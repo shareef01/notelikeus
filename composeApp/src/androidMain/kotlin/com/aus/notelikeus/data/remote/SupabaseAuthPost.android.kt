@@ -10,6 +10,7 @@ internal actual suspend fun supabaseAuthPost(
     anonKey: String,
     path: String,
     body: String,
+    userBearer: String?,
 ): String = withContext(Dispatchers.IO) {
     val connection = (URI("$supabaseUrl$path").toURL().openConnection() as HttpURLConnection).apply {
         requestMethod = "POST"
@@ -17,7 +18,8 @@ internal actual suspend fun supabaseAuthPost(
         readTimeout = REQUEST_TIMEOUT_MS
         doOutput = true
         setRequestProperty("apikey", anonKey)
-        clientKeyBearer(anonKey)?.let { setRequestProperty("Authorization", it) }
+        (userBearer?.let { "Bearer $it" } ?: clientKeyBearer(anonKey))
+            ?.let { setRequestProperty("Authorization", it) }
         setRequestProperty("Content-Type", "application/json")
     }
 

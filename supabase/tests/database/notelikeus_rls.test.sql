@@ -4,11 +4,14 @@ select plan(8);
 select tests.create_supabase_user('user_a@notelikeus.test');
 select tests.create_supabase_user('user_b@notelikeus.test');
 
--- Anonymous users see no rows (RLS), and cannot mutate via RPC or direct insert.
+-- Anonymous users cannot read rows, and cannot mutate via RPC or direct insert.
 select tests.clear_authentication();
-select results_eq(
+-- Refused outright since 20261130000000 (SEC-02): anon holds no table privilege, so RLS is not
+-- even reached.
+select throws_ok(
   $$ select count(*)::bigint from public.notes $$,
-  ARRAY[0::bigint],
+  '42501',
+  null,
   'anonymous cannot read notes'
 );
 select throws_ok(
@@ -32,9 +35,12 @@ select throws_ok(
   null,
   'anonymous cannot call apply_note_change'
 );
-select results_eq(
+-- Refused outright since 20261130000000 (SEC-02): anon holds no table privilege, so RLS is not
+-- even reached.
+select throws_ok(
   $$ select count(*)::bigint from public.note_tombstones $$,
-  ARRAY[0::bigint],
+  '42501',
+  null,
   'anonymous cannot read tombstones'
 );
 

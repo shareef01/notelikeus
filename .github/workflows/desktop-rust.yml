@@ -1,29 +1,42 @@
-name: Rust desktop (experimental)
+name: Rust desktop
 
-# The experimental Rust core under desktop-rust/. Not a required check and not shipped: it guards the
-# core against the shared contracts/ fixtures, so the Rust client cannot drift from Kotlin and web.
+# The native Rust Windows client under desktop-rust/. The `test` job guards it against the shared
+# contracts/ fixtures, so the Rust client cannot drift from Kotlin and web. The `release` job builds
+# the installable zip for an existing release; it runs only when dispatched by hand (FM-02).
 
 on:
   push:
     branches: [main]
-    paths: ['desktop-rust/**', 'contracts/**', '.github/workflows/desktop-rust.yml']
+    paths: ['desktop-rust/**', 'contracts/**', 'supabase/migrations/**', 'supabase/config.toml', 'workers/attachments/src/**', 'web/e2e/sync-status.spec.ts', 'gradle.properties', 'SECURITY.md', '.github/workflows/desktop-rust.yml']
   pull_request:
     branches: [main]
-    paths: ['desktop-rust/**', 'contracts/**', '.github/workflows/desktop-rust.yml']
+    paths: ['desktop-rust/**', 'contracts/**', 'supabase/migrations/**', 'supabase/config.toml', 'workers/attachments/src/**', 'web/e2e/sync-status.spec.ts', 'gradle.properties', 'SECURITY.md', '.github/workflows/desktop-rust.yml']
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Existing release tag to build the Rust Windows package from and attach it to (e.g. v2.9.0). Leave empty to only run the tests.'
+        required: false
+        default: ''
+        type: string
+      replace_existing_asset:
+        description: 'Replace a Rust package asset that already exists on that release'
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
 
 concurrency:
-  group: desktop-rust-${{ github.ref }}
-  cancel-in-progress: true
+  group: desktop-rust-${{ github.ref }}-${{ inputs.release_tag || 'ci' }}
+  # A release run is never cancelled by a later push to main.
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 jobs:
   test:
     name: Rust core (windows)
     runs-on: windows-latest
-    # The Tauri shell's dependency tree makes the first build several minutes long.
+    # The Slint window's dependency tree makes the first build several minutes long.
     timeout-minutes: 40
     defaults:
       run:
@@ -41,6 +54,24 @@ jobs:
           rustup default stable
           cargo --version
 
+      # The Rust app is released with the same version as Android and the Compose build, so the
+      # About screen, backups and diagnostics name the release it came from.
+      - name: Version matches gradle.properties
+        run: |
+          rust=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
+          app=$(sed -n 's/^notelikeus\.versionName=//p' ../gradle.properties | tr -d '\r')
+          echo "desktop-rust $rust, gradle.properties $app"
+          if [ -z "$rust" ] || [ "$rust" != "$app" ]; then
+            echo "::error::desktop-rust/Cargo.toml version ($rust) must equal notelikeus.versionName ($app)"
+            exit 1
+          fi
+          # SECURITY.md's supported line moves with the release (NLK-14: it said 2.4.x at 2.8.0).
+          minor="${app%.*}.x"
+          if ! grep -qF "| $minor " ../SECURITY.md; then
+            echo "::error::SECURITY.md must list $minor as the supported version"
+            exit 1
+          fi
+
       - name: Format
         run: cargo fmt --all -- --check
 
@@ -51,23 +82,393 @@ jobs:
       - name: Test
         run: cargo test --workspace --all-features --locked
 
-      # The driver needs Node 22+ for the built-in WebSocket.
-      - name: Set up Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+  # RustSec advisories for Cargo.lock (NLK-A12): no other check covered the Rust dependencies, and
+  # serde_json 1.0.154 shipped with three open advisories. Fails on a vulnerability; unmaintained and
+  # yanked crates are reported as warnings.
+  audit:
+    name: Rust dependency advisories
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: desktop-rust
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install cargo-audit
+        run: cargo install cargo-audit --locked --version 0.23.0
+
+      - name: Audit Cargo.lock
+        run: cargo audit
+
+  # The Rust client against a real local Supabase stack (Auth, PostgREST, RLS, the revision-checked
+  # RPCs from supabase/migrations): two devices converging, account isolation, token refresh and the
+  # emailed-code sign-in. NLK_REQUIRE_LIVE=1 turns every "skipped" into a failure, so this job cannot
+  # go green without reaching the stack (NLK-07). The core is platform-neutral, so Linux runs it.
+  live:
+    name: Rust core against local Supabase
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
+          cache: npm
+          cache-dependency-path: package-lock.json
 
-      # Launches the real Tauri app (debug build, throwaway data folder) and drives its WebView2 window:
-      # typing, pin, delete and Undo, restart persistence, the save on close, the narrow layout.
-      - name: Desktop end-to-end
+      - name: Install the Supabase CLI
+        run: npm ci
+
+      - name: Install the stable toolchain
         run: |
-          cargo build -p nlk-tauri --locked
-          node crates/nlk-tauri/e2e/drive.mjs "$RUNNER_TEMP/tauri-shots"
+          rustup toolchain install stable --profile minimal
+          rustup default stable
 
-      - name: Upload screenshots
+      - name: Start local Supabase stack
+        run: bash scripts/ops/retry-supabase-start.sh npx supabase start
+
+      - name: Read the local stack's keys
+        run: |
+          npx supabase status -o env > "$RUNNER_TEMP/supabase.env"
+          for name in API_URL ANON_KEY; do
+            value="$(sed -n "s/^${name}=\"\{0,1\}\([^\"]*\)\"\{0,1\}$/\1/p" "$RUNNER_TEMP/supabase.env")"
+            if [ -z "$value" ]; then
+              echo "supabase status has no $name"
+              exit 1
+            fi
+            echo "::add-mask::$value"
+            echo "$name=$value" >> "$GITHUB_ENV"
+          done
+
+      - name: Live tests
+        working-directory: desktop-rust
+        env:
+          NLK_REQUIRE_LIVE: '1'
+          NLK_TEST_MAILPIT_URL: http://127.0.0.1:54324
+        run: |
+          export NLK_TEST_SUPABASE_URL="$API_URL" NLK_TEST_SUPABASE_KEY="$ANON_KEY"
+          cargo test -p notelikeus-core --features http --locked --test live_supabase -- --test-threads=1
+
+      - name: Stop local Supabase stack
         if: always()
+        run: npx supabase stop --no-backup
+
+  # The native window (nlk-native) against local Supabase and the attachments Worker: the emailed-code
+  # sign-in, sync and a reviewed conflict through the window's accessible labels, and a >7 MB picture
+  # uploaded by the web app that syncs down and restores from the web's backup file. NLK_REQUIRE_LIVE=1
+  # fails a missing variable instead of skipping (NLK-07).
+  #
+  # On Linux, not Windows: the Supabase stack is Linux containers, which the Windows runners' Docker
+  # cannot run, and separate jobs cannot reach each other's localhost. The tests drive the window
+  # through Slint's headless testing backend and seal data with the plaintext test protector, so no
+  # Windows-only code (DPAPI, toasts, the high-contrast query) is on their path; the `test` job builds
+  # and tests the crate on Windows.
+  native-live:
+    name: Native window against local Supabase
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            web/package-lock.json
+            workers/attachments/package-lock.json
+
+      - name: Install dependencies
+        run: |
+          npm ci
+          npm ci --prefix web
+          npm ci --prefix workers/attachments
+
+      - name: Install Playwright Chromium
+        working-directory: web
+        run: npx playwright install --with-deps chromium
+
+      # Slint's build links fontconfig and xkbcommon on Linux.
+      - name: Install Slint's system libraries
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libfontconfig1-dev libxkbcommon-dev
+
+      - name: Install the stable toolchain
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+
+      - name: Start local Supabase stack
+        run: bash scripts/ops/retry-supabase-start.sh npx supabase start
+
+      - name: Read the local stack's keys
+        run: |
+          npx supabase status -o env > "$RUNNER_TEMP/supabase.env"
+          for name in API_URL ANON_KEY SERVICE_ROLE_KEY; do
+            value="$(sed -n "s/^${name}=\"\{0,1\}\([^\"]*\)\"\{0,1\}$/\1/p" "$RUNNER_TEMP/supabase.env")"
+            if [ -z "$value" ]; then
+              echo "supabase status has no $name"
+              exit 1
+            fi
+            echo "::add-mask::$value"
+            echo "$name=$value" >> "$GITHUB_ENV"
+          done
+
+      - name: Start the Worker
+        working-directory: workers/attachments
+        run: |
+          cp wrangler.toml.example wrangler.toml
+          printf 'SUPABASE_ANON_KEY=%s\nSUPABASE_SERVICE_ROLE_KEY=%s\n' "$ANON_KEY" "$SERVICE_ROLE_KEY" > .dev.vars
+          nohup npx wrangler dev --local --ip 127.0.0.1 --port 8787 > "$RUNNER_TEMP/worker.log" 2>&1 &
+          for _ in $(seq 60); do
+            curl -s -o /dev/null http://127.0.0.1:8787/ && exit 0
+            sleep 2
+          done
+          echo "The Worker did not start"
+          exit 1
+
+      # The fixture the first native test reads: the web app uploads a >7 MB picture through the Worker,
+      # exports a complete backup and saves the picture, the account's email and the backup file.
+      # The variable makes the web test run instead of skipping; the build reads .env.e2e as in Web CI.
+      - name: Produce the web recovery fixture
+        working-directory: web
+        env:
+          VITE_ATTACHMENTS_WORKER_URL: http://127.0.0.1:8787
+        run: |
+          npm run test:e2e -- --project=chromium --retries=0 --output "$RUNNER_TEMP/web-recovery" \
+            --grep "a large image survives an interrupted upload"
+          fixture="$(dirname "$(find "$RUNNER_TEMP/web-recovery" -name recovered.nlkbak | head -n 1)")"
+          for file in original.png account-email.txt recovered.nlkbak; do
+            test -s "$fixture/$file" || { echo "The web test wrote no $file"; exit 1; }
+          done
+          echo "NLK_TEST_WEB_RECOVERY_DIR=$fixture" >> "$GITHUB_ENV"
+
+      - name: Live tests
+        working-directory: desktop-rust
+        env:
+          NLK_REQUIRE_LIVE: '1'
+          NLK_TEST_MAILPIT_URL: http://127.0.0.1:54324
+          NLK_TEST_ATTACHMENTS_URL: http://127.0.0.1:8787
+        run: |
+          export NLK_TEST_SUPABASE_URL="$API_URL" NLK_TEST_SUPABASE_KEY="$ANON_KEY"
+          cargo test -p nlk-native --all-features --locked --test live -- --test-threads=1
+
+      - name: Show the Worker log
+        if: failure()
+        run: cat "$RUNNER_TEMP/worker.log"
+
+      - name: Upload the web test's traces
+        if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: tauri-e2e-screenshots
-          path: ${{ runner.temp }}/tauri-shots
+          name: native-live-web-traces
+          path: ${{ runner.temp }}/web-recovery
           if-no-files-found: ignore
+
+      - name: Stop local Supabase stack
+        if: always()
+        run: npx supabase stop --no-backup
+
+  # Builds the Rust Windows package for an EXISTING release and attaches it to that release, next to
+  # the APK. The same rules as the retired MSI job in desktop.yml (last used for v2.9.0):
+  #
+  # Manual runs from main only, with the tag named as an input. The tag is checked out so the package
+  # is built from the released source, not from main's tip, and it is only ever read:
+  # `gh release upload` adds an asset to a release and cannot move or recreate a ref.
+  release:
+    name: Rust package for a release
+    # From main only: a dispatch from any other branch would run that branch's copy of this job,
+    # with write access.
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.release_tag != ''
+    runs-on: windows-latest
+    timeout-minutes: 60
+    # The only job in this workflow with write access, and the only one that publishes anything.
+    permissions:
+      contents: write
+      # Build-provenance attestation of the published package (NLK-A04).
+      id-token: write
+      attestations: write
+    # Dispatch inputs reach the scripts only as environment variables, never pasted into a script
+    # as an expression (AUD-012).
+    env:
+      RELEASE_TAG_INPUT: ${{ inputs.release_tag }}
+      REPLACE_EXISTING_ASSET: ${{ inputs.replace_existing_asset }}
+
+    steps:
+      - name: Validate the requested release tag
+        shell: pwsh
+        run: |
+          $tag = $env:RELEASE_TAG_INPUT
+          if ([string]::IsNullOrWhiteSpace($tag)) { throw "release_tag is required" }
+          # Anchored at both ends: nothing after the version is let through.
+          if ($tag -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$') { throw "release_tag '$tag' does not look like a release tag" }
+
+      - name: Check out the released commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Under refs/tags/, so a branch that happens to share the name is never what gets built.
+          ref: refs/tags/${{ env.RELEASE_TAG_INPUT }}
+
+      - name: Prove the checkout is the tag's commit
+        shell: pwsh
+        run: |
+          $tag = $env:RELEASE_TAG_INPUT
+          $head = (git rev-parse HEAD).Trim()
+          $tagSha = (git rev-parse "$tag^{commit}").Trim()
+          Write-Host "release $tag = $tagSha, building from $head"
+          if ($head -ne $tagSha) { throw "checked out $head but $tag points at $tagSha" }
+          Add-Content -Path $env:GITHUB_ENV -Value "RELEASE_TAG=$tag"
+          Add-Content -Path $env:GITHUB_ENV -Value "RELEASE_SHA=$head"
+
+      # A native client cannot be recalled once installed, so it must not ship ahead of the database
+      # it calls: the same rule the web and Worker deploys apply (NLK-02). Reads the migrations of
+      # the commit being released, so a release of an older tag is not held up by newer ones.
+      - name: Set up Node.js for the migration check
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Require every migration to be applied to the hosted database
+        shell: bash
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+        run: |
+          for name in SUPABASE_ACCESS_TOKEN SUPABASE_DB_PASSWORD SUPABASE_PROJECT_REF; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Missing GitHub secret: $name"
+              exit 1
+            fi
+          done
+          npm ci
+          npx supabase link --project-ref "$SUPABASE_PROJECT_REF"
+          bash scripts/ops/retry-on-connect.sh npx supabase migration list --linked \
+            | bash scripts/ops/require-migrations-applied.sh
+
+      # A tag cut before the Rust version followed gradle.properties carries 0.1.0. Refuse it rather
+      # than attach a package whose About screen names another version.
+      - name: The package version is the release's
+        shell: pwsh
+        run: |
+          $line = Get-Content desktop-rust/Cargo.toml | Where-Object { $_ -match '^version = "(.+)"$' } | Select-Object -First 1
+          if (-not $line) { throw "No version in desktop-rust/Cargo.toml" }
+          $version = ([regex]::Match($line, '^version = "(.+)"$')).Groups[1].Value
+          $expected = $env:RELEASE_TAG.Substring(1)
+          if ($version -ne $expected) { throw "desktop-rust is version $version but the release is $expected" }
+          Write-Host "desktop-rust $version matches $env:RELEASE_TAG"
+
+      - name: Install the stable toolchain
+        shell: bash
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          cargo --version
+
+      # The installed app has no environment variables and no local.properties, so the hosted backend
+      # is compiled in (option_env! in SyncConfig::from_env). Refuse to build without it rather than
+      # ship a package whose sign-in and sync are off. The same secrets the MSI and Pages builds use.
+      # Authenticode signing turns on when WINDOWS_SIGNING_PFX_BASE64 and WINDOWS_SIGNING_PFX_PASSWORD
+      # exist (NLK-A04); the repository variable REQUIRE_WINDOWS_SIGNING=true makes them mandatory.
+      # The certificate is written to the runner's temp folder only for the build and removed after.
+      - name: Build the package
+        shell: pwsh
+        env:
+          NLK_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          NLK_SUPABASE_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          NLK_ATTACHMENTS_URL: ${{ secrets.VITE_ATTACHMENTS_WORKER_URL }}
+          NLK_CAPTCHA_PAGE_URL: ${{ secrets.NOTELIKEUS_CAPTCHA_PAGE_URL }}
+          SIGNING_PFX_BASE64: ${{ secrets.WINDOWS_SIGNING_PFX_BASE64 }}
+          NLK_SIGN_PFX_PASSWORD: ${{ secrets.WINDOWS_SIGNING_PFX_PASSWORD }}
+          NLK_REQUIRE_SIGNING: ${{ vars.REQUIRE_WINDOWS_SIGNING == 'true' && '1' || '0' }}
+        run: |
+          $missing = @('NLK_SUPABASE_URL', 'NLK_SUPABASE_KEY', 'NLK_ATTACHMENTS_URL', 'NLK_CAPTCHA_PAGE_URL') |
+            Where-Object { [string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($_)) }
+          if ($missing) { throw "Missing release backend configuration: $($missing -join ', ')" }
+          $pfx = $null
+          if (-not [string]::IsNullOrWhiteSpace($env:SIGNING_PFX_BASE64)) {
+            $pfx = Join-Path $env:RUNNER_TEMP "signing-$([guid]::NewGuid().ToString('N')).pfx"
+            [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:SIGNING_PFX_BASE64))
+            $env:NLK_SIGN_PFX_PATH = $pfx
+          }
+          try {
+            ./desktop-rust/packaging/native/package.ps1
+          } finally {
+            if ($pfx) { Remove-Item -LiteralPath $pfx -Force -ErrorAction SilentlyContinue }
+          }
+
+      # Before anything is published: install the package as a user would, start the installed copy
+      # against a throwaway data folder, and confirm it stays up and seals its storage.
+      - name: Install the package and confirm the installed app launches
+        shell: pwsh
+        run: |
+          $zip = Get-ChildItem desktop-rust/target/native-packages/NotelikeusRust-*.zip | Select-Object -First 1
+          if (-not $zip) { throw "package.ps1 produced no zip" }
+          $unpacked = Join-Path $env:RUNNER_TEMP "rust-package"
+          Expand-Archive -LiteralPath $zip.FullName -DestinationPath $unpacked -Force
+          & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $unpacked 'install.ps1')
+          if ($LASTEXITCODE -ne 0) { throw "install.ps1 failed with exit code $LASTEXITCODE" }
+          $exe = Join-Path $env:LOCALAPPDATA 'Programs\NotelikeusRust\notelikeus.exe'
+          if (-not (Test-Path -LiteralPath $exe)) { throw "No installed executable at $exe" }
+          $env:NLK_RUST_DATA_DIR = Join-Path $env:RUNNER_TEMP "rust-data"
+          $p = Start-Process -FilePath $exe -PassThru
+          Start-Sleep -Seconds 20
+          if ($p.HasExited) { throw "The installed app exited with code $($p.ExitCode) instead of staying up." }
+          Stop-Process -Id $p.Id -Force
+          if (-not (Test-Path -LiteralPath (Join-Path $env:NLK_RUST_DATA_DIR 'data-key.protected'))) {
+            throw "The app did not create its DPAPI-protected data key."
+          }
+          Write-Host "Installed app at $exe started, created its data key and stayed up."
+
+      - name: Upload the package as a build artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-rust-${{ env.RELEASE_TAG }}
+          path: |
+            desktop-rust/target/native-packages/NotelikeusRust-*.zip
+            desktop-rust/target/native-packages/NotelikeusRust-*.zip.sha256
+            desktop-rust/target/native-packages/NotelikeusRust-*.zip.cdx.json
+
+      # Signed SLSA provenance tying the zip to this workflow run and commit. Verify a download with
+      # `gh attestation verify NotelikeusRust-<v>-<target>.zip --repo shareef01/notelikeus`.
+      - name: Attest the package's build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: desktop-rust/target/native-packages/NotelikeusRust-*.zip
+
+      # Only after the package has been built AND smoke-tested. The release must already exist; an
+      # asset of the same name is a hard stop unless replace_existing_asset was set explicitly.
+      - name: Attach the package to the named release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = $env:RELEASE_TAG
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -ne 0) { throw "Release $tag does not exist; nothing was attached." }
+          $zip = (Get-ChildItem desktop-rust/target/native-packages/NotelikeusRust-*.zip | Select-Object -First 1).FullName
+          $files = @($zip, "$zip.sha256", "$zip.cdx.json")
+          $existing = gh release view $tag --json assets --jq '.assets[].name'
+          $clash = $files | ForEach-Object { [System.IO.Path]::GetFileName($_) } | Where-Object { $existing -contains $_ }
+          if ($clash) {
+            if ($env:REPLACE_EXISTING_ASSET -ne "true") {
+              throw "Asset $($clash -join ', ') already exists on $tag. Re-run with replace_existing_asset=true if replacing it is intended."
+            }
+            Write-Host "Replacing $($clash -join ', ') on $tag (replace_existing_asset=true)"
+            gh release upload $tag @files --clobber
+          } else {
+            gh release upload $tag @files
+          }
+          if ($LASTEXITCODE -ne 0) { throw "Uploading the package to $tag failed" }
+          Write-Host "Attached $([System.IO.Path]::GetFileName($zip)) to $tag (release $env:RELEASE_SHA). The tag itself was not touched."

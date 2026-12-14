@@ -111,7 +111,7 @@ fun FilterSummaryRow(
         AppFilterChip(
             selected = false,
             onClick = onSortOrderCycle,
-            label = stringResource(sortOrderLabelRes(query.sort)),
+            label = stringResource(sortOrderShortLabelRes(query.sort)),
             compact = true,
             // Never shown selected: it cycles the sort, so it is announced as a plain button.
             modifier = Modifier.semantics { role = Role.Button },

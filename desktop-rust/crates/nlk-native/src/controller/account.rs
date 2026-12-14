@@ -77,6 +77,10 @@ pub fn status_line(account: &AccountView, syncing: bool, now: i64) -> (String, b
         return ("Cloud notes were wiped from another device. Uploads are paused.".into(), true);
     }
     if let Some(error) = &account.last_error {
+        if account.waiting > 0 {
+            let error = error.trim_end_matches('.');
+            return (format!("{error}. {} waiting to sync", edits(account.waiting)), true);
+        }
         return (error.clone(), true);
     }
     if account.waiting > 0 {
@@ -260,7 +264,12 @@ impl Controller {
         }
         if still_signed_in && let Some(open_id) = self.editing_id() {
             let dirty = self.state.borrow().editing.as_ref().is_some_and(|e| e.dirty) || self.editor_dirty_hint.get();
-            if !dirty {
+            if dirty {
+                // An autosave that came due while the sync held the notes was refused and is not
+                // retried by its timer: save the draft now. If the sync changed or deleted this
+                // note, the save keeps the draft as a conflicted copy (SDI-01, SDI-02).
+                self.save_now();
+            } else {
                 let latest = self.svc().note(&open_id);
                 match latest {
                     Some(note) => self.reload_open_note(&note),
@@ -623,7 +632,12 @@ mod tests {
             status_line(&wiped, false, now),
             ("Cloud notes were wiped from another device. Uploads are paused.".into(), true)
         );
-        assert_eq!(status_line(&account(2, None, Some("Offline.")), false, now), ("Offline.".into(), true));
+        assert_eq!(
+            status_line(&account(2, None, Some("Offline.")), false, now),
+            ("Offline. 2 edits waiting to sync".into(), true),
+            "an error must not hide that edits are still waiting"
+        );
+        assert_eq!(status_line(&account(0, None, Some("Offline.")), false, now), ("Offline.".into(), true));
         assert_eq!(status_line(&account(1, None, None), false, now).0, "1 edit waiting to sync");
         assert_eq!(status_line(&account(3, None, None), false, now).0, "3 edits waiting to sync");
         assert_eq!(status_line(&account(0, Some(now - 5_000), None), false, now).0, "Synced just now");

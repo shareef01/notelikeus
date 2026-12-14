@@ -142,7 +142,7 @@ test('the card selection circle never covers the first title character', async (
 
 test('save feedback changes immediately while the new revision is debouncing', async ({page}) => {
   const body = page.getByRole('textbox', {name:'Note body'});
-  const status = page.locator('footer [role="status"]');
+  const status = page.getByTestId('editor-save-status');
   await body.fill('Saved revision');
   await expect(status).toContainText('Saved on this device');
   await body.fill('Pending revision');
@@ -150,4 +150,35 @@ test('save feedback changes immediately while the new revision is debouncing', a
   await body.pressSequentially(' still typing', {delay:100});
   await expect(status).toHaveText('Saving…', {timeout:500});
   await expect(status).toContainText('Saved on this device');
+});
+
+test('typing the first checklist item leaves the list where it was', async ({ page }) => {
+  // "Undo conversion" sat between the title and the list and vanished on the first edit, so the
+  // list jumped up and a tap meant for one checkbox landed on the item below it.
+  await page.getByRole('button', { name: '+ Add checklist', exact: true }).click();
+  const firstItem = page.getByPlaceholder('List item').first();
+  await expect(firstItem).toBeVisible();
+  const before = (await firstItem.boundingBox())!;
+  await firstItem.fill('Book flights');
+  await firstItem.press('Enter');
+  await page.getByPlaceholder('List item').nth(1).fill('Pack bags');
+  const after = (await firstItem.boundingBox())!;
+  expect(after.y).toBeCloseTo(before.y, 0);
+});
+
+// The body's min(60vh, 32rem) floor plus the title, toolbar and bottom padding overflowed the
+// editor's scroller by a few pixels, so an empty note showed a scrollbar with nothing to scroll.
+test('an empty note has nothing to scroll', async ({ page }) => {
+  const body = page.getByRole('textbox', { name: 'Note body' });
+  await expect(body).toBeVisible();
+  for (const [width, height] of [[1280, 720], [1280, 768], [1280, 900], [768, 1024], [390, 844]]) {
+    await page.setViewportSize({ width, height });
+    const overflow = await body.evaluate((el) => {
+      let scroller = el.parentElement;
+      while (scroller && getComputedStyle(scroller).overflowY !== 'auto') scroller = scroller.parentElement;
+      return scroller!.scrollHeight - scroller!.clientHeight;
+    });
+    expect(overflow, `overflow at ${width}x${height}`).toBeLessThanOrEqual(0);
+  }
+  await expect(page.getByRole('button', { name: '+ Add checklist', exact: true })).toBeInViewport();
 });

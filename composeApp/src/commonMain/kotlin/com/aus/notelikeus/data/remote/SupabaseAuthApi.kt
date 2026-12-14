@@ -13,11 +13,16 @@ data class SupabaseAuthSession(
     val expiresAtEpochMs: Long,
 )
 
+/**
+ * POSTs [body] to GoTrue at [path]. [userBearer] is a signed-in user's access token, for the calls
+ * that act on that user's session (`/logout`); without it the client key is the bearer.
+ */
 internal expect suspend fun supabaseAuthPost(
     supabaseUrl: String,
     anonKey: String,
     path: String,
     body: String,
+    userBearer: String? = null,
 ): String
 
 class SupabaseAuthApi(
@@ -27,6 +32,9 @@ class SupabaseAuthApi(
     private val post: suspend (path: String, body: String) -> String = { path, body ->
         supabaseAuthPost(supabaseUrl, anonKey, path, body)
     },
+    /** The HTTP POST made as the signed-in user, with their access token as the bearer. */
+    private val postAsUser: suspend (path: String, body: String, accessToken: String) -> String =
+        { path, body, accessToken -> supabaseAuthPost(supabaseUrl, anonKey, path, body, accessToken) },
 ) {
     /**
      * Asks Supabase to email a one-time sign-in code to [email].
@@ -88,6 +96,15 @@ class SupabaseAuthApi(
                 """{"refresh_token":${jsonString(refreshToken)}}""",
             ),
         )
+    }
+
+    /**
+     * Ends the session [accessToken] belongs to on the server, so its refresh token stops working
+     * there too (SEC-01). `scope=local` ends this device's session only.
+     */
+    suspend fun signOut(accessToken: String) {
+        requireConfiguredSupabaseUrl(supabaseUrl)
+        postAsUser("/auth/v1/logout?scope=local", "{}", accessToken)
     }
 
     private fun jsonString(value: String): String =

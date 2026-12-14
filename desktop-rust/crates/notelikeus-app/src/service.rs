@@ -1,4 +1,4 @@
-//! What the window's commands do, without Tauri: open the right account's store, list, create, update
+//! What the window's commands do, without any UI: open the right account's store, list, create, update
 //! and delete notes (saving after every change), sign in with an emailed code, sync, and sign out.
 //! Kept apart from `main.rs` so it is unit-tested directly.
 //!
@@ -111,6 +111,36 @@ fn read_local_properties() -> std::collections::HashMap<String, String> {
     map
 }
 
+/// The words of an editor draft (title, body, checklist), and the words it was built on: what the
+/// editor opened or last saved. [`NotesService::save_draft`] compares the stored note against it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct DraftBase {
+    pub title: String,
+    pub content: String,
+    pub checklist: Vec<ChecklistItem>,
+}
+
+impl DraftBase {
+    pub fn of(note: &NoteView) -> Self {
+        DraftBase { title: note.title.clone(), content: note.content.clone(), checklist: note.checklist.clone() }
+    }
+
+    fn of_note(note: &Note) -> Self {
+        DraftBase { title: note.title.clone(), content: note.content.clone(), checklist: note.checklist.clone() }
+    }
+}
+
+/// What [`NotesService::save_draft`] did with a draft.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DraftSaved {
+    /// Written over the note, which had not moved on.
+    Saved(NoteView),
+    /// The note changed (or was deleted) on another device: the draft is this new conflicted copy.
+    Forked(NoteView),
+    /// Deleted on another device, and the draft added nothing to it.
+    Gone,
+}
+
 /// What the UI is shown of a note. Ids are strings: they exceed JavaScript's safe-integer range
 /// only in theory, but a string never rounds.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -182,6 +212,37 @@ impl ImageSource {
         let _ = self.blobs.put_cached(image_id, &bytes);
         Ok(bytes)
     }
+
+    /// Puts an uploaded image on this device for a backup (NLK-08): fetched from the Worker when it is
+    /// not here yet, and kept only when its type is a picture and its size is the one the note records.
+    pub fn fetch_for_backup(&self, note_id: &str, image: &ImageView) -> Result<(), BackupFetchError> {
+        use BackupFetchError::{Picture, Unavailable};
+        if matches!(self.blobs.get(&image.id), Ok(Some(_))) {
+            return Ok(());
+        }
+        let (url, token) = self.worker.as_ref().ok_or(Unavailable("Sync isn't on.".into()))?;
+        let client = AttachmentsClient::new(url, token).map_err(|e| Unavailable(e.to_string()))?;
+        let bytes = client.download(note_id, &image.id).map_err(|e| match e {
+            AttachmentError::Network(_) | AttachmentError::Unauthorized => Unavailable(e.to_string()),
+            other => Picture(other.to_string()),
+        })?;
+        // A listing without a size records 0; then only the type can be checked.
+        if (image.size_bytes != 0 && bytes.len() as u64 != image.size_bytes)
+            || attachments::sniff_mime(&bytes).is_none()
+        {
+            return Err(Picture("The downloaded image does not match the one on the note.".into()));
+        }
+        self.blobs.put_cached(&image.id, &bytes).map_err(|e| Picture(e.to_string()))
+    }
+}
+
+/// Why a picture could not be fetched for a backup.
+#[derive(Debug, PartialEq, Eq)]
+pub enum BackupFetchError {
+    /// Offline, signed out or the session refused: every later fetch would fail the same way.
+    Unavailable(String),
+    /// This picture only.
+    Picture(String),
 }
 
 /// What a search shows: the notes, whether they are near misses, and what the box could not use.
@@ -315,6 +376,9 @@ pub struct NotesService {
     last_synced_at: Option<i64>,
     last_error: Option<String>,
     account_generation: u64,
+    /// How many guest notes the last sign-in moved into the account, until the UI takes it.
+    /// The server-side end of the last sign-out, still running (SEC-01). Tests wait on it.
+    revoking: Option<std::thread::JoinHandle<Result<(), AuthError>>>,
 }
 
 /// `%APPDATA%\<folder>`, or `NLK_RUST_DATA_DIR` when set (tests, side-by-side runs). Each front end has
@@ -328,11 +392,6 @@ pub fn data_dir_named(folder: &str) -> PathBuf {
         return PathBuf::from(dir);
     }
     std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(".")).join(folder)
-}
-
-/// The Tauri experiment's folder.
-pub fn default_data_dir() -> PathBuf {
-    data_dir_named("NotelikeusRustExperimental")
 }
 
 fn check_lengths(title: &str, content: &str) -> Result<(), String> {
@@ -386,6 +445,7 @@ impl NotesService {
             last_synced_at: None,
             last_error,
             account_generation: 0,
+            revoking: None,
         })
     }
 
@@ -401,8 +461,14 @@ impl NotesService {
         self.state.uploads_blocked_after_wipe
     }
 
-    pub fn has_pending_reminders(&self) -> bool {
-        self.state.notes.values().any(|n| !n.is_trashed && !n.is_archived && n.reminder_timestamp.is_some())
+    /// Whether a reminder in Notes is still to come after `now` (epoch millis), which is what keeps the
+    /// app in the tray when its window closes. A reminder stays on its note after it fires (the card
+    /// shows it as overdue), so one that is already due must not count, or the app would never exit.
+    pub fn has_pending_reminders(&self, now: i64) -> bool {
+        self.state
+            .notes
+            .values()
+            .any(|n| !n.is_trashed && !n.is_archived && n.reminder_timestamp.is_some_and(|at| at > now))
     }
 
     fn switch_to(&mut self, owner: &str) -> Result<(), String> {
@@ -550,6 +616,29 @@ impl NotesService {
         ImageSource { blobs: self.store.blobs(), worker }
     }
 
+    /// Every uploaded image whose bytes are not readable on this device, with its note's id: what a
+    /// backup with pictures fetches before it is written. Pending images are always here.
+    pub fn images_missing_locally(&self) -> Vec<(String, ImageView)> {
+        let blobs = self.store.blobs();
+        self.state
+            .attachments
+            .iter()
+            .filter(|(note_id, _)| self.state.notes.contains_key(*note_id))
+            .flat_map(|(note_id, images)| images.iter().map(move |image| (note_id, image)))
+            .filter(|(_, image)| !image.is_pending() && !matches!(blobs.get(&image.id), Ok(Some(_))))
+            .map(|(note_id, image)| {
+                let view = ImageView {
+                    id: image.id.clone(),
+                    mime_type: image.mime_type.clone(),
+                    size_bytes: image.size_bytes,
+                    pending: false,
+                    placement: image.placement.clone(),
+                };
+                (note_id.clone(), view)
+            })
+            .collect()
+    }
+
     /// A note's images go when the note is deleted for good: this device's copies now, the cloud's at
     /// the next sync.
     fn forget_images_of(&mut self, id: &str) -> Vec<String> {
@@ -686,48 +775,62 @@ impl NotesService {
 
     /// Copies locally available attachment bytes onto conflicted copies created during sync.
     fn clone_forked_conflict_images(&mut self, forked: &[(String, String)]) {
-        if forked.is_empty() {
-            return;
-        }
-        let blobs = self.store.blobs();
         let now = self.ids.now_millis();
         for (original_id, copy_id) in forked {
-            let Some(copy_note) = self.state.notes.get(copy_id) else {
-                continue;
-            };
-            let copy_body = copy_note.checklist.is_empty().then(|| attachments::PlacementBody::new(&copy_note.content));
-            let Some(orig_images) = self.state.attachments.get(original_id).cloned() else {
-                continue;
-            };
-            let existing = self.state.attachments.get(copy_id).map_or(0, Vec::len);
-            if existing >= MAX_ATTACHMENTS_PER_NOTE {
-                continue;
-            }
-            let mut added_any = false;
-            for image in orig_images.into_iter().take(MAX_ATTACHMENTS_PER_NOTE - existing) {
-                let Ok(Some(bytes)) = blobs.get(&image.id) else {
-                    continue;
-                };
-                let Ok(new_id) = attachments::new_attachment_id() else {
-                    continue;
-                };
-                if blobs.put_pending(&new_id, &bytes).is_err() {
-                    continue;
-                }
-                let placement = image.placement.filter(|p| copy_body.as_ref().is_some_and(|b| b.matches(p)));
-                Arc::make_mut(&mut self.state).attachments.entry(copy_id.clone()).or_default().push(Attachment {
-                    id: new_id,
-                    mime_type: image.mime_type,
-                    size_bytes: bytes.len() as u64,
-                    location: Location::Pending,
-                    placement,
-                });
-                added_any = true;
-            }
-            if added_any {
+            if self.copy_images_onto(original_id, copy_id, &[]) {
                 let _ = sync::edit_note(Arc::make_mut(&mut self.state), copy_id, now, |_| {});
             }
         }
+    }
+
+    /// Gives `copy_id` its own staged copy of each of `original_id`'s pictures that this device holds
+    /// the bytes of, under fresh attachment ids (an id is an immutable identity, never shared). A
+    /// placement is kept when it fits the copy's text as is, or after rebasing it from one of
+    /// `rebase_from` (the texts the original's placements may have been made against); otherwise the
+    /// picture comes along unplaced. Returns whether any picture was added.
+    fn copy_images_onto(&mut self, original_id: &str, copy_id: &str, rebase_from: &[&str]) -> bool {
+        let Some(copy_note) = self.state.notes.get(copy_id) else { return false };
+        let copy_content = copy_note.content.clone();
+        let copy_body = copy_note.checklist.is_empty().then(|| attachments::PlacementBody::new(&copy_content));
+        let Some(orig_images) = self.state.attachments.get(original_id).cloned() else { return false };
+        let existing = self.state.attachments.get(copy_id).map_or(0, Vec::len);
+        if existing >= MAX_ATTACHMENTS_PER_NOTE {
+            return false;
+        }
+        let blobs = self.store.blobs();
+        let mut added_any = false;
+        for image in orig_images.into_iter().take(MAX_ATTACHMENTS_PER_NOTE - existing) {
+            let Ok(Some(bytes)) = blobs.get(&image.id) else {
+                continue;
+            };
+            let Ok(new_id) = attachments::new_attachment_id() else {
+                continue;
+            };
+            if blobs.put_pending(&new_id, &bytes).is_err() {
+                continue;
+            }
+            let placement = copy_body.as_ref().and_then(|body| {
+                let fits = |p: &Option<attachments::AttachmentPlacement>| p.as_ref().is_some_and(|p| body.matches(p));
+                if fits(&image.placement) {
+                    return image.placement.clone();
+                }
+                rebase_from.iter().find_map(|old| {
+                    let mut moved = [image.clone()];
+                    attachments::rebase_placements(&mut moved, old, &copy_content);
+                    let [moved] = moved;
+                    fits(&moved.placement).then_some(moved.placement)?
+                })
+            });
+            Arc::make_mut(&mut self.state).attachments.entry(copy_id.to_string()).or_default().push(Attachment {
+                id: new_id,
+                mime_type: image.mime_type,
+                size_bytes: bytes.len() as u64,
+                location: Location::Pending,
+                placement,
+            });
+            added_any = true;
+        }
+        added_any
     }
 
     /// Rebuilds each note's images from the account's committed uploads, keeping what only this device has.
@@ -1073,6 +1176,13 @@ impl NotesService {
         self.commit()
     }
 
+    /// How many notes carry a label (any case), counting archived and trashed ones: the notes
+    /// `delete_label` would edit.
+    pub fn label_note_count(&self, name: &str) -> usize {
+        let key = label_key(name);
+        self.state.notes.values().filter(|n| n.labels.iter().any(|l| label_key(l) == key)).count()
+    }
+
     /// Deletes a label: off every note (each syncs) and out of the registry. The notes stay.
     pub fn delete_label(&mut self, name: &str) -> Result<(), String> {
         let key = label_key(name);
@@ -1258,6 +1368,58 @@ impl NotesService {
         Ok(self.view(&self.state.notes[id]))
     }
 
+    /// Saves an editor draft of note `id` that was typed against `base`.
+    ///
+    /// The editor holds its draft while a sync runs on a worker. A pull can replace the stored note
+    /// underneath it (another device's edit) or delete it. A plain [`update`](Self::update) would
+    /// then write the draft over the newer words, queued against the newer revision, so the server
+    /// would accept it and the other device's edit would be gone (SDI-01). Like the web's
+    /// `decideEditorSave` and Android's `EditorViewModel`, a draft whose note moved on is kept as a
+    /// "(conflicted copy)" and the note keeps the other device's version.
+    pub fn save_draft(
+        &mut self,
+        id: &str,
+        base: &DraftBase,
+        draft: &DraftBase,
+        is_checklist: bool,
+    ) -> Result<DraftSaved, String> {
+        check_lengths(&draft.title, if is_checklist { "" } else { &draft.content })?;
+        let stored = self.state.notes.get(id).map(DraftBase::of_note);
+        match stored {
+            Some(stored) if stored == *base || stored == *draft => {
+                let saved = if is_checklist {
+                    self.update_checklist_note(id, &draft.title, draft.checklist.clone())?
+                } else {
+                    self.update(id, &draft.title, &draft.content)?
+                };
+                Ok(DraftSaved::Saved(saved))
+            }
+            // Deleted elsewhere and nothing typed since: there is nothing of this device's to keep.
+            None if draft == base => Ok(DraftSaved::Gone),
+            _ => {
+                let mut source = self.state.notes.get(id).cloned().unwrap_or_else(|| Note::new(0, 0));
+                source.title = draft.title.clone();
+                source.content = if is_checklist { String::new() } else { draft.content.clone() };
+                source.checklist = draft.checklist.clone();
+                source.is_trashed = false;
+                let stored_content = self.state.notes.get(id).map(|n| n.content.clone());
+                let copy_id = sync::create_note(Arc::make_mut(&mut self.state), self.ids.as_mut(), |n| {
+                    let copy = conflict::conflicted_copy_of(&source, n.local_id);
+                    *n = Note { timestamp: n.timestamp, ..copy };
+                });
+                // The copy gets its own staged copy of each picture this device still holds (SDI-04);
+                // the original keeps its own. Placements typed against the draft's base text follow it.
+                let rebase_from: Vec<&str> =
+                    [Some(base.content.as_str()), stored_content.as_deref()].into_iter().flatten().collect();
+                self.copy_images_onto(id, &copy_id, &rebase_from);
+                // Accepted in memory and handed to the writer, which retries a failed write and
+                // reports it (see `commit`); there is no synchronous failure to roll back here.
+                self.commit()?;
+                Ok(DraftSaved::Forked(self.view(&self.state.notes[&copy_id])))
+            }
+        }
+    }
+
     pub fn set_image_placement(&mut self, id: &str, image_id: &str, offset: Option<u64>) -> Result<NoteView, String> {
         let note = self.state.notes.get(id).ok_or("That note no longer exists.")?;
         if note.is_trashed || !note.checklist.is_empty() {
@@ -1382,9 +1544,43 @@ impl NotesService {
         Ok(self.account())
     }
 
-    /// Forgets the session and shows the guest notes. The account's notes stay sealed on disk.
+    /// Signs out: forgets the session here, shows the guest notes, and ends the session on the server.
+    /// The account's notes stay sealed on disk.
+    ///
+    /// Ending it on the server is what makes the sign-out hold (SEC-01): until then the refresh token
+    /// still works, so a copy taken from this device beforehand could keep the account open. It runs
+    /// on its own thread, because the window calls this directly and the network can take its time,
+    /// and it is best effort: signing out never waits for, or fails on, the network.
     pub fn sign_out(&mut self) -> Result<AccountView, String> {
         self.flush_before_switch()?;
+        let ended = self.session.clone();
+        let view = self.forget_session()?;
+        if let Some(session) = ended {
+            self.revoke_in_background(session);
+        }
+        Ok(view)
+    }
+
+    fn revoke_in_background(&mut self, session: Session) {
+        let Ok(auth) = self.auth() else { return };
+        self.revoking = Some(std::thread::spawn(move || {
+            let result = auth.sign_out(&session);
+            if let Err(error) = &result {
+                eprintln!("[notelikeus] The server-side sign-out did not complete: {error}");
+            }
+            result
+        }));
+    }
+
+    /// Waits for the background server-side sign-out started by [`Self::sign_out`], if any.
+    #[cfg(test)]
+    fn finish_revoking(&mut self) -> Option<Result<(), AuthError>> {
+        self.revoking.take().map(|handle| handle.join().expect("the revoke thread panicked"))
+    }
+
+    /// Forgets the session on this device and shows the guest notes, without telling the server: for
+    /// a session the server has already ended (a refused refresh, a deleted account).
+    fn forget_session(&mut self) -> Result<AccountView, String> {
         let guest_store = Store::open(&self.root, GUEST, self.protector.as_ref()).map_err(|e| e.to_string())?;
         let guest_state = guest_store.load().map_err(|e| e.to_string())?;
         self.vault.clear().map_err(|e| e.to_string())?;
@@ -1403,7 +1599,9 @@ impl NotesService {
             Ok(session) => {
                 if session.user_id != current.user_id {
                     let _ = self.persist_durably();
-                    let _ = self.sign_out();
+                    let _ = self.forget_session();
+                    // The refresh handed back a live session nobody asked for; end it on the server too.
+                    self.revoke_in_background(session);
                     return Err("The signed-in account changed unexpectedly; sign in again.".into());
                 }
                 self.vault.save(&session).map_err(|e| e.to_string())?;
@@ -1411,9 +1609,10 @@ impl NotesService {
                 Ok(session)
             }
             Err(AuthError::SessionExpired | AuthError::Refused { .. }) => {
-                // Save already-completed progress on the account before switching back to guest.
+                // Save already-completed progress on the account before switching back to guest. The
+                // server has already ended this session, so there is nothing to revoke.
                 let _ = self.persist_durably();
-                let _ = self.sign_out();
+                let _ = self.forget_session();
                 Err("The sign-in has ended; sign in again. Your notes are still on this device.".into())
             }
             Err(other) => Err(auth_message(other)),
@@ -1437,6 +1636,20 @@ impl NotesService {
     /// One full sync of the signed-in account. Progress made before a failure is kept on disk, so
     /// the next sync carries on from there.
     pub fn sync_now(&mut self) -> Result<SyncSummary, String> {
+        let result = self.sync_once();
+        if result.is_err() {
+            // A run can stop on any `?` part-way through: a token refresh that fails on the network,
+            // an attachments client that cannot be built. Whatever the cloud confirmed before that
+            // (revisions, cleared queue entries) is written now, not left in memory (SDI-05). The
+            // store is whichever account is open now: after a sign-out on an ended session it is the
+            // guest's, and that save is harmless. The run's own error message is kept. It goes through
+            // the writer, like every save, so it cannot land out of order with one already queued.
+            let _ = self.persist_durably();
+        }
+        result
+    }
+
+    fn sync_once(&mut self) -> Result<SyncSummary, String> {
         let config = self.config.clone().ok_or("Sync isn't set up in this build.")?;
         let auth = self.auth()?;
         let mut session = self.session.clone().ok_or("Sign in to sync.")?;
@@ -1684,7 +1897,7 @@ mod tests {
     }
 
     fn root(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("nlk-tauri-{name}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("nlk-app-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         dir
     }
@@ -1714,6 +1927,25 @@ mod tests {
     fn the_service_can_move_to_a_worker_thread() {
         fn is_send<T: Send>() {}
         is_send::<NotesService>();
+    }
+
+    /// Closing the window hides the app to the tray only while a reminder is still to come. A reminder
+    /// stays on its note after it fires, so an overdue one must not keep the app running for ever.
+    #[test]
+    fn only_a_reminder_still_to_come_keeps_the_app_in_the_tray() {
+        let dir = root("pending-reminders");
+        let mut service = open(&dir);
+        let note = service.create("Dentist", "call").unwrap();
+        assert!(!service.has_pending_reminders(5_000), "no reminder set");
+
+        service.set_reminder_timestamp(&note.id, 10_000).unwrap();
+        assert!(service.has_pending_reminders(5_000), "due later");
+        assert!(!service.has_pending_reminders(10_000), "due now: the timer delivers it, nothing is left to wait for");
+        assert!(!service.has_pending_reminders(20_000), "already fired and still on the note, shown as overdue");
+
+        service.set_archived(&note.id, true).unwrap();
+        assert!(!service.has_pending_reminders(5_000), "archived notes do not remind");
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     /// A real 1x1 PNG.
@@ -1976,7 +2208,7 @@ mod tests {
             return;
         };
         let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
-        let email = format!("nlk-tauri-{nanos}@example.test");
+        let email = format!("nlk-app-{nanos}@example.test");
         AuthClient::new(&config.url, &config.publishable_key)
             .unwrap()
             .sign_up(&email, "a-long-test-password-1")
@@ -1986,26 +2218,28 @@ mod tests {
         let mut laptop = open_with(&dir_a, Some(config.clone()), Box::new(TestIds(1_000_000)));
         laptop.create("written as a guest", "").unwrap();
         laptop.sign_in_with_password(&email, "a-long-test-password-1").unwrap();
-        assert!(laptop.list().is_empty(), "guest notes are not merged into the account");
+        assert!(laptop.list().is_empty(), "guest notes are not merged into the account without Import");
         laptop.create("Groceries", "milk").unwrap();
-        assert_eq!(laptop.account().waiting, 1);
+        assert_eq!(laptop.account().waiting, 2);
         let summary = laptop.sync_now().unwrap();
-        assert_eq!(summary.uploaded, 1);
+        assert_eq!(summary.uploaded, 2);
         assert_eq!(laptop.account().waiting, 0);
 
         // Another install signs in to the same account and gets the note.
         let mut desktop = open_with(&dir_b, Some(config.clone()), Box::new(TestIds(9_000_000)));
         desktop.sign_in_with_password(&email, "a-long-test-password-1").unwrap();
         desktop.sync_now().unwrap();
-        assert_eq!(desktop.list().iter().map(|n| n.title.as_str()).collect::<Vec<_>>(), ["Groceries"]);
+        let mut titles: Vec<String> = desktop.list().into_iter().map(|n| n.title).collect();
+        titles.sort();
+        assert_eq!(titles, ["Groceries", "written as a guest"]);
 
         // The sign-in survives a restart; signing out brings the guest notes back.
         drop(laptop);
         let mut laptop = open_with(&dir_a, Some(config), Box::new(TestIds(2_000_000)));
         assert!(laptop.account().signed_in);
-        assert_eq!(laptop.list().len(), 1);
+        assert_eq!(laptop.list().len(), 2);
         laptop.sign_out().unwrap();
-        assert_eq!(laptop.list().iter().map(|n| n.title.as_str()).collect::<Vec<_>>(), ["written as a guest"]);
+        assert!(laptop.list().is_empty(), "the guest note now lives in the account, not twice");
 
         remove_test_dir(dir_a);
         remove_test_dir(dir_b);
@@ -2552,5 +2786,605 @@ mod tests {
         assert!(guest_titles(&dir).is_empty());
         drop(service);
         remove_test_dir(dir);
+    }
+
+    // ---- SDI-01: an editor draft must not overwrite what a sync brought in underneath it ----------
+
+    /// Serves one fixed pull page; pushes are not part of these scenarios.
+    struct OnePage(Vec<notelikeus_core::model::CloudChange>);
+    impl sync::Transport for OnePage {
+        fn apply_note_change(
+            &mut self,
+            _: &notelikeus_core::model::ApplyNoteChangeArgs,
+        ) -> Result<sync::ApplyOutcome, TransportError> {
+            Err(TransportError::Network("push not expected".into()))
+        }
+        fn apply_note_delete(
+            &mut self,
+            _: &str,
+            _: Option<i64>,
+            _: i64,
+        ) -> Result<sync::DeleteOutcome, TransportError> {
+            Err(TransportError::Network("push not expected".into()))
+        }
+        fn pull_changes(&mut self, _: i64, _: u32) -> Result<sync::PullPage, TransportError> {
+            Ok(sync::PullPage { changes: std::mem::take(&mut self.0), has_more: false, wipe_generation: 0 })
+        }
+    }
+
+    fn cloud_row(id: &str, revision: i64, title: &str, content: &str) -> notelikeus_core::model::CloudNoteRow {
+        notelikeus_core::model::CloudNoteRow {
+            note_id: id.into(),
+            local_id: id.parse().unwrap(),
+            revision: Some(revision),
+            title: title.into(),
+            content: content.into(),
+            client_timestamp: 5_000_000,
+            color: 0,
+            is_pinned: false,
+            is_archived: false,
+            is_trashed: false,
+            position: 0,
+            reminder_timestamp: None,
+            server_updated_at: Some(revision * 1_000),
+            labels: Vec::new(),
+            checklist: Vec::new(),
+        }
+    }
+
+    fn pull(service: &mut NotesService, change: notelikeus_core::model::CloudChange) {
+        let mut page = OnePage(vec![change]);
+        sync::pull_only(Arc::make_mut(&mut service.state), &mut page, service.ids.as_mut()).unwrap();
+    }
+
+    /// A note this device synced at revision 1: saved, then confirmed by the cloud.
+    fn synced_note(service: &mut NotesService, title: &str, content: &str) -> NoteView {
+        let note = service.create(title, content).unwrap();
+        pull(service, notelikeus_core::model::CloudChange::Note(cloud_row(&note.id, 1, title, content)));
+        assert!(service.state.pending.is_empty());
+        service.note(&note.id).unwrap()
+    }
+
+    fn words(title: &str, content: &str) -> DraftBase {
+        DraftBase { title: title.into(), content: content.into(), checklist: Vec::new() }
+    }
+
+    #[test]
+    fn a_draft_typed_before_a_pull_keeps_both_versions() {
+        let dir = root("draft-fork");
+        let mut service = open(&dir);
+        let note = synced_note(&mut service, "Trip", "passport");
+        let base = DraftBase::of(&note);
+        // The user types; before the autosave fires, a sync pulls another device's edit (revision 2).
+        pull(
+            &mut service,
+            notelikeus_core::model::CloudChange::Note(cloud_row(&note.id, 2, "Trip", "passport\ntickets")),
+        );
+        assert_eq!(service.note(&note.id).unwrap().content, "passport\ntickets");
+
+        let saved = service.save_draft(&note.id, &base, &words("Trip", "passport\nsunscreen"), false).unwrap();
+        let DraftSaved::Forked(copy) = saved else { panic!("expected a conflicted copy, got {saved:?}") };
+        assert_eq!(copy.title, "Trip (conflicted copy)");
+        assert_eq!(copy.content, "passport\nsunscreen");
+        assert_ne!(copy.id, note.id);
+        assert_eq!(service.note(&note.id).unwrap().content, "passport\ntickets", "the other device's words stay");
+        assert!(!service.state.pending.contains_key(&note.id), "the original is not queued over revision 2");
+        assert!(service.state.pending.contains_key(&copy.id));
+
+        // Negative control: the old save path (`update`) writes the draft over revision 2 and queues
+        // it against revision 2, so the server would accept it and the other device's edit is lost.
+        service.update(&note.id, "Trip", "passport\nsunscreen").unwrap();
+        assert_eq!(service.note(&note.id).unwrap().content, "passport\nsunscreen");
+        assert_eq!(service.state.pending[&note.id].base_revision, Some(2));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_draft_on_an_unchanged_note_is_an_ordinary_save() {
+        let dir = root("draft-save");
+        let mut service = open(&dir);
+        let note = synced_note(&mut service, "Trip", "passport");
+        let base = DraftBase::of(&note);
+        // A pull that changes only the colour (or this device's own push echoing back) is no conflict.
+        let mut row = cloud_row(&note.id, 2, "Trip", "passport");
+        row.color = 7;
+        pull(&mut service, notelikeus_core::model::CloudChange::Note(row));
+        let saved = service.save_draft(&note.id, &base, &words("Trip", "passport\nsunscreen"), false).unwrap();
+        let DraftSaved::Saved(view) = saved else { panic!("expected a plain save, got {saved:?}") };
+        assert_eq!((view.id.as_str(), view.content.as_str(), view.color), (note.id.as_str(), "passport\nsunscreen", 7));
+        assert_eq!(service.state.notes.len(), 1, "no copy");
+        assert_eq!(service.state.pending[&note.id].base_revision, Some(2));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_draft_of_a_note_deleted_elsewhere_survives_as_a_copy() {
+        let dir = root("draft-deleted");
+        let mut service = open(&dir);
+        let note = synced_note(&mut service, "Trip", "passport");
+        let base = DraftBase::of(&note);
+        let tombstone = notelikeus_core::model::CloudChange::Tombstone(notelikeus_core::model::CloudTombstoneRow {
+            note_id: note.id.clone(),
+            revision: Some(2),
+            deleted_at: Some(9),
+        });
+        pull(&mut service, tombstone);
+        assert!(service.note(&note.id).is_none());
+        // Negative control: the old path refuses, and the words exist only in the editor.
+        assert!(service.update(&note.id, "Trip", "passport\nsunscreen").is_err());
+
+        assert_eq!(service.save_draft(&note.id, &base, &base, false).unwrap(), DraftSaved::Gone, "nothing typed");
+        let saved = service.save_draft(&note.id, &base, &words("Trip", "passport\nsunscreen"), false).unwrap();
+        let DraftSaved::Forked(copy) = saved else { panic!("expected a conflicted copy, got {saved:?}") };
+        assert_eq!((copy.title.as_str(), copy.content.as_str()), ("Trip (conflicted copy)", "passport\nsunscreen"));
+        assert!(service.state.tombstones.contains_key(&note.id), "the delete stands; no resurrection");
+        drop(service);
+        let service = open(&dir);
+        assert!(service.note(&copy.id).is_some(), "the copy is on disk");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_checklist_draft_follows_the_same_rule() {
+        let dir = root("draft-checklist");
+        let mut service = open(&dir);
+        let note = synced_note(&mut service, "Shop", "");
+        let item = |text: &str, position| ChecklistItem { text: text.into(), is_checked: false, position };
+        let mut base = DraftBase::of(&service.set_checklist(&note.id, vec![item("milk", 0)]).unwrap());
+        // Unchanged underneath: a plain save.
+        let draft = DraftBase { checklist: vec![item("milk", 0), item("eggs", 1)], ..base.clone() };
+        let DraftSaved::Saved(view) = service.save_draft(&note.id, &base, &draft, true).unwrap() else { panic!() };
+        assert_eq!(view.checklist.len(), 2);
+        base = DraftBase::of(&view);
+        // Another device rewrites the list; this draft forks.
+        let mut row = cloud_row(&note.id, 3, "Shop", "");
+        row.checklist = vec![item("bread", 0)];
+        pull(&mut service, notelikeus_core::model::CloudChange::Note(row));
+        let draft = DraftBase { checklist: vec![item("milk", 0), item("eggs", 1), item("tea", 2)], ..base.clone() };
+        let DraftSaved::Forked(copy) = service.save_draft(&note.id, &base, &draft, true).unwrap() else { panic!() };
+        assert_eq!(copy.checklist.len(), 3);
+        assert_eq!(service.note(&note.id).unwrap().checklist, vec![item("bread", 0)]);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    // ---- SDI-04: a copy made by the editor keeps the note's pictures ----------------------------------
+
+    #[test]
+    fn an_editor_copy_keeps_the_pictures_with_their_place_in_the_text() {
+        let dir = root("draft-fork-pictures");
+        let mut service = open(&dir);
+        let note = synced_note(&mut service, "Trip", "passport");
+        let image = service.add_image(&note.id, TINY_PNG).unwrap().images[0].id.clone();
+        let placed = service.set_image_placement(&note.id, &image, Some(8)).unwrap();
+        assert!(placed.images[0].placement.is_some());
+        // The cloud confirms that version, then another device edits the words (revision 3).
+        pull(&mut service, notelikeus_core::model::CloudChange::Note(cloud_row(&note.id, 2, "Trip", "passport")));
+        let base = DraftBase::of(&service.note(&note.id).unwrap());
+        pull(
+            &mut service,
+            notelikeus_core::model::CloudChange::Note(cloud_row(&note.id, 3, "Trip", "passport\ntickets")),
+        );
+
+        let saved = service.save_draft(&note.id, &base, &words("Trip", "passport\nsunscreen"), false).unwrap();
+        let DraftSaved::Forked(copy) = saved else { panic!("expected a conflicted copy, got {saved:?}") };
+        assert_eq!(copy.images.len(), 1, "the copy has the picture too");
+        let copied = &copy.images[0];
+        assert_ne!(copied.id, image, "under its own attachment id");
+        assert!(copied.pending, "staged here, uploaded with the copy");
+        assert_eq!(copied.placement.as_ref().map(|p| p.offset), Some(9), "still right after \"passport\"");
+        let source = service.image_source();
+        assert_eq!(source.bytes(&copy.id, &copied.id).unwrap(), TINY_PNG);
+        let original = service.note(&note.id).unwrap();
+        assert_eq!(original.images.iter().map(|i| i.id.as_str()).collect::<Vec<_>>(), [image.as_str()], "untouched");
+
+        // After a restart both notes still show their own picture.
+        drop(service);
+        let service = open(&dir);
+        assert_eq!(service.image_source().bytes(&copy.id, &copied.id).unwrap(), TINY_PNG);
+        assert_eq!(service.image_source().bytes(&note.id, &image).unwrap(), TINY_PNG);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn an_editor_copy_of_a_note_deleted_elsewhere_keeps_the_pictures_still_here() {
+        let dir = root("draft-deleted-pictures");
+        let mut service = open(&dir);
+        let note = synced_note(&mut service, "Trip", "passport");
+        service.add_image(&note.id, TINY_PNG).unwrap();
+        pull(&mut service, notelikeus_core::model::CloudChange::Note(cloud_row(&note.id, 2, "Trip", "passport")));
+        let base = DraftBase::of(&service.note(&note.id).unwrap());
+        let tombstone = notelikeus_core::model::CloudChange::Tombstone(notelikeus_core::model::CloudTombstoneRow {
+            note_id: note.id.clone(),
+            revision: Some(3),
+            deleted_at: Some(9),
+        });
+        pull(&mut service, tombstone);
+        let saved = service.save_draft(&note.id, &base, &words("Trip", "passport\nsunscreen"), false).unwrap();
+        let DraftSaved::Forked(copy) = saved else { panic!("expected a conflicted copy, got {saved:?}") };
+        assert_eq!(copy.images.len(), 1);
+        assert_eq!(copy.images[0].placement, None, "an unplaced picture stays unplaced");
+        assert_eq!(service.image_source().bytes(&copy.id, &copy.images[0].id).unwrap(), TINY_PNG);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    // ---- SDI-05: a sync that stops part-way keeps what the cloud already confirmed ------------------
+
+    /// A stand-in Supabase on 127.0.0.1: `pull_changes` is empty, the first `apply_note_change` is
+    /// applied (revision 7) and every later one answers 401, and the token refresh drops the
+    /// connection unanswered, as a network that went away would.
+    fn flaky_supabase() -> String {
+        use std::io::{BufRead, BufReader, Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            let mut applies = 0;
+            for stream in listener.incoming() {
+                let Ok(mut stream) = stream else { continue };
+                let mut reader = BufReader::new(stream.try_clone().unwrap());
+                let mut request_line = String::new();
+                if reader.read_line(&mut request_line).is_err() {
+                    continue;
+                }
+                let mut length = 0;
+                loop {
+                    let mut header = String::new();
+                    if reader.read_line(&mut header).is_err() || header.trim().is_empty() {
+                        break;
+                    }
+                    if let Some((name, value)) = header.split_once(':')
+                        && name.eq_ignore_ascii_case("content-length")
+                    {
+                        length = value.trim().parse().unwrap_or(0);
+                    }
+                }
+                let mut body = vec![0; length];
+                let _ = reader.read_exact(&mut body);
+                let path = request_line.split_whitespace().nth(1).unwrap_or_default().to_string();
+                let (status, reply) = if path.starts_with("/auth/v1/token") {
+                    continue; // Dropped without a reply.
+                } else if path == "/rest/v1/rpc/pull_changes" {
+                    ("200 OK", r#"{"changes":[],"has_more":false,"wipe_generation":0}"#.to_string())
+                } else if path == "/rest/v1/rpc/apply_note_change" {
+                    applies += 1;
+                    if applies == 1 {
+                        ("200 OK", r#"{"status":"applied","revision":7,"server_updated_at":7000}"#.to_string())
+                    } else {
+                        ("401 Unauthorized", r#"{"code":"PGRST301","message":"JWT expired"}"#.to_string())
+                    }
+                } else {
+                    ("404 Not Found", "{}".to_string())
+                };
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{reply}",
+                    reply.len()
+                );
+            }
+        });
+        url
+    }
+
+    #[test]
+    fn a_refresh_that_fails_mid_sync_keeps_the_confirmed_pushes_on_disk() {
+        let dir = root("refresh-network-error");
+        let config = SyncConfig {
+            url: flaky_supabase(),
+            publishable_key: "sb_publishable_local_test".into(),
+            captcha_page_url: None,
+            attachments_url: None,
+        };
+        let mut service = open_with(&dir, Some(config.clone()), Box::new(TestIds(1_000)));
+        let session = Session {
+            access_token: "expired-access".into(),
+            refresh_token: Some("refresh".into()),
+            user_id: "11111111-1111-4111-8111-111111111111".into(),
+            email: None,
+            expires_at_ms: i64::MAX / 2,
+        };
+        service.signed_in(session).unwrap();
+        let first = service.create("First", "confirmed by the cloud").unwrap();
+        let second = service.create("Second", "refused: the token expired").unwrap();
+
+        // The first push lands (revision 7); the second meets 401; the refresh fails on the network.
+        let error = service.sync_now().unwrap_err();
+        assert!(!error.contains("sign in again"), "a network failure keeps the session: {error}");
+        assert_eq!(service.state.revisions.get(&first.id), Some(&7));
+
+        // What a restart (or a crash now) would load: the confirmed push is not queued again.
+        drop(service);
+        let reopened = open_with(&dir, Some(config), Box::new(TestIds(2_000)));
+        assert!(reopened.account().signed_in);
+        assert_eq!(reopened.state.revisions.get(&first.id), Some(&7), "the cloud's revision is on disk");
+        assert!(!reopened.state.pending.contains_key(&first.id), "the confirmed push is not queued again");
+        assert!(reopened.state.pending.contains_key(&second.id), "the refused one still waits");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    // ---- Account switching: one account's notes never reach another -------------------------------
+
+    fn bare_session(user: &str) -> Session {
+        Session {
+            access_token: "access".into(),
+            refresh_token: Some("refresh".into()),
+            user_id: user.into(),
+            email: None,
+            expires_at_ms: i64::MAX / 2,
+        }
+    }
+
+    const ALICE: &str = "aaaaaaaa-1111-4111-8111-111111111111";
+    const BOB: &str = "bbbbbbbb-2222-4222-8222-222222222222";
+
+    #[test]
+    fn switching_accounts_never_moves_one_accounts_notes_into_another() {
+        let dir = root("adopt-guest-switch");
+        let mut service = open(&dir);
+        service.signed_in(bare_session(ALICE)).unwrap();
+        service.create("Alice's", "private").unwrap();
+        // Bob signs in without going through the guest notes (as a refresh that changed user would).
+        service.signed_in(bare_session(BOB)).unwrap();
+        assert!(service.list().is_empty(), "Bob sees none of Alice's notes");
+        service.signed_in(bare_session(ALICE)).unwrap();
+        assert_eq!(service.list().len(), 1, "and Alice still has hers");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    // ---- SEC-01: signing out ends the session on the server too ------------------------------------
+
+    /// One request a stand-in GoTrue saw: the path and the bearer it carried.
+    #[derive(Clone, Debug, PartialEq)]
+    struct Seen {
+        path: String,
+        bearer: Option<String>,
+    }
+
+    /// A stand-in GoTrue on 127.0.0.1 that records every request and answers with `reply(path, bearer)`.
+    fn recording_auth(
+        reply: impl Fn(&str, Option<&str>) -> (&'static str, String) + Send + 'static,
+    ) -> (String, std::sync::Arc<std::sync::Mutex<Vec<Seen>>>) {
+        use std::io::{BufRead, BufReader, Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let log = seen.clone();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(mut stream) = stream else { continue };
+                let mut reader = BufReader::new(stream.try_clone().unwrap());
+                let mut request_line = String::new();
+                if reader.read_line(&mut request_line).is_err() {
+                    continue;
+                }
+                let (mut length, mut bearer) = (0, None);
+                loop {
+                    let mut header = String::new();
+                    if reader.read_line(&mut header).is_err() || header.trim().is_empty() {
+                        break;
+                    }
+                    if let Some((name, value)) = header.split_once(':') {
+                        if name.eq_ignore_ascii_case("content-length") {
+                            length = value.trim().parse().unwrap_or(0);
+                        } else if name.eq_ignore_ascii_case("authorization") {
+                            bearer = value.trim().strip_prefix("Bearer ").map(str::to_string);
+                        }
+                    }
+                }
+                let mut body = vec![0; length];
+                let _ = reader.read_exact(&mut body);
+                let path = request_line.split_whitespace().nth(1).unwrap_or_default().to_string();
+                let (status, body) = reply(&path, bearer.as_deref());
+                log.lock().unwrap().push(Seen { path, bearer });
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+            }
+        });
+        (url, seen)
+    }
+
+    fn config_at(url: String) -> SyncConfig {
+        SyncConfig {
+            url,
+            publishable_key: "sb_publishable_local_test".into(),
+            captcha_page_url: None,
+            attachments_url: None,
+        }
+    }
+
+    const LOGOUT: &str = "/auth/v1/logout?scope=local";
+
+    #[test]
+    fn signing_out_ends_the_session_on_the_server() {
+        let dir = root("sign-out-revokes");
+        let (url, seen) = recording_auth(|_, _| ("204 No Content", String::new()));
+        let mut service = open_with(&dir, Some(config_at(url)), Box::new(TestIds(1_000)));
+        service.signed_in(bare_session(ALICE)).unwrap();
+
+        let view = service.sign_out().unwrap();
+        assert!(!view.signed_in, "signed out here at once");
+        let revoked = service.finish_revoking();
+        assert_eq!(
+            *seen.lock().unwrap(),
+            [Seen { path: LOGOUT.into(), bearer: Some("access".into()) }],
+            "the session's own access token ends it on the server"
+        );
+        assert_eq!(revoked, Some(Ok(())));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn an_expired_access_token_is_refreshed_and_the_new_session_ended() {
+        let dir = root("sign-out-refreshes");
+        let (url, seen) = recording_auth(|path, bearer| match (path, bearer) {
+            (LOGOUT, Some("access")) => ("401 Unauthorized", r#"{"error_code":"bad_jwt"}"#.into()),
+            ("/auth/v1/token?grant_type=refresh_token", _) => (
+                "200 OK",
+                format!(
+                    r#"{{"access_token":"fresh","refresh_token":"r2","expires_in":3600,"user":{{"id":"{ALICE}"}}}}"#
+                ),
+            ),
+            (LOGOUT, Some("fresh")) => ("204 No Content", String::new()),
+            _ => ("404 Not Found", "{}".into()),
+        });
+        let mut service = open_with(&dir, Some(config_at(url)), Box::new(TestIds(1_000)));
+        service.signed_in(bare_session(ALICE)).unwrap();
+
+        service.sign_out().unwrap();
+        let revoked = service.finish_revoking();
+        let seen = seen.lock().unwrap().clone();
+        assert_eq!(
+            seen,
+            [
+                Seen { path: LOGOUT.into(), bearer: Some("access".into()) },
+                Seen { path: "/auth/v1/token?grant_type=refresh_token".into(), bearer: None },
+                Seen { path: LOGOUT.into(), bearer: Some("fresh".into()) },
+            ],
+            "the expired token is refused, refreshed, and the fresh session is the one ended"
+        );
+        assert_eq!(revoked, Some(Ok(())));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn signing_out_offline_still_signs_out_here() {
+        let dir = root("sign-out-offline");
+        // A port nothing listens on: the connection is refused at once.
+        let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", closed.local_addr().unwrap());
+        drop(closed);
+        let mut service = open_with(&dir, Some(config_at(url)), Box::new(TestIds(1_000)));
+        service.signed_in(bare_session(ALICE)).unwrap();
+        service.create("Kept", "sealed on this device").unwrap();
+
+        let view = service.sign_out().unwrap();
+        assert!(!view.signed_in);
+        assert!(matches!(service.finish_revoking(), Some(Err(AuthError::Network(_)))));
+        assert!(service.list().is_empty(), "the guest notes are showing");
+        service.signed_in(bare_session(ALICE)).unwrap();
+        assert_eq!(service.list().len(), 1, "the account's notes are still on this device");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_session_the_server_already_ended_is_not_revoked_again() {
+        let dir = root("sign-out-after-refused-refresh");
+        let (url, seen) = recording_auth(|path, _| match path {
+            "/auth/v1/token?grant_type=refresh_token" => {
+                ("400 Bad Request", r#"{"error_code":"refresh_token_not_found"}"#.into())
+            }
+            _ => ("404 Not Found", "{}".into()),
+        });
+        let mut service = open_with(&dir, Some(config_at(url)), Box::new(TestIds(1_000)));
+        let mut expired = bare_session(ALICE);
+        expired.expires_at_ms = 0;
+        service.signed_in(expired).unwrap();
+        let auth = service.auth().unwrap();
+        let error = service.refreshed(&auth).unwrap_err();
+        assert!(error.contains("sign in again"), "{error}");
+        assert!(!service.account().signed_in);
+        assert!(service.finish_revoking().is_none(), "nothing left to end on the server");
+        assert!(seen.lock().unwrap().iter().all(|s| s.path != LOGOUT));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    // ---- NLK-08: a backup with pictures fetches the ones only the cloud has ------------------------
+
+    /// A stand-in attachments Worker that answers every request with `body`.
+    fn worker_serving(body: Vec<u8>) -> String {
+        use std::io::{BufRead, BufReader, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(mut stream) = stream else { continue };
+                let mut reader = BufReader::new(stream.try_clone().unwrap());
+                loop {
+                    let mut line = String::new();
+                    if reader.read_line(&mut line).is_err() || line.trim().is_empty() {
+                        break;
+                    }
+                }
+                let head = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    body.len()
+                );
+                let _ = stream.write_all(head.as_bytes());
+                let _ = stream.write_all(&body);
+            }
+        });
+        url
+    }
+
+    /// A signed-in service whose one note has an uploaded picture this device has no bytes for.
+    fn with_cloud_only_picture(dir: &Path, worker: String) -> (NotesService, String) {
+        let config = SyncConfig { attachments_url: Some(worker), ..config_at("http://127.0.0.1:9".into()) };
+        let mut service = open_with(dir, Some(config), Box::new(TestIds(1_000)));
+        service.signed_in(bare_session(ALICE)).unwrap();
+        let note = service.create("Trip", "photos").unwrap();
+        let image = service.add_image(&note.id, TINY_PNG).unwrap().images[0].id.clone();
+        if let Some(images) = Arc::make_mut(&mut service.state).attachments.get_mut(&note.id) {
+            images[0].location = Location::Uploaded { object_key: format!("owners/{ALICE}/notes/{}/{image}", note.id) };
+        }
+        service.store.blobs().remove(&image).unwrap();
+        (service, note.id)
+    }
+
+    #[test]
+    fn a_cloud_only_picture_is_fetched_and_kept_for_the_backup() {
+        let dir = root("backup-fetch");
+        let (service, note_id) = with_cloud_only_picture(&dir, worker_serving(TINY_PNG.to_vec()));
+        let missing = service.images_missing_locally();
+        assert_eq!(missing.len(), 1);
+        assert_eq!(missing[0].0, note_id);
+        assert_eq!(service.local_backup_attachments().0.len(), 0, "before: the backup would skip it");
+
+        service.image_source().fetch_for_backup(&missing[0].0, &missing[0].1).unwrap();
+        assert!(service.images_missing_locally().is_empty());
+        let (included, skipped) = service.local_backup_attachments();
+        assert_eq!((included.len(), skipped), (1, 0), "after: the backup carries it");
+        assert_eq!(included[0].bytes, TINY_PNG);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_fetched_picture_that_does_not_match_the_note_is_not_kept() {
+        for (case, body) in [("not a picture", b"%PDF-1.7 nope".to_vec()), ("wrong size", [TINY_PNG, b"x"].concat())] {
+            let dir = root("backup-fetch-mismatch");
+            let (service, _) = with_cloud_only_picture(&dir, worker_serving(body));
+            let (note_id, image) = service.images_missing_locally().remove(0);
+            assert!(
+                matches!(service.image_source().fetch_for_backup(&note_id, &image), Err(BackupFetchError::Picture(_))),
+                "{case}: only this picture"
+            );
+            assert_eq!(service.images_missing_locally().len(), 1, "{case}: nothing was kept");
+            std::fs::remove_dir_all(dir).unwrap();
+        }
+    }
+
+    #[test]
+    fn an_unreachable_worker_stops_the_fetch_for_every_picture() {
+        let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", closed.local_addr().unwrap());
+        drop(closed);
+        let dir = root("backup-fetch-offline");
+        let (service, _) = with_cloud_only_picture(&dir, url);
+        let (note_id, image) = service.images_missing_locally().remove(0);
+        assert!(matches!(
+            service.image_source().fetch_for_backup(&note_id, &image),
+            Err(BackupFetchError::Unavailable(_))
+        ));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn pending_pictures_are_never_listed_as_missing() {
+        let dir = root("backup-fetch-pending");
+        let mut service = open(&dir);
+        let note = service.create("Local", "only").unwrap();
+        service.add_image(&note.id, TINY_PNG).unwrap();
+        assert!(service.images_missing_locally().is_empty());
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

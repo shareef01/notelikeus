@@ -13,13 +13,14 @@ internal actual suspend fun supabaseAuthPost(
     anonKey: String,
     path: String,
     body: String,
+    userBearer: String?,
 ): String = withContext(Dispatchers.IO) {
     val request = HttpRequest.newBuilder()
         .uri(URI("$supabaseUrl$path"))
         .timeout(Duration.ofSeconds(30))
         .header("apikey", anonKey)
         .header("Content-Type", "application/json")
-        .apply { clientKeyBearer(anonKey)?.let { header("Authorization", it) } }
+        .apply { (userBearer?.let { "Bearer $it" } ?: clientKeyBearer(anonKey))?.let { header("Authorization", it) } }
         .POST(HttpRequest.BodyPublishers.ofString(body))
         .build()
 

@@ -45,6 +45,29 @@ describe('useShortcuts', () => {
     unmount();
   });
 
+  // UX27-37: the Enter that commits an IME candidate, and the Escape that cancels one, are the IME's.
+  it('ignores keys pressed while an input method is composing', () => {
+    const escape = vi.fn();
+    const save = vi.fn();
+    const unmount = mountShortcuts([
+      { key: 'Escape', allowInInputs: true, action: escape },
+      { key: 'Enter', ctrlOrMeta: true, allowInInputs: true, action: save },
+    ]);
+
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, isComposing: true }));
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true, keyCode: 229 }));
+    });
+    expect(escape).not.toHaveBeenCalled();
+    expect(save).not.toHaveBeenCalled();
+
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    expect(escape).toHaveBeenCalledTimes(1);
+    unmount();
+  });
+
   it('triggers action case-insensitively', () => {
     const action = vi.fn();
     const unmount = mountShortcuts([{ key: 'n', action }]);

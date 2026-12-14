@@ -1,6 +1,6 @@
 {
-  "description": "End states every sync engine must reach. The device and the cloud start in agreement on the notes in `synced` (a case may give its own). The device then changes things offline (`local`) while another device changes the cloud (`elsewhere`), and the device syncs. `expected` lists the notes on the device and in the cloud afterwards, sorted, each written as `title: content`, then ` #label` for each label in name order, then ` [x] text` or ` [ ] text` for each checklist item in position order. Engines that can download and upload separately (web, Rust) run every case in each of `orders` and must reach the same end state both ways: AUD-I01 was exactly an outcome that depended on the order. Kotlin syncs in one call and runs each case once. Nothing may be lost: a conflict ends with both versions somewhere.",
-  "changes": "A change is null (nothing), the string \"delete\" (delete note 1), an object, or a list of objects. An object acts on note `note` (1-based index into synced, default 1) and may carry `delete: true`, `edit` (new content), `labels` (the note's new label names), `check` (the text of a checklist item to tick), or `create` ({title, content}: a new note, ignoring `note`).",
+  "description": "End states every sync engine must reach. The device and the cloud start in agreement on the notes in `synced` (a case may give its own). The device then changes things offline (`local`) while another device changes the cloud (`elsewhere`), and the device syncs. `expected` lists the notes on the device and in the cloud afterwards, sorted, each written as `title: content`, then ` #label` for each label in name order, then ` [x] text` or ` [ ] text` for each checklist item in position order, then each flag that is set, in this order: ` !archived`, ` !color=N` (a colour other than 0), ` !pinned`. Engines that can download and upload separately (web, Rust) run every case in each of `orders` and must reach the same end state both ways: AUD-I01 was exactly an outcome that depended on the order. Kotlin syncs in one call and runs each case once. Nothing may be lost: a conflict ends with both versions somewhere. Flags (pin, colour, archive, trash, reminder) are not words (SDI-03): a flag changed on one device and anything else changed on another both survive, with no copy. A flag takes this device's value when it changed here since the version both sides last agreed on, and the cloud's otherwise.",
+  "changes": "A change is null (nothing), the string \"delete\" (delete note 1), an object, or a list of objects. An object acts on note `note` (1-based index into synced, default 1) and may carry `delete: true`, `edit` (new content), `labels` (the note's new label names), `check` (the text of a checklist item to tick), `pin` (true or false), `archive` (true or false), `color` (a number), or `create` ({title, content}: a new note, ignoring `note`).",
   "synced": [{ "title": "Groceries", "content": "milk" }],
   "copySuffix": " (conflicted copy)",
   "orders": ["push-first", "pull-first"],
@@ -125,6 +125,45 @@
       "expected": {
         "device": ["Groceries: milk, bread", "Trip: pack, passport"],
         "cloud": ["Groceries: milk, bread", "Trip: pack, passport"]
+      }
+    },
+    {
+      "name": "a pin here and an archive elsewhere both survive",
+      "local": { "pin": true },
+      "elsewhere": { "archive": true },
+      "expected": { "device": ["Groceries: milk !archived !pinned"], "cloud": ["Groceries: milk !archived !pinned"] }
+    },
+    {
+      "name": "the same flag changed on both devices is not duplicated",
+      "local": { "pin": true },
+      "elsewhere": { "pin": true },
+      "expected": { "device": ["Groceries: milk !pinned"], "cloud": ["Groceries: milk !pinned"] }
+    },
+    {
+      "name": "a flag changed here and an edit made elsewhere both survive, with no copy",
+      "local": { "pin": true },
+      "elsewhere": { "edit": "milk, eggs" },
+      "expected": { "device": ["Groceries: milk, eggs !pinned"], "cloud": ["Groceries: milk, eggs !pinned"] }
+    },
+    {
+      "name": "an edit made here and a flag changed elsewhere both survive, with no copy",
+      "local": { "edit": "milk, bread" },
+      "elsewhere": { "archive": true },
+      "expected": { "device": ["Groceries: milk, bread !archived"], "cloud": ["Groceries: milk, bread !archived"] }
+    },
+    {
+      "name": "a flag both devices changed takes this device's value",
+      "local": { "color": 3 },
+      "elsewhere": { "color": 5 },
+      "expected": { "device": ["Groceries: milk !color=3"], "cloud": ["Groceries: milk !color=3"] }
+    },
+    {
+      "name": "different edits with a flag changed here: the copy keeps the flag",
+      "local": { "edit": "milk, bread", "pin": true },
+      "elsewhere": { "edit": "milk, eggs" },
+      "expected": {
+        "device": ["Groceries (conflicted copy): milk, bread !pinned", "Groceries: milk, eggs"],
+        "cloud": ["Groceries (conflicted copy): milk, bread !pinned", "Groceries: milk, eggs"]
       }
     }
   ]
