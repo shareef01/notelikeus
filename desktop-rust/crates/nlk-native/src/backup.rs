@@ -87,12 +87,27 @@ pub const BACKUP_CANCELLED: &str = "Backup cancelled. Nothing was saved.";
 /// `progress(done, total)` is called before each download and once at the end; setting `cancel`
 /// stops at the next picture and nothing is written. A picture that cannot be fetched does not fail
 /// the backup; it is counted in `images_unavailable`, so the caller can say the file is incomplete.
+/// How a complete export ended.
+#[derive(Debug)]
+pub enum CompleteExport {
+    /// Every picture is in the file, and the file is saved.
+    Saved(BackupExportReport),
+    /// Some pictures could not be included. Nothing was written: the verified archive is held so the
+    /// user can choose to save it anyway ([`save_incomplete`]) or drop it.
+    Incomplete { report: BackupExportReport, bundle: Vec<u8> },
+}
+
+/// Saves an archive the user agreed to keep although it is incomplete.
+pub fn save_incomplete(bundle: &[u8], path: &Path) -> Result<(), String> {
+    write_file_atomically(path, bundle, "Couldn't save the backup bundle")
+}
+
 pub fn export_complete_bundle(
     plan: BackupBundlePlan,
     path: &Path,
     progress: &dyn Fn(usize, usize),
     cancel: &AtomicBool,
-) -> Result<BackupExportReport, String> {
+) -> Result<CompleteExport, String> {
     let images = plan.images.clone();
     export_complete_bundle_with(
         plan,
@@ -109,7 +124,7 @@ fn export_complete_bundle_with(
     mut fetch: impl FnMut(&CloudBackupAttachment) -> Result<Vec<u8>, String>,
     progress: &dyn Fn(usize, usize),
     cancel: &AtomicBool,
-) -> Result<BackupExportReport, String> {
+) -> Result<CompleteExport, String> {
     let BackupBundlePlan { backup_json, mut local, cloud, skipped, .. } = plan;
     let total = cloud.len();
     let mut downloaded = 0;
@@ -142,17 +157,40 @@ fn export_complete_bundle_with(
         return Err(BACKUP_CANCELLED.into());
     }
     progress(total, total);
-    write_bundle(&backup_json, local, skipped, downloaded, unavailable, path)
+    let (bundle, report) = build_bundle(&backup_json, local, skipped, downloaded, unavailable)?;
+    if cancel.load(Ordering::Relaxed) {
+        return Err(BACKUP_CANCELLED.into());
+    }
+    if !report.is_complete() {
+        // A file advertised as complete must be complete: the user decides about this one.
+        return Ok(CompleteExport::Incomplete { report, bundle });
+    }
+    write_file_atomically(path, &bundle, "Couldn't save the backup bundle")?;
+    Ok(CompleteExport::Saved(report))
 }
 
 fn write_bundle(
     backup_bytes: &[u8],
     attachments: Vec<BackupAttachmentSource>,
-    mut images_skipped: usize,
+    images_skipped: usize,
     images_downloaded: usize,
     images_unavailable: usize,
     path: &Path,
 ) -> Result<BackupExportReport, String> {
+    let (bytes, report) =
+        build_bundle(backup_bytes, attachments, images_skipped, images_downloaded, images_unavailable)?;
+    write_file_atomically(path, &bytes, "Couldn't save the backup bundle")?;
+    Ok(report)
+}
+
+/// Builds and verifies a bundle in memory; nothing is written.
+fn build_bundle(
+    backup_bytes: &[u8],
+    attachments: Vec<BackupAttachmentSource>,
+    mut images_skipped: usize,
+    images_downloaded: usize,
+    images_unavailable: usize,
+) -> Result<(Vec<u8>, BackupExportReport), String> {
     let backup: Value = serde_json::from_slice(backup_bytes).map_err(|error| error.to_string())?;
     if attachments.len() > MAX_BUNDLE_ATTACHMENTS {
         images_skipped += attachments.len() - MAX_BUNDLE_ATTACHMENTS;
@@ -218,8 +256,15 @@ fn write_bundle(
         return Err("Cannot create backup: the bundle would exceed 256 MB.".into());
     }
     verify_bundle(&bytes, &manifest, &attachment_manifest)?;
-    write_file_atomically(path, &bytes, "Couldn't save the backup bundle")?;
-    Ok(BackupExportReport { images_included: attachments.len(), images_skipped, images_downloaded, images_unavailable })
+    Ok((
+        bytes,
+        BackupExportReport {
+            images_included: attachments.len(),
+            images_skipped,
+            images_downloaded,
+            images_unavailable,
+        },
+    ))
 }
 
 /// Reads the finished archive back before it is saved: the manifest is the one written, and every
@@ -808,6 +853,7 @@ mod tests {
             &AtomicBool::new(false),
         )
         .unwrap();
+        let CompleteExport::Saved(report) = report else { panic!("expected a saved complete backup") };
         assert_eq!(*steps.borrow(), vec![(0, 1), (1, 1)]);
         assert_eq!(report.images_included, 2);
         assert_eq!(report.images_downloaded, 1);
@@ -824,7 +870,8 @@ mod tests {
         let dir = temp_dir("incomplete");
         let (_service, plan) = plan_with_a_cloud_picture(&dir);
         let path = dir.join("partial.nlkbak");
-        let report = export_complete_bundle_with(
+        std::fs::write(&path, b"an older backup").unwrap();
+        let outcome = export_complete_bundle_with(
             plan,
             &path,
             |_| Err("Offline: this image will show once you're back online.".into()),
@@ -832,13 +879,17 @@ mod tests {
             &AtomicBool::new(false),
         )
         .unwrap();
+        let CompleteExport::Incomplete { report, bundle } = outcome else { panic!("expected incomplete") };
         assert_eq!((report.images_included, report.images_unavailable), (1, 1));
         assert!(!report.is_complete());
-        assert!(path.exists(), "what could be backed up is still saved");
+        assert_eq!(std::fs::read(&path).unwrap(), b"an older backup", "nothing is written without consent");
+        save_incomplete(&bundle, &path).unwrap();
+        let mut restored = open_service(&dir.join("restored"));
+        assert_eq!(import_file(&mut restored, &path).unwrap().attachments_imported, 1);
 
         // A fetched file that is not a picture is not put in the backup either.
         let (_service, plan) = plan_with_a_cloud_picture(&dir.join("again"));
-        let report = export_complete_bundle_with(
+        let outcome = export_complete_bundle_with(
             plan,
             &dir.join("junk.nlkbak"),
             |_| Ok(b"<html>captive portal</html>".to_vec()),
@@ -846,7 +897,8 @@ mod tests {
             &AtomicBool::new(false),
         )
         .unwrap();
-        assert_eq!(report.images_unavailable, 1);
+        assert!(matches!(outcome, CompleteExport::Incomplete { report, .. } if report.images_unavailable == 1));
+        assert!(!dir.join("junk.nlkbak").exists());
         remove_test_dir(&dir);
     }
 
@@ -855,6 +907,7 @@ mod tests {
         let dir = temp_dir("cancel");
         let (_service, plan) = plan_with_a_cloud_picture(&dir);
         let path = dir.join("cancelled.nlkbak");
+        std::fs::write(&path, b"an older backup").unwrap();
         let cancel = AtomicBool::new(false);
         let result = export_complete_bundle_with(
             plan,
@@ -868,8 +921,8 @@ mod tests {
             &cancel,
         );
         assert_eq!(result.unwrap_err(), BACKUP_CANCELLED);
-        assert!(!path.exists());
-        assert_eq!(fs::read_dir(&dir).unwrap().filter_map(Result::ok).filter(|e| e.path().is_file()).count(), 0);
+        assert_eq!(fs::read(&path).unwrap(), b"an older backup", "cancelling never touches an existing file");
+        assert_eq!(fs::read_dir(&dir).unwrap().filter_map(Result::ok).filter(|e| e.path().is_file()).count(), 1);
         remove_test_dir(&dir);
     }
 

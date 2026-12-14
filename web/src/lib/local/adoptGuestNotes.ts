@@ -35,6 +35,8 @@ export interface AdoptGuestNotesOptions {
    * was set during the current session while in Guest Mode.
    */
   requireIntent?: boolean;
+  /** Check consent against the exact note snapshot that will be copied, before any writes. */
+  validateSnapshot?: (notes: Note[]) => Promise<void>;
 }
 
 /**
@@ -71,6 +73,8 @@ export async function adoptGuestNotesIntoAccount(
   if (guestNotes.length === 0 && guestPending.length === 0) {
     return;
   }
+
+  await options.validateSnapshot?.(guestNotes);
 
   // Check for UUID collisions with existing authenticated notes
   const existingUserNotes = await listNotes(userId);

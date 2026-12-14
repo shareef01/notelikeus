@@ -25,12 +25,12 @@ export function toastDurationMs(message: Pick<ToastMessage, 'tone' | 'onAction'>
  * - Both live regions (polite, and assertive for errors) are always in the document, and only
  *   their content changes: a region that mounts together with its text is not reliably announced.
  */
-export function ToastHost() {
+export function ToastHost({ deferred = false }: { deferred?: boolean }) {
   const message = useToastStore((s) => s.message);
   const dismiss = useToastStore((s) => s.dismiss);
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
-  const paused = hovered || focused;
+  const paused = deferred || hovered || focused;
   const timing = useRef<{ id: number; remaining: number } | null>(null);
 
   useEffect(() => {
@@ -55,7 +55,7 @@ export function ToastHost() {
   useEffect(() => {
     setHovered(false);
     setFocused(false);
-  }, [message?.id]);
+  }, [message?.id, deferred]);
 
   const runAction = () => {
     message?.onAction?.();
@@ -68,7 +68,7 @@ export function ToastHost() {
         key: 'z',
         ctrlOrMeta: true,
         action: () => {
-          if (message?.actionLabel !== 'Undo' || !message.onAction) return false;
+          if (deferred || message?.actionLabel !== 'Undo' || !message.onAction) return false;
           runAction();
         },
       },
@@ -76,7 +76,7 @@ export function ToastHost() {
     { ignoreWhileModalOpen: true },
   );
 
-  const toast = message ? (
+  const toast = message && !deferred ? (
     <div
       data-testid="toast"
       className={`fixed bottom-24 left-1/2 z-[70] flex max-w-[min(26rem,calc(100vw-2rem))] -translate-x-1/2 items-center gap-2 rounded-note py-2 pl-4 pr-2 text-sm font-medium shadow-lg pb-safe animate-in fade-in slide-in-from-bottom-4 duration-200 motion-reduce:animate-none md:bottom-8 ${

@@ -1,5 +1,26 @@
 # Implementation progress
 
+## Phase 3 resumption
+
+Current state supersedes the older resume point below: `rust-ui-ux-polish-v2` at `47db8147`.
+Phase 2 was already committed. Recovered unstaged Rust backup/durability, Worker/SQL attachment
+claim, and React explicit-adoption work. No staged changes were present; `gradlew` remains untouched.
+See `HERMES_CHECKPOINT.md` for current test runs and next steps.
+
+- Web: `guestAdoptionOffer`, `adoptGuestNotes`, `useNotesSync`, `GuestAdoptionDialog` and the adoption
+  store bind consent to the source snapshot and account, and show the prompt after initial hydration.
+  `ToastHost` defers notices behind the mobile adoption prompt. Unit and authenticated E2E regressions
+  cover the stale offer, choice persistence, cloud visibility from a second browser, and toast overlap.
+- Worker: `auth.ts` and `index.ts` require claims by default, with a regression verifying a missing
+  RPC cannot write to object storage or finalize attachment metadata. Rollout is in the deployment runbook.
+- Rust: after attachment-list hydration, `notelikeus-app/src/service.rs` waits for a successful
+  durable save before pruning cached images. Added a loopback interrupted-save regression.
+- Kotlin: added Room v13 migration and a transaction that parks/restores exact guest rows and writes
+  a dataset transition marker. Populated legacy libraries stay unclassified. The coordinator can
+  recover the row move across the Room and epoch-store boundary. An opt-in readiness fence verifies
+  owner, epoch and generation for local access. Production auth/sync wiring, non-Room
+  attachment/tombstone ownership, and the consent flow remain open.
+
 Resume point for future sessions. Nothing has been committed; all changes are in the working tree of
 `rust-ui-ux-polish-v2` on top of `daac2fbc`. The pre-existing `gradlew` modification is not ours.
 

@@ -42,6 +42,10 @@ function noteCard(page: Page, title: string) {
 }
 
 async function reloadApp(page: Page): Promise<void> {
+  // Closing an editor also traverses its browser history entry asynchronously. A card can be
+  // visible and cloud-saved while that navigation is still pending; wait for both before reload.
+  await expect(page.getByRole('textbox', { name: 'Note title' })).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => window.history.state?.notelikeusEditor ?? null)).toBeNull();
   await reloadWhenServiceWorkerControls(page);
   await expect(page.locator('#boot-splash')).toHaveCount(0, { timeout: 30_000 });
 }

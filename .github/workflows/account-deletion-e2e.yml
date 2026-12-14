@@ -1,8 +1,7 @@
 name: Account deletion e2e
 
-# Deleting an account is the one flow that crosses Supabase Auth, Postgres and R2, and there is no
-# staging project to rehearse it on (DECISIONS: staging and production are one project). This runs it
-# against a throwaway local stack, and touches no hosted service.
+# Account deletion and attachment lifecycle both cross Supabase Auth, Postgres and R2. Run them
+# against a throwaway local stack with emulated R2, without touching hosted services.
 
 on:
   workflow_dispatch:
@@ -88,6 +87,9 @@ jobs:
 
       - name: Start local Supabase stack
         run: bash scripts/ops/retry-supabase-start.sh npx supabase start
+
+      - name: Run attachment lifecycle with isolated Miniflare R2
+        run: npm --prefix workers/attachments run test:lifecycle
 
       - name: Read the local stack's keys
         run: |

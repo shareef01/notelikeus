@@ -48,6 +48,9 @@ function fakeBucket() {
         body: stored.body,
         httpEtag: '"etag"',
         customMetadata: stored.customMetadata,
+        async arrayBuffer() {
+          return stored.body.slice().buffer;
+        },
         writeHttpMetadata(headers: Headers) {
           headers.set('content-type', stored.contentType);
         },
@@ -303,13 +306,14 @@ async function upload(
   attachmentId: string,
   token: string,
   body: BodyInit = new Uint8Array([1, 2, 3]),
+  bindings: WorkerEnv = env,
 ) {
   return handleAttachmentRequest(
     request('PUT', `/v1/attachments/${noteId}/${attachmentId}`, token, {
       body,
       headers: { 'Content-Type': 'image/png' },
     }),
-    env,
+    bindings,
   );
 }
 
@@ -1764,6 +1768,18 @@ describe('attachment content identity', () => {
     expect(bucket.objects.has(key)).toBe(false);
   });
 
+  it('refuses to write or finalize by default when the content-claim RPC is missing', async () => {
+    mockSupabaseAuth({ [USER_A]: USER_A }, (url) =>
+      url.includes('claim_note_attachment_content')
+        ? new Response(JSON.stringify({ code: 'PGRST202' }), { status: 404 })
+        : undefined,
+    );
+    const response = await upload('1', 'att1', USER_A, 'photo');
+    expect(response.status).toBe(503);
+    expect(bucket.puts).toBe(0);
+    expect(attachmentRows.has(rowKey(USER_A, '1', 'att1'))).toBe(false);
+  });
+
   it('keeps working, without enforcement, against a database that predates the claim', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     mockSupabaseAuth({ [USER_A]: USER_A }, (url) => {
@@ -1772,9 +1788,39 @@ describe('attachment content identity', () => {
       }
       return undefined;
     });
-    const response = await upload('1', 'att1', USER_A, 'photo');
+    const response = await upload('1', 'att1', USER_A, 'photo', { ...env, ALLOW_LEGACY_ATTACHMENT_UPLOADS: 'true' });
     expect(response.status).toBe(200);
     expect(bucket.objects.get(key)!.customMetadata?.sha256).toBe(await sha256('photo'));
+    warn.mockRestore();
+  });
+
+  it('binds a pre-migration attachment to the bytes R2 holds, not to a retry', async () => {
+    // Uploaded before claims existed: a live row, an object without a recorded hash, no claim.
+    await upload('1', 'att1', USER_A, 'original');
+    bucket.objects.get(key)!.customMetadata = undefined;
+    contentClaims.clear();
+
+    const different = await upload('1', 'att1', USER_A, 'not the original');
+    expect(different.status).toBe(409);
+    expect(contentClaims.get(rowKey(USER_A, '1', 'att1'))).toBe(await sha256('original'));
+
+    const same = await upload('1', 'att1', USER_A, 'original');
+    expect(same.status).toBe(200);
+    expect(await same.json()).toMatchObject({ alreadyUploaded: true });
+    expect(new TextDecoder().decode(bucket.objects.get(key)!.body)).toBe('original');
+  });
+
+  it('refuses different bytes for a committed id even before the database has claims', async () => {
+    await upload('1', 'att1', USER_A, 'original');
+    mockSupabaseAuth({ [USER_A]: USER_A }, (url) =>
+      url.includes('claim_note_attachment_content')
+        ? new Response(JSON.stringify({ code: 'PGRST202' }), { status: 404 })
+        : undefined,
+    );
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const legacy = { ...env, ALLOW_LEGACY_ATTACHMENT_UPLOADS: 'true' };
+    expect((await upload('1', 'att1', USER_A, 'different', legacy)).status).toBe(409);
+    expect((await upload('1', 'att1', USER_A, 'original', legacy)).status).toBe(200);
     warn.mockRestore();
   });
 });

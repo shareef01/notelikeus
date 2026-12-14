@@ -1,8 +1,8 @@
 import { useEffect, useRef } from 'react';
 import { clearLocalUserDataForAccountSwitch } from '@/lib/bootstrap';
 import { hydrateIndexedDbFromRemote, loadLocalNotesIntoStore } from '@/lib/local/hydrateFromRemote';
-import { adoptGuestNotesIntoAccount } from '@/lib/local/adoptGuestNotes';
-import { hasGuestAdoptionIntent } from '@/lib/local/guestAdoptionIntent';
+import { getGuestAdoptionOffer } from '@/lib/local/guestAdoptionOffer';
+import { useGuestAdoptionStore } from '@/store/guestAdoptionStore';
 import { migrateLegacyLocalNotes } from '@/lib/notes/legacyLocalMigration';
 import {
   loadLastMergedUserId,
@@ -29,6 +29,7 @@ export function useNotesSync(enabled: boolean) {
 
     if (!userId) {
       bootstrappedRef.current = null;
+      useGuestAdoptionStore.getState().close();
       stopNotesRealtimeSync();
       return;
     }
@@ -50,11 +51,6 @@ export function useNotesSync(enabled: boolean) {
 
         await migrateLegacyLocalNotes(userId);
         if (cancelled) return;
-
-        if (hasGuestAdoptionIntent()) {
-          await adoptGuestNotesIntoAccount(userId);
-          if (cancelled) return;
-        }
 
 
         // The remote snapshot is the only step here that can fail for a reason the device could
@@ -86,6 +82,12 @@ export function useNotesSync(enabled: boolean) {
         useNotesStore.getState().setStatus('ready');
       }
       startNotesRealtimeSync(userId);
+      // Wait until the account's initial local/cloud snapshot is loaded before allowing import.
+      void getGuestAdoptionOffer(userId).then((offer) => {
+        if (!cancelled && offer) useGuestAdoptionStore.getState().ask(userId, offer);
+      }).catch((error: unknown) => {
+        console.warn('[Notelikeus] Could not check for guest notes:', error);
+      });
     };
 
     // Everything that reaches here failed a *local* step — the account-switch wipe, the legacy
@@ -101,6 +103,8 @@ export function useNotesSync(enabled: boolean) {
 
     return () => {
       cancelled = true;
+      const adoption = useGuestAdoptionStore.getState();
+      if (adoption.pending?.userId === userId) adoption.close();
       stopNotesRealtimeSync();
     };
   }, [enabled, isAuthReady, userId]);

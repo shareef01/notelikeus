@@ -347,10 +347,30 @@ async function putAttachment(
   if (declaredHash != null && declaredHash.trim().toLowerCase() !== contentSha256) {
     return new Response('Content hash mismatch', { status: 400 });
   }
-  const claim = await claimContent(request, env, parsed, contentSha256);
+  // For a committed attachment the stored object, not this request, decides what the id holds.
+  // An object uploaded before content claims existed has no recorded hash: hash its bytes once, so
+  // the claim binds the content actually stored rather than whatever a later retry sends.
+  let committed: R2Object | null = null;
+  let idHash = contentSha256;
+  if (preflight.already_live) {
+    committed = await env.ATTACHMENTS_BUCKET.head(objectKey);
+    if (committed) {
+      const storedHash = committed.customMetadata?.sha256 ?? (await storedObjectHash(env, objectKey));
+      if (storedHash) idHash = storedHash;
+      else committed = null; // vanished meanwhile: repair below like any missing object
+    }
+  }
+
+  const claim = await claimContent(request, env, parsed, idHash);
   if (claim === 'unauthorized') return new Response('Unauthorized', { status: 401 });
   if (claim === 'terminal') return terminallyDeleted();
-  if (claim === 'conflict') return contentConflict();
+  if (claim === 'conflict') {
+    if (committed) {
+      // The database bound this id to other bytes than R2 holds. Never paper over that.
+      console.error('[Worker] Attachment content claim disagrees with the stored object');
+    }
+    return contentConflict();
+  }
   if (claim === 'refused') return new Response('Forbidden', { status: 403 });
   const hashEnforced = claim === 'claimed';
 
@@ -358,26 +378,19 @@ async function putAttachment(
   // repeated PUT of a committed attachment is a retry of work that already succeeded — usually a
   // client that never saw the first response. Report the committed state instead of rewriting the
   // object: overwriting it put a live blob at risk from this request's own failure paths.
-  // Changing an image's content uses a new attachment id, which lands on the fresh path below.
-  if (preflight.already_live) {
-    const committed = await env.ATTACHMENTS_BUCKET.head(objectKey);
-    const committedHash = committed?.customMetadata?.sha256;
-    if (committed && hashEnforced && committedHash && committedHash !== contentSha256) {
-      // Unreachable once every upload claims; kept so a pre-claim object is never reported as
-      // the bytes this request carried.
-      return contentConflict();
-    }
-    if (committed) {
-      return Response.json({
-        objectKey,
-        sizeBytes: preflight.size_bytes ?? committed.size,
-        mimeType: preflight.mime_type ?? mimeType,
-        alreadyUploaded: true,
-      });
-    }
-    // Metadata says live but the object is gone. Re-upload to repair it; failures below leave
-    // the key alone unless the database definitively retires this identity.
+  // Different bytes under a committed id are refused (AUD-19), with or without claims in the
+  // database: they were never stored, so "already uploaded" would be false.
+  if (committed) {
+    if (idHash !== contentSha256) return contentConflict();
+    return Response.json({
+      objectKey,
+      sizeBytes: preflight.size_bytes ?? committed.size,
+      mimeType: preflight.mime_type ?? mimeType,
+      alreadyUploaded: true,
+    });
   }
+  // Otherwise either a fresh upload, or metadata says live but the object is gone: re-upload to
+  // repair it; failures below leave the key alone unless the database retires this identity.
 
   // Preflight is a snapshot, not ownership of this key: a concurrent retry can commit the same
   // identity before this request fails. Only terminal deletion proves no live row can need it.
@@ -460,6 +473,13 @@ function contentConflict(): Response {
   });
 }
 
+/** SHA-256 of a stored object's bytes, or null when it no longer exists. */
+async function storedObjectHash(env: WorkerEnv, objectKey: string): Promise<string | null> {
+  const object = await env.ATTACHMENTS_BUCKET.get(objectKey);
+  if (!object) return null;
+  return sha256Hex(new Uint8Array(await object.arrayBuffer()));
+}
+
 async function sha256Hex(bytes: Uint8Array): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', bytes as Uint8Array<ArrayBuffer>);
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
@@ -471,8 +491,8 @@ let claimUnsupportedReported = false;
 /**
  * Claims the content hash for this attachment id (`claim_note_attachment_content`).
  *
- * `unsupported` means the database predates the claim (deploy order: migration first). The upload
- * then proceeds as it always did, without hash enforcement, and the gap is logged once per isolate.
+ * A missing migration fails closed by default. Only an explicit legacy-mode override can return
+ * `unsupported` and permit an upload without database arbitration.
  */
 async function claimContent(
   request: Request,
@@ -489,6 +509,7 @@ async function claimContent(
     });
   } catch (error) {
     if (error instanceof UpstreamServiceError && error.message === SCHEMA_OUT_OF_DATE) {
+      if (env.ALLOW_LEGACY_ATTACHMENT_UPLOADS !== 'true') throw error;
       if (!claimUnsupportedReported) {
         claimUnsupportedReported = true;
         console.warn('[Worker] Attachment content claims unavailable: database migration not applied');

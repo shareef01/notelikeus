@@ -132,3 +132,23 @@ Before a production-ready claim:
 2. Apply the claims migration before deploying the Worker (the Worker tolerates the reverse order but
    then does not enforce content identity).
 3. Decide and ship guest adoption for web and Kotlin (AUD-11), or state the difference in-app.
+
+## Phase 3 recovery — interim release matrix
+
+| Check | Local evidence |
+|---|---|
+| Supabase `npm run supabase:test` | 529 passed across 42 files, against the existing local stack. No remote connection or reset. |
+| Worker `npm run lint && npm run typecheck && npm test` | 197 passed, lint and typecheck clean. R2 in-memory doubles only. |
+| Web `npm test` | 1556 unit + 10 tooling passed at pre-toast-fix milestone. Latest focused Vitest: 20 passed, and `npm run typecheck` passed. |
+| Web authenticated Playwright | `account-switch.spec.ts`: 4 passed across Chromium and mobile Chrome after the toast fix; local Supabase, two browser contexts. First full run: 334 passed, 10 skipped, 2 first-reload aborts. After waiting for editor close and browser history traversal: 12/12 focused, then 336 passed / 10 skipped / 0 failed on the full rerun. |
+| Web release build and security headers | CI placeholder origin/key; production-mode build, 58 precache entries, Pages artifact check, bundle secret scan (5 tests) and header parity passed. Not a verification of deployed configuration. |
+| Migration/deploy tooling | 8 generated Worker-config cases and 7 migration-list gate cases passed (LF index copy for the shell gate because this working tree has CRLF). |
+| Dependency advisory check | `npm audit --json` reports 0 in root, web and Worker. Does not establish absence of other vulnerabilities. |
+| Android / Kotlin | `:composeApp:desktopTest --rerun`: 1076 passed, 4 Windows-only skips. `:androidApp:assembleDebug` and `:androidApp:lintDebug` passed. `:composeApp:connectedDebugAndroidTest :androidApp:connectedDebugAndroidTest` passed on isolated API 35 (8 Compose + 14 app, 0 skipped); not a Kotlin guest-adoption verification. |
+| Kotlin Room v13 guest storage and recovery | 1096 desktop tests passed, 4 Windows-only skipped; 823 Android JVM tests passed. Cases cover file-backed rollback/reopen, Room/epoch interruption recovery, desktop bundled and encrypted JDBC migration, Robolectric SupportSQLite, and the opt-in raw owner/epoch/generation fence (including reads suspended across a switch). No v13 emulator or production adoption verification. |
+| Rust (Linux) | `cargo test --locked --workspace --exclude nlk-tauri --no-fail-fast`: 162 reported passed (10 environment-gated, not live), 0 failed, 2 ignored. Prior 159/1/2 run exposed editor retry after a disk failure; sequence-aware wait/backoff regressions and slow-sync recovery passed. Native restart harness now uses the production clean shutdown flush. `nlk-tauri/icons/icon.png` still blocks the full workspace. Logs `notelikeus-writer-full-non-tauri.log` and `notelikeus-writer-{red,green}-*.log`. |
+| Windows / hosted R2 | A real subprocess exit after rotation and before publish was exercised on Linux (`cargo test --locked -p notelikeus-core subprocess_exit_between_rotation_and_publish_recovers_previous_state`); MSVC test typecheck and Clippy passed. Existing Windows CI runs the test when triggered. No verified native Windows execution, sharing-violation retry, power-loss, or isolated hosted R2 run. |
+
+Logs: `$TMPDIR/notelikeus-phase3-*.log`. Web adoption mobile before/after screenshots: `notelikeus-phase3-ui-before/` and `notelikeus-phase3-focused-artifacts/` in `$TMPDIR`.
+
+**Verdict: Not production-ready.** See the prioritized open gates in `REMEDIATION_PLAN.md`.

@@ -60,6 +60,8 @@ import { resolveNotesViewState } from '@/screens/main/notesViewState';
 
 import { useIsTabletUp } from '@/hooks/useMediaQuery';
 import { useShortcuts } from '@/hooks/useShortcuts';
+import { GuestAdoptionDialog } from '@/components/auth/GuestAdoptionDialog';
+import { useGuestAdoptionStore } from '@/store/guestAdoptionStore';
 import { CHROME_FOCUS } from '@/lib/ui/focusStyles';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { SearchResultsAnnouncer } from '@/components/notes/SearchResultsAnnouncer';
@@ -81,6 +83,7 @@ const DiagnosticsDialog = lazy(() =>
 );
 
 export function MainScreen() {
+  const guestAdoptionOwner = useGuestAdoptionStore((state) => state.pending?.userId);
   useEditorHistory();
   const { settingsOpen, openSettings, closeSettings } = useSettingsRoute();
   const [settingsSlot, setSettingsSlot] = useState<HTMLDivElement | null>(null);
@@ -725,6 +728,8 @@ export function MainScreen() {
         onSave={(name) => saveFilter(name, filters)}
       /> : null}
 
+      <GuestAdoptionDialog />
+
       <MainDialogs
         open={dialogs}
         onOpenChange={openDialogs}
@@ -775,7 +780,7 @@ export function MainScreen() {
         ) : null}
       </Suspense>
 
-      <ToastHost />
+      <ToastHost deferred={guestAdoptionOwner != null && guestAdoptionOwner === user?.uid} />
 
       <input
 
