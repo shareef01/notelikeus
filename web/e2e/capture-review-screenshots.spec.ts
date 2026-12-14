@@ -1,15 +1,12 @@
 import { expect, test } from '@playwright/test';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
 import { selectNote } from './helpers/selectNote';
 import { mkdirSync } from 'node:fs';
 import { leaveEditor, openNewNote, typeNewNoteTitle } from './helpers/newNote';
 
-const currentDir = dirname(fileURLToPath(import.meta.url));
-const outputDir = join(currentDir, '..', '..', 'docs', 'evidence', 'web-review');
-mkdirSync(outputDir, { recursive: true });
-
-test('capture complete visual verification screenshots', async ({ page }) => {
+test('capture complete visual verification screenshots', async ({ page }, testInfo) => {
+  const outputDir = testInfo.outputPath('web-review');
+  mkdirSync(outputDir, { recursive: true });
   test.setTimeout(120_000);
 
   // 1. Initial Empty State at 1440x900
