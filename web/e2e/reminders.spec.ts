@@ -159,7 +159,8 @@ test('a browser without notifications says how to get them, not that they are bl
   });
   const page = await editorWithNote(context, false);
   await openOptions(page);
-  await page.getByRole('button', { name: 'In 1 hour', exact: true }).first().click();
+  // Said before a time is chosen: the presets are disabled and the sheet explains why (UX27-02).
+  await expect(page.getByRole('button', { name: 'In 1 hour', exact: true }).first()).toBeDisabled();
   await expect(page.getByText(/add Notelikeus to your Home Screen/)).toBeVisible();
   await expect(page.getByText(/blocked for this site/)).toHaveCount(0);
   expect((await reminderState(page)).noReminder).toBe(true);
@@ -201,7 +202,11 @@ test('unstubbed, the app refuses without permission and says why', async ({ brow
   const page = await editorWithNote(context, false);
   await openOptions(page);
 
-  await setReminder(page, 'In 1 hour');
+  // Permission already refused (headless Chromium reports `denied` up front): the presets are disabled
+  // and the sheet says why before anything is chosen (UX27-02). Otherwise the browser is asked on the
+  // click and the refusal is reported then.
+  const preset = page.getByRole('button', { name: 'In 1 hour', exact: true }).first();
+  if (await preset.isEnabled()) await setReminder(page, 'In 1 hour');
   expect((await reminderState(page)).noReminder, 'nothing is saved without permission').toBe(true);
   // Blocked or denied permission, or (Safari in an iPhone tab) no notifications at all.
   const explained = await page.evaluate(() => /notifications|can’t show reminders/i.test(document.body.innerText));

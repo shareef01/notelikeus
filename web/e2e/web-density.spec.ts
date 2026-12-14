@@ -65,7 +65,7 @@ for (const theme of ['light', 'dark']) {
       expect((await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21aa']).analyze()).violations).toEqual([]);
       await page.screenshot({path:testInfo.outputPath(`board-${theme}-${width}.png`),fullPage:true});
       if (width >= 1280) {
-        for (const name of ['Open settings','New note']) {
+        for (const name of ['Account and settings','New note']) {
           const box = (await page.getByRole('button',{name,exact:true}).first().boundingBox())!;
           expect(box.width).toBeGreaterThanOrEqual(40);
           expect(box.height).toBeGreaterThanOrEqual(40);

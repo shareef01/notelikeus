@@ -495,9 +495,9 @@ impl Controller {
         ui.set_signin_busy(true);
         let email = self.account.email.borrow().clone();
         self.with_notes_in_background(
-            move |s| s.verify_code(&email, &code).map(|_| s.take_adopted_guest_notes()),
-            |c, result: Result<usize, String>| match result {
-                Ok(moved) => {
+            move |s| s.verify_code(&email, &code).map(|_| ()),
+            |c, result: Result<(), String>| match result {
+                Ok(()) => {
                     c.account.resend.stop();
                     c.pictures.clear();
                     c.reset_reminders();
@@ -505,15 +505,11 @@ impl Controller {
                         ui.set_signin_busy(false);
                         ui.set_signin_open(false);
                     }
-                    let message = match moved {
-                        0 => "Signed in successfully".to_string(),
-                        1 => "Signed in. The note on this device is now in your account.".to_string(),
-                        n => format!("Signed in. The {n} notes on this device are now in your account."),
-                    };
-                    c.show_toast(&message, None, None);
+                    c.show_toast("Signed in successfully", None, None);
                     c.refresh();
                     c.show_account();
                     c.sync_now();
+                    c.offer_guest_notes();
                 }
                 Err(message) => c.sign_in_failed(step::CODE, &message),
             },

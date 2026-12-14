@@ -36,6 +36,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalWindowInfo
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import notelikeus.composeapp.generated.resources.Res
 import notelikeus.composeapp.generated.resources.*
@@ -88,6 +89,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectTapGestures
+import com.aus.notelikeus.ui.theme.appOutlinedTextFieldColors
 
 private val EditorHorizontalPadding = Spacing.xl
 private val EditorVerticalPadding = Spacing.xl
@@ -239,6 +241,8 @@ fun EditorScreen(
     }
 
     val requestNotificationPermission = rememberNotificationPermissionRequest()
+    val openNotificationSettings = rememberNotificationSettingsOpener()
+    val notificationSettingsLabel = stringResource(Res.string.action_notification_settings)
 
     val reminderSetMsg = stringResource(Res.string.reminder_set_confirmation)
     val reminderSetApproxMsg = stringResource(Res.string.reminder_set_confirmation_approximate)
@@ -283,14 +287,23 @@ fun EditorScreen(
                     // Re-read rather than trusting the grant result: the permission is only one of
                     // the two things that decide delivery, and being granted still leaves the
                     // reminder approximate on Android 12+.
-                    is LocalSaveResult.Saved -> snackbarHostState.showSnackbar(
-                        when (viewModel.reminderDelivery()) {
-                            ReminderDelivery.Blocked -> reminderPermissionDeniedMsg
-                            ReminderDelivery.Approximate -> reminderSetApproxMsg
-                            ReminderDelivery.Exact -> reminderSetMsg
-                            ReminderDelivery.WhileRunning -> reminderSetWhileRunningMsg
+                    is LocalSaveResult.Saved -> when (viewModel.reminderDelivery()) {
+                        // Saved, but it will not ring. After a permanent denial Android never asks
+                        // again, so the notice carries the way to the switch rather than only
+                        // naming it (BL-05).
+                        ReminderDelivery.Blocked -> {
+                            val result = snackbarHostState.showSnackbar(
+                                message = reminderPermissionDeniedMsg,
+                                actionLabel = notificationSettingsLabel.takeIf { openNotificationSettings != null },
+                                withDismissAction = true,
+                                duration = SnackbarDuration.Long,
+                            )
+                            if (result == SnackbarResult.ActionPerformed) openNotificationSettings?.invoke()
                         }
-                    )
+                        ReminderDelivery.Approximate -> snackbarHostState.showSnackbar(reminderSetApproxMsg)
+                        ReminderDelivery.Exact -> snackbarHostState.showSnackbar(reminderSetMsg)
+                        ReminderDelivery.WhileRunning -> snackbarHostState.showSnackbar(reminderSetWhileRunningMsg)
+                    }
                     LocalSaveResult.Unchanged -> Unit
                     // Refused at the account boundary: nothing was written into any dataset, so
                     // confirming the reminder here would announce one that is not set.
@@ -807,8 +820,12 @@ fun EditorScreen(
         }
 
         if (showReminderDialog) {
+            // Read when the dialog opens, so a permission changed in system settings since the
+            // editor was composed is reflected the next time the picker is shown.
+            val delivery = remember { viewModel.reminderDelivery() }
             ReminderDialog(
                 initialTimestamp = state.reminderTimestamp ?: (DateUtils.currentTimeMillis() + 3600000),
+                delivery = delivery,
                 onConfirm = { confirmReminder(it) },
                 onRemove = if (state.reminderTimestamp != null) {
                     {
@@ -861,7 +878,8 @@ fun ReminderDialog(
     initialTimestamp: Long,
     onConfirm: (Long) -> Unit,
     onRemove: (() -> Unit)?,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    delivery: ReminderDelivery = ReminderDelivery.Exact,
 ) {
     // The exact picker is a second step rather than a fourth row, so the quick choices stay one
     // tap and the calendar does not push them off a phone screen.
@@ -923,6 +941,21 @@ fun ReminderDialog(
                         modifier = Modifier.padding(bottom = Spacing.sm)
                     )
                 }
+                // Said before a time is chosen. The snackbar after saving already reports delivery,
+                // but by then the choice is made; a person deciding between "in 1 hour" and a
+                // to-the-minute time needs to know first that it may be late or may not ring.
+                reminderDeliveryNote(delivery)?.let { note ->
+                    Text(
+                        text = stringResource(note),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (delivery == ReminderDelivery.Blocked) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        modifier = Modifier.padding(bottom = Spacing.sm),
+                    )
+                }
                 ListItem(
                     headlineContent = { Text(stringResource(Res.string.reminder_in_one_hour)) },
                     // Transparent, or the rows render on colorScheme.surface inside a
@@ -975,6 +1008,17 @@ fun ReminderDialog(
             TextButton(onClick = onDismiss) { Text(stringResource(Res.string.action_cancel)) }
         }
     )
+}
+
+/**
+ * What the reminder picker says about delivery before a time is chosen, or null when a reminder
+ * rings on time and there is nothing to add.
+ */
+internal fun reminderDeliveryNote(delivery: ReminderDelivery): StringResource? = when (delivery) {
+    ReminderDelivery.Exact -> null
+    ReminderDelivery.Approximate -> Res.string.reminder_delivery_note_approximate
+    ReminderDelivery.Blocked -> Res.string.reminder_delivery_note_blocked
+    ReminderDelivery.WhileRunning -> Res.string.reminder_delivery_note_while_running
 }
 
 /** Which half of the exact picker is on screen. */
@@ -1117,6 +1161,7 @@ fun LinkDialog(
         onDismiss = onDismiss,
         extraContent = {
             OutlinedTextField(
+                colors = appOutlinedTextFieldColors(),
                 value = url,
                 onValueChange = { url = it },
                 placeholder = { Text(stringResource(Res.string.link_url_hint)) },

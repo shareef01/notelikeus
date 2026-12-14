@@ -1,4 +1,7 @@
-const ALLOWED_HEADERS = 'Authorization, Content-Type';
+// X-Content-SHA256: a client may send the SHA-256 of an upload so transport damage is caught (AUD-06).
+const ALLOWED_HEADERS = 'Authorization, Content-Type, X-Content-SHA256';
+/** Lets a browser client read the stored content hash of a downloaded attachment. */
+const EXPOSED_HEADERS = 'X-Content-SHA256';
 export const ATTACHMENT_ALLOWED_METHODS = 'GET, PUT, DELETE, OPTIONS';
 const ALLOWED_METHODS = ATTACHMENT_ALLOWED_METHODS;
 
@@ -44,6 +47,7 @@ export function attachmentCorsHeaders(
   const headers: Record<string, string> = {
     'Access-Control-Allow-Methods': ALLOWED_METHODS,
     'Access-Control-Allow-Headers': ALLOWED_HEADERS,
+    'Access-Control-Expose-Headers': EXPOSED_HEADERS,
     Vary: 'Origin',
   };
   const origin = request.headers.get('Origin')?.trim() ?? '';

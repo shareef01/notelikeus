@@ -19,7 +19,10 @@ import { conflictedCopyOf } from '@/lib/notes/conflictResolution';
 import { decideEditorSave } from '@/lib/notes/editorConflict';
 import { notesUserContentEqual } from '@/lib/notes/noteEquality';
 import type { LocalSaveResult } from '@/lib/notes/localSaveResult';
-import { requestNotificationPermission } from '@/lib/reminders/reminderScheduler';
+import {
+  notificationPermissionState,
+  requestNotificationPermission,
+} from '@/lib/reminders/reminderScheduler';
 import { useNotesStore } from '@/store/notesStore';
 import { useToastStore } from '@/store/toastStore';
 import { createChecklistItem, sortChecklistItems } from '@/types/checklist';
@@ -569,11 +572,14 @@ export function useNoteEditor(noteId: string | 'new' | null) {
       const granted = await requestNotificationPermission();
       if (!granted) {
         // Says where the switch is: once denied, the browser never asks again, so a bare
-        // "enable notifications" left people with nothing to press.
+        // "enable notifications" left people with nothing to press. A browser without the
+        // Notification API has no such switch, so it is not told to look for one.
         useToastStore
           .getState()
           .show(
-            'Notifications are blocked for this site. Allow them in your browser’s site settings, then set the reminder again.',
+            notificationPermissionState() === 'unsupported'
+              ? 'This browser can’t show notifications, so the reminder wasn’t set.'
+              : 'Notifications are blocked for this site. Allow them in your browser’s site settings, then set the reminder again.',
             'error',
           );
         return;

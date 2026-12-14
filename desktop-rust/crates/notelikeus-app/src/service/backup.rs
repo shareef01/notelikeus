@@ -1,9 +1,11 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::Arc;
 
 use notelikeus_core::attachments::{
     self, Attachment, AttachmentPlacement, Location, MAX_ATTACHMENT_BYTES, PlacementBody,
 };
 use notelikeus_core::model::{ChecklistItem, Note};
+use notelikeus_core::store::LocalState;
 use notelikeus_core::sync;
 use serde::Serialize;
 use serde_json::{Map, Value};
@@ -42,6 +44,34 @@ pub struct BackupAttachmentSource {
     pub mime_type: String,
     pub bytes: Vec<u8>,
     pub placement: Option<AttachmentPlacement>,
+}
+
+/// An image a complete backup has to fetch from the cloud: this device has no copy.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CloudBackupAttachment {
+    pub note_id: i64,
+    /// The note id the cloud files the image under.
+    pub sync_note_id: String,
+    pub attachment_id: String,
+    pub placement: Option<AttachmentPlacement>,
+}
+
+/// What a v4 bundle is made from. `skipped` counts images no device can provide (invalid, over the
+/// limit, or never uploaded and missing here), so a backup is complete only when it is 0 and every
+/// cloud image was fetched.
+pub struct BackupBundlePlan {
+    pub backup_json: Vec<u8>,
+    pub local: Vec<BackupAttachmentSource>,
+    pub cloud: Vec<CloudBackupAttachment>,
+    pub skipped: usize,
+    pub images: super::ImageSource,
+}
+
+#[derive(Default)]
+pub(super) struct AttachmentPlan {
+    pub(super) local: Vec<BackupAttachmentSource>,
+    pub(super) cloud: Vec<CloudBackupAttachment>,
+    pub(super) skipped: usize,
 }
 
 pub struct BackupImage {
@@ -87,142 +117,32 @@ struct BackupNote {
 impl NotesService {
     /// Serializes all local notes, including archived and trashed notes, as a v3 backup.
     pub fn export_backup_v3(&self) -> Result<Vec<u8>, String> {
-        let mut notes: Vec<&Note> = self.state.notes.values().collect();
-        notes.sort_by(|a, b| a.position.cmp(&b.position).then(a.id.cmp(&b.id)));
-        if notes.len() > MAX_BACKUP_NOTES {
-            return Err(format!("Cannot export backup: there are more than {MAX_BACKUP_NOTES} notes."));
-        }
-
-        let mut estimated_size = 512usize.saturating_add(notes.len().saturating_mul(256));
-        for note in &notes {
-            if note.title.chars().count() > MAX_TITLE_CHARS
-                || note.content.chars().count() > MAX_CONTENT_CHARS
-                || note.labels.len() > MAX_LABELS_PER_NOTE
-                || note.checklist.len() > MAX_CHECKLIST_ITEMS
-                || note.labels.iter().any(|name| name.chars().count() > MAX_LABEL_CHARS)
-                || note.checklist.iter().any(|item| item.text.chars().count() > MAX_TITLE_CHARS)
-            {
-                return Err(format!("Cannot export backup: note {} exceeds a backup limit.", note.id));
-            }
-            estimated_size = estimated_size
-                .saturating_add(json_string_size(&note.title))
-                .saturating_add(json_string_size(&note.content))
-                .saturating_add(note.labels.len().saturating_mul(32))
-                .saturating_add(note.checklist.len().saturating_mul(128));
-            for name in &note.labels {
-                estimated_size = estimated_size.saturating_add(json_string_size(name));
-            }
-            for item in &note.checklist {
-                estimated_size = estimated_size.saturating_add(json_string_size(&item.text));
-            }
-            if estimated_size > MAX_JSON_BYTES {
-                return Err("Cannot export backup: the JSON file would exceed 25 MB.".into());
-            }
-        }
-
-        let mut label_map = BTreeMap::<String, String>::new();
-        for label in self.state.label_registry.iter().chain(notes.iter().flat_map(|note| note.labels.iter())) {
-            let name = tidy_label(label);
-            if name.is_empty() {
-                continue;
-            }
-            if name.chars().count() > MAX_LABEL_CHARS {
-                return Err("Cannot export backup: a label exceeds the supported length.".into());
-            }
-            let key = label_key(&name);
-            if !label_map.contains_key(&key) && label_map.len() >= MAX_BACKUP_LABELS {
-                return Err(format!("Cannot export backup: there are more than {MAX_BACKUP_LABELS} labels."));
-            }
-            label_map.entry(key).or_insert(name);
-        }
-        for name in label_map.values() {
-            estimated_size = estimated_size.saturating_add(json_string_size(name)).saturating_add(48);
-            if estimated_size > MAX_JSON_BYTES {
-                return Err("Cannot export backup: the JSON file would exceed 25 MB.".into());
-            }
-        }
-
-        let labels = label_map.into_values().enumerate().map(|(id, name)| BackupLabel { id, name }).collect();
-        let backup_notes = notes
-            .into_iter()
-            .map(|note| {
-                let mut checklist = note.checklist.clone();
-                checklist.sort_by_key(|item| item.position);
-                BackupNote {
-                    id: note.local_id,
-                    title: note.title.clone(),
-                    content: note.content.clone(),
-                    timestamp: note.timestamp,
-                    color: note.color,
-                    is_pinned: note.is_pinned,
-                    is_archived: note.is_archived,
-                    is_trashed: note.is_trashed,
-                    position: note.position,
-                    reminder_timestamp: note.reminder_timestamp,
-                    labels: note.labels.clone(),
-                    checklist,
-                }
-            })
-            .collect();
-        let exported_at = now_millis();
-        let bytes = serde_json::to_vec_pretty(&BackupDocument {
-            version: 3,
-            exported_at,
-            app: "Notelikeus",
-            app_version: env!("CARGO_PKG_VERSION"),
-            labels,
-            notes: backup_notes,
-        })
-        .map_err(|error| format!("Could not serialize backup: {error}"))?;
-        if bytes.len() > MAX_JSON_BYTES {
-            return Err("Cannot export backup: the JSON file would exceed 25 MB.".into());
-        }
-        Ok(bytes)
+        export_v3(&self.state)
     }
 
     /// Reads only image bytes already on this device for a v4 bundle; it never downloads from sync.
     pub fn local_backup_attachments(&self) -> (Vec<BackupAttachmentSource>, usize) {
-        const MAX_ATTACHMENTS: usize = 5_000;
-        const MAX_ATTACHMENT_BYTES: usize = 10 * 1024 * 1024;
-        let blobs = self.store.blobs();
-        let mut included = Vec::new();
-        let mut skipped = 0;
-        let mut seen = std::collections::HashSet::new();
-        for (note_id, images) in &self.state.attachments {
-            let Some(note) = self.state.notes.get(note_id) else { continue };
-            let body = (note.checklist.is_empty() && images.iter().any(|image| image.placement.is_some()))
-                .then(|| PlacementBody::new(&note.content));
-            for image in images {
-                if included.len() >= MAX_ATTACHMENTS {
-                    skipped += 1;
-                    continue;
-                }
-                if !backup_attachment_id(&image.id) || !seen.insert(image.id.clone()) {
-                    skipped += 1;
-                    continue;
-                }
-                match blobs.get(&image.id) {
-                    Ok(Some(bytes)) if bytes.len() <= MAX_ATTACHMENT_BYTES => {
-                        if let Some(mime_type) = attachments::sniff_mime(&bytes) {
-                            included.push(BackupAttachmentSource {
-                                note_id: note.local_id,
-                                attachment_id: image.id.clone(),
-                                mime_type: mime_type.to_string(),
-                                bytes,
-                                placement: image
-                                    .placement
-                                    .clone()
-                                    .filter(|placement| body.as_ref().is_some_and(|body| body.matches(placement))),
-                            });
-                        } else {
-                            skipped += 1;
-                        }
-                    }
-                    _ => skipped += 1,
-                }
-            }
-        }
-        (included, skipped)
+        let plan = self.backup_attachment_plan();
+        // Offline export: an image only the cloud holds is not included, and is counted as skipped.
+        (plan.local, plan.skipped + plan.cloud.len())
+    }
+
+    /// Everything a complete v4 bundle needs, gathered while the notes are held: the v3 JSON, the
+    /// images on this device, and the images only the cloud holds (fetched later, without the notes).
+    pub fn backup_bundle_plan(&self) -> Result<BackupBundlePlan, String> {
+        let backup_json = self.export_backup_v3()?;
+        let attachments = self.backup_attachment_plan();
+        Ok(BackupBundlePlan {
+            backup_json,
+            local: attachments.local,
+            cloud: attachments.cloud,
+            skipped: attachments.skipped,
+            images: self.image_source(),
+        })
+    }
+
+    fn backup_attachment_plan(&self) -> AttachmentPlan {
+        attachment_plan(&self.state, &self.store.blobs())
     }
 
     /// Stores a verified backup image under a newly generated id, preserving the imported note time.
@@ -241,7 +161,7 @@ impl NotesService {
             return Ok((0, 0, 0));
         }
         let blobs = self.store.blobs();
-        let before = self.state.clone();
+        let before = Arc::clone(&self.state);
         let mut created_blobs = Vec::new();
         let mut imported = 0usize;
         let mut skipped = 0usize;
@@ -278,7 +198,7 @@ impl NotesService {
                     && bodies.entry(note_id).or_insert_with(|| PlacementBody::new(&note.content)).matches(placement)
             });
             placements_skipped += usize::from(placement.is_some() && valid_placement.is_none());
-            self.state.attachments.entry(note_id.clone()).or_default().push(Attachment {
+            Arc::make_mut(&mut self.state).attachments.entry(note_id.clone()).or_default().push(Attachment {
                 id: image_id.clone(),
                 mime_type: mime_type.to_string(),
                 size_bytes: bytes.len() as u64,
@@ -295,19 +215,19 @@ impl NotesService {
 
         let now = self.ids.now_millis();
         for (note_id, original_timestamp) in touched_timestamps {
-            if let Err(error) = sync::edit_note(&mut self.state, &note_id, now, |_| {}) {
+            if let Err(error) = sync::edit_note(Arc::make_mut(&mut self.state), &note_id, now, |_| {}) {
                 self.state = before;
                 for id in created_blobs {
                     let _ = blobs.remove(&id);
                 }
                 return Err(error.to_string());
             }
-            if let Some(note) = self.state.notes.get_mut(&note_id) {
+            if let Some(note) = Arc::make_mut(&mut self.state).notes.get_mut(&note_id) {
                 note.timestamp = original_timestamp;
             }
         }
 
-        if let Err(error) = self.commit(before) {
+        if let Err(error) = self.commit() {
             for id in created_blobs {
                 let _ = blobs.remove(&id);
             }
@@ -402,7 +322,6 @@ impl NotesService {
             .max()
             .unwrap_or(-1)
             .saturating_add(1);
-        let before = self.state.clone();
         for entry in note_entries {
             let Some(object) = entry.as_object() else { continue };
             let mut seen_note_labels = HashSet::new();
@@ -420,7 +339,7 @@ impl NotesService {
             let checklist = parse_checklist(object.get("checklist"), MAX_CHECKLIST_ITEMS);
             let position = base_position.saturating_add(report.notes_imported as i64);
             let old_id = object.get("id").and_then(backup_id_string);
-            let new_id = sync::create_note(&mut self.state, self.ids.as_mut(), |note| {
+            let new_id = sync::create_note(Arc::make_mut(&mut self.state), self.ids.as_mut(), |note| {
                 fill_note_from_backup(note, object, labels, checklist, position, now);
             });
             if let Some(old_id) = old_id {
@@ -433,10 +352,10 @@ impl NotesService {
             let key = label_key(&name);
             let resolved = resolved_labels.get(&key).unwrap_or(&name);
             if !self.state.label_registry.iter().any(|existing| label_key(existing) == key) {
-                self.state.label_registry.push(resolved.clone());
+                Arc::make_mut(&mut self.state).label_registry.push(resolved.clone());
             }
         }
-        self.commit(before)?;
+        self.commit()?;
         Ok(report)
     }
 }
@@ -588,4 +507,149 @@ fn json_string_size(text: &str) -> usize {
             _ => ch.len_utf8(),
         })
     }))
+}
+
+/// The images of `state` a bundle can include from `blobs`, and those only the cloud has.
+pub(super) fn attachment_plan(state: &LocalState, blobs: &attachments::Blobs) -> AttachmentPlan {
+    const MAX_ATTACHMENTS: usize = 5_000;
+    let mut plan = AttachmentPlan::default();
+    let mut seen = std::collections::HashSet::new();
+    for (note_id, images) in &state.attachments {
+        let Some(note) = state.notes.get(note_id) else { continue };
+        let body = (note.checklist.is_empty() && images.iter().any(|image| image.placement.is_some()))
+            .then(|| PlacementBody::new(&note.content));
+        for image in images {
+            if plan.local.len() + plan.cloud.len() >= MAX_ATTACHMENTS {
+                plan.skipped += 1;
+                continue;
+            }
+            if !backup_attachment_id(&image.id) || !seen.insert(image.id.clone()) {
+                plan.skipped += 1;
+                continue;
+            }
+            let placement =
+                image.placement.clone().filter(|placement| body.as_ref().is_some_and(|body| body.matches(placement)));
+            match blobs.get(&image.id) {
+                Ok(Some(bytes)) if bytes.len() <= MAX_ATTACHMENT_BYTES => {
+                    if let Some(mime_type) = attachments::sniff_mime(&bytes) {
+                        plan.local.push(BackupAttachmentSource {
+                            note_id: note.local_id,
+                            attachment_id: image.id.clone(),
+                            mime_type: mime_type.to_string(),
+                            bytes,
+                            placement,
+                        });
+                    } else {
+                        plan.skipped += 1;
+                    }
+                }
+                // Not on this device, but uploaded: a complete backup fetches it.
+                Ok(None) if matches!(image.location, Location::Uploaded { .. }) => {
+                    plan.cloud.push(CloudBackupAttachment {
+                        note_id: note.local_id,
+                        sync_note_id: note_id.clone(),
+                        attachment_id: image.id.clone(),
+                        placement,
+                    })
+                }
+                _ => plan.skipped += 1,
+            }
+        }
+    }
+    plan
+}
+
+/// A v3 JSON backup of `state`: the open account's, or the guest store's for adoption.
+pub(super) fn export_v3(state: &LocalState) -> Result<Vec<u8>, String> {
+    let mut notes: Vec<&Note> = state.notes.values().collect();
+    notes.sort_by(|a, b| a.position.cmp(&b.position).then(a.id.cmp(&b.id)));
+    if notes.len() > MAX_BACKUP_NOTES {
+        return Err(format!("Cannot export backup: there are more than {MAX_BACKUP_NOTES} notes."));
+    }
+
+    let mut estimated_size = 512usize.saturating_add(notes.len().saturating_mul(256));
+    for note in &notes {
+        if note.title.chars().count() > MAX_TITLE_CHARS
+            || note.content.chars().count() > MAX_CONTENT_CHARS
+            || note.labels.len() > MAX_LABELS_PER_NOTE
+            || note.checklist.len() > MAX_CHECKLIST_ITEMS
+            || note.labels.iter().any(|name| name.chars().count() > MAX_LABEL_CHARS)
+            || note.checklist.iter().any(|item| item.text.chars().count() > MAX_TITLE_CHARS)
+        {
+            return Err(format!("Cannot export backup: note {} exceeds a backup limit.", note.id));
+        }
+        estimated_size = estimated_size
+            .saturating_add(json_string_size(&note.title))
+            .saturating_add(json_string_size(&note.content))
+            .saturating_add(note.labels.len().saturating_mul(32))
+            .saturating_add(note.checklist.len().saturating_mul(128));
+        for name in &note.labels {
+            estimated_size = estimated_size.saturating_add(json_string_size(name));
+        }
+        for item in &note.checklist {
+            estimated_size = estimated_size.saturating_add(json_string_size(&item.text));
+        }
+        if estimated_size > MAX_JSON_BYTES {
+            return Err("Cannot export backup: the JSON file would exceed 25 MB.".into());
+        }
+    }
+
+    let mut label_map = BTreeMap::<String, String>::new();
+    for label in state.label_registry.iter().chain(notes.iter().flat_map(|note| note.labels.iter())) {
+        let name = tidy_label(label);
+        if name.is_empty() {
+            continue;
+        }
+        if name.chars().count() > MAX_LABEL_CHARS {
+            return Err("Cannot export backup: a label exceeds the supported length.".into());
+        }
+        let key = label_key(&name);
+        if !label_map.contains_key(&key) && label_map.len() >= MAX_BACKUP_LABELS {
+            return Err(format!("Cannot export backup: there are more than {MAX_BACKUP_LABELS} labels."));
+        }
+        label_map.entry(key).or_insert(name);
+    }
+    for name in label_map.values() {
+        estimated_size = estimated_size.saturating_add(json_string_size(name)).saturating_add(48);
+        if estimated_size > MAX_JSON_BYTES {
+            return Err("Cannot export backup: the JSON file would exceed 25 MB.".into());
+        }
+    }
+
+    let labels = label_map.into_values().enumerate().map(|(id, name)| BackupLabel { id, name }).collect();
+    let backup_notes = notes
+        .into_iter()
+        .map(|note| {
+            let mut checklist = note.checklist.clone();
+            checklist.sort_by_key(|item| item.position);
+            BackupNote {
+                id: note.local_id,
+                title: note.title.clone(),
+                content: note.content.clone(),
+                timestamp: note.timestamp,
+                color: note.color,
+                is_pinned: note.is_pinned,
+                is_archived: note.is_archived,
+                is_trashed: note.is_trashed,
+                position: note.position,
+                reminder_timestamp: note.reminder_timestamp,
+                labels: note.labels.clone(),
+                checklist,
+            }
+        })
+        .collect();
+    let exported_at = now_millis();
+    let bytes = serde_json::to_vec_pretty(&BackupDocument {
+        version: 3,
+        exported_at,
+        app: "Notelikeus",
+        app_version: env!("CARGO_PKG_VERSION"),
+        labels,
+        notes: backup_notes,
+    })
+    .map_err(|error| format!("Could not serialize backup: {error}"))?;
+    if bytes.len() > MAX_JSON_BYTES {
+        return Err("Cannot export backup: the JSON file would exceed 25 MB.".into());
+    }
+    Ok(bytes)
 }

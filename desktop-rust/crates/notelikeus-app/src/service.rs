@@ -8,13 +8,17 @@
 
 mod backup;
 mod diagnostics;
+mod guest;
 mod settings;
 
-pub use backup::{BackupAttachmentSource, BackupImage, BackupImportReport};
+pub use backup::{BackupAttachmentSource, BackupBundlePlan, BackupImage, BackupImportReport, CloudBackupAttachment};
+pub use guest::GuestNotesOffer;
 pub use settings::DeleteAccountReport;
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
 
 use notelikeus_core::Error as CoreError;
 use notelikeus_core::attachments::{self, Attachment, Location, MAX_ATTACHMENT_BYTES};
@@ -31,6 +35,7 @@ use notelikeus_core::query::{self, Filters, NoteScope, SavedFilter};
 use crate::clock::LocalDays;
 use notelikeus_core::store::{LocalState, Session, SessionVault, Store, TombstoneOrigin};
 use notelikeus_core::sync::{self, IdSource, SyncError, TransportError};
+use notelikeus_core::writer::{StateWriter, WriterStatus};
 use serde::Serialize;
 
 pub const GUEST: &str = "__guest__";
@@ -362,19 +367,26 @@ pub struct NotesService {
     config: Option<SyncConfig>,
     session: Option<Session>,
     store: Store,
-    state: LocalState,
+    /// The account's state. Shared with the writer thread while it saves a snapshot; edits use
+    /// `Arc::make_mut`, which copies only if a save of an older snapshot is still running.
+    state: Arc<LocalState>,
+    /// Writes snapshots of `state` off the caller's thread, newest wins (see `notelikeus_core::writer`).
+    writer: StateWriter,
     ids: Box<dyn IdSource + Send>,
     last_synced_at: Option<i64>,
     last_error: Option<String>,
     account_generation: u64,
     /// How many guest notes the last sign-in moved into the account, until the UI takes it.
-    adopted_guest_notes: usize,
     /// The server-side end of the last sign-out, still running (SEC-01). Tests wait on it.
     revoking: Option<std::thread::JoinHandle<Result<(), AuthError>>>,
 }
 
 /// `%APPDATA%\<folder>`, or `NLK_RUST_DATA_DIR` when set (tests, side-by-side runs). Each front end has
 /// its own folder, so two of them never write the same files.
+/// How long a step that needs its state on disk (switching accounts, signing out, the end of a sync)
+/// waits for the writer before failing. Long, because failing means refusing the step.
+const DURABLE_WAIT: Duration = Duration::from_secs(30);
+
 pub fn data_dir_named(folder: &str) -> PathBuf {
     if let Some(dir) = std::env::var_os("NLK_RUST_DATA_DIR") {
         return PathBuf::from(dir);
@@ -426,13 +438,13 @@ impl NotesService {
             vault,
             config,
             session,
+            writer: StateWriter::spawn(store.clone()),
             store,
-            state,
+            state: Arc::new(state),
             ids,
             last_synced_at: None,
             last_error,
             account_generation: 0,
-            adopted_guest_notes: 0,
             revoking: None,
         })
     }
@@ -460,12 +472,29 @@ impl NotesService {
     }
 
     fn switch_to(&mut self, owner: &str) -> Result<(), String> {
+        self.flush_before_switch()?;
         let store = Store::open(&self.root, owner, self.protector.as_ref()).map_err(|e| e.to_string())?;
-        self.state = store.load().map_err(|e| e.to_string())?;
-        self.store = store;
+        let state = store.load().map_err(|e| e.to_string())?;
+        self.install_store(store, state);
         self.last_synced_at = None;
         self.account_generation = self.account_generation.saturating_add(1);
         Ok(())
+    }
+
+    /// Everything accepted for the current account must be on disk before its store is closed:
+    /// otherwise switching would drop edits that only exist in memory. Refuses the switch if not.
+    fn flush_before_switch(&self) -> Result<(), String> {
+        self.writer
+            .flush(DURABLE_WAIT)
+            .map_err(|e| format!("Could not save this account's notes before switching: {e}"))
+    }
+
+    /// Replaces the open store. The old writer is dropped here, which joins its thread after any
+    /// write it still had (there is none: callers flush first).
+    fn install_store(&mut self, store: Store, state: LocalState) {
+        self.writer = StateWriter::spawn(store.clone());
+        self.store = store;
+        self.state = Arc::new(state);
     }
 
     fn view(&self, note: &Note) -> NoteView {
@@ -522,8 +551,8 @@ impl NotesService {
         let image_id = attachments::new_attachment_id().map_err(|e| e.to_string())?;
         let blobs = self.store.blobs();
         blobs.put_pending(&image_id, bytes).map_err(|e| format!("Could not keep the image: {e}"))?;
-        let before = self.state.clone();
-        self.state.attachments.entry(id.to_string()).or_default().push(Attachment {
+        let before = Arc::clone(&self.state);
+        Arc::make_mut(&mut self.state).attachments.entry(id.to_string()).or_default().push(Attachment {
             id: image_id.clone(),
             mime_type: mime_type.to_string(),
             size_bytes: bytes.len() as u64,
@@ -531,12 +560,12 @@ impl NotesService {
             placement: None,
         });
         let now = self.ids.now_millis();
-        if let Err(error) = sync::edit_note(&mut self.state, id, now, |_| {}) {
+        if let Err(error) = sync::edit_note(Arc::make_mut(&mut self.state), id, now, |_| {}) {
             self.state = before;
             let _ = blobs.remove(&image_id);
             return Err(error.to_string());
         }
-        if let Err(message) = self.commit(before) {
+        if let Err(message) = self.commit() {
             let _ = blobs.remove(&image_id);
             return Err(message);
         }
@@ -552,22 +581,26 @@ impl NotesService {
             .get(id)
             .and_then(|images| images.iter().position(|a| a.id == image_id))
             .ok_or("That image is no longer on the note.")?;
-        let before = self.state.clone();
-        let removed = self.state.attachments.get_mut(id).map(|images| images.remove(position));
+        let before = Arc::clone(&self.state);
+        let removed = Arc::make_mut(&mut self.state).attachments.get_mut(id).map(|images| images.remove(position));
         if self.state.attachments.get(id).is_some_and(Vec::is_empty) {
-            self.state.attachments.remove(id);
+            Arc::make_mut(&mut self.state).attachments.remove(id);
         }
         if let Some(removed) = &removed
             && !removed.is_pending()
         {
-            self.state.attachment_removals.entry(id.to_string()).or_default().push(removed.id.clone());
+            Arc::make_mut(&mut self.state)
+                .attachment_removals
+                .entry(id.to_string())
+                .or_default()
+                .push(removed.id.clone());
         }
         let now = self.ids.now_millis();
-        if let Err(error) = sync::edit_note(&mut self.state, id, now, |_| {}) {
+        if let Err(error) = sync::edit_note(Arc::make_mut(&mut self.state), id, now, |_| {}) {
             self.state = before;
             return Err(error.to_string());
         }
-        self.commit(before)?;
+        self.commit()?;
         let _ = self.store.blobs().remove(image_id);
         Ok(self.view(&self.state.notes[id]))
     }
@@ -609,10 +642,10 @@ impl NotesService {
     /// A note's images go when the note is deleted for good: this device's copies now, the cloud's at
     /// the next sync.
     fn forget_images_of(&mut self, id: &str) -> Vec<String> {
-        let images = self.state.attachments.remove(id).unwrap_or_default();
+        let images = Arc::make_mut(&mut self.state).attachments.remove(id).unwrap_or_default();
         let uploaded: Vec<String> = images.iter().filter(|a| !a.is_pending()).map(|a| a.id.clone()).collect();
         if !uploaded.is_empty() {
-            self.state.attachment_removals.entry(id.to_string()).or_default().extend(uploaded);
+            Arc::make_mut(&mut self.state).attachment_removals.entry(id.to_string()).or_default().extend(uploaded);
         }
         images.into_iter().map(|a| a.id).collect()
     }
@@ -651,8 +684,7 @@ impl NotesService {
                     let object_key = reply
                         .object_key
                         .unwrap_or_else(|| format!("owners/{}/notes/{note_id}/{}", self.state.owner_id, image.id));
-                    if let Some(entry) = self
-                        .state
+                    if let Some(entry) = Arc::make_mut(&mut self.state)
                         .attachments
                         .get_mut(&note_id)
                         .and_then(|images| images.iter_mut().find(|a| a.id == image.id))
@@ -663,12 +695,12 @@ impl NotesService {
                     // The note's next push names the upload, which is what makes it permanent.
                     if self.state.notes.contains_key(&note_id) && !self.state.pending.contains_key(&note_id) {
                         let now = self.ids.now_millis();
-                        let _ = sync::edit_note(&mut self.state, &note_id, now, |_| {});
+                        let _ = sync::edit_note(Arc::make_mut(&mut self.state), &note_id, now, |_| {});
                     }
                     uploaded_ids.push(image.id.clone());
                 }
                 Err(AttachmentError::Unauthorized) => {
-                    if !uploaded_ids.is_empty() && self.store.save(&self.state).is_ok() {
+                    if !uploaded_ids.is_empty() && self.persist_durably().is_ok() {
                         for id in &uploaded_ids {
                             let _ = blobs.release_pending(id);
                         }
@@ -679,7 +711,7 @@ impl NotesService {
             }
         }
         // The pending copies go only once the state that points at the uploads is on disk (AUD-011).
-        if !uploaded_ids.is_empty() && self.store.save(&self.state).is_ok() {
+        if !uploaded_ids.is_empty() && self.persist_durably().is_ok() {
             for id in &uploaded_ids {
                 let _ = blobs.release_pending(id);
             }
@@ -695,7 +727,7 @@ impl NotesService {
         transport: &SupabaseTransport,
     ) -> Result<(), AttachmentError> {
         let mut remaining: std::collections::BTreeMap<String, Vec<String>> = std::collections::BTreeMap::new();
-        let removals = std::mem::take(&mut self.state.attachment_removals);
+        let removals = std::mem::take(&mut Arc::make_mut(&mut self.state).attachment_removals);
         let mut unauthorized = false;
 
         for (note_id, ids) in removals {
@@ -721,7 +753,7 @@ impl NotesService {
                 }
             }
         }
-        self.state.attachment_removals = remaining;
+        Arc::make_mut(&mut self.state).attachment_removals = remaining;
         if unauthorized {
             return Err(AttachmentError::Unauthorized);
         }
@@ -746,7 +778,7 @@ impl NotesService {
         let now = self.ids.now_millis();
         for (original_id, copy_id) in forked {
             if self.copy_images_onto(original_id, copy_id, &[]) {
-                let _ = sync::edit_note(&mut self.state, copy_id, now, |_| {});
+                let _ = sync::edit_note(Arc::make_mut(&mut self.state), copy_id, now, |_| {});
             }
         }
     }
@@ -789,7 +821,7 @@ impl NotesService {
                     fits(&moved.placement).then_some(moved.placement)?
                 })
             });
-            self.state.attachments.entry(copy_id.to_string()).or_default().push(Attachment {
+            Arc::make_mut(&mut self.state).attachments.entry(copy_id.to_string()).or_default().push(Attachment {
                 id: new_id,
                 mime_type: image.mime_type,
                 size_bytes: bytes.len() as u64,
@@ -806,7 +838,7 @@ impl NotesService {
         let remote = transport.list_user_attachments().map_err(|e| e.to_string())?;
         let awaiting: std::collections::BTreeSet<String> = self.state.pending.keys().cloned().collect();
         let live: std::collections::BTreeSet<String> = self.state.notes.keys().cloned().collect();
-        self.state.attachments = attachments::merge_listing(
+        Arc::make_mut(&mut self.state).attachments = attachments::merge_listing(
             &self.state.attachments,
             &remote,
             &self.state.attachment_removals,
@@ -907,15 +939,14 @@ impl NotesService {
         let Some(title) = conflict::original_title_of(&note.title).map(str::to_string) else {
             return Err("That note is not a conflicted copy.".into());
         };
-        sync::edit_note(&mut self.state, copy_id, now, |n| n.title = title).map_err(|e| e.to_string())
+        sync::edit_note(Arc::make_mut(&mut self.state), copy_id, now, |n| n.title = title).map_err(|e| e.to_string())
     }
 
     /// Keeps both versions: the copy loses its suffix and becomes an ordinary note.
     pub fn keep_both(&mut self, copy_id: &str) -> Result<(), String> {
-        let before = self.state.clone();
         let now = self.ids.now_millis();
         self.retitle_copy(copy_id, now)?;
-        self.commit(before)
+        self.commit()
     }
 
     /// Keeps the copy's version: the original goes to the trash and the copy takes its title.
@@ -929,16 +960,16 @@ impl NotesService {
         if !self.state.notes.contains_key(original_id) {
             return Err("The original note no longer exists.".into());
         }
-        let before = self.state.clone();
+        let before = Arc::clone(&self.state);
         let now = self.ids.now_millis();
-        let result = sync::edit_note(&mut self.state, original_id, now, |n| n.is_trashed = true)
+        let result = sync::edit_note(Arc::make_mut(&mut self.state), original_id, now, |n| n.is_trashed = true)
             .map_err(|e| e.to_string())
             .and_then(|()| self.retitle_copy(copy_id, now));
         if let Err(message) = result {
             self.state = before;
             return Err(message);
         }
-        self.commit(before)
+        self.commit()
     }
 
     /// Keeps the current note: the copy goes to the trash, where it can still be restored.
@@ -961,15 +992,13 @@ impl NotesService {
         if name.trim().is_empty() {
             return Err("A saved filter needs a name.".into());
         }
-        let before = self.state.clone();
-        self.state.saved_filters = query::with_saved(&self.state.saved_filters, name, filters);
-        self.commit(before)
+        Arc::make_mut(&mut self.state).saved_filters = query::with_saved(&self.state.saved_filters, name, filters);
+        self.commit()
     }
 
     pub fn delete_saved_filter(&mut self, name: &str) -> Result<(), String> {
-        let before = self.state.clone();
-        self.state.saved_filters = query::without_saved(&self.state.saved_filters, name);
-        self.commit(before)
+        Arc::make_mut(&mut self.state).saved_filters = query::without_saved(&self.state.saved_filters, name);
+        self.commit()
     }
 
     pub fn counts(&self) -> ScopeCounts {
@@ -996,10 +1025,9 @@ impl NotesService {
         if !self.state.notes.contains_key(id) {
             return Err("That note no longer exists.".into());
         }
-        let before = self.state.clone();
         let now = self.ids.now_millis();
-        sync::edit_note(&mut self.state, id, now, change).map_err(|e| e.to_string())?;
-        self.commit(before)?;
+        sync::edit_note(Arc::make_mut(&mut self.state), id, now, change).map_err(|e| e.to_string())?;
+        self.commit()?;
         Ok(self.view(&self.state.notes[id]))
     }
 
@@ -1050,14 +1078,13 @@ impl NotesService {
         if trashed.is_empty() {
             return Ok(0);
         }
-        let before = self.state.clone();
         let now = self.ids.now_millis();
         let mut images = Vec::new();
         for id in &trashed {
-            sync::delete_note(&mut self.state, id, now).map_err(|e| e.to_string())?;
+            sync::delete_note(Arc::make_mut(&mut self.state), id, now).map_err(|e| e.to_string())?;
             images.extend(self.forget_images_of(id));
         }
-        self.commit(before)?;
+        self.commit()?;
         let blobs = self.store.blobs();
         for image in images {
             let _ = blobs.remove(&image);
@@ -1093,15 +1120,13 @@ impl NotesService {
         let name = Self::check_label(name)?;
         if let Some(existing) = self.label_names().into_iter().find(|n| label_key(n) == label_key(&name)) {
             if !self.state.label_registry.iter().any(|n| label_key(n) == label_key(&existing)) {
-                let before = self.state.clone();
-                self.state.label_registry.push(existing.clone());
-                self.commit(before)?;
+                Arc::make_mut(&mut self.state).label_registry.push(existing.clone());
+                self.commit()?;
             }
             return Ok(existing);
         }
-        let before = self.state.clone();
-        self.state.label_registry.push(name.clone());
-        self.commit(before)?;
+        Arc::make_mut(&mut self.state).label_registry.push(name.clone());
+        self.commit()?;
         Ok(name)
     }
 
@@ -1131,7 +1156,6 @@ impl NotesService {
     pub fn rename_label(&mut self, old: &str, new: &str) -> Result<(), String> {
         let new = Self::check_label(new)?;
         let (old_key, new_key) = (label_key(old), label_key(&new));
-        let before = self.state.clone();
         let now = self.ids.now_millis();
         let carrying: Vec<String> = self
             .state
@@ -1141,15 +1165,15 @@ impl NotesService {
             .map(|n| n.id.clone())
             .collect();
         for id in carrying {
-            sync::edit_note(&mut self.state, &id, now, |n| {
+            sync::edit_note(Arc::make_mut(&mut self.state), &id, now, |n| {
                 n.labels.retain(|l| label_key(l) != old_key && label_key(l) != new_key);
                 n.labels.push(new.clone());
             })
             .map_err(|e| e.to_string())?;
         }
-        self.state.label_registry.retain(|l| label_key(l) != old_key && label_key(l) != new_key);
-        self.state.label_registry.push(new);
-        self.commit(before)
+        Arc::make_mut(&mut self.state).label_registry.retain(|l| label_key(l) != old_key && label_key(l) != new_key);
+        Arc::make_mut(&mut self.state).label_registry.push(new);
+        self.commit()
     }
 
     /// How many notes carry a label (any case), counting archived and trashed ones: the notes
@@ -1162,7 +1186,6 @@ impl NotesService {
     /// Deletes a label: off every note (each syncs) and out of the registry. The notes stay.
     pub fn delete_label(&mut self, name: &str) -> Result<(), String> {
         let key = label_key(name);
-        let before = self.state.clone();
         let now = self.ids.now_millis();
         let carrying: Vec<String> = self
             .state
@@ -1172,11 +1195,11 @@ impl NotesService {
             .map(|n| n.id.clone())
             .collect();
         for id in carrying {
-            sync::edit_note(&mut self.state, &id, now, |n| n.labels.retain(|l| label_key(l) != key))
+            sync::edit_note(Arc::make_mut(&mut self.state), &id, now, |n| n.labels.retain(|l| label_key(l) != key))
                 .map_err(|e| e.to_string())?;
         }
-        self.state.label_registry.retain(|l| label_key(l) != key);
-        self.commit(before)
+        Arc::make_mut(&mut self.state).label_registry.retain(|l| label_key(l) != key);
+        self.commit()
     }
 
     /// Replaces a checklist note's items (the editor's ticks, edits, additions and removals).
@@ -1273,24 +1296,52 @@ impl NotesService {
         notes.into_iter().map(|n| self.view(n)).collect()
     }
 
-    /// Writes the state, and on failure puts the in-memory state back so the UI never shows a change
-    /// that is not on disk.
-    fn commit(&mut self, before: LocalState) -> Result<(), String> {
-        if let Err(error) = self.store.save(&self.state) {
-            self.state = before;
-            return Err(format!("Could not save: {error}"));
-        }
+    /// Hands the current state to the writer thread. The change is accepted in memory at once and is
+    /// on disk once [`NotesService::persistence`] says so; a failed write is retried and reported
+    /// there, never dropped. Callers that must not continue until the disk has it use
+    /// [`NotesService::persist_durably`].
+    fn commit(&mut self) -> Result<(), String> {
+        self.persist();
         Ok(())
+    }
+
+    fn persist(&mut self) -> u64 {
+        self.writer.submit(Arc::clone(&self.state))
+    }
+
+    /// Submits the state and waits until it is on disk.
+    fn persist_durably(&mut self) -> Result<(), String> {
+        let seq = self.persist();
+        self.writer.wait_durable(seq, DURABLE_WAIT).map_err(|e| format!("Could not save: {e}"))
+    }
+
+    /// Where saving stands: what has been handed to the writer, what is on disk, and the last error.
+    pub fn persistence(&self) -> WriterStatus {
+        self.writer.status()
+    }
+
+    /// If anything is not on disk yet, writes the current state now (waking a writer that is backing
+    /// off after a failure) and waits up to `timeout` for it.
+    pub fn save_outstanding(&mut self, timeout: Duration) -> Result<(), String> {
+        if self.writer.status().is_idle() {
+            return Ok(());
+        }
+        let seq = self.persist();
+        self.writer.wait_durable(seq, timeout).map_err(|e| format!("Could not save: {e}"))
+    }
+
+    /// Blocks until everything accepted so far is on disk (shutdown, account switches).
+    pub fn flush_to_disk(&self, timeout: Duration) -> Result<(), String> {
+        self.writer.flush(timeout).map_err(|e| format!("Could not save: {e}"))
     }
 
     pub fn create(&mut self, title: &str, content: &str) -> Result<NoteView, String> {
         check_lengths(title, content)?;
-        let before = self.state.clone();
-        let id = sync::create_note(&mut self.state, self.ids.as_mut(), |n| {
+        let id = sync::create_note(Arc::make_mut(&mut self.state), self.ids.as_mut(), |n| {
             n.title = title.to_string();
             n.content = content.to_string();
         });
-        self.commit(before)?;
+        self.commit()?;
         Ok(self.view(&self.state.notes[&id]))
     }
 
@@ -1301,17 +1352,19 @@ impl NotesService {
         if current.title == title && current.content == content {
             return Ok(self.view(current));
         }
-        let before = self.state.clone();
-        if let Some(images) = self.state.attachments.get_mut(id) {
-            attachments::rebase_placements(images, &current.content, content);
+        if self.state.attachments.contains_key(id) {
+            let old_content = current.content.clone();
+            if let Some(images) = Arc::make_mut(&mut self.state).attachments.get_mut(id) {
+                attachments::rebase_placements(images, &old_content, content);
+            }
         }
         let now = self.ids.now_millis();
-        sync::edit_note(&mut self.state, id, now, |n| {
+        sync::edit_note(Arc::make_mut(&mut self.state), id, now, |n| {
             n.title = title.to_string();
             n.content = content.to_string();
         })
         .map_err(|e| e.to_string())?;
-        self.commit(before)?;
+        self.commit()?;
         Ok(self.view(&self.state.notes[id]))
     }
 
@@ -1350,8 +1403,7 @@ impl NotesService {
                 source.checklist = draft.checklist.clone();
                 source.is_trashed = false;
                 let stored_content = self.state.notes.get(id).map(|n| n.content.clone());
-                let before = self.state.clone();
-                let copy_id = sync::create_note(&mut self.state, self.ids.as_mut(), |n| {
+                let copy_id = sync::create_note(Arc::make_mut(&mut self.state), self.ids.as_mut(), |n| {
                     let copy = conflict::conflicted_copy_of(&source, n.local_id);
                     *n = Note { timestamp: n.timestamp, ..copy };
                 });
@@ -1360,16 +1412,9 @@ impl NotesService {
                 let rebase_from: Vec<&str> =
                     [Some(base.content.as_str()), stored_content.as_deref()].into_iter().flatten().collect();
                 self.copy_images_onto(id, &copy_id, &rebase_from);
-                let staged: Vec<String> =
-                    self.state.attachments.get(&copy_id).into_iter().flatten().map(|a| a.id.clone()).collect();
-                if let Err(error) = self.commit(before) {
-                    // The copy was not written: its freshly staged bytes belong to nothing.
-                    let blobs = self.store.blobs();
-                    for image in staged {
-                        let _ = blobs.remove(&image);
-                    }
-                    return Err(error);
-                }
+                // Accepted in memory and handed to the writer, which retries a failed write and
+                // reports it (see `commit`); there is no synchronous failure to roll back here.
+                self.commit()?;
                 Ok(DraftSaved::Forked(self.view(&self.state.notes[&copy_id])))
             }
         }
@@ -1398,11 +1443,10 @@ impl NotesService {
         if images[index].placement == placement {
             return Ok(self.view(note));
         }
-        let before = self.state.clone();
         let now = self.ids.now_millis();
-        self.state.attachments.get_mut(id).unwrap()[index].placement = placement;
-        sync::edit_note(&mut self.state, id, now, |_| {}).map_err(|e| e.to_string())?;
-        self.commit(before)?;
+        Arc::make_mut(&mut self.state).attachments.get_mut(id).unwrap()[index].placement = placement;
+        sync::edit_note(Arc::make_mut(&mut self.state), id, now, |_| {}).map_err(|e| e.to_string())?;
+        self.commit()?;
         Ok(self.view(&self.state.notes[id]))
     }
 
@@ -1411,21 +1455,20 @@ impl NotesService {
         if current.is_pinned == pinned {
             return Ok(self.view(current));
         }
-        let before = self.state.clone();
         let now = self.ids.now_millis();
-        sync::edit_note(&mut self.state, id, now, |n| n.is_pinned = pinned).map_err(|e| e.to_string())?;
-        self.commit(before)?;
+        sync::edit_note(Arc::make_mut(&mut self.state), id, now, |n| n.is_pinned = pinned)
+            .map_err(|e| e.to_string())?;
+        self.commit()?;
         Ok(self.view(&self.state.notes[id]))
     }
 
     /// Returns the deleted note so the UI can offer Undo by re-creating it.
     pub fn delete(&mut self, id: &str) -> Result<NoteView, String> {
         let removed = self.view(self.state.notes.get(id).ok_or("That note no longer exists.")?);
-        let before = self.state.clone();
         let now = self.ids.now_millis();
-        sync::delete_note(&mut self.state, id, now).map_err(|e| e.to_string())?;
+        sync::delete_note(Arc::make_mut(&mut self.state), id, now).map_err(|e| e.to_string())?;
         let images = self.forget_images_of(id);
-        self.commit(before)?;
+        self.commit()?;
         let blobs = self.store.blobs();
         for image in images {
             let _ = blobs.remove(&image);
@@ -1489,116 +1532,16 @@ impl NotesService {
 
     fn signed_in(&mut self, session: Session) -> Result<AccountView, String> {
         let owner = session.user_id.clone();
+        self.flush_before_switch()?;
         let store = Store::open(&self.root, &owner, self.protector.as_ref()).map_err(|e| e.to_string())?;
-        let mut state = store.load().map_err(|e| e.to_string())?;
-        // Signing in from the guest notes on screen takes them along, as the web and Android clients
-        // do (SDI-06). Only from guest mode: an account switch never hands one account's notes to another.
-        let from_guest = self.session.is_none() && self.state.owner_id == GUEST;
-        let adopted = if from_guest { self.copy_guest_notes_into(&store, &mut state) } else { Vec::new() };
+        let state = store.load().map_err(|e| e.to_string())?;
         self.vault.save(&session).map_err(|e| format!("Could not save the sign-in: {e}"))?;
-        // Only once the account holds them (and the sign-in is saved) do they leave the guest notes.
-        let moved = adopted.iter().filter(|(_, new)| *new).count();
-        self.release_adopted_guest_notes(adopted.into_iter().map(|(id, _)| id).collect());
-        self.adopted_guest_notes = moved;
-        self.store = store;
-        self.state = state;
+        self.install_store(store, state);
         self.session = Some(session);
         self.last_synced_at = None;
         self.last_error = None;
         self.account_generation = self.account_generation.saturating_add(1);
         Ok(self.account())
-    }
-
-    /// How many guest notes the last sign-in moved into the account; reading it resets it.
-    pub fn take_adopted_guest_notes(&mut self) -> usize {
-        std::mem::take(&mut self.adopted_guest_notes)
-    }
-
-    /// Copies the guest notes on screen (`self.state`, the guest's) into `account`, with their
-    /// pictures and labels, and saves it. Returns each guest note the account now holds: `(id, true)`
-    /// for one copied now, `(id, false)` for one an interrupted earlier sign-in already copied (same
-    /// id, same words). A guest note whose id the account uses for different words, or whose picture
-    /// bytes cannot be read, stays a guest note: nothing is overwritten and nothing is lost. Any
-    /// failure to save leaves the account as it was and adopts nothing; the sign-in still goes ahead.
-    fn copy_guest_notes_into(&self, store: &Store, account: &mut LocalState) -> Vec<(String, bool)> {
-        if self.state.notes.is_empty() {
-            return Vec::new();
-        }
-        let (guest_blobs, account_blobs) = (self.store.blobs(), store.blobs());
-        let mut candidate = account.clone();
-        let mut adopted = Vec::new();
-        let mut staged = Vec::new();
-        'notes: for (id, note) in &self.state.notes {
-            match candidate.notes.get(id) {
-                Some(existing) if conflict::authored_content_equal(existing, note) => {
-                    adopted.push((id.clone(), false));
-                    continue;
-                }
-                Some(_) => continue,
-                None => {}
-            }
-            let mut images = Vec::new();
-            for image in self.state.attachments.get(id).into_iter().flatten() {
-                match guest_blobs.get(&image.id) {
-                    Ok(Some(bytes)) => {
-                        if account_blobs.put_pending(&image.id, &bytes).is_err() {
-                            continue 'notes;
-                        }
-                        staged.push(image.id.clone());
-                        images.push(Attachment { location: Location::Pending, ..image.clone() });
-                    }
-                    // Already gone here: there is nothing to carry, and the words still move.
-                    Ok(None) => {}
-                    Err(_) => continue 'notes,
-                }
-            }
-            if sync::adopt_new_note(&mut candidate, note.clone()) {
-                if !images.is_empty() {
-                    candidate.attachments.insert(id.clone(), images);
-                }
-                adopted.push((id.clone(), true));
-            }
-        }
-        for label in &self.state.label_registry {
-            if !candidate.label_registry.iter().any(|known| label_key(known) == label_key(label)) {
-                candidate.label_registry.push(label.clone());
-            }
-        }
-        if !adopted.iter().any(|(_, new)| *new) {
-            return adopted;
-        }
-        if store.save(&candidate).is_err() {
-            for image in staged {
-                let _ = account_blobs.remove(&image);
-            }
-            return Vec::new();
-        }
-        *account = candidate;
-        adopted
-    }
-
-    /// Removes notes the account now holds from the guest notes, with their picture bytes. If the
-    /// guest store cannot be written they simply stay there too, and the next sign-in from guest
-    /// recognises them as already copied.
-    fn release_adopted_guest_notes(&mut self, ids: Vec<String>) {
-        if ids.is_empty() {
-            return;
-        }
-        let mut guest = self.state.clone();
-        let mut images = Vec::new();
-        for id in &ids {
-            guest.notes.remove(id);
-            guest.pending.remove(id);
-            images.extend(guest.attachments.remove(id).into_iter().flatten().map(|a| a.id));
-        }
-        if self.store.save(&guest).is_err() {
-            return;
-        }
-        self.state = guest;
-        let blobs = self.store.blobs();
-        for image in images {
-            let _ = blobs.remove(&image);
-        }
     }
 
     /// Signs out: forgets the session here, shows the guest notes, and ends the session on the server.
@@ -1609,6 +1552,7 @@ impl NotesService {
     /// on its own thread, because the window calls this directly and the network can take its time,
     /// and it is best effort: signing out never waits for, or fails on, the network.
     pub fn sign_out(&mut self) -> Result<AccountView, String> {
+        self.flush_before_switch()?;
         let ended = self.session.clone();
         let view = self.forget_session()?;
         if let Some(session) = ended {
@@ -1640,8 +1584,7 @@ impl NotesService {
         let guest_store = Store::open(&self.root, GUEST, self.protector.as_ref()).map_err(|e| e.to_string())?;
         let guest_state = guest_store.load().map_err(|e| e.to_string())?;
         self.vault.clear().map_err(|e| e.to_string())?;
-        self.store = guest_store;
-        self.state = guest_state;
+        self.install_store(guest_store, guest_state);
         self.session = None;
         self.last_synced_at = None;
         self.last_error = None;
@@ -1655,7 +1598,7 @@ impl NotesService {
         match auth.refresh(token) {
             Ok(session) => {
                 if session.user_id != current.user_id {
-                    let _ = self.store.save(&self.state);
+                    let _ = self.persist_durably();
                     let _ = self.forget_session();
                     // The refresh handed back a live session nobody asked for; end it on the server too.
                     self.revoke_in_background(session);
@@ -1668,7 +1611,7 @@ impl NotesService {
             Err(AuthError::SessionExpired | AuthError::Refused { .. }) => {
                 // Save already-completed progress on the account before switching back to guest. The
                 // server has already ended this session, so there is nothing to revoke.
-                let _ = self.store.save(&self.state);
+                let _ = self.persist_durably();
                 let _ = self.forget_session();
                 Err("The sign-in has ended; sign in again. Your notes are still on this device.".into())
             }
@@ -1678,6 +1621,9 @@ impl NotesService {
 
     fn handle_account_deleted_from_sync(&mut self) -> String {
         let _ = self.vault.clear();
+        // Stop the writer first, or a save still in flight could recreate the files just removed.
+        // The account is gone server-side, so its local state is not needed even if this fails.
+        let _ = self.writer.flush(DURABLE_WAIT);
         let _ = self.store.remove_account_data();
         self.session = None;
         self.last_synced_at = None;
@@ -1696,8 +1642,9 @@ impl NotesService {
             // an attachments client that cannot be built. Whatever the cloud confirmed before that
             // (revisions, cleared queue entries) is written now, not left in memory (SDI-05). The
             // store is whichever account is open now: after a sign-out on an ended session it is the
-            // guest's, and that save is harmless. The run's own error message is kept.
-            let _ = self.store.save(&self.state);
+            // guest's, and that save is harmless. The run's own error message is kept. It goes through
+            // the writer, like every save, so it cannot land out of order with one already queued.
+            let _ = self.persist_durably();
         }
         result
     }
@@ -1729,11 +1676,11 @@ impl NotesService {
         }
 
         // Step B: pull, conflict-resolve, push pending edits, and push deletes.
-        let mut result = sync::sync(&mut self.state, &mut transport, self.ids.as_mut());
+        let mut result = sync::sync(Arc::make_mut(&mut self.state), &mut transport, self.ids.as_mut());
         if matches!(result, Err(SyncError::Transport(TransportError::Unauthorized))) {
             session = self.refreshed(&auth)?;
             transport.set_access_token(&session.access_token);
-            result = sync::sync(&mut self.state, &mut transport, self.ids.as_mut());
+            result = sync::sync(Arc::make_mut(&mut self.state), &mut transport, self.ids.as_mut());
         }
         if matches!(result, Err(SyncError::Transport(TransportError::AccountDeleted))) {
             return Err(self.handle_account_deleted_from_sync());
@@ -1769,7 +1716,7 @@ impl NotesService {
 
         let images_waiting = self.state.attachments.values().flatten().filter(|a| a.is_pending()).count();
         // Saved whatever happened: a half-finished run's confirmed pushes must not be forgotten.
-        let saved = self.store.save(&self.state).map_err(|e| format!("Could not save: {e}"));
+        let saved = self.persist_durably();
         match result {
             Ok(report) => {
                 saved?;
@@ -1851,7 +1798,7 @@ impl NotesService {
         }
 
         let blobs = self.store.blobs();
-        let old_attachments = std::mem::take(&mut self.state.attachments);
+        let old_attachments = std::mem::take(&mut Arc::make_mut(&mut self.state).attachments);
         for (note_id, images) in old_attachments {
             let mut kept = Vec::new();
             for mut image in images {
@@ -1865,20 +1812,20 @@ impl NotesService {
                 }
             }
             if !kept.is_empty() {
-                self.state.attachments.insert(note_id, kept);
+                Arc::make_mut(&mut self.state).attachments.insert(note_id, kept);
             }
         }
 
-        self.state.wipe_generation = new_gen;
-        self.state.last_remote_revision = 0;
-        self.state.revisions.clear();
-        self.state.synced_timestamps.clear();
-        self.state.known_cloud_ids.clear();
-        self.state.pending.clear();
-        self.state.tombstones.clear();
-        self.state.attachment_removals.clear();
-        self.state.uploads_blocked_after_wipe = false;
-        self.store.save(&self.state).map_err(|e| format!("Could not save: {e}"))?;
+        Arc::make_mut(&mut self.state).wipe_generation = new_gen;
+        Arc::make_mut(&mut self.state).last_remote_revision = 0;
+        Arc::make_mut(&mut self.state).revisions.clear();
+        Arc::make_mut(&mut self.state).synced_timestamps.clear();
+        Arc::make_mut(&mut self.state).known_cloud_ids.clear();
+        Arc::make_mut(&mut self.state).pending.clear();
+        Arc::make_mut(&mut self.state).tombstones.clear();
+        Arc::make_mut(&mut self.state).attachment_removals.clear();
+        Arc::make_mut(&mut self.state).uploads_blocked_after_wipe = false;
+        self.persist_durably()?;
         self.last_error = None;
         Ok(())
     }
@@ -1912,21 +1859,23 @@ impl NotesService {
             Err(other) => return Err(format!("Could not reach the server: {other}")),
         };
 
-        self.state.wipe_generation = remote_gen;
-        self.state.last_remote_revision = 0;
-        self.state.uploads_blocked_after_wipe = false;
-        self.state.revisions.clear();
-        self.state.synced_timestamps.clear();
-        self.state.known_cloud_ids.clear();
-        self.state.tombstones.clear();
-        self.state.pending.clear();
+        Arc::make_mut(&mut self.state).wipe_generation = remote_gen;
+        Arc::make_mut(&mut self.state).last_remote_revision = 0;
+        Arc::make_mut(&mut self.state).uploads_blocked_after_wipe = false;
+        Arc::make_mut(&mut self.state).revisions.clear();
+        Arc::make_mut(&mut self.state).synced_timestamps.clear();
+        Arc::make_mut(&mut self.state).known_cloud_ids.clear();
+        Arc::make_mut(&mut self.state).tombstones.clear();
+        Arc::make_mut(&mut self.state).pending.clear();
         let note_ids: Vec<String> = self.state.notes.keys().cloned().collect();
         for id in note_ids {
-            self.state.push_seq = self.state.push_seq.saturating_add(1);
+            Arc::make_mut(&mut self.state).push_seq = self.state.push_seq.saturating_add(1);
             let seq = self.state.push_seq;
-            self.state.pending.insert(id, notelikeus_core::store::PendingPush { base_revision: None, seq });
+            Arc::make_mut(&mut self.state)
+                .pending
+                .insert(id, notelikeus_core::store::PendingPush { base_revision: None, seq });
         }
-        self.store.save(&self.state).map_err(|e| format!("Could not save: {e}"))?;
+        self.persist_durably()?;
         self.sync_now()
     }
 }
@@ -1951,6 +1900,18 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("nlk-app-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         dir
+    }
+
+    /// Removes a test folder while a service's writer thread may still be finishing a save into it.
+    fn remove_test_dir(dir: impl AsRef<Path>) {
+        for _ in 0..200 {
+            match std::fs::remove_dir_all(dir.as_ref()) {
+                Ok(()) => return,
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => return,
+                Err(_) => std::thread::sleep(Duration::from_millis(5)),
+            }
+        }
+        panic!("could not remove {}", dir.as_ref().display());
     }
 
     fn open_with(dir: &Path, config: Option<SyncConfig>, ids: Box<dyn IdSource + Send>) -> NotesService {
@@ -1984,7 +1945,8 @@ mod tests {
 
         service.set_archived(&note.id, true).unwrap();
         assert!(!service.has_pending_reminders(5_000), "archived notes do not remind");
-        std::fs::remove_dir_all(dir).unwrap();
+        drop(service);
+        remove_test_dir(dir);
     }
 
     /// A real 1x1 PNG.
@@ -2019,7 +1981,7 @@ mod tests {
 
         // Deleting a note for good takes its images; an uploaded one is queued for the cloud's delete.
         let second = service.add_image(&note.id, TINY_PNG).unwrap().images[0].id.clone();
-        if let Some(images) = service.state.attachments.get_mut(&note.id) {
+        if let Some(images) = Arc::make_mut(&mut service.state).attachments.get_mut(&note.id) {
             images[0].location = Location::Uploaded { object_key: "owners/x/notes/n/i".into() };
         }
         service.move_to_trash(&note.id).unwrap();
@@ -2027,7 +1989,7 @@ mod tests {
         assert!(service.state.attachments.is_empty());
         assert_eq!(service.state.attachment_removals.get(&note.id), Some(&vec![second.clone()]));
         assert!(service.image_source().bytes(&note.id, &second).is_err());
-        std::fs::remove_dir_all(dir).unwrap();
+        remove_test_dir(dir);
     }
 
     #[test]
@@ -2054,7 +2016,7 @@ mod tests {
         let third = service.create("Trip (conflicted copy)", "").unwrap();
         service.keep_original(&third.id).unwrap();
         assert!(service.note(&third.id).unwrap().is_trashed);
-        std::fs::remove_dir_all(dir).unwrap();
+        remove_test_dir(dir);
     }
 
     #[test]
@@ -2088,7 +2050,7 @@ mod tests {
         assert_eq!(service.saved_filters()[0].filters.search, "label:work");
         service.delete_saved_filter("Work stuff").unwrap();
         assert!(service.saved_filters().is_empty());
-        std::fs::remove_dir_all(dir).unwrap();
+        remove_test_dir(dir);
     }
 
     #[test]
@@ -2103,7 +2065,7 @@ mod tests {
         assert_eq!(listed.len(), 1);
         assert_eq!(listed[0].content, "pack, passport");
         assert!(listed[0].unsynced, "guest notes are never confirmed by a cloud");
-        std::fs::remove_dir_all(dir).unwrap();
+        remove_test_dir(dir);
     }
 
     #[test]
@@ -2113,7 +2075,7 @@ mod tests {
         let note = service.create("A", "b").unwrap();
         let again = service.update(&note.id, "A", "b").unwrap();
         assert_eq!(again.timestamp, note.timestamp);
-        std::fs::remove_dir_all(dir).unwrap();
+        remove_test_dir(dir);
     }
 
     #[test]
@@ -2126,7 +2088,7 @@ mod tests {
         service.set_pinned(&old.id, true).unwrap();
         let titles: Vec<String> = service.list().into_iter().map(|n| n.title).collect();
         assert_eq!(titles, ["old", "new", "mid"]);
-        std::fs::remove_dir_all(dir).unwrap();
+        remove_test_dir(dir);
     }
 
     #[test]
@@ -2139,7 +2101,7 @@ mod tests {
         assert!(service.list().is_empty());
         assert!(open(&dir).list().is_empty());
         assert!(service.update(&note.id, "x", "y").is_err());
-        std::fs::remove_dir_all(dir).unwrap();
+        remove_test_dir(dir);
     }
 
     #[test]
@@ -2151,21 +2113,38 @@ mod tests {
         // Counted in characters, as Postgres char_length does: 2000 emoji is a valid title.
         assert!(service.create(&"😀".repeat(MAX_TITLE_CHARS), "").is_ok());
         assert_eq!(service.list().len(), 1);
-        std::fs::remove_dir_all(dir).unwrap();
+        remove_test_dir(dir);
     }
 
     #[test]
-    fn a_failed_save_leaves_the_previous_state_in_memory() {
+    fn a_failed_save_is_reported_kept_in_memory_and_retried() {
         let dir = root("failed-save");
         let mut service = open(&dir);
         service.create("kept", "").unwrap();
+        service.flush_to_disk(Duration::from_secs(10)).unwrap();
         // Block rotation of `state.nlkr` to `state.nlkr.prev` by putting a directory in its way.
         let prev = service.store.state_path().with_extension("nlkr.prev");
         std::fs::create_dir_all(&prev).unwrap();
-        assert!(service.create("lost", "").is_err());
-        let titles: Vec<String> = service.list().into_iter().map(|n| n.title).collect();
-        assert_eq!(titles, ["kept"]);
-        std::fs::remove_dir_all(dir).unwrap();
+        // The edit is accepted in memory, but the disk does not have it, and that is reported.
+        service.create("pending", "").unwrap();
+        let error = service.flush_to_disk(Duration::from_millis(500)).unwrap_err();
+        assert!(error.starts_with("Could not save"), "{error}");
+        let status = service.persistence();
+        assert!(status.error.is_some() && !status.is_idle(), "{status:?}");
+        let mut titles: Vec<String> = service.list().into_iter().map(|n| n.title).collect();
+        titles.sort();
+        assert_eq!(titles, ["kept", "pending"], "nothing is rolled back or dropped");
+        // Switching account is refused while this account's edits are not on disk.
+        assert!(service.sign_out().is_err());
+        // Once the obstacle is gone the writer's retry lands it.
+        std::fs::remove_dir(&prev).unwrap();
+        service.flush_to_disk(Duration::from_secs(30)).unwrap();
+        assert_eq!(service.persistence().error, None);
+        drop(service);
+        let mut titles: Vec<String> = open(&dir).list().into_iter().map(|n| n.title).collect();
+        titles.sort();
+        assert_eq!(titles, ["kept", "pending"]);
+        remove_test_dir(dir);
     }
 
     #[test]
@@ -2176,7 +2155,7 @@ mod tests {
         assert!(!account.sync_available && !account.signed_in);
         assert!(service.request_code("someone@example.test", None).is_err());
         assert!(service.sync_now().is_err());
-        std::fs::remove_dir_all(dir).unwrap();
+        remove_test_dir(dir);
     }
 
     #[test]
@@ -2193,7 +2172,7 @@ mod tests {
         assert_eq!(service.captcha_page_url().as_deref(), Some("https://notelikeus.pages.dev/captcha"));
         let error = service.request_code("someone@example.test", None).unwrap_err();
         assert!(error.contains("security check"), "{error}");
-        std::fs::remove_dir_all(dir).unwrap();
+        remove_test_dir(dir);
     }
 
     #[test]
@@ -2208,7 +2187,7 @@ mod tests {
         assert!(reopened.account().last_error.is_some());
         assert_eq!(reopened.list().len(), 1);
         assert!(!dir.join("session.nlkr").exists());
-        std::fs::remove_dir_all(dir).unwrap();
+        remove_test_dir(dir);
     }
 
     /// Against a LOCAL Supabase stack only; see crates/notelikeus-core/tests/live_supabase.rs.
@@ -2240,7 +2219,7 @@ mod tests {
         let mut laptop = open_with(&dir_a, Some(config.clone()), Box::new(TestIds(1_000_000)));
         laptop.create("written as a guest", "").unwrap();
         laptop.sign_in_with_password(&email, "a-long-test-password-1").unwrap();
-        assert_eq!(laptop.take_adopted_guest_notes(), 1, "the guest note moves into the account (SDI-06)");
+        assert!(laptop.list().is_empty(), "guest notes are not merged into the account without Import");
         laptop.create("Groceries", "milk").unwrap();
         assert_eq!(laptop.account().waiting, 2);
         let summary = laptop.sync_now().unwrap();
@@ -2263,8 +2242,8 @@ mod tests {
         laptop.sign_out().unwrap();
         assert!(laptop.list().is_empty(), "the guest note now lives in the account, not twice");
 
-        std::fs::remove_dir_all(dir_a).unwrap();
-        std::fs::remove_dir_all(dir_b).unwrap();
+        remove_test_dir(dir_a);
+        remove_test_dir(dir_b);
     }
 
     #[test]
@@ -2320,8 +2299,8 @@ mod tests {
         laptop.delete(&note.id).unwrap();
         laptop.sync_now().unwrap();
         drop((laptop, desktop));
-        std::fs::remove_dir_all(dir_a).unwrap();
-        std::fs::remove_dir_all(dir_b).unwrap();
+        remove_test_dir(dir_a);
+        remove_test_dir(dir_b);
     }
 
     #[test]
@@ -2344,7 +2323,7 @@ mod tests {
         assert_eq!(service.counts(), ScopeCounts { notes: 2, archive: 0, trash: 1 });
         assert!(service.note(&b.id).unwrap().is_archived, "a trashed archived note keeps its archive flag");
         let _ = a;
-        std::fs::remove_dir_all(dir).unwrap();
+        remove_test_dir(dir);
     }
 
     #[test]
@@ -2360,7 +2339,7 @@ mod tests {
         let reopened = service.note(&note.id).unwrap();
         assert_eq!((reopened.color, reopened.is_archived), (green, true));
         assert!(reopened.unsynced);
-        std::fs::remove_dir_all(dir).unwrap();
+        remove_test_dir(dir);
     }
 
     #[test]
@@ -2377,7 +2356,7 @@ mod tests {
         assert!(service.note(&keep.id).is_some());
         assert_eq!(open(&dir).counts().trash, 0, "on disk too");
         assert_eq!(service.empty_trash().unwrap(), 0);
-        std::fs::remove_dir_all(dir).unwrap();
+        remove_test_dir(dir);
     }
 
     #[test]
@@ -2411,7 +2390,7 @@ mod tests {
         assert_eq!(service.label_names(), ["Home"]);
         drop(service);
         assert_eq!(open(&dir).label_names(), ["Home"], "the registry is saved");
-        std::fs::remove_dir_all(dir).unwrap();
+        remove_test_dir(dir);
     }
 
     #[test]
@@ -2423,7 +2402,7 @@ mod tests {
             service.set_note_label(&note.id, &format!("l{i}"), true).unwrap();
         }
         assert!(service.set_note_label(&note.id, "one too many", true).is_err());
-        std::fs::remove_dir_all(dir).unwrap();
+        remove_test_dir(dir);
     }
 
     #[test]
@@ -2461,7 +2440,7 @@ mod tests {
                 )
                 .is_err()
         );
-        std::fs::remove_dir_all(dir).unwrap();
+        remove_test_dir(dir);
     }
 
     fn contracts_dir() -> PathBuf {
@@ -2527,7 +2506,7 @@ mod tests {
                 .collect();
             actual.sort_by_key(|v| v["timestamp"].as_i64().unwrap_or_default());
             assert_eq!(serde_json::Value::Array(actual), expected["notes"], "{fixture_path}");
-            std::fs::remove_dir_all(dir).unwrap();
+            remove_test_dir(dir);
         }
 
         let dir = root("v3-rich");
@@ -2536,7 +2515,7 @@ mod tests {
             .import_backup_v3(&std::fs::read(contracts.join("backup/v3-cross-platform-rich.json")).unwrap())
             .unwrap();
         assert!(rich.notes_imported >= 3);
-        std::fs::remove_dir_all(dir).unwrap();
+        remove_test_dir(dir);
     }
 
     #[test]
@@ -2573,7 +2552,7 @@ mod tests {
         assert_eq!(updated.content, "keep this prose intact");
         assert_eq!(updated.title, "Dual Edited");
         assert!(updated.checklist[0].is_checked);
-        std::fs::remove_dir_all(dir).unwrap();
+        remove_test_dir(dir);
     }
 
     #[test]
@@ -2585,7 +2564,7 @@ mod tests {
         let report: serde_json::Value = serde_json::from_str(&json).unwrap();
         assert_eq!(report["notes"]["total"], 1);
         assert!(!json.contains("password"));
-        std::fs::remove_dir_all(dir).unwrap();
+        remove_test_dir(dir);
     }
 
     #[test]
@@ -2601,7 +2580,7 @@ mod tests {
         let n2 = service.create("Long line", &long_line).unwrap();
         assert!(service.convert_to_checklist(&n2.id).is_err());
         assert_eq!(service.note(&n2.id).unwrap().content, long_line);
-        std::fs::remove_dir_all(dir).unwrap();
+        remove_test_dir(dir);
     }
 
     #[test]
@@ -2625,7 +2604,189 @@ mod tests {
         let guest_notes = service.list();
         assert_eq!(guest_notes.len(), 1);
         assert_eq!(guest_notes[0].title, "Guest Keep");
-        std::fs::remove_dir_all(dir).unwrap();
+        remove_test_dir(dir);
+    }
+
+    /// Edit latency on the caller's (UI) thread versus time until the disk has it, at 1k-50k notes.
+    /// `NLK_BENCH_DIR=<on-disk folder> cargo test -p notelikeus-app --release -- --ignored --nocapture edit_latency_versus_durability`
+    #[test]
+    #[ignore]
+    fn edit_latency_versus_durability() {
+        use std::time::Instant;
+        fn pct(v: &mut [Duration], p: f64) -> Duration {
+            v.sort();
+            v[((v.len() as f64 - 1.0) * p).round() as usize]
+        }
+        let base = std::env::var_os("NLK_BENCH_DIR").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
+        for count in [1_000usize, 10_000, 50_000] {
+            let dir = base.join(format!("nlk-edit-bench-{count}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            let mut service = open(&dir);
+            {
+                let state = Arc::make_mut(&mut service.state);
+                for i in 0..count {
+                    let mut note = Note::new(i as i64 + 1, 100);
+                    note.title = format!("Note {i}");
+                    note.content = "Lorem ipsum dolor sit amet, consectetur adipiscing elit. ".repeat(8);
+                    state.notes.insert(note.id.clone(), note);
+                }
+            }
+            service.persist_durably().unwrap();
+            let id = "1".to_string();
+            // Autosave cadence: each edit waits for the previous save to land first.
+            let (mut edit, mut durable) = (Vec::new(), Vec::new());
+            for i in 0..15 {
+                let started = Instant::now();
+                service.update(&id, "t", &format!("paced {i}")).unwrap();
+                edit.push(started.elapsed());
+                service.flush_to_disk(Duration::from_secs(60)).unwrap();
+                durable.push(started.elapsed());
+            }
+            // Fast typing: edits arrive while a save is still being written (copy-on-write cost).
+            let mut burst = Vec::new();
+            for i in 0..15 {
+                let started = Instant::now();
+                service.update(&id, "t", &format!("burst {i}")).unwrap();
+                burst.push(started.elapsed());
+            }
+            service.flush_to_disk(Duration::from_secs(60)).unwrap();
+            println!(
+                "notes={count:>6} edit_p50={:?} edit_p95={:?} burst_edit_p50={:?} burst_edit_p95={:?} durable_p50={:?} durable_p95={:?}",
+                pct(&mut edit.clone(), 0.5),
+                pct(&mut edit, 0.95),
+                pct(&mut burst.clone(), 0.5),
+                pct(&mut burst, 0.95),
+                pct(&mut durable.clone(), 0.5),
+                pct(&mut durable, 0.95),
+            );
+            drop(service);
+            remove_test_dir(&dir);
+        }
+    }
+
+    fn session_for(user: &str) -> Session {
+        Session {
+            access_token: "a".into(),
+            refresh_token: Some("r".into()),
+            user_id: user.into(),
+            email: Some(format!("{user}@example.test")),
+            expires_at_ms: 9_999_999_999_999,
+        }
+    }
+
+    fn guest_titles(dir: &Path) -> Vec<String> {
+        let store = Store::open(dir, GUEST, &PlaintextKeyProtectorForTests).unwrap();
+        let mut titles: Vec<String> = store.load().unwrap().notes.values().map(|n| n.title.clone()).collect();
+        titles.sort();
+        titles
+    }
+
+    fn titles(service: &NotesService) -> Vec<String> {
+        let mut titles: Vec<String> = service.list().into_iter().map(|n| n.title).collect();
+        titles.sort();
+        titles
+    }
+
+    /// Guest adoption contract (docs/GUEST_ADOPTION.md): signing in moves and uploads nothing by itself.
+    #[test]
+    fn signing_in_offers_the_guest_notes_and_moves_nothing() {
+        let dir = root("guest-offer");
+        let mut service = open(&dir);
+        let note = service.create("Shopping", "milk").unwrap();
+        service.add_image(&note.id, TINY_PNG).unwrap();
+        service.create("Ideas", "").unwrap();
+        assert_eq!(service.guest_notes_offer().unwrap(), None, "a guest is not offered their own notes");
+
+        service.signed_in(session_for("acct-1")).unwrap();
+        assert!(service.list().is_empty(), "the account opens with its own notes only");
+        assert!(service.state.pending.is_empty(), "nothing is queued for upload");
+        assert_eq!(service.guest_notes_offer().unwrap(), Some(GuestNotesOffer { notes: 2, pictures: 1 }));
+        assert_eq!(guest_titles(&dir), ["Ideas", "Shopping"]);
+        drop(service);
+        remove_test_dir(dir);
+    }
+
+    #[test]
+    fn importing_copies_durably_then_clears_the_guest_store_once() {
+        let dir = root("guest-import");
+        let mut service = open(&dir);
+        let note = service.create("Shopping", "milk").unwrap();
+        service.add_image(&note.id, TINY_PNG).unwrap();
+        service.signed_in(session_for("acct-1")).unwrap();
+
+        let report = service.import_guest_notes().unwrap();
+        assert!(report.warnings.is_empty(), "{:?}", report.warnings);
+        assert_eq!((report.notes_imported, report.attachments_imported, report.attachments_skipped), (1, 1, 0));
+        assert_eq!(titles(&service), ["Shopping"]);
+        assert_eq!(service.state.pending.len(), 1, "imported notes upload with the next sync, by the user's choice");
+        assert_eq!(service.list()[0].images.len(), 1);
+        assert!(guest_titles(&dir).is_empty(), "guest copies are removed once the account copy is durable");
+        assert_eq!(service.guest_notes_offer().unwrap(), None);
+        assert_eq!(service.import_guest_notes().unwrap().notes_imported, 0, "a second import adds nothing");
+
+        // On disk, not only in memory.
+        drop(service);
+        let mut reopened = open(&dir);
+        reopened.signed_in(session_for("acct-1")).unwrap();
+        assert_eq!(titles(&reopened), ["Shopping"]);
+        drop(reopened);
+        remove_test_dir(dir);
+    }
+
+    #[test]
+    fn keeping_separate_leaves_guest_notes_local_and_asks_again_only_for_new_ones() {
+        let dir = root("guest-separate");
+        let mut service = open(&dir);
+        service.create("Diary", "private").unwrap();
+        service.signed_in(session_for("acct-1")).unwrap();
+
+        service.keep_guest_notes_separate().unwrap();
+        assert_eq!(service.guest_notes_offer().unwrap(), None);
+        assert!(service.list().is_empty());
+        assert!(service.state.pending.is_empty());
+
+        service.sign_out().unwrap();
+        assert_eq!(titles(&service), ["Diary"], "kept guest notes are there after signing out");
+        service.signed_in(session_for("acct-1")).unwrap();
+        assert_eq!(service.guest_notes_offer().unwrap(), None, "the same notes are not asked about twice");
+
+        service.sign_out().unwrap();
+        service.create("Later", "").unwrap();
+        service.signed_in(session_for("acct-1")).unwrap();
+        assert_eq!(service.guest_notes_offer().unwrap(), Some(GuestNotesOffer { notes: 2, pictures: 0 }));
+
+        // Another account's decision is its own.
+        service.sign_out().unwrap();
+        service.signed_in(session_for("acct-2")).unwrap();
+        assert!(service.guest_notes_offer().unwrap().is_some());
+        drop(service);
+        remove_test_dir(dir);
+    }
+
+    #[test]
+    fn a_failed_import_keeps_the_guest_notes_and_can_be_retried_without_duplicates() {
+        let dir = root("guest-import-fail");
+        let mut service = open(&dir);
+        service.create("Only copy", "keep me").unwrap();
+        service.signed_in(session_for("acct-1")).unwrap();
+        service.flush_to_disk(DURABLE_WAIT).unwrap();
+
+        // The account cannot be written: a folder sits where its state file goes.
+        let state_path = service.store.state_path();
+        let _ = std::fs::remove_file(&state_path);
+        std::fs::create_dir_all(&state_path).unwrap();
+        let error = service.import_guest_notes().unwrap_err();
+        assert!(error.contains("still in guest mode"), "{error}");
+        assert_eq!(guest_titles(&dir), ["Only copy"], "nothing left the guest store");
+        assert!(service.list().is_empty(), "the account is put back as it was");
+
+        std::fs::remove_dir(&state_path).unwrap();
+        service.save_outstanding(DURABLE_WAIT).unwrap();
+        assert_eq!(service.import_guest_notes().unwrap().notes_imported, 1);
+        assert_eq!(titles(&service), ["Only copy"]);
+        assert!(guest_titles(&dir).is_empty());
+        drop(service);
+        remove_test_dir(dir);
     }
 
     // ---- SDI-01: an editor draft must not overwrite what a sync brought in underneath it ----------
@@ -2674,7 +2835,7 @@ mod tests {
 
     fn pull(service: &mut NotesService, change: notelikeus_core::model::CloudChange) {
         let mut page = OnePage(vec![change]);
-        sync::pull_only(&mut service.state, &mut page, service.ids.as_mut()).unwrap();
+        sync::pull_only(Arc::make_mut(&mut service.state), &mut page, service.ids.as_mut()).unwrap();
     }
 
     /// A note this device synced at revision 1: saved, then confirmed by the cloud.
@@ -2716,7 +2877,8 @@ mod tests {
         service.update(&note.id, "Trip", "passport\nsunscreen").unwrap();
         assert_eq!(service.note(&note.id).unwrap().content, "passport\nsunscreen");
         assert_eq!(service.state.pending[&note.id].base_revision, Some(2));
-        std::fs::remove_dir_all(dir).unwrap();
+        drop(service);
+        remove_test_dir(dir);
     }
 
     #[test]
@@ -2734,7 +2896,8 @@ mod tests {
         assert_eq!((view.id.as_str(), view.content.as_str(), view.color), (note.id.as_str(), "passport\nsunscreen", 7));
         assert_eq!(service.state.notes.len(), 1, "no copy");
         assert_eq!(service.state.pending[&note.id].base_revision, Some(2));
-        std::fs::remove_dir_all(dir).unwrap();
+        drop(service);
+        remove_test_dir(dir);
     }
 
     #[test]
@@ -2761,7 +2924,8 @@ mod tests {
         drop(service);
         let service = open(&dir);
         assert!(service.note(&copy.id).is_some(), "the copy is on disk");
-        std::fs::remove_dir_all(dir).unwrap();
+        drop(service);
+        remove_test_dir(dir);
     }
 
     #[test]
@@ -2784,7 +2948,8 @@ mod tests {
         let DraftSaved::Forked(copy) = service.save_draft(&note.id, &base, &draft, true).unwrap() else { panic!() };
         assert_eq!(copy.checklist.len(), 3);
         assert_eq!(service.note(&note.id).unwrap().checklist, vec![item("bread", 0)]);
-        std::fs::remove_dir_all(dir).unwrap();
+        drop(service);
+        remove_test_dir(dir);
     }
 
     // ---- SDI-04: a copy made by the editor keeps the note's pictures ----------------------------------
@@ -2822,7 +2987,8 @@ mod tests {
         let service = open(&dir);
         assert_eq!(service.image_source().bytes(&copy.id, &copied.id).unwrap(), TINY_PNG);
         assert_eq!(service.image_source().bytes(&note.id, &image).unwrap(), TINY_PNG);
-        std::fs::remove_dir_all(dir).unwrap();
+        drop(service);
+        remove_test_dir(dir);
     }
 
     #[test]
@@ -2844,7 +3010,8 @@ mod tests {
         assert_eq!(copy.images.len(), 1);
         assert_eq!(copy.images[0].placement, None, "an unplaced picture stays unplaced");
         assert_eq!(service.image_source().bytes(&copy.id, &copy.images[0].id).unwrap(), TINY_PNG);
-        std::fs::remove_dir_all(dir).unwrap();
+        drop(service);
+        remove_test_dir(dir);
     }
 
     // ---- SDI-05: a sync that stops part-way keeps what the cloud already confirmed ------------------
@@ -2937,12 +3104,13 @@ mod tests {
         assert_eq!(reopened.state.revisions.get(&first.id), Some(&7), "the cloud's revision is on disk");
         assert!(!reopened.state.pending.contains_key(&first.id), "the confirmed push is not queued again");
         assert!(reopened.state.pending.contains_key(&second.id), "the refused one still waits");
-        std::fs::remove_dir_all(dir).unwrap();
+        drop(reopened);
+        remove_test_dir(dir);
     }
 
-    // ---- SDI-06: signing in from guest takes the guest notes along ---------------------------------
+    // ---- Account switching: one account's notes never reach another -------------------------------
 
-    fn session_for(user: &str) -> Session {
+    fn bare_session(user: &str) -> Session {
         Session {
             access_token: "access".into(),
             refresh_token: Some("refresh".into()),
@@ -2956,90 +3124,18 @@ mod tests {
     const BOB: &str = "bbbbbbbb-2222-4222-8222-222222222222";
 
     #[test]
-    fn signing_in_from_guest_moves_the_guest_notes_with_their_pictures_and_labels() {
-        let dir = root("adopt-guest");
-        let mut service = open(&dir);
-        let note = service.create("Packing", "passport").unwrap();
-        let image = service.add_image(&note.id, TINY_PNG).unwrap().images[0].id.clone();
-        service.create_label("Trip").unwrap();
-        service.set_note_label(&note.id, "Trip", true).unwrap();
-
-        service.signed_in(session_for(ALICE)).unwrap();
-        assert_eq!(service.take_adopted_guest_notes(), 1);
-        assert_eq!(service.take_adopted_guest_notes(), 0, "reading it resets it");
-        let adopted = service.note(&note.id).expect("the account holds the guest note, under its own id");
-        assert_eq!((adopted.title.as_str(), adopted.labels.clone()), ("Packing", vec!["Trip".to_string()]));
-        assert!(adopted.unsynced && service.account().waiting == 1, "queued to upload as a new note");
-        assert_eq!(service.state.pending[&note.id].base_revision, None);
-        assert_eq!(service.image_source().bytes(&note.id, &image).unwrap(), TINY_PNG, "the picture came too");
-        assert!(service.label_names().contains(&"Trip".to_string()));
-
-        // After a restart the account still has it, and the guest notes no longer do.
-        drop(service);
-        let mut service = open(&dir);
-        assert!(service.note(&note.id).is_some());
-        service.sign_out().unwrap();
-        assert!(service.list().is_empty(), "moved, not copied: it is not in two places");
-        std::fs::remove_dir_all(dir).unwrap();
-    }
-
-    #[test]
-    fn a_sign_in_interrupted_after_the_copy_does_not_duplicate_it() {
-        let dir = root("adopt-guest-retry");
-        let mut service = open(&dir);
-        let note = service.create("Packing", "passport").unwrap();
-        let guest_copy = service.state.notes[&note.id].clone();
-        service.signed_in(session_for(ALICE)).unwrap();
-        service.sign_out().unwrap();
-        // As if the app died after saving the account and before clearing the guest notes.
-        let before = service.state.clone();
-        service.state.notes.insert(note.id.clone(), guest_copy);
-        service.commit(before).unwrap();
-        assert_eq!(service.list().len(), 1);
-
-        service.signed_in(session_for(ALICE)).unwrap();
-        assert_eq!(service.take_adopted_guest_notes(), 0, "nothing new moved");
-        assert_eq!(service.list().len(), 1, "one note in the account, not two");
-        service.sign_out().unwrap();
-        assert!(service.list().is_empty(), "the left-behind guest copy is cleared");
-        std::fs::remove_dir_all(dir).unwrap();
-    }
-
-    #[test]
-    fn a_guest_note_whose_id_the_account_uses_differently_stays_a_guest_note() {
-        let dir = root("adopt-guest-collision");
-        let mut service = open(&dir);
-        let note = service.create("Packing", "passport").unwrap();
-        service.signed_in(session_for(ALICE)).unwrap();
-        service.update(&note.id, "Packing", "passport, tickets").unwrap(); // The account's own version now.
-        service.sign_out().unwrap();
-        let before = service.state.clone();
-        let mut other = Note::new(note.id.parse().unwrap(), 5);
-        other.title = "Shopping".into();
-        service.state.notes.insert(note.id.clone(), other);
-        service.commit(before).unwrap();
-
-        service.signed_in(session_for(ALICE)).unwrap();
-        assert_eq!(service.take_adopted_guest_notes(), 0);
-        assert_eq!(service.note(&note.id).unwrap().content, "passport, tickets", "never overwritten");
-        service.sign_out().unwrap();
-        assert_eq!(service.list().into_iter().map(|n| n.title).collect::<Vec<_>>(), ["Shopping"], "kept, not lost");
-        std::fs::remove_dir_all(dir).unwrap();
-    }
-
-    #[test]
     fn switching_accounts_never_moves_one_accounts_notes_into_another() {
         let dir = root("adopt-guest-switch");
         let mut service = open(&dir);
-        service.signed_in(session_for(ALICE)).unwrap();
+        service.signed_in(bare_session(ALICE)).unwrap();
         service.create("Alice's", "private").unwrap();
         // Bob signs in without going through the guest notes (as a refresh that changed user would).
-        service.signed_in(session_for(BOB)).unwrap();
-        assert_eq!(service.take_adopted_guest_notes(), 0);
+        service.signed_in(bare_session(BOB)).unwrap();
         assert!(service.list().is_empty(), "Bob sees none of Alice's notes");
-        service.signed_in(session_for(ALICE)).unwrap();
+        service.signed_in(bare_session(ALICE)).unwrap();
         assert_eq!(service.list().len(), 1, "and Alice still has hers");
-        std::fs::remove_dir_all(dir).unwrap();
+        drop(service);
+        remove_test_dir(dir);
     }
 
     // ---- SEC-01: signing out ends the session on the server too ------------------------------------
@@ -3113,7 +3209,7 @@ mod tests {
         let dir = root("sign-out-revokes");
         let (url, seen) = recording_auth(|_, _| ("204 No Content", String::new()));
         let mut service = open_with(&dir, Some(config_at(url)), Box::new(TestIds(1_000)));
-        service.signed_in(session_for(ALICE)).unwrap();
+        service.signed_in(bare_session(ALICE)).unwrap();
 
         let view = service.sign_out().unwrap();
         assert!(!view.signed_in, "signed out here at once");
@@ -3124,7 +3220,8 @@ mod tests {
             "the session's own access token ends it on the server"
         );
         assert_eq!(revoked, Some(Ok(())));
-        std::fs::remove_dir_all(dir).unwrap();
+        drop(service);
+        remove_test_dir(dir);
     }
 
     #[test]
@@ -3142,7 +3239,7 @@ mod tests {
             _ => ("404 Not Found", "{}".into()),
         });
         let mut service = open_with(&dir, Some(config_at(url)), Box::new(TestIds(1_000)));
-        service.signed_in(session_for(ALICE)).unwrap();
+        service.signed_in(bare_session(ALICE)).unwrap();
 
         service.sign_out().unwrap();
         let revoked = service.finish_revoking();
@@ -3157,7 +3254,8 @@ mod tests {
             "the expired token is refused, refreshed, and the fresh session is the one ended"
         );
         assert_eq!(revoked, Some(Ok(())));
-        std::fs::remove_dir_all(dir).unwrap();
+        drop(service);
+        remove_test_dir(dir);
     }
 
     #[test]
@@ -3168,16 +3266,17 @@ mod tests {
         let url = format!("http://{}", closed.local_addr().unwrap());
         drop(closed);
         let mut service = open_with(&dir, Some(config_at(url)), Box::new(TestIds(1_000)));
-        service.signed_in(session_for(ALICE)).unwrap();
+        service.signed_in(bare_session(ALICE)).unwrap();
         service.create("Kept", "sealed on this device").unwrap();
 
         let view = service.sign_out().unwrap();
         assert!(!view.signed_in);
         assert!(matches!(service.finish_revoking(), Some(Err(AuthError::Network(_)))));
         assert!(service.list().is_empty(), "the guest notes are showing");
-        service.signed_in(session_for(ALICE)).unwrap();
+        service.signed_in(bare_session(ALICE)).unwrap();
         assert_eq!(service.list().len(), 1, "the account's notes are still on this device");
-        std::fs::remove_dir_all(dir).unwrap();
+        drop(service);
+        remove_test_dir(dir);
     }
 
     #[test]
@@ -3190,7 +3289,7 @@ mod tests {
             _ => ("404 Not Found", "{}".into()),
         });
         let mut service = open_with(&dir, Some(config_at(url)), Box::new(TestIds(1_000)));
-        let mut expired = session_for(ALICE);
+        let mut expired = bare_session(ALICE);
         expired.expires_at_ms = 0;
         service.signed_in(expired).unwrap();
         let auth = service.auth().unwrap();
@@ -3199,7 +3298,8 @@ mod tests {
         assert!(!service.account().signed_in);
         assert!(service.finish_revoking().is_none(), "nothing left to end on the server");
         assert!(seen.lock().unwrap().iter().all(|s| s.path != LOGOUT));
-        std::fs::remove_dir_all(dir).unwrap();
+        drop(service);
+        remove_test_dir(dir);
     }
 
     // ---- NLK-08: a backup with pictures fetches the ones only the cloud has ------------------------
@@ -3234,10 +3334,10 @@ mod tests {
     fn with_cloud_only_picture(dir: &Path, worker: String) -> (NotesService, String) {
         let config = SyncConfig { attachments_url: Some(worker), ..config_at("http://127.0.0.1:9".into()) };
         let mut service = open_with(dir, Some(config), Box::new(TestIds(1_000)));
-        service.signed_in(session_for(ALICE)).unwrap();
+        service.signed_in(bare_session(ALICE)).unwrap();
         let note = service.create("Trip", "photos").unwrap();
         let image = service.add_image(&note.id, TINY_PNG).unwrap().images[0].id.clone();
-        if let Some(images) = service.state.attachments.get_mut(&note.id) {
+        if let Some(images) = Arc::make_mut(&mut service.state).attachments.get_mut(&note.id) {
             images[0].location = Location::Uploaded { object_key: format!("owners/{ALICE}/notes/{}/{image}", note.id) };
         }
         service.store.blobs().remove(&image).unwrap();
@@ -3258,7 +3358,8 @@ mod tests {
         let (included, skipped) = service.local_backup_attachments();
         assert_eq!((included.len(), skipped), (1, 0), "after: the backup carries it");
         assert_eq!(included[0].bytes, TINY_PNG);
-        std::fs::remove_dir_all(dir).unwrap();
+        drop(service);
+        remove_test_dir(dir);
     }
 
     #[test]
@@ -3272,7 +3373,8 @@ mod tests {
                 "{case}: only this picture"
             );
             assert_eq!(service.images_missing_locally().len(), 1, "{case}: nothing was kept");
-            std::fs::remove_dir_all(dir).unwrap();
+            drop(service);
+            remove_test_dir(dir);
         }
     }
 
@@ -3288,7 +3390,8 @@ mod tests {
             service.image_source().fetch_for_backup(&note_id, &image),
             Err(BackupFetchError::Unavailable(_))
         ));
-        std::fs::remove_dir_all(dir).unwrap();
+        drop(service);
+        remove_test_dir(dir);
     }
 
     #[test]
@@ -3298,6 +3401,7 @@ mod tests {
         let note = service.create("Local", "only").unwrap();
         service.add_image(&note.id, TINY_PNG).unwrap();
         assert!(service.images_missing_locally().is_empty());
-        std::fs::remove_dir_all(dir).unwrap();
+        drop(service);
+        remove_test_dir(dir);
     }
 }

@@ -14,6 +14,7 @@ import { ensureSupabaseAuthStarted } from '@/hooks/useAuth';
 import { formatAuthError } from '@/lib/auth/authErrors';
 import { turnstileSiteKey } from '@/lib/auth/turnstile';
 import { ERROR_ALERT } from '@/lib/ui/alertStyles';
+import { FIELD_BORDER, INPUT_FOCUS } from '@/lib/ui/focusStyles';
 import { useEffect, useId, useState } from 'react';
 
 interface ConfirmIdentityDialogProps {
@@ -136,7 +137,7 @@ export function ConfirmIdentityDialog({ open, email, action, onCancel, onConfirm
             maxLength={EMAIL_CODE_LENGTH}
             value={code}
             onChange={(event) => setCode(event.target.value.replace(/\D/g, ''))}
-            className="mt-1 w-full rounded-note border border-brand-muted/40 bg-transparent px-3 py-2 text-sm tracking-widest"
+            className={`mt-1 w-full rounded-note ${FIELD_BORDER} bg-transparent px-3 py-2 text-sm tracking-widest ${INPUT_FOCUS}`}
           />
         </div>
       )}

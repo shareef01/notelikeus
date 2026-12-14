@@ -5,7 +5,17 @@ import {
   initialReminderInputValue,
   reminderPresets,
 } from '@/lib/reminders/reminderTime';
-import { CHROME_FOCUS } from '@/lib/ui/focusStyles';
+import {
+  notificationPermissionState,
+  type NotificationPermissionState,
+} from '@/lib/reminders/reminderScheduler';
+import {
+  REMINDER_PERMISSION_PROMPT_HINT,
+  reminderBlockedMessage,
+} from '@/lib/reminders/reminderPermissionCopy';
+import { WARNING_ALERT } from '@/lib/ui/alertStyles';
+import { CHROME_FOCUS, FIELD_BORDER } from '@/lib/ui/focusStyles';
+
 
 interface ReminderPickerDialogProps {
   open: boolean;
@@ -13,6 +23,8 @@ interface ReminderPickerDialogProps {
   onCancel: () => void;
   onConfirm: (timestamp: number) => void;
   onRemove: () => void;
+  /** Read from the browser when omitted; injectable for tests. */
+  notificationState?: NotificationPermissionState;
 }
 
 export function ReminderPickerDialog({
@@ -21,6 +33,7 @@ export function ReminderPickerDialog({
   onCancel,
   onConfirm,
   onRemove,
+  notificationState,
 }: ReminderPickerDialogProps) {
   const [value, setValue] = useState(() => initialReminderInputValue(initialTimestamp));
   const titleId = useId();
@@ -37,6 +50,11 @@ export function ReminderPickerDialog({
   // closed, so the user lost what they typed. Say so here, where it can still be changed.
   const isPast = parsed != null && parsed <= Date.now();
   const pastHintId = `${titleId}-past`;
+  // Read on every render (cheap) so a permission changed in another tab is picked up.
+  const permission = notificationState ?? notificationPermissionState();
+  const blockedMessage = reminderBlockedMessage(permission);
+  const blocked = blockedMessage != null;
+  const blockedHintId = `${titleId}-blocked`;
 
   return (
     <ModalDialog open={open} onClose={onCancel} ariaLabelledBy={titleId}>
@@ -48,6 +66,16 @@ export function ReminderPickerDialog({
           if the browser is fully closed. The Android app uses system alarms, and the Windows app
           rings while it is running, including from the system tray.
         </p>
+
+        {blocked ? (
+          <p id={blockedHintId} role="alert" className={`${WARNING_ALERT} mt-3 px-3 py-2 text-sm`}>
+            {blockedMessage}
+          </p>
+        ) : permission === 'default' ? (
+          <p className="mt-2 text-xs text-brand-muted">
+            {REMINDER_PERMISSION_PROMPT_HINT}
+          </p>
+        ) : null}
 
         {/* The same three quick choices the Android and Windows dialogs offer, resolved by the
             shared arithmetic in reminderTime.ts so all three land on the same instant. Choosing
@@ -65,7 +93,9 @@ export function ReminderPickerDialog({
               key={preset.id}
               type="button"
               onClick={() => onConfirm(preset.at)}
-              className={`rounded-full border border-brand-outline/50 px-3 py-1.5 text-sm text-brand-primary transition-colors hover:bg-brand-primary/10 ${CHROME_FOCUS}`}
+              disabled={blocked}
+              aria-describedby={blocked ? blockedHintId : undefined}
+              className={`rounded-full border border-brand-outline/50 px-3 py-1.5 text-sm text-brand-primary transition-colors hover:bg-brand-primary/10 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent ${CHROME_FOCUS}`}
             >
               {preset.label}
             </button>
@@ -82,7 +112,7 @@ export function ReminderPickerDialog({
           onChange={(event) => setValue(event.target.value)}
           aria-invalid={isPast || undefined}
           aria-describedby={isPast ? pastHintId : undefined}
-          className={`mt-1.5 w-full rounded-note border border-brand-outline/50 bg-transparent px-4 py-3 text-sm text-brand-primary outline-none focus:border-brand-primary/50 ${CHROME_FOCUS}`}
+          className={`mt-1.5 w-full rounded-note ${FIELD_BORDER} bg-transparent px-4 py-3 text-sm text-brand-primary outline-none focus:border-brand-primary/50 ${CHROME_FOCUS}`}
         />
 
         {isPast ? (
@@ -113,8 +143,9 @@ export function ReminderPickerDialog({
             // Disabled on an unparseable value rather than on an empty string: a half-typed
             // datetime-local reads as a non-empty value that `new Date` answers NaN for, and
             // confirming that used to set `reminderTimestamp` to NaN.
-            onClick={() => parsed != null && !isPast && onConfirm(parsed)}
-            disabled={parsed == null || isPast}
+            onClick={() => parsed != null && !isPast && !blocked && onConfirm(parsed)}
+            disabled={parsed == null || isPast || blocked}
+            aria-describedby={blocked ? blockedHintId : undefined}
             className={`rounded-note bg-brand-primary px-4 py-2 text-sm font-semibold text-true-surface transition-transform disabled:opacity-40 active:scale-95 ${CHROME_FOCUS}`}
           >
             Set

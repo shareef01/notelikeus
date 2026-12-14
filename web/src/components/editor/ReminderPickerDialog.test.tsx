@@ -3,10 +3,14 @@ import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ReminderPickerDialog } from '@/components/editor/ReminderPickerDialog';
 import { toLocalDateTimeInputValue } from '@/lib/reminders/reminderTime';
+import type { NotificationPermissionState } from '@/lib/reminders/reminderScheduler';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-function renderPicker(initialTimestamp: number | null) {
+function renderPicker(
+  initialTimestamp: number | null,
+  notificationState: NotificationPermissionState = 'granted',
+) {
   const container = document.createElement('div');
   document.body.appendChild(container);
   const root = createRoot(container);
@@ -19,6 +23,7 @@ function renderPicker(initialTimestamp: number | null) {
         onCancel: vi.fn(),
         onConfirm,
         onRemove: vi.fn(),
+        notificationState,
       }),
     );
   });
@@ -77,6 +82,46 @@ describe('ReminderPickerDialog', () => {
     expect(onConfirm).toHaveBeenCalledTimes(1);
     // The input has minute precision, so the confirmed time is the minute the user sees.
     expect(toLocalDateTimeInputValue(onConfirm.mock.calls[0][0])).toBe(toLocalDateTimeInputValue(future));
+    cleanup();
+  });
+
+  it.each(['denied', 'unsupported'] as const)(
+    'explains a %s notification permission before a time is chosen and sets nothing',
+    (state) => {
+      const { container, setButton, onConfirm, cleanup } = renderPicker(null, state);
+      const alert = container.querySelector('[role="alert"]');
+      expect(alert?.textContent).toMatch(
+        state === 'denied' ? /blocked for this site/ : /can’t show notifications/,
+      );
+      // Every way to set a time is off, and each says why.
+      const presets = Array.from(container.querySelectorAll('[role="group"] button'));
+      expect(presets.length).toBeGreaterThan(0);
+      for (const button of [...presets, setButton] as HTMLButtonElement[]) {
+        expect(button.disabled).toBe(true);
+        expect(button.getAttribute('aria-describedby')).toBe(alert?.id);
+      }
+      act(() => (presets[0] as HTMLButtonElement).click());
+      expect(onConfirm).not.toHaveBeenCalled();
+      cleanup();
+    },
+  );
+
+  it('keeps removing an existing reminder available when notifications are blocked', () => {
+    const { container, cleanup } = renderPicker(Date.now() + 3_600_000, 'denied');
+    const remove = Array.from(container.querySelectorAll('button')).find(
+      (b) => b.textContent === 'Remove',
+    ) as HTMLButtonElement;
+    expect(remove.disabled).toBe(false);
+    cleanup();
+  });
+
+  it('says the browser will ask when permission has not been decided', () => {
+    const { container, setButton, cleanup } = renderPicker(null, 'default');
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+    expect(container.textContent).toContain('Your browser will ask');
+    const presets = Array.from(container.querySelectorAll('[role="group"] button'));
+    expect((presets[0] as HTMLButtonElement).disabled).toBe(false);
+    expect(setButton).toBeTruthy();
     cleanup();
   });
 });

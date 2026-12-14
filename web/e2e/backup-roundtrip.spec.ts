@@ -47,7 +47,7 @@ async function guestWithPinnedNote(context: BrowserContext): Promise<Page> {
 }
 
 async function openSettings(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Open settings', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Account and settings', exact: true }).first().click();
   await page.waitForTimeout(1_000);
 }
 

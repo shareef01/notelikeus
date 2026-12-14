@@ -91,6 +91,12 @@ Readability rules: editor measure ≤ 48 rem (~70 characters); body never below 
 - **Spacing** 2 / 4 / 8 / 12 / 16 / 20 / 24 / 32; card gap 14; layout gap 20 (`Spacing.kt`, `--spacing-*`).
 - **Radius** 4 / 8 / 12; cards 18; sheets 16; pills fully rounded. Cards are the only large radius.
 - **Borders** 1 px `outline`; selection adds a 2 px accent ring, never only a colour change.
+- **Text-field borders** 1 px muted at **85%** at rest (web `FIELD_BORDER`, Compose
+  `appOutlinedTextFieldColors()`, Slint `Theme.field-border`); accent when focused. `outline` is a
+  quiet divider colour, about 1.1–1.7:1 on the surfaces fields sit on, and a field's boundary must
+  reach 3:1 (WCAG 1.4.11). Asserted in every theme by `themeContrast.test.ts`,
+  `FieldBorderContrastTest` and `tests/field_contrast.rs`. Filled controls identified by an icon
+  (the web search pill) and inline fields (the editor title, checklist rows) are exempt.
 - **Elevation** card 2 dp / `--shadow-card`; hover 3 dp; overlays 6 dp. No glass, no blur behind text.
 - **Motion** 100 / 150 / 250 / 400 ms, `cubic-bezier(0.2, 0, 0, 1)`. Under reduced motion,
   translation and scale are removed and fades cap at 100 ms. Nothing animates in front of a text

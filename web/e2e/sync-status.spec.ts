@@ -113,7 +113,7 @@ test('a large image survives an interrupted upload and an incomplete backup can 
     return app.__NOTELIKEUS_NOTES_STORE__.getState().notes.flatMap((note) => note.attachments.map((attachment) => attachment.storagePath));
   })).toEqual([expect.stringMatching(/^r2:/)]);
 
-  await page.getByRole('button', { name: 'Open settings', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Account and settings', exact: true }).first().click();
   const exportButton = page.getByRole('button', { name: /^Export complete backup/ });
   const downloadRoute = `${workerUrl.origin}/v1/attachments/**`;
   const rejectDownloads = (route: Route) =>
@@ -134,7 +134,7 @@ test('a large image survives an interrupted upload and an incomplete backup can 
     const restorePage = await restored.newPage();
     await restorePage.goto('/');
     await restorePage.getByRole('button', { name: 'Continue without an account' }).click();
-    await restorePage.getByRole('button', { name: 'Open settings', exact: true }).first().click();
+    await restorePage.getByRole('button', { name: 'Account and settings', exact: true }).first().click();
     const [chooser] = await Promise.all([
       restorePage.waitForEvent('filechooser'), restorePage.getByRole('button', { name: /^Import/ }).first().click(),
     ]);
