@@ -96,6 +96,49 @@ async function enterGuestWithNotes(
   await expect(page.locator('[data-note-open]').first()).toBeVisible({ timeout: 15_000 });
 }
 
+/**
+ * Scrolls until more than `minimum` cards are mounted, and returns the count once it has settled.
+ *
+ * Below the windowing threshold the grid only adds cards: each time its load sentinel comes within
+ * 600px of the viewport it mounts the next chunk. Each step therefore waits for the chunk to arrive
+ * instead of pausing for a fixed time. A cold WebKit worker took longer than the old 150 ms pause,
+ * ran out of attempts with one or two chunks mounted, and failed every first attempt in CI. A grid
+ * that really stops growing still fails here, with a message saying where it stopped.
+ *
+ * The callers compare later counts with the one returned, so a chunk must not land afterwards:
+ * the page scrolls back until the sentinel is outside its margin, and the count must hold still.
+ */
+async function scrollUntilMounted(page: Page, minimum: number): Promise<number> {
+  const cards = page.locator('[data-note-open]');
+  let mounted = await cards.count();
+  for (let step = 0; mounted <= minimum && step < 20; step += 1) {
+    const before = mounted;
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await expect
+      .poll(() => cards.count(), {
+        message: `the grid stopped mounting cards at ${before}`,
+        timeout: 10_000,
+      })
+      .toBeGreaterThan(before);
+    mounted = await cards.count();
+  }
+
+  await page.evaluate(() => window.scrollBy(0, -2000));
+  let previous = -1;
+  await expect
+    .poll(
+      async () => {
+        const now = await cards.count();
+        const settled = now === previous;
+        previous = now;
+        return settled;
+      },
+      { message: 'the mounted card count kept changing', intervals: [300], timeout: 10_000 },
+    )
+    .toBe(true);
+  return previous;
+}
+
 test.describe('Scalability & Progressive Grid Validation', () => {
   test('large List bounds mounted cards and preserves reorder across sections', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'chromium', 'Exercises mouse and keyboard reordering on desktop');
@@ -187,14 +230,7 @@ test.describe('Scalability & Progressive Grid Validation', () => {
     expect(initialCount).toBeLessThanOrEqual(80);
 
     // Scroll down until more than 300 cards are mounted in the DOM
-    let mountedCards = initialCount;
-    let scrollAttempts = 0;
-    while (mountedCards <= 300 && scrollAttempts < 25) {
-      scrollAttempts += 1;
-      await page.evaluate(() => window.scrollBy(0, 1500));
-      await page.waitForTimeout(150);
-      mountedCards = await page.locator('[data-note-open]').count();
-    }
+    const mountedCards = await scrollUntilMounted(page, 300);
 
     expect(mountedCards).toBeGreaterThan(300);
 
@@ -315,14 +351,7 @@ test.describe('Scalability & Progressive Grid Validation', () => {
     await enterGuestWithNotes(page, 1000);
 
     // Scroll down until 300+ cards are mounted
-    let mountedCards = await page.locator('[data-note-open]').count();
-    let scrollAttempts = 0;
-    while (mountedCards <= 300 && scrollAttempts < 25) {
-      scrollAttempts += 1;
-      await page.evaluate(() => window.scrollBy(0, 1500));
-      await page.waitForTimeout(150);
-      mountedCards = await page.locator('[data-note-open]').count();
-    }
+    const mountedCards = await scrollUntilMounted(page, 300);
     expect(mountedCards).toBeGreaterThan(300);
 
     // Pick an anchor note near middle of viewport (e.g. index ~150)
