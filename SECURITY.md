@@ -7,8 +7,8 @@ legacy Kotlin app) and the web app share one version number; the web app is alwa
 
 | Version | Supported          |
 | ------- | ------------------ |
-| 2.9.x   | :white_check_mark: |
-| < 2.9   | :x:                |
+| 2.10.x  | :white_check_mark: |
+| < 2.10  | :x:                |
 
 Devices older than 2.5.0 do not understand the server's "account deleted" answer (`NL003`) and keep
 failing to sync after their account is deleted elsewhere; update them.

@@ -4,6 +4,22 @@ All notable changes to Notelikeus are documented here.
 
 ## [Unreleased]
 
+## [2.10.0] — unreleased
+
+### Changed
+- **The local database on Android is upgraded on first start, and 2.9.0 cannot open it afterwards.** Export a backup before updating if you may want to go back.
+- **Signing in no longer takes guest notes with it unasked** (web): you choose whether to import them or keep them separate.
+- **The web app cannot be rolled back** past this release's local database change. Already live.
+
+### Fixed
+- **Notes are no longer silently overwritten** between tabs or by a stale editor (web). Conflicting words become a copy.
+- **A database key is never replaced automatically** over an encrypted database. Android shows a locked screen with an explicit "Start over" that keeps the old files.
+- **A cloud wipe you have not answered keeps blocking uploads and downloads.**
+
+### Known issues
+- On the web, a new note that gets an image before it has first synced (including one created offline) stays on that device only. Add the text first, wait for it to sync, then add the image.
+- The older Kotlin desktop app (built from source) does not open an existing library after this upgrade; it reports that the library needs recovery and changes nothing. A database it cannot read at all is still set aside automatically.
+
 ### Removed
 - **The Windows MSI is no longer released.** The native Windows app (`NotelikeusRust-<version>-x86_64-pc-windows-msvc.zip`) is the only Windows download. To move notes from the MSI, see the 2.9.0 notes.
 
