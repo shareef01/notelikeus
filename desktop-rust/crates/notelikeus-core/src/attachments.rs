@@ -15,7 +15,6 @@ use std::fs;
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 
 use crate::Error;
 use crate::crypto::{self, KEY_LEN};
@@ -70,7 +69,7 @@ impl PlacementBody {
                 offsets.insert(offset);
             }
         }
-        Self { digest: format!("{:x}", Sha256::digest(body.as_bytes())), offsets }
+        Self { digest: crate::crypto::sha256_hex(body.as_bytes()), offsets }
     }
 
     pub fn matches(&self, placement: &AttachmentPlacement) -> bool {
