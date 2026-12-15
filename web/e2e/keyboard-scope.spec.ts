@@ -1,3 +1,4 @@
+import { chooseEditorLayout } from './helpers/editorLayout';
 import { expect, test, type Page } from '@playwright/test';
 import { createNoteWithTitle } from './helpers/newNote';
 
@@ -60,7 +61,7 @@ test('Ctrl+F and N inside an open note are left to the browser', async ({ page }
 test('Escape in the search box leaves a docked note open', async ({ page }) => {
   await createNoteWithTitle(page, 'Docked');
   await page.getByRole('button', { name: 'Docked', exact: true }).first().click();
-  await page.getByRole('radio', { name: 'Dock note' }).click();
+  await chooseEditorLayout(page, 'Dock note');
   await expect(page.getByRole('textbox', { name: 'Note body' })).toBeVisible();
 
   await page.getByPlaceholder('Search notes').click();

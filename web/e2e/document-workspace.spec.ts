@@ -1,3 +1,4 @@
+import { chooseEditorLayout } from './helpers/editorLayout';
 import { expect, test } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
 import { leaveEditor, openNewNote, typeNewNoteTitle } from './helpers/newNote';
@@ -140,7 +141,7 @@ test('switching editor layout keeps an unsaved draft in the same editor', async 
   await typeNewNoteTitle(page, 'Draft in progress');
   const body = page.getByRole('textbox', { name: 'Note body' });
   await body.fill('Keep these words when moving to the dock.');
-  await page.getByRole('radio', { name: 'Dock note' }).click();
+  await chooseEditorLayout(page, 'Dock note');
   await expect(body).toHaveText('Keep these words when moving to the dock.');
   await expect(page.getByRole('textbox', { name: 'Note title' })).toHaveValue('Draft in progress');
   await page.getByRole('button', { name: 'Account and settings', exact: true }).first().click();

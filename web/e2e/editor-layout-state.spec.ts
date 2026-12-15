@@ -1,3 +1,4 @@
+import { chooseEditorLayout, currentEditorLayout } from './helpers/editorLayout';
 import { expect, test } from '@playwright/test';
 import type { Note } from '../src/types/note';
 
@@ -29,7 +30,7 @@ test('changing editor layout keeps the same editor, its place and its undo histo
       .__NOTELIKEUS_NOTES_STORE__.getState().setNotes([n]);
   }, note);
   await page.locator('[data-note-open="layout-state"]').click();
-  await page.getByRole('radio', { name: 'Dock note', exact: true }).click();
+  await chooseEditorLayout(page, 'Dock note');
 
   const body = page.getByRole('textbox', { name: 'Note body' });
   const title = page.getByRole('textbox', { name: 'Note title' });
@@ -45,9 +46,9 @@ test('changing editor layout keeps the same editor, its place and its undo histo
   const scrolled = await scroller.evaluate(el => el.scrollTop);
   expect(scrolled, 'the note is long enough to scroll').toBeGreaterThan(100);
 
-  for (const layout of ['Full screen', 'Float note', 'Dock note']) {
-    await page.getByRole('radio', { name: layout, exact: true }).click();
-    await expect(page.getByRole('radio', { name: layout, exact: true })).toHaveAttribute('aria-checked', 'true');
+  for (const layout of ['Full screen', 'Float note', 'Dock note'] as const) {
+    await chooseEditorLayout(page, layout);
+    expect(await currentEditorLayout(page)).toBe(layout);
     for (const [name, field] of [['body', body], ['title', title]] as const) {
       const kept = await field.evaluate(el => (el as HTMLElement & { __layoutMarker?: number }).__layoutMarker);
       expect(kept, `the note ${name} survives the switch to ${layout}`).toBe(1);
