@@ -75,9 +75,9 @@
   /* Long-form reading size; the editor body is deliberately larger than the 15px card preview. */
   --text-editor-body: 17px;
   --text-editor-body-lg: 18px;
-  --text-section-label: 11px;
+  --text-section-label: 12px;
   --text-section-label--line-height: 16px;
-  --text-section-label--letter-spacing: 0.08em;
+  --text-section-label--letter-spacing: 0.06em;
   --text-section-label--font-weight: 600;
 
   --spacing-note-gap: 14px;
