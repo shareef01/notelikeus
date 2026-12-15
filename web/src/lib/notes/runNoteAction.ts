@@ -1,3 +1,4 @@
+import { NotesDatabaseOutdatedError } from '@/lib/local/idb';
 import { useToastStore } from '@/store/toastStore';
 
 /**
@@ -26,7 +27,7 @@ export async function runNoteAction(label: string, action: () => Promise<void>):
     console.warn(`[Notelikeus] ${label} failed:`, error);
     useToastStore
       .getState()
-      .show(error instanceof NoteChangedElsewhereError
+      .show(error instanceof NoteChangedElsewhereError || error instanceof NotesDatabaseOutdatedError
         ? error.message
         : `${label} failed. Check your connection and try again.`, 'error');
     return false;

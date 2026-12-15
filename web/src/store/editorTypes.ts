@@ -29,6 +29,8 @@ export interface EditorState {
    * sync failure: this means IndexedDB rejected the write, not that the cloud is unreachable.
    */
   saveFailed: boolean;
+  /** Why the last save failed, where the user can act on it. Read only while [saveFailed]. */
+  saveFailureReason?: string;
   /**
    * Another device changed the note while it was open, so the editor's version was saved as a
    * separate "conflicted copy" and the editor now edits that copy. Shown to the user; never cleared

@@ -20,6 +20,7 @@ vi.mock('@/lib/notes/noteActions', () => ({
 
 import { useNoteEditor } from '@/hooks/useNoteEditor';
 import { hasPendingEditorSaves, whenEditorSavesSettled } from '@/lib/notes/pendingEditorSaves';
+import { NotesDatabaseOutdatedError } from '@/lib/local/idb';
 import { useNotesStore } from '@/store/notesStore';
 import { createEmptyNote } from '@/types/note';
 
@@ -108,5 +109,24 @@ describe('pending editor saves', () => {
     const editor = mount('1');
     editor.unmount();
     expect(hasPendingEditorSaves()).toBe(false);
+  });
+
+  it('keeps the edit and says why when a newer build has taken the database', async () => {
+    const editor = mount('1');
+    act(() => editor.current().setContent('milk, eggs'));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000);
+    });
+
+    await act(async () => {
+      failSave?.(new NotesDatabaseOutdatedError());
+      await vi.runAllTimersAsync();
+    });
+
+    expect(editor.current().state.saveFailed).toBe(true);
+    expect(editor.current().state.saveFailureReason).toContain('reload this page');
+    expect(editor.current().state.content).toBe('milk, eggs');
+    expect(hasPendingEditorSaves()).toBe(true);
+    editor.unmount();
   });
 });

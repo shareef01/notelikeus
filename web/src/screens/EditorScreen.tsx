@@ -673,7 +673,7 @@ export function EditorScreen({ route }: EditorScreenProps) {
               className="mb-4 flex flex-col gap-2 rounded-note border border-red-500/40 bg-red-500/10 p-3 text-sm sm:flex-row sm:items-center sm:justify-between"
               style={{ color: contentColor }}
             >
-              <span>Could not save this note. Your changes are still here.</span>
+              <span>{state.saveFailureReason ?? 'Could not save this note. Your changes are still here.'}</span>
               <span className="flex shrink-0 gap-2">
                 <button
                   type="button"

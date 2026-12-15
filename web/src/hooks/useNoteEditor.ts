@@ -1,3 +1,4 @@
+import { NotesDatabaseOutdatedError } from '@/lib/local/idb';
 import { sameWords, storedCopy } from '@/lib/notes/rebaseOnStored';
 import {
   buildNoteFromEditor,
@@ -322,7 +323,8 @@ export function useNoteEditor(noteId: string | 'new' | null) {
       // unsaved work is not something this function may decide on its own.
       console.warn('[Notelikeus] Note save failed:', error);
       if (isCurrentRoute()) {
-        setState((prev) => ({ ...prev, isSaving: false, saveFailed: true }));
+        const saveFailureReason = error instanceof NotesDatabaseOutdatedError ? error.message : undefined;
+        setState((prev) => ({ ...prev, isSaving: false, saveFailed: true, saveFailureReason }));
       }
       return { status: 'failed', error };
     }
