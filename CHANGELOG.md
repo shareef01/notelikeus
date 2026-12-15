@@ -4,7 +4,7 @@ All notable changes to Notelikeus are documented here.
 
 ## [Unreleased]
 
-## [2.10.1] — not yet released
+## [2.10.1] — 2026-12-15
 
 ### Changed
 
