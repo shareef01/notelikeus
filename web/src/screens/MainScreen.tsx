@@ -521,6 +521,9 @@ export function MainScreen() {
           className="flex-1"
 
         >
+          <h1 className="sr-only">
+            {filters.filter === 'archived' ? 'Archive' : filters.filter === 'trashed' ? 'Trash' : 'Notes'}
+          </h1>
 
           <div
             className={`mx-auto w-full ${

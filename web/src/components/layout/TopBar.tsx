@@ -345,7 +345,7 @@ export function TopBar({
 
         {listScrolled ? <div className="h-px bg-brand-outline/35" /> : null}
       </header>
-      {pinFilterRow ? null : filterRow}
+      {pinFilterRow || !filterRow ? null : <section aria-label="Sort and filters">{filterRow}</section>}
     </>
   );
 }

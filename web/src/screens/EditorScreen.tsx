@@ -540,7 +540,7 @@ export function EditorScreen({ route }: EditorScreenProps) {
     // Read-only until the note is here: nothing typed now could be saved (UX27-35).
     return editorShell(
       <>
-        <header className={`shrink-0 border-b border-brand-outline/40 pt-safe ${editorGutterClass}`}>
+        <div className={`shrink-0 border-b border-brand-outline/40 pt-safe ${editorGutterClass}`}>
           <div className={`flex min-h-14 w-full items-center py-1 ${writingColumnClass}`}>
             <button
               type="button"
@@ -552,7 +552,7 @@ export function EditorScreen({ route }: EditorScreenProps) {
               <ArrowBackIcon size={20} />
             </button>
           </div>
-        </header>
+        </div>
         <div className="flex flex-1 flex-col items-center justify-center gap-2 p-8 text-center" role="status">
           {editor.routeStatus === 'loading' ? (
             <p className="text-sm text-brand-secondary">Loading note…</p>
@@ -571,7 +571,7 @@ export function EditorScreen({ route }: EditorScreenProps) {
 
   return editorShell(
     <>
-      <header
+      <div
         className={`shrink-0 border-b border-brand-outline/40 pt-safe ${editorGutterClass}`}
         style={{ color: contentColor, borderTop: `3px solid ${state.color === 0 ? 'transparent' : noteAccent}` }}
       >
@@ -623,7 +623,7 @@ export function EditorScreen({ route }: EditorScreenProps) {
             </button>
           </div>
         </div>
-      </header>
+      </div>
 
       <div
         className={`flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain pt-5 sm:pt-7 ${editorGutterClass}`}
