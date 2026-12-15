@@ -11,18 +11,21 @@ function setClipboard(clipboard: { writeText: unknown }) {
   Object.defineProperty(navigator, 'clipboard', { value: clipboard, configurable: true });
 }
 
-function mount(props: { draftText: string; hasPendingAttachments?: boolean }) {
+type Props = { draftText: string; hasPendingAttachments?: boolean };
+
+function mount(props: Props) {
   const reload = vi.fn();
   const onDiscard = vi.fn();
   const host = document.createElement('div');
   document.body.append(host);
   const root = createRoot(host);
-  act(() => root.render(createElement(OutdatedDatabaseNotice, {
-    hasPendingAttachments: false, contentColor: 'inherit', onDiscard, reload, ...props,
+  const render = (next: Props) => act(() => root.render(createElement(OutdatedDatabaseNotice, {
+    hasPendingAttachments: false, contentColor: 'inherit', onDiscard, reload, ...next,
   })));
+  render(props);
   const button = (name: string) =>
     [...host.querySelectorAll('button')].find((b) => b.textContent === name) as HTMLButtonElement | undefined;
-  return { host, reload, onDiscard, button, unmount: () => { act(() => root.unmount()); host.remove(); } };
+  return { host, reload, onDiscard, button, update: render, unmount: () => { act(() => root.unmount()); host.remove(); } };
 }
 
 afterEach(() => vi.restoreAllMocks());
@@ -62,7 +65,53 @@ describe('OutdatedDatabaseNotice', () => {
     expect(area.value).toBe('milk, eggs');
     expect(area.readOnly).toBe(true);
     expect(view.host.textContent).toContain('Copying was blocked');
+    expect(view.button('Reload page')!.disabled).toBe(true);
+
+    const box = view.host.querySelector('input[type="checkbox"]') as HTMLInputElement;
+    await act(async () => box.click());
     expect(view.button('Reload page')!.disabled).toBe(false);
+    view.unmount();
+  });
+
+  it('typing after a confirmed manual copy withdraws the confirmation', async () => {
+    setClipboard({ writeText: vi.fn().mockRejectedValue(new Error('denied')) });
+    const view = mount({ draftText: 'milk' });
+    await act(async () => view.button('Copy draft')!.click());
+    await act(async () => (view.host.querySelector('input[type="checkbox"]') as HTMLInputElement).click());
+    expect(view.button('Reload page')!.disabled).toBe(false);
+
+    view.update({ draftText: 'milk, eggs' });
+    expect(view.button('Reload page')!.disabled).toBe(true);
+    expect((view.host.querySelector('textarea') as HTMLTextAreaElement).value).toBe('milk, eggs');
+    expect((view.host.querySelector('input[type="checkbox"]') as HTMLInputElement).checked).toBe(false);
+    view.unmount();
+  });
+
+  it('typing after a copy makes the confirmation stale until it is copied again', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    setClipboard({ writeText });
+    const view = mount({ draftText: 'milk' });
+    await act(async () => view.button('Copy draft')!.click());
+    expect(view.button('Reload page')!.disabled).toBe(false);
+
+    view.update({ draftText: 'milk, eggs' });
+    expect(view.button('Reload page')!.disabled).toBe(true);
+    expect(view.host.textContent).toContain('changed after it was copied');
+    await act(async () => view.button('Copy draft')!.click());
+    expect(writeText).toHaveBeenLastCalledWith('milk, eggs');
+    expect(view.button('Reload page')!.disabled).toBe(false);
+    view.unmount();
+  });
+
+  it('typing while the clipboard is still working cannot authorise reloading the newer text', async () => {
+    let finish!: () => void;
+    setClipboard({ writeText: vi.fn(() => new Promise<void>((resolve) => { finish = resolve; })) });
+    const view = mount({ draftText: 'milk' });
+    act(() => view.button('Copy draft')!.click());
+
+    view.update({ draftText: 'milk, eggs' });
+    await act(async () => finish());
+    expect(view.button('Reload page')!.disabled).toBe(true);
     view.unmount();
   });
 

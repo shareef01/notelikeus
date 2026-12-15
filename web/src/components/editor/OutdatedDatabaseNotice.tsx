@@ -21,15 +21,21 @@ const button = `rounded-full bg-[color-mix(in_srgb,currentColor_14%,transparent)
  * draft, then reloads.
  */
 export function OutdatedDatabaseNotice({ draftText, hasPendingAttachments, contentColor, onDiscard, reload }: Props) {
-  const [copied, setCopied] = useState(false);
-  const [copyFailed, setCopyFailed] = useState(false);
+  // Both are tied to the exact text they were made for: typing afterwards makes them stale.
+  const [copiedText, setCopiedText] = useState<string | null>(null);
+  const [confirmedText, setConfirmedText] = useState<string | null>(null);
+  const [copyBlocked, setCopyBlocked] = useState(false);
   const hasDraft = draftText !== '';
-  const mayReload = !hasDraft || copied || copyFailed;
+  const copiedCurrent = copiedText === draftText;
+  const confirmedCurrent = confirmedText === draftText;
+  const copiedStale = hasDraft && copiedText !== null && !copiedCurrent;
+  const mayReload = !hasDraft || copiedCurrent || confirmedCurrent;
 
   async function handleCopy() {
-    const ok = await copyText(draftText);
-    setCopied(ok);
-    setCopyFailed(!ok);
+    const text = draftText; // what was asked for, even if typing continues while the clipboard works
+    const ok = await copyText(text);
+    setCopiedText(ok ? text : null);
+    setCopyBlocked(!ok);
   }
 
   return (
@@ -46,8 +52,9 @@ export function OutdatedDatabaseNotice({ draftText, hasPendingAttachments, conte
       {hasPendingAttachments ? (
         <span>Images added in this tab are not stored yet and cannot be copied. Reloading loses them.</span>
       ) : null}
-      {copied ? <span>Draft copied.</span> : null}
-      {copyFailed ? (
+      {copiedCurrent && hasDraft ? <span>Draft copied.</span> : null}
+      {copiedStale ? <span>The text changed after it was copied. Copy it again.</span> : null}
+      {copyBlocked && hasDraft ? (
         <>
           <span>Copying was blocked. Select the text below and copy it yourself.</span>
           <textarea
@@ -58,6 +65,14 @@ export function OutdatedDatabaseNotice({ draftText, hasPendingAttachments, conte
             onFocus={(event) => event.currentTarget.select()}
             className="w-full rounded-note border border-current/30 bg-transparent p-2"
           />
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={confirmedCurrent}
+              onChange={(event) => setConfirmedText(event.target.checked ? draftText : null)}
+            />
+            I have copied this text myself. Reloading discards it from this tab.
+          </label>
         </>
       ) : null}
       <span className="flex flex-wrap gap-2">
