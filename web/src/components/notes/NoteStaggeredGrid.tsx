@@ -578,7 +578,9 @@ function WindowedBoardSection({
   useEffect(() => {
     const element = elementRef.current;
     if (!element) return;
-    const observer = new IntersectionObserver(([entry]) => {
+    const observer = new IntersectionObserver((entries) => {
+      // A busy page gets several changes in one call, oldest first: only the last still holds.
+      const entry = entries.at(-1);
       if (!entry) return;
       nearby.current = entry.isIntersecting;
       setFocusWithin(element.contains(document.activeElement));
