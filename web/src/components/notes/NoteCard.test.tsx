@@ -93,6 +93,23 @@ describe('NoteCard', () => {
     cleanup();
   });
 
+  it('previews a checklist in the editor order: open items first, done ones after', () => {
+    const note = createTestNote({
+      checklist: [
+        { id: '1', text: 'Done one', isChecked: true, position: 0 },
+        { id: '2', text: 'Open one', isChecked: false, position: 1 },
+        { id: '3', text: 'Open two', isChecked: false, position: 2 },
+        { id: '4', text: 'Open three', isChecked: false, position: 3 },
+      ],
+    });
+    const { container, cleanup } = renderCard(note, { density: 'grid' });
+    const text = container.textContent ?? '';
+    expect(text.indexOf('Open one')).toBeLessThan(text.indexOf('Open two'));
+    expect(text).not.toContain('Done one');
+    expect(text).toContain('+1 more');
+    cleanup();
+  });
+
   it('renders +N more when checklist has more than 3 items in grid view', () => {
     const note = createTestNote({
       checklist: [

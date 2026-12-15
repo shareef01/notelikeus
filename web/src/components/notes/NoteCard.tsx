@@ -1,3 +1,4 @@
+import { sortChecklistItems } from '@/types/checklist';
 import {
   ArchiveIcon,
   CheckCircleIcon,
@@ -416,7 +417,7 @@ function NoteCardImpl({
               </p>
             ) : (
               <div className="mt-2 space-y-1.5">
-                {note.checklist.slice(0, 3).map((item) => (
+                {sortChecklistItems(note.checklist).slice(0, 3).map((item) => (
                   <div key={item.id} className="flex items-center gap-2">
                     {item.isChecked ? (
                       <CheckCircleIcon size={14} className="shrink-0 opacity-60" />
