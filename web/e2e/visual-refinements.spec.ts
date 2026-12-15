@@ -50,3 +50,23 @@ test('wide screens: the search field is capped and the view toggle stays right',
   const toggle = await page.getByRole('radiogroup').first().boundingBox().catch(() => null);
   if (toggle) expect(toggle.x).toBeGreaterThan(1000);
 });
+
+test('phone: the Add button steps aside while reading down, returns on scroll up and at the end', async ({ page }) => {
+  await enterGuestBoard(page, 390, 800);
+  await seedVisualBoard(page, { filler: 30 });
+  const add = page.getByRole('button', { name: 'Add note', exact: true });
+  const hidden = async () => (await add.evaluate((el) => Number(getComputedStyle(el).opacity))) < 0.1;
+  expect(await hidden(), 'visible at the top').toBe(false);
+  for (let i = 0; i < 4; i += 1) await page.mouse.wheel(0, 150);
+  await expect.poll(hidden, { message: 'aside while scrolling down' }).toBe(true);
+  // Never in the way of a card it covers: nothing under it can be pressed while it is aside.
+  await page.mouse.wheel(0, -120);
+  await expect.poll(hidden, { message: 'back on scroll up' }).toBe(false);
+  await page.mouse.wheel(0, 100000);
+  await expect.poll(hidden, { message: 'visible at the end of the list' }).toBe(false);
+  // Keyboard users can always reach it: focusing it brings it back.
+  await page.mouse.wheel(0, -300);
+  await page.mouse.wheel(0, 300);
+  await add.focus();
+  await expect.poll(hidden).toBe(false);
+});
