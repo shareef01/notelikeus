@@ -1,6 +1,6 @@
 # Privacy Policy — Notelikeus
 
-**Last updated:** November 2026
+**Last updated:** December 2026
 
 Notelikeus is an offline-first notes application across Android, Windows (Desktop), and Web. You can use Notelikeus completely offline without creating an account or signing in. This policy describes how the app handles information locally on your device and when you optionally enable cloud sync.
 
@@ -52,7 +52,7 @@ Supabase and Cloudflare may hold data in their own routine backups until those e
 
 - **Android:** Notes are stored in a **SQLCipher-encrypted** Room database. Attachment bytes under the app’s attachments directory (and pending staging) are sealed with AES-GCM under Android Keystore. An optional app-wide lock uses the device’s biometric APIs to gate opening the app.
 - **Windows Desktop:** The Rust Windows app seals notes, attachments and sign-in sessions with AES-GCM using a key protected by Windows DPAPI. The legacy Kotlin Windows app uses SQLCipher for notes and AES-GCM for attachments, with keys protected by DPAPI. An exported backup can recover local-only notes if the Windows profile key is lost.
-- **Web:** Note titles, bodies, and checklists in IndexedDB, and staged pending attachment blobs, are sealed with AES-GCM under non-extractable WebCrypto keys (profile-at-rest only; not an XSS control). Other IndexedDB metadata (flags, colors, sync cursors) remains readable at the profile boundary.
+- **Web:** Note titles, bodies, and checklists in IndexedDB, and staged pending attachment blobs, are sealed with AES-GCM under non-extractable WebCrypto keys (profile-at-rest only; not an XSS control). Everything else the app keeps in the browser is readable at the profile boundary: labels, reminder times, colours, flags and sync cursors in IndexedDB, and label names, saved filters and recent searches in local storage.
 - **Cloud Security:** PostgreSQL row-level security and authorized RPCs restrict read and write operations to the authenticated owner.
 
 ## Permissions
@@ -75,6 +75,8 @@ Two formats:
 - **`.nlkbak`** — a plain ZIP holding the same JSON document plus the **attachment
   image bytes included in the export**. Available on Android, Windows Desktop, and Web. It is a
   normal archive: rename it to `.zip` and you can open it and see exactly what it contains.
+
+**Neither format is encrypted.** Anyone who has an exported file can read the notes in it.
 
 Neither format contains sign-in tokens, session data, encryption keys, sync cursors, or your
 account identifier. Device-only exports use local data. A complete backup can download images
