@@ -2,15 +2,20 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { openNewNote } from './helpers/newNote';
 
 /**
- * Types into the rich-text body. WebKit ignores a bare insertText into an editor that has not yet taken
- * a keystroke, and Firefox drops letters when Arabic is sent key by key, so take one real keystroke
- * first and insert the text itself with insertText.
+ * Types into the rich-text body. The engines disagree: WebKit ignores insertText into this editor
+ * (it needs key events), while Firefox drops letters when Arabic is sent key by key (it needs
+ * insertText after one real keystroke). Chromium takes either.
  */
+async function typeText(page: Page, text: string): Promise<void> {
+  if (page.context().browser()?.browserType().name() === 'webkit') await page.keyboard.type(text);
+  else await page.keyboard.insertText(text);
+}
+
 async function typeInBody(page: Page, body: Locator, text: string): Promise<void> {
   await body.focus();
   await body.pressSequentially('x');
   await page.keyboard.press('Backspace');
-  await page.keyboard.insertText(text);
+  await typeText(page, text);
 }
 
 /**
@@ -29,7 +34,7 @@ test('an Arabic note is right-aligned in the editor and on its card', async ({ p
   await page.getByRole('textbox', { name: 'Note title' }).first().fill('ملاحظة بالعربية');
   await typeInBody(page, body, 'هذه ملاحظة قصيرة');
   await page.keyboard.press('Enter');
-  await page.keyboard.insertText('English line');
+  await typeText(page, 'English line');
 
   await expect(page.locator('.rich-note-body p').nth(1)).toContainText('English line');
   // The text's own edge against its container's edge: right for Arabic, left for English.
@@ -78,7 +83,7 @@ test('Arabic, English and German share one note; each block keeps its side throu
   await typeInBody(page, body, lines[0]);
   for (const line of lines.slice(1)) {
     await page.keyboard.press('Enter');
-    await page.keyboard.insertText(line);
+    await typeText(page, line);
   }
   await expect(page.locator('.rich-note-body p')).toHaveCount(4);
   await page.waitForTimeout(1500);
