@@ -111,7 +111,11 @@ test('Arabic, English and German share one note; each block keeps its side throu
 
   // Search highlights inside a right-to-left card.
   await page.getByRole('button', { name: /\bback\b/i }).first().click();
+  await expect(page.getByRole('textbox', { name: 'Note body' }), 'Back should have closed the editor').toHaveCount(0);
+  const card = page.locator('[data-note-open]');
+  await expect(card, 'the saved note should be the only card').toHaveCount(1);
   await page.locator('input[type="search"]').first().fill('عربية');
+  await expect(card).toHaveCount(1);
   await expect(page.locator('mark').first()).toBeVisible({ timeout: 10_000 });
 });
 
