@@ -8,9 +8,11 @@ All notable changes to Notelikeus are documented here.
 
 - The backup settings say that exported files are not encrypted (web, Android, Windows).
 - Syncing while another device is editing waits briefly before reading the cloud again, instead of retrying at once and giving up (all apps).
+- A signed-in account can no longer clear a deletion record directly; restoring a note is unaffected (database).
 
 ### Fixed
 
+- A tab left open across an update that changed local storage now says to reload, instead of reporting a connection problem or a plain save failure, and fetches the new version (web).
 - Reminders of an account signed out while the app was closed are cancelled at the next start (web).
 
 ## [2.10.0] — 2026-12-15
