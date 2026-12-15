@@ -343,7 +343,7 @@ function NoteCardImpl({
               </h2>
             ) : null}
             {showBody ? (
-              <p dir="auto" className={`whitespace-pre-line break-words text-note-body opacity-80 sm:line-clamp-3 ${title ? 'mt-2 line-clamp-2 sm:mt-2.5' : `line-clamp-3 font-semibold ${clearsSelectionCircle}`}`}>
+              <p className={`bidi-plain whitespace-pre-line break-words text-note-body opacity-80 sm:line-clamp-3 ${title ? 'mt-2 line-clamp-2 sm:mt-2.5' : `line-clamp-3 font-semibold ${clearsSelectionCircle}`}`}>
                 {highlight(previewBody)}
               </p>
             ) : null}
@@ -391,7 +391,7 @@ function NoteCardImpl({
               </h2>
             ) : bodyLeads ? (
               // Untitled notes lead with their text, without an empty title row.
-              <p dir="auto" className={`min-w-0 flex-1 whitespace-pre-line break-words opacity-80 ${clearsSelectionCircle} ${bodyPreviewClass}`}>
+              <p className={`bidi-plain min-w-0 flex-1 whitespace-pre-line break-words opacity-80 ${clearsSelectionCircle} ${bodyPreviewClass}`}>
                 {highlight(previewBody)}
               </p>
             ) : (
@@ -403,8 +403,7 @@ function NoteCardImpl({
 
           {showBody && !bodyLeads ? (
             <p
-              dir="auto"
-              className={`whitespace-pre-line break-words opacity-80 ${isDense ? 'mt-2' : 'mt-3'} ${bodyPreviewClass}`}
+              className={`bidi-plain whitespace-pre-line break-words opacity-80 ${isDense ? 'mt-2' : 'mt-3'} ${bodyPreviewClass}`}
             >
               {highlight(previewBody)}
             </p>

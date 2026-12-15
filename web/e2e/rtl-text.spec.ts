@@ -46,3 +46,83 @@ test('an Arabic note is right-aligned in the editor and on its card', async ({ p
   await expect(heading).toBeVisible({ timeout: 15_000 });
   expect(await heading.evaluate((el) => getComputedStyle(el).direction)).toBe('rtl');
 });
+
+test('Arabic, English and German share one note; each block keeps its side through reload, checklists and search', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.goto('/');
+  await expect(page.locator('#boot-splash')).toHaveCount(0, { timeout: 30_000 });
+  await page.getByRole('button', { name: 'Continue without an account' }).click();
+
+  await openNewNote(page);
+  const body = page.getByRole('textbox', { name: 'Note body' });
+  await expect(body).toBeFocused({ timeout: 15_000 });
+  await page.getByRole('textbox', { name: 'Note title' }).first().fill('Trilingual ملاحظة');
+  await body.click();
+  const lines = [
+    'هذه فقرة عربية 123 مع رابط https://example.com/path و (أقواس).',
+    'An English paragraph with 456 numbers.',
+    'Ein deutscher Absatz mit Umlauten: Größe, Straße.',
+    'English start ثم عربي ثم English end',
+  ];
+  for (const [i, line] of lines.entries()) {
+    if (i > 0) await page.keyboard.press('Enter');
+    await page.keyboard.insertText(line);
+  }
+  await page.waitForTimeout(1500);
+
+  const sides = () =>
+    page.evaluate(() => {
+      const right = (el: Element) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        return Math.round(el.getBoundingClientRect().right - range.getBoundingClientRect().right);
+      };
+      const left = (el: Element) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        return Math.round(range.getBoundingClientRect().left - el.getBoundingClientRect().left);
+      };
+      const p = [...document.querySelectorAll('.rich-note-body p')];
+      return {
+        count: p.length,
+        arabicFlushRight: right(p[0]) < 4,
+        englishFlushLeft: left(p[1]) < 4,
+        germanFlushLeft: left(p[2]) < 4,
+        mixedFollowsFirstLetter: left(p[3]) < 4,
+        pageDirection: getComputedStyle(document.documentElement).direction,
+      };
+    });
+  const expected = { count: 4, arabicFlushRight: true, englishFlushLeft: true, germanFlushLeft: true, mixedFollowsFirstLetter: true, pageDirection: 'ltr' };
+  expect(await sides()).toEqual(expected);
+
+  // Saved and reloaded: the direction comes from the text, so it survives.
+  await page.reload();
+  await expect(page.locator('#boot-splash')).toHaveCount(0, { timeout: 30_000 });
+  await page.locator('[data-note-open]').first().click();
+  await expect(page.getByRole('textbox', { name: 'Note body' })).toBeVisible();
+  expect(await sides()).toEqual(expected);
+
+  // The interface itself never flips, whatever the note says.
+  expect(await page.evaluate(() => document.documentElement.getAttribute('dir'))).toBeNull();
+
+  // Search highlights inside a right-to-left card.
+  await page.getByRole('button', { name: /\bback\b/i }).first().click();
+  await page.locator('input[type="search"]').first().fill('عربية');
+  await expect(page.locator('mark').first()).toBeVisible({ timeout: 10_000 });
+});
+
+test('an Arabic checklist item is right-to-left while Latin items stay left-to-right', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.goto('/');
+  await expect(page.locator('#boot-splash')).toHaveCount(0, { timeout: 30_000 });
+  await page.getByRole('button', { name: 'Continue without an account' }).click();
+  await openNewNote(page);
+  await expect(page.getByRole('textbox', { name: 'Note body' })).toBeFocused({ timeout: 15_000 });
+  await page.getByRole('button', { name: '+ Add checklist', exact: true }).click();
+  const items = page.getByPlaceholder('List item');
+  await items.first().fill('عنصر عربي');
+  await items.first().press('Enter');
+  await items.nth(1).fill('Milk and eggs');
+  const dirs = await items.evaluateAll((els) => els.map((el) => getComputedStyle(el).direction));
+  expect(dirs).toEqual(['rtl', 'ltr']);
+});
