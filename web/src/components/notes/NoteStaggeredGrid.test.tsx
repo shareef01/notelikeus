@@ -203,3 +203,47 @@ describe('NoteStaggeredGrid card callbacks', () => {
   });
 });
 
+/** A card section that reported "gone" and "back" in one call stayed blank, on screen. */
+describe('NoteStaggeredGrid windowed sections', () => {
+  it('go by the newest of the entries an observer delivers together', () => {
+    const callbacks = new Map<Element, IntersectionObserverCallback>();
+    const OriginalObserver = globalThis.IntersectionObserver;
+    globalThis.IntersectionObserver = class {
+      callback: IntersectionObserverCallback;
+      constructor(callback: IntersectionObserverCallback) { this.callback = callback; }
+      observe = (element: Element) => { callbacks.set(element, this.callback); };
+      unobserve = () => {};
+      disconnect = () => {};
+      takeRecords = () => [];
+    } as unknown as typeof IntersectionObserver;
+    const container = document.createElement('div');
+    const root = createRoot(container);
+
+    try {
+      act(() => root.render(createElement(NoteStaggeredGrid, {
+        notes: Array.from({ length: 1_600 }, (_, i) => note(`n-${i}`)),
+        viewPreference: 2,
+        filter: 'active',
+        onNoteClick: vi.fn(),
+        onNoteLongPress: vi.fn(),
+        onNoteToggleSelect: vi.fn(),
+        selectedNoteIds: [],
+        selectionMode: false,
+      })));
+      const section = container.firstElementChild!.firstElementChild!;
+      const report = (...intersecting: boolean[]) => act(() => callbacks.get(section)!(
+        intersecting.map((isIntersecting) => ({ isIntersecting }) as IntersectionObserverEntry),
+        {} as IntersectionObserver,
+      ));
+      expect(callbacks.has(section)).toBe(true);
+
+      report(false);
+      rendered.length = 0;
+      report(false, true);
+      expect(rendered.length).toBeGreaterThan(0);
+    } finally {
+      act(() => root.unmount());
+      globalThis.IntersectionObserver = OriginalObserver;
+    }
+  });
+});

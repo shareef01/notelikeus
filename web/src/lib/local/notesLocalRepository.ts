@@ -578,6 +578,23 @@ export async function settlePendingPush(
 }
 
 /**
+ * Moves a pending edit onto [accepted] at [revision] without settling it: the cloud now has that
+ * version, but the edit still has work to do there.
+ */
+export async function rebasePendingPush(
+  ownerId: string,
+  accepted: Note,
+  revision: number,
+): Promise<void> {
+  await withNotesAndMeta(ownerId, (_notes, meta) => {
+    const marker = meta.pendingPushes?.[accepted.id];
+    if (!marker) return null;
+    const rebased = { ...marker, baseRevision: revision, base: syncedBaseOf(accepted) };
+    return { ...meta, pendingPushes: { ...meta.pendingPushes, [accepted.id]: rebased } };
+  });
+}
+
+/**
  * Resolves a push the cloud refused because the note changed elsewhere: [copy] keeps the local
  * version as a new pending note, and the original takes the cloud's [current] (or goes, when the
  * cloud deleted it). Refused — returning false, changing nothing — if the user edited the note

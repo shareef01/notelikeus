@@ -20,6 +20,7 @@ import { useAuthStore } from '@/store/authStore';
 import { useTombstoneStore } from '@/store/tombstoneStore';
 import { createEmptyNote } from '@/types/note';
 import { blockPushesAfterWipe } from '@/lib/supabase/wipeGeneration';
+import { rememberNoteRevision } from '@/lib/supabase/revisionStore';
 
 const owner = 'attachment-import-owner';
 const original = createEmptyNote({ id: 'imported', localId: 1, attachments: [
@@ -33,6 +34,8 @@ beforeEach(async () => {
   useNotesStore.getState().reset();
   useAuthStore.getState().setUser({ uid: owner, email: null, displayName: null });
   useTombstoneStore.getState().reset();
+  // A note the cloud already has; one it has never seen is in pendingPushes.newNoteImage.test.ts.
+  await rememberNoteRevision(owner, original.id, 3);
   await putLocalEdit(owner, original);
   mocks.upload.mockResolvedValue(uploaded);
   mocks.apply.mockImplementation(async (_owner, note) => note);
