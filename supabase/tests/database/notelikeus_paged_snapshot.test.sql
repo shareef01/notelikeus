@@ -112,7 +112,11 @@ select isnt(
   'an edit moves the state'
 );
 select set_config('tests.before_state', (public.fetch_snapshot_page('notes', null, 1)->'state')::text, true);
+-- No API role may call this since 20261215000000; it still makes the state being tested.
+select set_config('tests.role', current_user, true);
+reset role;
 select public.clear_note_tombstone('7');
+select set_config('role', current_setting('tests.role'), true);
 select isnt(
   public.fetch_snapshot_page('notes', null, 1)->'state', current_setting('tests.before_state')::jsonb,
   'clearing a tombstone, which writes no revision, still moves the state'
