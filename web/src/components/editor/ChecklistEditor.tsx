@@ -86,7 +86,7 @@ export function ChecklistEditor({
             type="checkbox"
             checked={item.isChecked}
             onChange={(event) => onUpdate(item.id, item.text, event.target.checked)}
-            className="tap-target tap-target-y size-6 shrink-0 rounded border-current accent-current"
+            className="check-round tap-target tap-target-y size-6 shrink-0"
             style={{ color: contentColor }}
             aria-label={item.text || 'Checklist item'}
           />
