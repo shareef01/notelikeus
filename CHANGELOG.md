@@ -4,7 +4,7 @@ All notable changes to Notelikeus are documented here.
 
 ## [Unreleased]
 
-## [2.10.0] — unreleased
+## [2.10.0] — 2026-12-15
 
 ### Changed
 - **The local database on Android is upgraded on first start, and 2.9.0 cannot open it afterwards.** Export a backup before updating if you may want to go back.
