@@ -48,6 +48,27 @@ class MainActivityShareInstrumentationTest {
         }
     }
 
+    /** Every other case checks the image was read; none checked that a note opens for it. */
+    @Test
+    fun imageShareAsksTheAppToOpenANewNote() {
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            setClassName(context, "com.aus.notelikeus.MainActivity")
+            type = "image/png"
+            putExtra(Intent.EXTRA_STREAM, TestImageContentProvider.CONTENT_URI)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+
+        ActivityScenario.launch<MainActivity>(intent).use { scenario ->
+            val deadline = System.currentTimeMillis() + ASYNC_SETTLE_TIMEOUT_MS
+            var requests = 0L
+            while (requests == 0L && System.currentTimeMillis() < deadline) {
+                Thread.sleep(POLL_INTERVAL_MS)
+                scenario.onActivity { activity -> requests = activity.navigationRequestForTests() }
+            }
+            assertTrue("The shared image must lead to a new note", requests > 0L)
+        }
+    }
+
     @Test
     fun rotationRecreationDoesNotCrashOrDuplicateSharedIntent() {
         val intent = Intent(Intent.ACTION_SEND).apply {

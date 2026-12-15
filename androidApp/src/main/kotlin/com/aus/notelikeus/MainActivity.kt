@@ -262,7 +262,9 @@ class MainActivity : FragmentActivity() {
                 )
 
                 LaunchedEffect(sharedImageViewModel.pendingSharedImage) {
-                    if (sharedImageViewModel.pendingSharedImage != null && !isIntentConsumed) {
+                    // The payload itself says a note is still owed: the editor clears it when it
+                    // takes it. The consumed flag is set as soon as ingestion starts, so it cannot.
+                    if (sharedImageViewModel.pendingSharedImage != null) {
                         isIntentConsumed = true
                         intent.putExtra(EXTRA_INTENT_CONSUMED, true)
                         pendingCreateNote = true
@@ -348,6 +350,7 @@ class MainActivity : FragmentActivity() {
     }
 
     internal fun isIntentConsumedForTests(): Boolean = isIntentConsumed
+    internal fun navigationRequestForTests(): Long = navigationRequest
     internal fun getPendingSharedImageForTests(): SharedImagePayload? = sharedImageViewModel.pendingSharedImage
     internal fun isIngestionInProgressForTests(): Boolean = sharedImageViewModel.isIngestionInProgress
 
