@@ -11,6 +11,19 @@
 # is a real failure and must surface on the first attempt, because retrying it would
 # just fail again more slowly and bury the error.
 #
+# Also retried: the Supabase management API answering a 5xx through its CDN ("Unexpected error
+# retrieving remote project status ... Error 502"). The CLI reads that status before it does
+# anything else, so nothing has run yet and trying again cannot repeat a side effect. It cost a
+# release run (desktop-rust 49615281762) its migration gate on a transient 502.
+#
+# RETRY_EXTRA_PATTERNS ("a|b", plain substrings) adds more transient shapes for a caller that
+# wraps something other than the Supabase CLI, e.g. an apt mirror answering 403.
+#
+# RETRY_ON_TIMEOUT=1 also retries exit status 124, what `timeout N <command>` returns when it kills
+# a hung command. The Ubuntu mirror once crawled through a Playwright `--with-deps` install for 29
+# minutes (Web CI run 49575482783, webkit 1/2) and the 35-minute job limit ended the shard; the
+# same step takes about 30 seconds normally, so a short timeout and a fresh attempt is the fix.
+#
 # Usage: retry-on-connect.sh npx supabase db push
 set -uo pipefail
 
@@ -30,23 +43,34 @@ while :; do
   fi
   printf '%s\n' "$output"
 
+  transient=0
   case "$output" in
-    *'failed to connect to postgres'*|*'SQLSTATE 28P01'*|*'connection refused'*|*'i/o timeout'*)
-      ;;
-    *)
-      # Not a connectivity problem. Surface it now.
-      exit "$status"
+    *'failed to connect to postgres'*|*'SQLSTATE 28P01'*|*'connection refused'*|*'i/o timeout'*|*'Unexpected error retrieving remote project status'*)
+      transient=1
       ;;
   esac
+  if [ "$transient" -eq 0 ] && [ "${RETRY_ON_TIMEOUT:-0}" = 1 ] && [ "$status" -eq 124 ]; then
+    transient=1
+  fi
+  if [ "$transient" -eq 0 ] && [ -n "${RETRY_EXTRA_PATTERNS:-}" ]; then
+    IFS='|' read -r -a extra <<< "$RETRY_EXTRA_PATTERNS"
+    for pattern in "${extra[@]}"; do
+      if [ -n "$pattern" ] && [[ "$output" == *"$pattern"* ]]; then transient=1; break; fi
+    done
+  fi
+  if [ "$transient" -eq 0 ]; then
+    # Not a transient failure. Surface it now.
+    exit "$status"
+  fi
 
   if [ "$attempt" -ge "$MAX_ATTEMPTS" ]; then
-    echo "Still cannot reach the database after ${MAX_ATTEMPTS} attempts. Giving up."
+    echo "Still failing after ${MAX_ATTEMPTS} attempts. Giving up."
     exit "$status"
   fi
 
   delay=$((BASE_DELAY * attempt))
-  echo "Could not reach the database. This is the shape of a pooler serving a stale"
-  echo "credential, so retrying in ${delay}s (attempt $((attempt + 1))/${MAX_ATTEMPTS})."
+  echo "Transient failure (unreachable database, stale pooler credential, or a 5xx from an"
+  echo "upstream service), so retrying in ${delay}s (attempt $((attempt + 1))/${MAX_ATTEMPTS})."
   sleep "$delay"
   attempt=$((attempt + 1))
 done
