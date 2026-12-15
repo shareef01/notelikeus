@@ -250,7 +250,7 @@ function NoteCardImpl({
       data-note-id={note.id}
       // Board cards fill their grid row, so a row matches its tallest card while a row of
       // one-liners stays short. A fixed minimum height turned every one-line note into a 160px box.
-      className={`group relative flex w-full overflow-hidden rounded-note text-left transition-all duration-150 hover:shadow-card-hover ${
+      className={`group relative flex w-full overflow-hidden rounded-note text-start transition-all duration-150 hover:shadow-card-hover ${
         isList
           ? 'h-auto flex-row items-stretch gap-0'
           : isDense

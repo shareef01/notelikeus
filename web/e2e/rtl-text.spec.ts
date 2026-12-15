@@ -62,6 +62,15 @@ test('an Arabic note is right-aligned in the editor and on its card', async ({ p
   const heading = page.getByRole('heading', { name: 'ملاحظة بالعربية', level: 2 }).first();
   await expect(heading).toBeVisible({ timeout: 15_000 });
   expect(await heading.evaluate((el) => getComputedStyle(el).direction)).toBe('rtl');
+
+  // And it sits on the right of the card, with the English-only card text staying on the left.
+  const gap = await heading.evaluate((el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const card = el.closest('[data-note-card], article, li, div')!.getBoundingClientRect();
+    return Math.round(card.right - range.getBoundingClientRect().right);
+  });
+  expect(gap, 'the Arabic title should sit at the right edge of its card padding').toBeLessThan(48);
 });
 
 test('Arabic, English and German share one note; each block keeps its side through reload, checklists and search', async ({ page }) => {
