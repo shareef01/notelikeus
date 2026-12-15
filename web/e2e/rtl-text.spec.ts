@@ -15,11 +15,12 @@ test('an Arabic note is right-aligned in the editor and on its card', async ({ p
   const body = page.getByRole('textbox', { name: 'Note body' });
   await expect(body).toBeFocused({ timeout: 15_000 });
   await page.getByRole('textbox', { name: 'Note title' }).first().fill('ملاحظة بالعربية');
-  await body.click();
+  await body.focus();
   await page.keyboard.insertText('هذه ملاحظة قصيرة');
   await page.keyboard.press('Enter');
   await page.keyboard.insertText('English line');
 
+  await expect(page.locator('.rich-note-body p').nth(1)).toContainText('English line');
   // The text's own edge against its container's edge: right for Arabic, left for English.
   const edges = await page.evaluate(() => {
     const gap = (el: Element, side: 'left' | 'right') => {
@@ -57,7 +58,7 @@ test('Arabic, English and German share one note; each block keeps its side throu
   const body = page.getByRole('textbox', { name: 'Note body' });
   await expect(body).toBeFocused({ timeout: 15_000 });
   await page.getByRole('textbox', { name: 'Note title' }).first().fill('Trilingual ملاحظة');
-  await body.click();
+  await body.focus();
   const lines = [
     'هذه فقرة عربية 123 مع رابط https://example.com/path و (أقواس).',
     'An English paragraph with 456 numbers.',
@@ -68,6 +69,7 @@ test('Arabic, English and German share one note; each block keeps its side throu
     if (i > 0) await page.keyboard.press('Enter');
     await page.keyboard.insertText(line);
   }
+  await expect(page.locator('.rich-note-body p')).toHaveCount(4);
   await page.waitForTimeout(1500);
 
   const sides = () =>
