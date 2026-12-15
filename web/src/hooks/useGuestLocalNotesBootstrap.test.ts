@@ -8,6 +8,7 @@ const { localMocks } = vi.hoisted(() => ({
 
 vi.mock('@/lib/local/hydrateFromRemote', () => localMocks);
 
+import { NotesDatabaseOutdatedError } from '@/lib/local/idb';
 import { useGuestLocalNotesBootstrap } from '@/hooks/useGuestLocalNotesBootstrap';
 import { resolveNotesViewState } from '@/screens/main/notesViewState';
 import { useAuthStore } from '@/store/authStore';
@@ -90,6 +91,16 @@ describe('useGuestLocalNotesBootstrap', () => {
       kind: 'blocking-error',
       message: 'A mutation operation was attempted on a database',
     });
+  });
+
+  it('marks a newer build holding the database as needing a reload, not a retry', async () => {
+    localMocks.loadLocalNotesIntoStore.mockRejectedValue(new NotesDatabaseOutdatedError());
+    await renderHook();
+    expect(useNotesStore.getState().errorNeedsReload).toBe(true);
+
+    // An ordinary failure afterwards must not inherit the flag.
+    useNotesStore.getState().setError('IndexedDB is unavailable');
+    expect(useNotesStore.getState().errorNeedsReload).toBe(false);
   });
 
   it('never renders an object-shaped storage failure as [object Object]', async () => {

@@ -18,6 +18,12 @@ interface NotesState {
    */
   error: string | null;
   /**
+   * True when {@link error} is a newer build holding the database: retrying the read cannot help, only
+   * reloading to the newer code can, so the screen offers Reload instead of Retry. Only meaningful
+   * while `error` is set.
+   */
+  errorNeedsReload: boolean;
+  /**
    * A failure to reach or reconcile with the cloud — offline, realtime dropped, a refused
    * reconcile.
    *
@@ -51,7 +57,7 @@ interface NotesState {
   upsertLocalNote: (note: Note) => void;
   removeLocalNote: (noteId: string) => void;
   setStatus: (status: NotesLoadStatus) => void;
-  setError: (error: string) => void;
+  setError: (error: string, options?: { needsReload?: boolean }) => void;
   clearError: () => void;
   setSyncError: (error: string) => void;
   clearSyncError: () => void;
@@ -102,6 +108,7 @@ export const useNotesStore = create<NotesState>()(
       notes: [],
       status: 'ready',
       error: null,
+      errorNeedsReload: false,
       syncError: null,
       unreadableNoteIds: [],
       cloudWipeNotice: null,
@@ -151,10 +158,13 @@ export const useNotesStore = create<NotesState>()(
           }
           return state.status === status ? state : { status };
         }),
-      setError: (error) =>
-        set((state) =>
-          state.error === error && state.status === 'error' ? state : { error, status: 'error' },
-        ),
+      setError: (error, options) =>
+        set((state) => {
+          const errorNeedsReload = options?.needsReload ?? false;
+          return state.error === error && state.status === 'error' && state.errorNeedsReload === errorNeedsReload
+            ? state
+            : { error, errorNeedsReload, status: 'error' };
+        }),
       clearError: () =>
         set((state) => {
           if (state.error == null && state.status !== 'error') return state;
@@ -201,6 +211,7 @@ export const useNotesStore = create<NotesState>()(
           notes: [],
           status: 'ready',
           error: null,
+          errorNeedsReload: false,
           syncError: null,
           unreadableNoteIds: [],
           cloudWipeNotice: null,

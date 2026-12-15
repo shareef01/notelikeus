@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { clearLocalUserDataForAccountSwitch } from '@/lib/bootstrap';
+import { NotesDatabaseOutdatedError } from '@/lib/local/idb';
 import { hydrateIndexedDbFromRemote, loadLocalNotesIntoStore } from '@/lib/local/hydrateFromRemote';
 import { getGuestAdoptionOffer } from '@/lib/local/guestAdoptionOffer';
 import { useGuestAdoptionStore } from '@/store/guestAdoptionStore';
@@ -98,7 +99,9 @@ export function useNotesSync(enabled: boolean) {
       console.error('[Notelikeus] Notes sync startup failed:', error);
       useNotesStore
         .getState()
-        .setError(formatUnknownError(error, 'Could not load your notes on this device.'));
+        .setError(formatUnknownError(error, 'Could not load your notes on this device.'), {
+            needsReload: error instanceof NotesDatabaseOutdatedError,
+          });
     });
 
     return () => {
