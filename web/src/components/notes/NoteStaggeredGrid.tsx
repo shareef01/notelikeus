@@ -74,6 +74,69 @@ export function boardGridStyle(cardMin: number): React.CSSProperties {
   };
 }
 
+/**
+ * Cards of different heights pack into the shortest column without reordering anything: the grid
+ * counts in PACK_ROW_PX rows, every cell spans as many rows as its own height needs, and the grid's
+ * ordinary placement then drops each next cell into the first free slot at or below the previous
+ * one. DOM order, and so tab order and screen-reader order, stays the list order. The board is the
+ * same CSS grid as before (columns, gaps, the section headers spanning every column); only the row
+ * height changes from "tallest card in the row" to "this card".
+ */
+export const PACK_ROW_PX = 4;
+
+export function packedGridStyle(cardMin: number): React.CSSProperties {
+  return { ...boardGridStyle(cardMin), gridAutoRows: `${PACK_ROW_PX}px`, rowGap: 0 };
+}
+
+const PACKED_CELL_STYLE: React.CSSProperties = { alignSelf: 'start' };
+
+const spanFor = (height: number) => Math.max(1, Math.ceil((height + BOARD_GAP_PX) / PACK_ROW_PX));
+
+/**
+ * Keeps every `[data-pack]` child of the grid spanning its own height. New children are measured in
+ * one batch before paint (reads, then writes); a ResizeObserver follows later changes (an image
+ * arriving, a resize, a note edited) without touching React state.
+ */
+function usePackedRows(
+  gridRef: React.RefObject<HTMLElement | null>,
+  enabled: boolean,
+  items: unknown,
+  shown: number,
+) {
+  const observer = useRef<ResizeObserver | null>(null);
+  const seen = useRef(new WeakSet<Element>());
+  useLayoutEffect(() => {
+    const grid = gridRef.current;
+    if (!enabled || !grid) return undefined;
+    seen.current = new WeakSet();
+    observer.current = new ResizeObserver((entries) => {
+      const heights = entries.map((entry) => entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height);
+      entries.forEach((entry, i) => {
+        (entry.target as HTMLElement).style.gridRowEnd = `span ${spanFor(heights[i]!)}`;
+      });
+    });
+    return () => {
+      observer.current?.disconnect();
+      observer.current = null;
+      for (const child of Array.from(grid.children) as HTMLElement[]) child.style.removeProperty('grid-row-end');
+    };
+  }, [enabled, gridRef]);
+  useLayoutEffect(() => {
+    const grid = gridRef.current;
+    const ro = observer.current;
+    if (!enabled || !grid || !ro) return;
+    const fresh = (Array.from(grid.children) as HTMLElement[]).filter(
+      (child) => child.hasAttribute('data-pack') && !seen.current.has(child),
+    );
+    const heights = fresh.map((child) => child.offsetHeight);
+    fresh.forEach((child, i) => {
+      child.style.gridRowEnd = `span ${spanFor(heights[i]!)}`;
+      seen.current.add(child);
+      ro.observe(child);
+    });
+  }, [enabled, gridRef, items, shown]);
+}
+
 const DENSITY: Record<ViewColumns, NoteCardDensity> = {
   1: 'list',
   2: 'grid',
@@ -153,7 +216,11 @@ const WINDOWED_BOARD_THRESHOLD = 1_500;
 
 interface ScrollAnchor { id: string; top: number }
 
-/** The first card whose bottom is below the top of the viewport. Cards run in reading order. */
+/**
+ * The first card that starts at or below the top of the viewport, else the last card. Cards run in
+ * reading order and their tops never go back up, packed or not; their bottoms do (a short card
+ * beside a tall one), so a search on tops is the only one that holds on a packed board.
+ */
 function readScrollAnchor(grid: HTMLElement | null): ScrollAnchor | null {
   if (!grid || window.scrollY <= 0) return null;
   const cards = grid.querySelectorAll<HTMLElement>('[data-note-open]');
@@ -161,10 +228,10 @@ function readScrollAnchor(grid: HTMLElement | null): ScrollAnchor | null {
   let high = cards.length;
   while (low < high) {
     const mid = (low + high) >> 1;
-    if (cards[mid]!.getBoundingClientRect().bottom > 0) high = mid;
+    if (cards[mid]!.getBoundingClientRect().top >= 0) high = mid;
     else low = mid + 1;
   }
-  const card = cards[low];
+  const card = cards[low] ?? cards[cards.length - 1];
   return card?.dataset.noteOpen ? { id: card.dataset.noteOpen, top: card.getBoundingClientRect().top } : null;
 }
 const WINDOWED_SECTION_SIZE = 80;
@@ -216,6 +283,9 @@ export function NoteStaggeredGrid({
   // Each section starts a new row of the board. Use them on large collections only.
   const windowBoard = boardItems.length > WINDOWED_BOARD_THRESHOLD
     && typeof IntersectionObserver !== 'undefined';
+  // Packing needs to measure cards. A windowed board (past 1,500 items) swaps whole sections for
+  // placeholders and keeps the plain rows; List is one column and has nothing to pack.
+  const packed = !isList && !windowBoard && typeof ResizeObserver !== 'undefined';
 
   const queryKey = `${filter}:${searchQuery}:${sortOrder}:${viewPreference}`;
   const [prevQueryKey, setPrevQueryKey] = useState(queryKey);
@@ -467,6 +537,7 @@ export function NoteStaggeredGrid({
 
   const visibleItems =
     boardItems.length > INITIAL_RENDER_COUNT ? boardItems.slice(0, visibleCount) : boardItems;
+  usePackedRows(gridRef, packed, boardItems, visibleItems.length);
 
   const renderItem = (item: BoardItem) => {
     if (item.type === 'header') {
@@ -474,7 +545,12 @@ export function NoteStaggeredGrid({
         // Space above every group but the first. The header used to carry `first:pt-0`, but it
         // is always its wrapper's first child, so no header had space above it and "Today" sat
         // against the last pinned card.
-        <div key={item.key} className="col-span-full [&:not(:first-child)]:pt-2">
+        <div
+          key={item.key}
+          data-pack={packed || undefined}
+          style={packed ? PACKED_CELL_STYLE : undefined}
+          className="col-span-full [&:not(:first-child)]:pt-2"
+        >
           <NoteSectionHeader title={item.title} />
         </div>
       );
@@ -509,14 +585,15 @@ export function NoteStaggeredGrid({
         key={note.id}
         data-board-index={windowBoard ? index : undefined}
         className="min-w-0"
-        style={windowBoard ? undefined : CARD_CONTENT_VISIBILITY_STYLE[viewPreference]}
+        data-pack={packed || undefined}
+        style={packed ? PACKED_CELL_STYLE : windowBoard ? undefined : CARD_CONTENT_VISIBILITY_STYLE[viewPreference]}
       >
         {renderCard(note)}
       </div>
     );
   };
 
-  const boardStyle = boardGridStyle(cardMin);
+  const boardStyle = packed ? packedGridStyle(cardMin) : boardGridStyle(cardMin);
   const listLayout = 'grid grid-cols-1 gap-2.5 sm:gap-3';
   const boardLayout = 'grid';
   return (
@@ -552,6 +629,8 @@ export function NoteStaggeredGrid({
         <div
           ref={sentinelRef}
           data-sentinel="notes-grid"
+          data-pack={packed || undefined}
+          style={packed ? PACKED_CELL_STYLE : undefined}
           className="col-span-full h-8 w-full"
           aria-hidden="true"
         />
