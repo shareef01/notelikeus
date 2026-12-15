@@ -20,9 +20,12 @@ import {
 
 function SettingsSection({
   title,
+  note,
   children,
 }: {
   title: string;
+  /** Something to know before using any row in the section. */
+  note?: string;
   children: ReactNode;
 }) {
   return (
@@ -30,6 +33,7 @@ function SettingsSection({
       <h2 className="px-1 pb-2 text-chrome-label">
         {title}
       </h2>
+      {note ? <p className="px-1 pb-2 text-xs leading-5 text-brand-muted">{note}</p> : null}
       <div className="overflow-hidden rounded-note border border-brand-outline/40 bg-true-surface-variant/35 divide-y divide-brand-outline/35">
         {children}
       </div>
@@ -321,7 +325,10 @@ export function ProfileSheet({
               />
             </SettingsSection>
 
-            <SettingsSection title="Data & Backup">
+            <SettingsSection
+              title="Data & Backup"
+              note="Exported files are not encrypted. Anyone who has one can read the notes in it."
+            >
               <SettingsRow
                 title="Export complete backup"
                 subtitle="All notes and images in one .nlkbak file"

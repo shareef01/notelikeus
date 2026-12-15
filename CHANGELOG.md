@@ -4,6 +4,12 @@ All notable changes to Notelikeus are documented here.
 
 ## [Unreleased]
 
+## [Unreleased]
+
+### Changed
+
+- The backup settings say that exported files are not encrypted (web, Android, Windows).
+
 ## [2.10.0] — 2026-12-15
 
 ### Changed
