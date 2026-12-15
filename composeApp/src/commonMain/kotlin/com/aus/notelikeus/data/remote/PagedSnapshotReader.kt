@@ -1,5 +1,6 @@
 package com.aus.notelikeus.data.remote
 
+import kotlinx.coroutines.delay
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -31,7 +32,8 @@ class PagedSnapshotReader(
     private val pageLimit: Int = PAGE_LIMIT,
 ) {
     suspend fun read(): JsonObject {
-        repeat(ATTEMPTS) {
+        repeat(ATTEMPTS) { attempt ->
+            if (attempt > 0) delay(RETRY_DELAYS_MS[attempt - 1])
             val states = mutableListOf<JsonElement?>()
             val notes = readAll("notes", states) ?: return fullSnapshot()
             val tombstones = readAll("tombstones", states) ?: return fullSnapshot()
@@ -96,6 +98,12 @@ class PagedSnapshotReader(
 
         /** Full reads before giving up while the account keeps changing under them. */
         const val ATTEMPTS = 3
+
+        /**
+         * The wait before each further read. A device typing elsewhere saves about once a second, so
+         * reads repeated at once can all land inside one burst.
+         */
+        val RETRY_DELAYS_MS = longArrayOf(500, 2_000)
 
         /** A safety stop against a server that never says it is done. */
         const val MAX_PAGES = 10_000

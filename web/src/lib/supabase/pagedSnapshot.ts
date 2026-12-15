@@ -38,6 +38,11 @@ interface SnapshotPage<T> {
 export const SNAPSHOT_PAGE_LIMIT = 500;
 /** Full reads before giving up while the account keeps changing under them. */
 export const SNAPSHOT_ATTEMPTS = 3;
+/**
+ * How long to wait before reading again. A device typing elsewhere saves about once a second, so
+ * reads repeated at once can all land inside the same burst and give up without seeing it stop.
+ */
+export const SNAPSHOT_RETRY_DELAYS_MS = [500, 2_000] as const;
 /** A safety stop against a server that never says it is done. */
 const MAX_PAGES = 10_000;
 
@@ -101,8 +106,12 @@ async function readAll<T>(
  * The snapshot, assembled from pages; or the database's one-response snapshot when it does not have
  * the paged read yet, so this client can be deployed before the migration.
  */
-export async function fetchPagedSnapshot(): Promise<PagedSnapshot | null> {
+export async function fetchPagedSnapshot(
+  wait: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+): Promise<PagedSnapshot | null> {
   for (let attempt = 0; attempt < SNAPSHOT_ATTEMPTS; attempt++) {
+    // eslint-disable-next-line no-await-in-loop -- the pause is the point
+    if (attempt > 0) await wait(SNAPSHOT_RETRY_DELAYS_MS[attempt - 1]!);
     const states: SnapshotState[] = [];
     // eslint-disable-next-line no-await-in-loop -- a retry follows a read the account changed under
     const notes = await readAll<SupabaseNotePayload>('notes', states);

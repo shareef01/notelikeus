@@ -200,6 +200,9 @@ struct SnapshotState {
     tombstone_count: i64,
 }
 
+/// The wait before each further read of a snapshot that changed while it was being read.
+const SNAPSHOT_RETRY_DELAYS_MS: [u64; 2] = [500, 2_000];
+
 #[derive(Deserialize)]
 struct SnapshotNotesPage {
     #[serde(default)]
@@ -296,7 +299,12 @@ impl SupabaseTransport {
     /// Fetches a consistent snapshot of all cloud notes and tombstones via `fetch_snapshot_page`,
     /// falling back to `fetch_full_snapshot` only when the paged RPC is absent (PGRST202).
     pub fn fetch_full_snapshot_rows(&self) -> Result<SnapshotData, TransportError> {
-        for _attempt in 0..3 {
+        for attempt in 0..=SNAPSHOT_RETRY_DELAYS_MS.len() {
+            // A device typing elsewhere saves about once a second, so reads repeated at once can
+            // all land inside one burst.
+            if attempt > 0 {
+                std::thread::sleep(std::time::Duration::from_millis(SNAPSHOT_RETRY_DELAYS_MS[attempt - 1]));
+            }
             let mut expected_state: Option<SnapshotState> = None;
             let mut notes = Vec::new();
             let mut after_note: Option<String> = None;
