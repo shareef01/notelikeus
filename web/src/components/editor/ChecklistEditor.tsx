@@ -30,13 +30,17 @@ export function ChecklistEditor({
 
   // An item is a one-row textarea that grows with its text: an <input> cannot wrap, so a long item was
   // cut off at the edge of a phone and could not be read in full.
+  // Two passes, all writes then all reads, so a long list costs one layout rather than one per item.
   const fitItems = () => {
-    for (const field of inputRefs.current.values()) {
-      field.style.height = 'auto';
-      field.style.height = `${field.scrollHeight}px`;
-    }
+    const fields = [...inputRefs.current.values()];
+    for (const field of fields) field.style.height = 'auto';
+    const heights = fields.map((field) => field.scrollHeight);
+    fields.forEach((field, i) => {
+      field.style.height = `${heights[i]}px`;
+    });
   };
-  useLayoutEffect(fitItems);
+  const textSignature = sorted.map((item) => item.text).join('\u0000');
+  useLayoutEffect(fitItems, [textSignature, sorted.length]);
   useEffect(() => {
     window.addEventListener('resize', fitItems);
     return () => window.removeEventListener('resize', fitItems);
