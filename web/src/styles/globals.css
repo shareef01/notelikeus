@@ -420,8 +420,11 @@
   white-space: pre-wrap;
 }
 .rich-note-body p { margin: 0; min-height: 1.75em; }
+/* Each block takes its direction from its first strong character, so Arabic and Hebrew paragraphs align
+   to the right and a mixed note can hold both. Latin-only notes are unchanged. */
+.rich-note-body p, .rich-note-body li, .rich-note-body h1, .rich-note-body h2, .rich-note-body h3 { unicode-bidi: plaintext; }
 .has-note-attachments .rich-note-body { flex-grow: 0; min-height: 3rem; }
-.rich-note-body ul { list-style: disc; padding-left: 1.5em; margin: .35em 0; }
+.rich-note-body ul { list-style: disc; padding-inline-start: 1.5em; margin: .35em 0; }
 .rich-note-body li > p { margin: 0; }
 .rich-note-body [data-inline-attachment] { margin-block: .625rem; }
 .rich-note-body a { color: inherit; text-decoration: underline; text-underline-offset: .2em; }

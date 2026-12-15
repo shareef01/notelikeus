@@ -719,6 +719,7 @@ export function EditorScreen({ route }: EditorScreenProps) {
               }
             }}
             placeholder="Title"
+            dir="auto"
             maxLength={MAX_NOTE_TITLE_CHARS}
             className="w-full resize-none overflow-hidden bg-transparent text-editor-title outline-none placeholder:text-current placeholder:opacity-80 sm:text-editor-title-lg"
             style={{ color: contentColor }}
