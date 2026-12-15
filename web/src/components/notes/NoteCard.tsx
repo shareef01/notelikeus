@@ -356,7 +356,7 @@ function NoteCardImpl({
           </div>
 
           <div className="flex shrink-0 flex-col items-end gap-1.5 pt-0.5">
-            {statusIcons(15)}
+            {statusIcons(16)}
             <time
               dateTime={new Date(note.timestamp).toISOString()}
               className="text-[12px] font-medium tabular-nums opacity-80"
@@ -446,7 +446,7 @@ function NoteCardImpl({
 
           {labelChips}
           <div className="mt-auto flex items-center justify-between gap-3 pt-3 text-xs font-medium opacity-80 transition-opacity sm:group-hover:opacity-0 sm:group-focus-within:opacity-0">
-            {statusIcons(15)}
+            {statusIcons(16)}
             <time dateTime={new Date(note.timestamp).toISOString()} className="ml-auto shrink-0 tabular-nums">{timeLabel}</time>
           </div>
         </>
