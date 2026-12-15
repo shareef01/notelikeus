@@ -196,7 +196,11 @@ jobs:
 
       - name: Install Playwright Chromium
         working-directory: web
-        run: npx playwright install --with-deps chromium
+        env:
+          RETRY_ON_TIMEOUT: '1'
+          RETRY_MAX_ATTEMPTS: '3'
+          RETRY_EXTRA_PATTERNS: 'E: Failed to fetch|Temporary failure resolving|Could not connect to'
+        run: bash ../scripts/ops/retry-on-connect.sh timeout 240 npx playwright install --with-deps chromium
 
       # Slint's build links fontconfig and xkbcommon on Linux.
       - name: Install Slint's system libraries

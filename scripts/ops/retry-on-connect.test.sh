@@ -42,6 +42,24 @@ fi
 echo "migrations applied"
 X
 
+cat > "$WORK/api-502.sh" <<'X'
+n=$(cat "$COUNTER2" 2>/dev/null || echo 0); n=$((n + 1)); echo "$n" > "$COUNTER2"
+if [ "$n" -lt 2 ]; then
+  echo 'Unexpected error retrieving remote project status: {"status":502,"error_name":"origin_bad_gateway"}' >&2
+  exit 1
+fi
+echo "Local | Remote"
+X
+
+cat > "$WORK/apt-403.sh" <<'X'
+n=$(cat "$COUNTER3" 2>/dev/null || echo 0); n=$((n + 1)); echo "$n" > "$COUNTER3"
+if [ "$n" -lt 2 ]; then
+  echo 'E: Failed to fetch https://packages.microsoft.com/x/InRelease  403  Forbidden' >&2
+  exit 100
+fi
+echo installed
+X
+
 cat > "$WORK/exit-three.sh" <<'X'
 echo 'ERROR: something else entirely' >&2
 exit 3
@@ -64,6 +82,29 @@ export COUNTER="$WORK/counter"
 RETRY_MAX_ATTEMPTS=4 RETRY_BASE_DELAY=1 bash "$RETRY" bash "$WORK/flaky.sh" >/dev/null 2>&1
 check "a transient connection failure recovers" 0 $?
 check "it recovered on the second attempt" 2 "$(cat "$COUNTER")"
+
+export COUNTER2="$WORK/counter2" COUNTER3="$WORK/counter3"
+RETRY_BASE_DELAY=1 bash "$RETRY" bash "$WORK/api-502.sh" >/dev/null 2>&1
+check "a 502 from the management API is retried" 0 $?
+check "it recovered on the second attempt (502)" 2 "$(cat "$COUNTER2")"
+
+RETRY_BASE_DELAY=1 bash "$RETRY" bash "$WORK/apt-403.sh" >/dev/null 2>&1
+check "an apt 403 is not retried unless the caller opts in" 100 $?
+rm -f "$COUNTER3"
+RETRY_BASE_DELAY=1 RETRY_EXTRA_PATTERNS='Temporary failure|E: Failed to fetch' bash "$RETRY" bash "$WORK/apt-403.sh" >/dev/null 2>&1
+check "an opted-in apt failure is retried" 0 $?
+
+cat > "$WORK/hang.sh" <<'X'
+n=$(cat "$COUNTER4" 2>/dev/null || echo 0); n=$((n + 1)); echo "$n" > "$COUNTER4"
+[ "$n" -lt 2 ] && sleep 5
+echo done
+X
+export COUNTER4="$WORK/counter4"
+RETRY_BASE_DELAY=1 bash "$RETRY" timeout 1 bash "$WORK/hang.sh" >/dev/null 2>&1
+check "a timeout is not retried unless the caller opts in" 124 $?
+rm -f "$COUNTER4"
+RETRY_BASE_DELAY=1 RETRY_ON_TIMEOUT=1 bash "$RETRY" timeout 1 bash "$WORK/hang.sh" >/dev/null 2>&1
+check "an opted-in timeout is retried" 0 $?
 
 RETRY_BASE_DELAY=1 bash "$RETRY" bash "$WORK/exit-three.sh" >/dev/null 2>&1
 check "the command's own exit code survives" 3 $?
