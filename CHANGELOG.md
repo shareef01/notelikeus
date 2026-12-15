@@ -9,6 +9,10 @@ All notable changes to Notelikeus are documented here.
 - The backup settings say that exported files are not encrypted (web, Android, Windows).
 - Syncing while another device is editing waits briefly before reading the cloud again, instead of retrying at once and giving up (all apps).
 
+### Fixed
+
+- Reminders of an account signed out while the app was closed are cancelled at the next start (web).
+
 ## [2.10.0] — 2026-12-15
 
 ### Changed

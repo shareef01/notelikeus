@@ -1,4 +1,4 @@
-import type { AuthChangeEvent, Session } from '@supabase/supabase-js';
+import { isAuthRetryableFetchError, type AuthChangeEvent, type Session } from '@supabase/supabase-js';
 import { clearLocalUserData } from '@/lib/bootstrap';
 import type { AuthUser } from '@/lib/auth/authUser';
 import { authUserFromSupabase } from '@/lib/auth/authUser';
@@ -7,12 +7,13 @@ import { getSupabaseClient } from '@/lib/supabase/client';
 import { captureOwnerScope } from '@/lib/local/ownerScope';
 
 export function initSupabaseAuthListener(
-  onUser: (user: AuthUser | null) => void,
+  /** `ended` is set with a null user when the session is gone, not merely unreachable. */
+  onUser: (user: AuthUser | null, ended?: boolean) => void,
 ): () => void {
   const client = getSupabaseClient();
 
-  const applySession = (session: Session | null) => {
-    onUser(session?.user ? authUserFromSupabase(session.user) : null);
+  const applySession = (session: Session | null, ended = false) => {
+    onUser(session?.user ? authUserFromSupabase(session.user) : null, ended && !session?.user);
   };
 
   void client.auth
@@ -20,10 +21,11 @@ export function initSupabaseAuthListener(
     .then(({ data, error }) => {
       if (error) {
         console.warn('[Notelikeus] Supabase session restore failed:', error.message);
-        applySession(null);
+        // Offline, the stored session stays and is refreshed later; any other refusal ends it.
+        applySession(null, !isAuthRetryableFetchError(error));
         return;
       }
-      applySession(data.session);
+      applySession(data.session, true);
     })
     .catch((error: unknown) => {
       console.warn('[Notelikeus] Supabase session restore failed:', error);
@@ -32,8 +34,8 @@ export function initSupabaseAuthListener(
 
   const {
     data: { subscription },
-  } = client.auth.onAuthStateChange((_event: AuthChangeEvent, session) => {
-    applySession(session);
+  } = client.auth.onAuthStateChange((event: AuthChangeEvent, session) => {
+    applySession(session, event === 'SIGNED_OUT');
   });
 
   return () => subscription.unsubscribe();
