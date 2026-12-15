@@ -25,6 +25,7 @@ import {
 } from '@/lib/query/noteQuery';
 import type { SavedFilter } from '@/lib/query/savedFilters';
 import { useNotesStore } from '@/store/notesStore';
+import { reloadPage } from '@/lib/notes/reloadPage';
 import { useToastStore } from '@/store/toastStore';
 import {
   REORDER_BLOCKED_MESSAGE,
@@ -81,11 +82,6 @@ const DiagnosticsDialog = lazy(() =>
     default: module.DiagnosticsDialog,
   })),
 );
-
-/** A newer build holding the database is cleared only by reloading to that build; retrying the read cannot. */
-function reloadPage(): void {
-  window.location.reload();
-}
 
 export function MainScreen() {
   const guestAdoptionOwner = useGuestAdoptionStore((state) => state.pending?.userId);
@@ -562,7 +558,7 @@ export function MainScreen() {
                     </p>
                     <button
                       type="button"
-                      onClick={errorNeedsReload ? reloadPage : () => void retryNotesLoad()}
+                      onClick={errorNeedsReload ? () => reloadPage() : () => void retryNotesLoad()}
                       className="rounded-full border border-brand-outline/50 bg-brand-primary/10 px-4 py-2 text-sm font-semibold text-brand-primary transition-colors hover:bg-brand-primary/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary"
                     >
                       {errorNeedsReload ? 'Reload' : 'Retry'}
@@ -599,7 +595,7 @@ export function MainScreen() {
                       </p>
                       <button
                         type="button"
-                        onClick={errorNeedsReload ? reloadPage : () => void retryNotesLoad()}
+                        onClick={errorNeedsReload ? () => reloadPage() : () => void retryNotesLoad()}
                         className="shrink-0 rounded-full border border-brand-outline/50 bg-brand-primary/10 px-3 py-1.5 text-xs font-semibold text-brand-primary transition-colors hover:bg-brand-primary/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary"
                       >
                         {errorNeedsReload ? 'Reload' : 'Retry'}
