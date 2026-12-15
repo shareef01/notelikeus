@@ -582,7 +582,7 @@ describe('Web Rapid Image Capture — EditorScreen paste and drag-and-drop', () 
     const mockedEditor = noteEditorHook.useNoteEditor('note-1');
     mockedEditor.state.checklist = [{ id: 'item-1', text: 'Task', isChecked: false, position: 0 }];
     const { container, cleanup } = renderEditor();
-    const itemInput = container.querySelector('input[placeholder="List item"]');
+    const itemInput = container.querySelector('textarea[placeholder="List item"]');
     expect(itemInput).not.toBeNull();
 
     const imageFile = new File(['img'], 'checklist-photo.png', { type: 'image/png' });
