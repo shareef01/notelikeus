@@ -74,6 +74,12 @@ export function useEditorHistory() {
     };
     const initial = useUiStore.getState().editorRoute;
     if (initial.mode !== 'closed' && !routeFromHistory()) push(initial);
+    // The editor does not come back after a reload, but the current history entry still names it. Left
+    // there, a later Back from a note opened over it landed on that entry and reopened a blank new note.
+    if (initial.mode === 'closed' && routeFromHistory()) {
+      const { [KEY]: _stale, ...rest } = window.history.state;
+      window.history.replaceState(Object.keys(rest).length > 0 ? rest : null, '', window.location.href);
+    }
     window.addEventListener('popstate', onPop);
     return () => {
       unsubscribe(); window.removeEventListener('popstate', onPop);
