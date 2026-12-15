@@ -15,10 +15,12 @@ test('an Arabic note is right-aligned in the editor and on its card', async ({ p
   const body = page.getByRole('textbox', { name: 'Note body' });
   await expect(body).toBeFocused({ timeout: 15_000 });
   await page.getByRole('textbox', { name: 'Note title' }).first().fill('ملاحظة بالعربية');
+  // Real key events, as the other editor specs use: WebKit ignores a bare insertText into an editor
+  // that has not yet taken a keystroke.
   await body.focus();
-  await page.keyboard.insertText('هذه ملاحظة قصيرة');
+  await body.pressSequentially('هذه ملاحظة قصيرة');
   await page.keyboard.press('Enter');
-  await page.keyboard.insertText('English line');
+  await body.pressSequentially('English line');
 
   await expect(page.locator('.rich-note-body p').nth(1)).toContainText('English line');
   // The text's own edge against its container's edge: right for Arabic, left for English.
@@ -67,7 +69,7 @@ test('Arabic, English and German share one note; each block keeps its side throu
   ];
   for (const [i, line] of lines.entries()) {
     if (i > 0) await page.keyboard.press('Enter');
-    await page.keyboard.insertText(line);
+    await body.pressSequentially(line);
   }
   await expect(page.locator('.rich-note-body p')).toHaveCount(4);
   await page.waitForTimeout(1500);
