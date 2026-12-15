@@ -338,12 +338,12 @@ function NoteCardImpl({
           ) : null}
           <div className={`min-w-0 flex-1 ${needsSelectionSpace ? 'pl-6' : ''}`}>
             {title ? (
-              <h2 id={titleId} className={`line-clamp-2 break-words text-note-title tracking-[-0.02em] sm:line-clamp-2 ${clearsSelectionCircle}`}>
+              <h2 id={titleId} dir="auto" className={`line-clamp-2 break-words text-note-title tracking-[-0.02em] sm:line-clamp-2 ${clearsSelectionCircle}`}>
                 {highlight(title)}
               </h2>
             ) : null}
             {showBody ? (
-              <p className={`whitespace-pre-line break-words text-note-body opacity-80 sm:line-clamp-3 ${title ? 'mt-2 line-clamp-2 sm:mt-2.5' : `line-clamp-3 font-semibold ${clearsSelectionCircle}`}`}>
+              <p className={`bidi-plain whitespace-pre-line break-words text-note-body opacity-80 sm:line-clamp-3 ${title ? 'mt-2 line-clamp-2 sm:mt-2.5' : `line-clamp-3 font-semibold ${clearsSelectionCircle}`}`}>
                 {highlight(previewBody)}
               </p>
             ) : null}
@@ -380,6 +380,7 @@ function NoteCardImpl({
             {title ? (
               <h2
                 id={titleId}
+                dir="auto"
                 className={`min-w-0 flex-1 break-words font-semibold tracking-[-0.02em] ${clearsSelectionCircle} ${
                   isDense
                     ? 'line-clamp-3 text-base leading-snug'
@@ -390,7 +391,7 @@ function NoteCardImpl({
               </h2>
             ) : bodyLeads ? (
               // Untitled notes lead with their text, without an empty title row.
-              <p className={`min-w-0 flex-1 whitespace-pre-line break-words opacity-80 ${clearsSelectionCircle} ${bodyPreviewClass}`}>
+              <p className={`bidi-plain min-w-0 flex-1 whitespace-pre-line break-words opacity-80 ${clearsSelectionCircle} ${bodyPreviewClass}`}>
                 {highlight(previewBody)}
               </p>
             ) : (
@@ -402,7 +403,7 @@ function NoteCardImpl({
 
           {showBody && !bodyLeads ? (
             <p
-              className={`whitespace-pre-line break-words opacity-80 ${isDense ? 'mt-2' : 'mt-3'} ${bodyPreviewClass}`}
+              className={`bidi-plain whitespace-pre-line break-words opacity-80 ${isDense ? 'mt-2' : 'mt-3'} ${bodyPreviewClass}`}
             >
               {highlight(previewBody)}
             </p>
@@ -423,6 +424,7 @@ function NoteCardImpl({
                       <CheckCircleOutlineIcon size={14} className="shrink-0 opacity-60" />
                     )}
                     <span
+                      dir="auto"
                       // Done items are struck through, not faded: text on a note stays on the
                       // 0.80 tier (NOTE_EMPHASIS), and 0.50 fell below AA.
                       className={`line-clamp-1 break-words text-note-body opacity-80 ${

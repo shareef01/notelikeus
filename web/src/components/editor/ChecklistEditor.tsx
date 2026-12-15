@@ -13,7 +13,7 @@ interface ChecklistEditorProps {
   onEmptied?: () => void;
 }
 
-import { useRef, useEffect } from 'react';
+import { useRef, useEffect, useLayoutEffect } from 'react';
 
 export function ChecklistEditor({
   items,
@@ -25,8 +25,26 @@ export function ChecklistEditor({
   onEmptied,
 }: ChecklistEditorProps) {
   const sorted = sortChecklistItems(items);
-  const inputRefs = useRef<Map<string, HTMLInputElement>>(new Map());
+  const inputRefs = useRef<Map<string, HTMLTextAreaElement>>(new Map());
   const pendingFocusId = useRef<string | 'new' | null>(null);
+
+  // An item is a one-row textarea that grows with its text: an <input> cannot wrap, so a long item was
+  // cut off at the edge of a phone and could not be read in full.
+  // Two passes, all writes then all reads, so a long list costs one layout rather than one per item.
+  const fitItems = () => {
+    const fields = [...inputRefs.current.values()];
+    for (const field of fields) field.style.height = 'auto';
+    const heights = fields.map((field) => field.scrollHeight);
+    fields.forEach((field, i) => {
+      field.style.height = `${heights[i]}px`;
+    });
+  };
+  const textSignature = sorted.map((item) => item.text).join('\u0000');
+  useLayoutEffect(fitItems, [textSignature, sorted.length]);
+  useEffect(() => {
+    window.addEventListener('resize', fitItems);
+    return () => window.removeEventListener('resize', fitItems);
+  }, []);
 
   useEffect(() => {
     if (pendingFocusId.current) {
@@ -36,7 +54,7 @@ export function ChecklistEditor({
   }, [sorted]);
 
   const handleKeyDown = (
-    e: React.KeyboardEvent<HTMLInputElement>,
+    e: React.KeyboardEvent<HTMLTextAreaElement>,
     item: ChecklistItem,
     index: number,
   ) => {
@@ -72,17 +90,18 @@ export function ChecklistEditor({
             style={{ color: contentColor }}
             aria-label={item.text || 'Checklist item'}
           />
-          <input
+          <textarea
             ref={(el) => {
               if (el) inputRefs.current.set(item.id, el);
               else inputRefs.current.delete(item.id);
             }}
-            type="text"
+            rows={1}
             value={item.text}
-            onChange={(event) => onUpdate(item.id, event.target.value, item.isChecked)}
+            onChange={(event) => onUpdate(item.id, event.target.value.replace(/\r?\n/g, ' '), item.isChecked)}
             onKeyDown={(event) => handleKeyDown(event, item, index)}
             placeholder="List item"
-            className={`min-w-0 flex-1 bg-transparent text-base leading-relaxed outline-none placeholder:text-current placeholder:opacity-80 ${
+            dir="auto"
+            className={`min-w-0 flex-1 resize-none overflow-hidden bg-transparent py-1 text-base leading-relaxed outline-none placeholder:text-current placeholder:opacity-80 ${
               item.isChecked ? 'line-through' : ''
             }`}
             style={{ color: contentColor }}
