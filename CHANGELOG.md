@@ -17,6 +17,7 @@ All notable changes to Notelikeus are documented here.
 - **A cloud wipe you have not answered keeps blocking uploads and downloads.**
 - **A new note with an image now syncs** (web), including one created offline. It used to stay on that device only; notes already stuck sync after the update.
 - **Very large lists no longer leave cards blank** after scrolling (web).
+- **Sharing an image into the app opens a new note with it** (Android). The image was read and then dropped.
 
 ### Known issues
 - The older Kotlin desktop app (built from source) does not open an existing library after this upgrade; it reports that the library needs recovery and changes nothing. A database it cannot read at all is still set aside automatically.
