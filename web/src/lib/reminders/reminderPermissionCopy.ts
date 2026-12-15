@@ -8,9 +8,9 @@ import type { NotificationPermissionState } from '@/lib/reminders/reminderSchedu
 export function reminderBlockedMessage(state: NotificationPermissionState): string | null {
   switch (state) {
     case 'denied':
-      return 'Notifications are blocked for this site, so a reminder can’t ring. Allow notifications in your browser’s site settings, then set the reminder.';
+      return 'Notifications are blocked for this site. Allow them in your browser’s site settings, then set the reminder.';
     case 'unsupported':
-      return 'This browser can’t show notifications, so reminders can’t be set here. On iPhone or iPad, add Notelikeus to your Home Screen first; reminders also work in the Android and Windows apps.';
+      return 'This browser can’t show notifications. On iPhone or iPad, add Notelikeus to your Home Screen first, or set the reminder in the Android or Windows app.';
     default:
       return null;
   }

@@ -85,6 +85,20 @@ describe('ReminderPickerDialog', () => {
     cleanup();
   });
 
+  it('keeps the other platforms\' reminder notes out of the blocked-warning flow', () => {
+    const { container, cleanup } = renderPicker(null, 'denied');
+    const alert = container.querySelector('[role="alert"]')!;
+    expect(alert.textContent).not.toMatch(/Android|Windows/);
+    const details = container.querySelector('details')!;
+    expect(details.open).toBe(false);
+    expect(details.textContent).toMatch(/Android.*Windows/s);
+    // The warning is the first text of the body and the platform note sits below the controls.
+    expect(container.textContent!.indexOf('blocked for this site')).toBeLessThan(
+      container.textContent!.indexOf('Android'),
+    );
+    cleanup();
+  });
+
   it.each(['denied', 'unsupported'] as const)(
     'explains a %s notification permission before a time is chosen and sets nothing',
     (state) => {
