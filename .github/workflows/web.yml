@@ -113,7 +113,7 @@ jobs:
           RETRY_MAX_ATTEMPTS: '3'
           RETRY_EXTRA_PATTERNS: 'E: Failed to fetch|Temporary failure resolving|Could not connect to'
           BROWSER: ${{ (matrix.project == 'webkit' || matrix.project == 'mobile-safari') && 'webkit' || (matrix.project == 'firefox' || matrix.project == 'mobile-firefox') && 'firefox' || (matrix.project == 'edge' || matrix.project == 'mobile-edge') && 'msedge' || 'chromium' }}
-        run: bash ../scripts/ops/retry-on-connect.sh timeout 240 npx playwright install --with-deps "$BROWSER"
+        run: bash ../scripts/ops/retry-on-connect.sh timeout --kill-after=15 240 npx playwright install --with-deps "$BROWSER"
 
       - name: Start local Supabase
         run: bash scripts/ops/retry-supabase-start.sh npx supabase start

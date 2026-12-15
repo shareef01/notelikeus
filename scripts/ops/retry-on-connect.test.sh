@@ -106,6 +106,22 @@ rm -f "$COUNTER4"
 RETRY_BASE_DELAY=1 RETRY_ON_TIMEOUT=1 bash "$RETRY" timeout 1 bash "$WORK/hang.sh" >/dev/null 2>&1
 check "an opted-in timeout is retried" 0 $?
 
+# `timeout` must take the hung command's children with it, or a half-finished install keeps
+# holding apt/dpkg locks while the next attempt starts.
+cat > "$WORK/spawner.sh" <<'X'
+sleep 30 &
+echo $! > "$CHILD_PID"
+wait
+X
+export CHILD_PID="$WORK/child.pid"
+RETRY_MAX_ATTEMPTS=1 bash "$RETRY" timeout --kill-after=2 1 bash "$WORK/spawner.sh" >/dev/null 2>&1
+sleep 0.5
+if kill -0 "$(cat "$CHILD_PID")" 2>/dev/null; then
+  echo "FAIL - a timed-out command's child process survived"; kill "$(cat "$CHILD_PID")" 2>/dev/null; failures=$((failures + 1))
+else
+  echo "ok   - a timeout takes the command's children with it"
+fi
+
 RETRY_BASE_DELAY=1 bash "$RETRY" bash "$WORK/exit-three.sh" >/dev/null 2>&1
 check "the command's own exit code survives" 3 $?
 
