@@ -1,5 +1,6 @@
 import { resolveOwnerId } from '@/lib/local/ownerNamespace';
 import { loadLocalNotesIntoStore } from '@/lib/local/hydrateFromRemote';
+import { NotesDatabaseOutdatedError } from '@/lib/local/idb';
 import { formatUnknownError } from '@/lib/errors/formatUnknownError';
 import { useAuthStore } from '@/store/authStore';
 import { useNotesStore } from '@/store/notesStore';
@@ -44,7 +45,9 @@ export function useGuestLocalNotesBootstrap(enabled: boolean) {
         // that never ends, and `retryNotesLoad` re-runs exactly this read.
         useNotesStore
           .getState()
-          .setError(formatUnknownError(error, 'Could not load notes stored on this device.'));
+          .setError(formatUnknownError(error, 'Could not load notes stored on this device.'), {
+            needsReload: error instanceof NotesDatabaseOutdatedError,
+          });
       });
 
     return () => {
