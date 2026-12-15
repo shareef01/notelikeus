@@ -207,7 +207,7 @@ export function SideDrawer({
           Sign in sat at the very bottom of the page. */}
       <aside
         ref={panelRef}
-        className={`fixed inset-y-0 left-0 z-50 flex flex-col bg-true-surface transition-[width,transform,box-shadow] duration-300 ease-out md:sticky md:top-0 md:h-dvh md:self-start md:z-auto md:shrink-0 md:translate-x-0 md:border-r md:border-brand-outline/50 ${
+        className={`fixed inset-y-0 left-0 z-50 flex flex-col bg-true-surface transition-[width,transform,box-shadow] duration-300 ease-out [@media(max-height:640px)]:overflow-y-auto md:sticky md:top-0 md:h-dvh md:self-start md:z-auto md:shrink-0 md:translate-x-0 md:border-r md:border-brand-outline/50 ${
           showCollapsed
             ? 'w-[min(300px,88vw)] md:w-16'
             : 'w-[min(300px,88vw)] md:w-52 lg:w-56 xl:w-60'
@@ -257,7 +257,7 @@ export function SideDrawer({
         </div>
 
         {/* Nav */}
-        <nav className={`flex min-h-0 flex-1 flex-col overflow-y-auto px-2.5 pb-5 pt-2 ${
+        <nav className={`flex min-h-0 flex-1 flex-col overflow-y-auto [@media(max-height:640px)]:flex-none [@media(max-height:640px)]:overflow-visible px-2.5 pb-5 pt-2 ${
           showCollapsed ? 'gap-2 md:px-1.5' : 'gap-1 md:px-3'
         }`}>
           <NavSection>

@@ -70,3 +70,28 @@ test('phone: the Add button steps aside while reading down, returns on scroll up
   await add.focus();
   await expect.poll(hidden).toBe(false);
 });
+
+test('short windows: the whole sidebar scrolls as one, so the footer never hides Manage or Settings', async ({ page }) => {
+  await enterGuestBoard(page, 1024, 500);
+  // Not a nested scroller under a pinned footer: on a short window that left Manage half hidden with
+  // no cue that the list scrolled. The navigation grows to its content and the sidebar scrolls whole.
+  const overflow = await page.locator('aside nav').evaluate((el) => getComputedStyle(el).overflowY);
+  expect(overflow, 'sidebar navigation clips its own content').toBe('visible');
+  const settings = page.getByRole('button', { name: 'Settings', exact: true });
+  await settings.scrollIntoViewIfNeeded();
+  await expect(settings).toBeVisible();
+  const box = async (loc: ReturnType<Page['locator']>) => (await loc.boundingBox())!;
+  const footer = page.getByRole('button', { name: 'Sign in', exact: true }).first();
+  await footer.scrollIntoViewIfNeeded();
+  const [s, f] = [await box(settings), await box(footer)];
+  expect(s.y + s.height, 'Settings ends above the Sign in footer').toBeLessThanOrEqual(f.y);
+  // Keyboard: Tab reaches Settings without a pointer.
+  await page.getByRole('link', { name: /^Notes/ }).or(page.getByRole('button', { name: /^Notes/ })).first().focus();
+  for (let i = 0; i < 12; i += 1) {
+    if (await settings.evaluate((el) => el === document.activeElement)) break;
+    await page.keyboard.press('Tab');
+  }
+  await expect(settings).toBeFocused();
+  const focused = await box(settings);
+  expect(focused.y + focused.height).toBeLessThanOrEqual(500);
+});
