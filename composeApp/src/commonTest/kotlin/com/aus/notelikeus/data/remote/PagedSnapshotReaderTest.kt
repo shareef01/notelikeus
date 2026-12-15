@@ -116,6 +116,8 @@ class PagedSnapshotReaderTest {
 
         assertFailsWith<SnapshotKeptChangingException> { PagedSnapshotReader(rpc).read() }
         assertEquals(3, rpc.calls.count { it == "notes:null" })
+        // 500 ms, then 2 s, of the test's virtual clock.
+        assertEquals(2_500, testScheduler.currentTime)
     }
 
     @Test

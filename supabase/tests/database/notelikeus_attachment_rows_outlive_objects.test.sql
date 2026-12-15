@@ -178,7 +178,11 @@ select is(
 -- ---------------------------------------------------------------------------
 -- 6. Delete, clear the tombstone, re-create the id: the row must still count
 -- ---------------------------------------------------------------------------
+-- No API role may call this since 20261215000000; it still makes the state being tested.
+select set_config('tests.role', current_user, true);
+reset role;
 select public.clear_note_tombstone('7');
+select set_config('role', current_setting('tests.role'), true);
 select public.apply_note_change(
   '7', 7::bigint, null::bigint, 'Seven again', '', 101::bigint, 0, false, false, false, 0,
   null::bigint, '[]'::jsonb, '[]'::jsonb

@@ -281,6 +281,53 @@ fn apply_note_change_with_placements_falls_back_on_pgrst202() {
     );
 }
 
+#[test]
+fn a_snapshot_that_keeps_changing_is_read_again_after_a_pause_and_then_refused() {
+    use std::io::{BufRead, BufReader, Read, Write};
+
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    // Three reads of two pages each: the second page always reports a newer revision.
+    let server = std::thread::spawn(move || {
+        for request in 1..=6 {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let mut length = 0;
+            loop {
+                let mut line = String::new();
+                reader.read_line(&mut line).unwrap();
+                if let Some((name, value)) = line.split_once(':')
+                    && name.eq_ignore_ascii_case("content-length")
+                {
+                    length = value.trim().parse().unwrap();
+                }
+                if line == "\r\n" {
+                    break;
+                }
+            }
+            reader.read_exact(&mut vec![0; length]).unwrap();
+            let next = if request % 2 == 1 { "\"1\"" } else { "null" };
+            let body = format!(
+                r#"{{"items":[],"next_after":{next},"state":{{"head_revision":{request},"wipe_generation":0,"note_count":0,"tombstone_count":0}}}}"#
+            );
+            write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            )
+            .unwrap();
+        }
+    });
+    let transport = SupabaseTransport::new(&format!("http://{addr}"), "sb_publishable_demo", "tok").unwrap();
+
+    let started = std::time::Instant::now();
+    let result = transport.fetch_full_snapshot_rows();
+
+    assert!(result.is_err_and(|error| format!("{error:?}").contains("kept changing")));
+    assert!(started.elapsed() >= std::time::Duration::from_millis(2_500));
+    server.join().unwrap();
+}
+
 /// Serves one HTTP response to one connection on a loopback port, then stops.
 fn serve_once(response: Vec<u8>) -> (String, std::thread::JoinHandle<()>) {
     use std::io::{Read, Write};

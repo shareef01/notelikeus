@@ -5,10 +5,11 @@ import { clearLocalUserData } from '@/lib/bootstrap';
 import { markGuestAdoptionIntent, clearGuestAdoptionIntent } from '@/lib/local/guestAdoptionIntent';
 import { hadSessionLastLoad, forgetSignedIn, rememberSignedIn } from '@/lib/auth/sessionHint';
 import { shouldStartSupabaseAuthOnBoot } from '@/lib/auth/supabaseAuthBoot';
+import { rescheduleAllReminders } from '@/lib/reminders/reminderScheduler';
 import { useAuthStore } from '@/store/authStore';
 import { useToastStore } from '@/store/toastStore';
 
-function handleAuthUser(nextUser: AuthUser | null): void {
+function handleAuthUser(nextUser: AuthUser | null, ended: boolean, signedInLastLoad: boolean): void {
   const previousUser = useAuthStore.getState().user;
   if (nextUser) {
     if (useAuthStore.getState().guestMode) {
@@ -22,6 +23,11 @@ function handleAuthUser(nextUser: AuthUser | null): void {
     clearGuestAdoptionIntent();
     if (previousUser) {
       clearLocalUserData();
+    }
+    // A session revoked while the app was closed leaves that account's reminders armed in the
+    // service worker, and no note list is ever loaded to replace them (NEW-09).
+    if (ended && (previousUser || signedInLastLoad) && !useAuthStore.getState().guestMode) {
+      rescheduleAllReminders([]);
     }
   }
   useAuthStore.setState((state) => {
@@ -38,6 +44,8 @@ let stopAuthListener: (() => void) | undefined;
 /** Loads supabase-js and starts the session listener. Safe to call more than once. */
 export function ensureSupabaseAuthStarted(): Promise<void> {
   authStart ??= (async () => {
+    // Read before the listener's first answer forgets it.
+    const signedInLastLoad = hadSessionLastLoad();
     const { completeSupabaseOAuthRedirect, initSupabaseAuthListener } = await import(
       '@/lib/auth/supabaseAuth'
     );
@@ -47,7 +55,9 @@ export function ensureSupabaseAuthStarted(): Promise<void> {
       clearGuestAdoptionIntent();
       useToastStore.getState().show(formatAuthError(error), 'error');
     }
-    stopAuthListener = initSupabaseAuthListener(handleAuthUser);
+    stopAuthListener = initSupabaseAuthListener((user, ended = false) =>
+      handleAuthUser(user, ended, signedInLastLoad),
+    );
   })();
   return authStart;
 }

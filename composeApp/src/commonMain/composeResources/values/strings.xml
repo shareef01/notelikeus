@@ -94,6 +94,7 @@
     <string name="export_bundle_complete">Complete backup exported with all %1$d images</string>
     <string name="export_bundle_incomplete">Incomplete backup: %1$d of %2$d images included, %3$d not in this file</string>
     <string name="export_failed">Export failed</string>
+    <string name="export_not_encrypted">Exported files are not encrypted. Anyone who has one can read the notes in it.</string>
     <string name="export_backup_subtitle">All notes and images in one .nlkbak file</string>
     <string name="export_device_backup">Export backup from this device</string>
     <string name="export_device_backup_subtitle">Works offline; leaves out images not on this device</string>

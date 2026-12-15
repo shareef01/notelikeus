@@ -8,6 +8,25 @@ import {
 
 let dbPromise: Promise<IDBDatabase> | null = null;
 
+/** A newer build has upgraded the database. Only a reload gets this tab the code that can open it. */
+export class NotesDatabaseOutdatedError extends Error {
+  constructor() {
+    super('Notelikeus was updated in another tab. Copy any unsaved text, then reload this page.');
+    this.name = 'NotesDatabaseOutdatedError';
+  }
+}
+
+/**
+ * Fetches the newer build now rather than at the browser's next daily check, so that a reload is
+ * not answered with this one again. It does not reload: main.tsx does, once no editor holds an
+ * unsaved edit, and a save this database refused stays unsaved.
+ */
+function fetchNewerBuild(): void {
+  void Promise.resolve(globalThis.navigator?.serviceWorker?.getRegistration())
+    .then((registration) => registration?.update())
+    .catch(() => undefined);
+}
+
 function openNotesDatabase(): Promise<IDBDatabase> {
   if (typeof indexedDB === 'undefined') {
     return Promise.reject(new Error('IndexedDB is not available'));
@@ -41,9 +60,12 @@ function openNotesDatabase(): Promise<IDBDatabase> {
     request.onerror = () => {
       // Only a newer build leaves a version this one cannot open. Reloading is the way out, but it
       // is left to the user: an editor may be holding words that were not saved.
-      reject(request.error?.name === 'VersionError'
-        ? new Error('Notelikeus was updated in another tab. Copy any unsaved text, then reload this page.')
-        : request.error ?? new Error('IndexedDB open failed'));
+      if (request.error?.name !== 'VersionError') {
+        reject(request.error ?? new Error('IndexedDB open failed'));
+        return;
+      }
+      fetchNewerBuild();
+      reject(new NotesDatabaseOutdatedError());
     };
     request.onblocked = () => {
       abandoned = true;

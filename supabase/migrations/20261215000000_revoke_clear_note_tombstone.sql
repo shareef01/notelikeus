@@ -1,0 +1,14 @@
+-- NEW-07: `clear_note_tombstone` removed a deletion without the per-owner write lock and without a
+-- revision, so no other client learned of it and a stale copy there could bring the note back.
+--
+-- Effect before this migration, tested on a local schema: a signed-in user's call removed only that
+-- user's own tombstone (the direct DELETE was already refused with 42501, so this function was the
+-- only way). Nobody else's data was reachable. The harm is a stale copy on another of the owner's
+-- devices bringing the note back, and only a caller of the API (no released client) could cause it.
+--
+-- No current or released client calls it: restoring a deleted note goes through `restore_note`,
+-- which takes the lock, deletes the tombstone itself and writes the note under a new revision.
+-- Execution is revoked rather than the function dropped, so the rollback is one GRANT.
+--
+-- Rollback: GRANT EXECUTE ON FUNCTION public.clear_note_tombstone(TEXT) TO authenticated;
+REVOKE EXECUTE ON FUNCTION public.clear_note_tombstone(TEXT) FROM PUBLIC, anon, authenticated;

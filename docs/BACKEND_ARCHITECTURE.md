@@ -49,7 +49,7 @@ Supabase PostgreSQL. Authoritative note mutations go through RPCs, not direct ta
 - `restore_note` (clears the tombstone and undeletes attachment metadata in the same transaction)
 - `lookup_note_revision`
 - `pull_changes` / `fetch_full_snapshot`
-- `clear_note_tombstone` (explicit undo of a permanent delete)
+- `clear_note_tombstone` (execution revoked from API roles in `20261215000000`; restoring goes through `restore_note`)
 - `delete_all_user_cloud_data`
 - `validate_note_payload` (shared by apply + restore)
 - attachment RPCs: `register_note_attachment`, `delete_note_attachment`, `list_user_attachments`, `list_pending_deleted_attachments`, `purge_deleted_note_attachment`, `precheck_note_attachment_put`, `authorize_note_attachment_{put,get,delete}`, `finalize_note_attachment_put`, `begin_note_attachment_delete`, `finalize_note_attachment_delete`

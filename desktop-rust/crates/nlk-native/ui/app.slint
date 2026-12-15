@@ -4085,6 +4085,12 @@ export component AppWindow inherits Window {
 
                     SettingsCard {
                         SectionLabel { text: "BACKUPS"; }
+                        Text {
+                            text: "Exported files are not encrypted. Anyone who has one can read the notes in it.";
+                            font-size: Type.body-small;
+                            color: Theme.on-surface-secondary;
+                            wrap: word-wrap;
+                        }
                         HorizontalLayout {
                             alignment: start;
                             spacing: 8px;

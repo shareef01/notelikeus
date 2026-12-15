@@ -1,3 +1,5 @@
+import { NotesDatabaseOutdatedError } from '@/lib/local/idb';
+import { hasPendingEditorSaves } from '@/lib/notes/pendingEditorSaves';
 import { useToastStore } from '@/store/toastStore';
 
 /**
@@ -24,11 +26,16 @@ export async function runNoteAction(label: string, action: () => Promise<void>):
     return true;
   } catch (error) {
     console.warn(`[Notelikeus] ${label} failed:`, error);
-    useToastStore
-      .getState()
-      .show(error instanceof NoteChangedElsewhereError
+    const toasts = useToastStore.getState();
+    if (error instanceof NotesDatabaseOutdatedError) {
+      // Reloading is offered only when no editor holds words that have not been saved.
+      if (hasPendingEditorSaves()) toasts.show(error.message, 'error');
+      else toasts.show(error.message, 'error', 'Reload', () => window.location.reload());
+    } else {
+      toasts.show(error instanceof NoteChangedElsewhereError
         ? error.message
         : `${label} failed. Check your connection and try again.`, 'error');
+    }
     return false;
   }
 }

@@ -313,6 +313,12 @@ fun ProfileSheet(
 
             SettingsSectionDivider()
             SettingsSectionHeader(title = stringResource(Res.string.section_data))
+            Text(
+                text = stringResource(Res.string.export_not_encrypted),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = SettingsRowHorizontal, vertical = Spacing.xs)
+            )
             SettingsRow(
                 icon = Icons.Default.Backup,
                 title = stringResource(Res.string.backup_export),

@@ -75,6 +75,17 @@ describe('fetchPagedSnapshot', () => {
     expect(rpc.mock.calls.filter((call) => call[1].p_kind === 'notes' && call[1].p_after == null)).toHaveLength(2);
   });
 
+  it('waits longer before each further read, so a burst of writes can end', async () => {
+    server([note('1', 0)], [], 1, (call) => ({ ...STATE, head_revision: call }));
+    const waits: number[] = [];
+
+    await expect(fetchPagedSnapshot(async (ms) => {
+      waits.push(ms);
+    })).rejects.toBeInstanceOf(SnapshotKeptChangingError);
+
+    expect(waits).toEqual([500, 2_000]);
+  });
+
   it('gives up rather than accept pages from different states', async () => {
     server([note('1', 0), note('2', 1)], [], 1, (call) => ({ ...STATE, head_revision: call }));
 
