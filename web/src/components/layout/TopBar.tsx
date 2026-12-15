@@ -230,7 +230,7 @@ export function TopBar({
                   setIsSearchFocused(false);
                   searchInputRef.current?.focus();
                 }}
-                className="relative flex h-11 min-w-0 flex-1 items-center rounded-full border border-brand-outline/30 bg-true-surface-variant/65 px-1 shadow-sm transition-all duration-150 focus-within:border-brand-primary/60 focus-within:bg-true-surface focus-within:ring-2 focus-within:ring-brand-primary/25 sm:h-12"
+                className="relative flex h-11 min-w-0 flex-1 items-center rounded-full border lg:max-w-3xl border-brand-outline/30 bg-true-surface-variant/65 px-1 shadow-sm transition-all duration-150 focus-within:border-brand-primary/60 focus-within:bg-true-surface focus-within:ring-2 focus-within:ring-brand-primary/25 sm:h-12"
               >
                 <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-brand-muted sm:left-4" aria-hidden>
                   <SearchIcon size={20} />
@@ -306,7 +306,11 @@ export function TopBar({
                 ) : null}
               </form>
 
-              {narrow ? null : <ViewModeToggle value={viewColumns} onChange={onViewColumnsChange} />}
+              {narrow ? null : (
+                <div className="flex shrink-0 lg:ml-auto">
+                  <ViewModeToggle value={viewColumns} onChange={onViewColumnsChange} />
+                </div>
+              )}
 
               <button
                 type="button"
