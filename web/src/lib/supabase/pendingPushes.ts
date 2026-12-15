@@ -10,13 +10,15 @@ import {
 } from '@/lib/attachments/conflictCopyAttachments';
 import {
   dropPendingPush,
+  rebasePendingPush,
+  type PendingPush,
   listPendingPushes,
   readPendingEdit,
   resolveConflictedPush,
   settlePendingPush,
   reserveLocalNoteId,
 } from '@/lib/local/notesLocalRepository';
-import { conflictedCopyOf, mergeWithCloud } from '@/lib/notes/conflictResolution';
+import { conflictedCopyOf, mergeWithCloud, syncedBaseOf } from '@/lib/notes/conflictResolution';
 import { notesUserContentEqual } from '@/lib/notes/noteEquality';
 import { loadRevisionState } from '@/lib/supabase/revisionStore';
 import { applyNoteChange, NoteConflictError } from '@/lib/supabase/supabaseSyncEngine';
@@ -152,7 +154,7 @@ async function flushOne(userId: string, noteId: string, result: PendingFlushResu
     await dropPendingPush(userId, noteId);
     return;
   }
-  const { marker } = pending;
+  let { marker } = pending;
   if (useTombstoneStore.getState().isDeleted(noteId)) {
     // Tombstoned, yet the row with the unconfirmed edit is still here. A pull or snapshot learned
     // of another device's delete and skipped the row because it is the only copy of this edit
@@ -164,11 +166,15 @@ async function flushOne(userId: string, noteId: string, result: PendingFlushResu
   // A blocked account must not upload its old image bytes before the note mutation refuses.
   await wipeGenerationForPush(userId);
   if (!isActive()) return;
+  const hasStagedImages = isR2AttachmentsEnabled()
+    && pending.note.attachments.some((attachment) => isPendingAttachment(attachment.storagePath));
+  if (hasStagedImages && marker.baseRevision == null) {
+    marker = await createBeforeUpload(userId, pending.note, marker);
+    if (!isActive()) return;
+  }
   // Imports and reconnects use this queue without going through the editor's upload path.
   // Keep the staged bytes until the accepted paths have been persisted by settleAccepted.
-  const note = isR2AttachmentsEnabled() && pending.note.attachments.some((attachment) => isPendingAttachment(attachment.storagePath))
-    ? await syncNoteAttachments(pending.note, userId)
-    : pending.note;
+  const note = hasStagedImages ? await syncNoteAttachments(pending.note, userId) : pending.note;
   if (!isActive()) return;
   if (isR2AttachmentsEnabled() && note.attachments.some((attachment) => isPendingAttachment(attachment.storagePath))) {
     throw new Error('Images are saved on this device but attachment uploads are unavailable');
@@ -215,6 +221,27 @@ async function flushOne(userId: string, noteId: string, result: PendingFlushResu
   }
 
   if (isActive()) await settleAccepted(userId, pending.note, marker.seq, accepted, result, isActive);
+}
+
+/**
+ * The server refuses an upload for a note it does not have, so a new note with staged images is
+ * created first, without them (the RPC arguments name uploaded images only). The push then carries
+ * on against that revision, and its commit is what makes the images visible to other devices.
+ */
+async function createBeforeUpload(userId: string, note: Note, marker: PendingPush): Promise<PendingPush> {
+  let accepted: Note;
+  try {
+    accepted = await applyNoteChange(userId, note, null);
+  } catch (error) {
+    // Already there, usually because an earlier reply was lost, or deleted: the push that follows
+    // settles either.
+    if (error instanceof NoteConflictError) return marker;
+    throw error;
+  }
+  const revision = (await loadRevisionState(userId)).noteRevisions[note.id] ?? null;
+  if (revision == null) return marker;
+  await rebasePendingPush(userId, accepted, revision);
+  return { ...marker, baseRevision: revision, base: syncedBaseOf(accepted) };
 }
 
 /**

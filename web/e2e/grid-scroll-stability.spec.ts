@@ -174,9 +174,16 @@ test.describe('Scalability & Progressive Grid Validation', () => {
     await expect(handle).toBeFocused();
 
     await handle.evaluate((element) => element.scrollIntoView({ block: 'center' }));
-    const box = (await handle.boundingBox())!;
-    const x = box.x + box.width / 2;
-    const y = box.y + box.height / 2;
+    // Scrolling draws rows for a few frames; measure once the handle has stopped moving.
+    let box: Awaited<ReturnType<typeof handle.boundingBox>> = null;
+    let previousY: number | undefined;
+    await expect.poll(async () => {
+      previousY = box?.y;
+      box = await handle.boundingBox();
+      return box != null && box.y === previousY;
+    }).toBe(true);
+    const x = box!.x + box!.width / 2;
+    const y = box!.y + box!.height / 2;
     await page.mouse.move(x, y);
     await page.mouse.down();
     await page.mouse.move(x, y + 80);
