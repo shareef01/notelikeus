@@ -42,6 +42,11 @@ describe('a tab older than the stored database', () => {
       await getNotesDatabase();
     });
 
-    expect(show).toHaveBeenCalledWith(expect.stringContaining('reload this page'), 'error');
+    expect(show).toHaveBeenCalledWith(
+      expect.stringContaining('reload this page'),
+      'error',
+      'Reload',
+      expect.any(Function),
+    );
   });
 });

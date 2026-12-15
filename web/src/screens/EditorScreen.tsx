@@ -45,6 +45,8 @@ import { useNotePaletteDark } from '@/theme/useNotePaletteDark';
 import { useUiStore, type EditorLayout, type EditorRoute } from '@/store/uiStore';
 import { useToastStore } from '@/store/toastStore';
 import { useNotesStore } from '@/store/notesStore';
+import { OutdatedDatabaseNotice } from '@/components/editor/OutdatedDatabaseNotice';
+import { draftAsText } from '@/lib/notes/outdatedDraft';
 import { saveNote } from '@/lib/notes/noteActions';
 import { showUndoToast } from '@/lib/notes/showUndoToast';
 import { MAX_NOTE_TITLE_CHARS } from '@/lib/backup/constants';
@@ -103,6 +105,7 @@ export function EditorScreen({ route }: EditorScreenProps) {
   const editor = useNoteEditor(noteId);
   const { state } = editor;
   const hasPendingAttachments = state.attachments.some((a) => isPendingAttachment(a.storagePath));
+  const databaseOutdated = state.saveFailureReason != null;
   const syncQueue = useSyncQueue();
   const hasUnconfirmedEdit = state.id != null && syncQueue.pendingIds.includes(state.id);
 
@@ -667,13 +670,20 @@ export function EditorScreen({ route }: EditorScreenProps) {
               ) : null}
             </div>
           ) : null}
-          {state.saveFailed ? (
+          {state.saveFailed && databaseOutdated ? (
+            <OutdatedDatabaseNotice
+              draftText={draftAsText(state)}
+              hasPendingAttachments={hasPendingAttachments}
+              contentColor={contentColor}
+              onDiscard={() => void handleDiscardAndClose()}
+            />
+          ) : state.saveFailed ? (
             <div
               role="alert"
               className="mb-4 flex flex-col gap-2 rounded-note border border-red-500/40 bg-red-500/10 p-3 text-sm sm:flex-row sm:items-center sm:justify-between"
               style={{ color: contentColor }}
             >
-              <span>{state.saveFailureReason ?? 'Could not save this note. Your changes are still here.'}</span>
+              <span>Could not save this note. Your changes are still here.</span>
               <span className="flex shrink-0 gap-2">
                 <button
                   type="button"
@@ -837,7 +847,7 @@ export function EditorScreen({ route }: EditorScreenProps) {
             flushFailed={syncQueue.flushFailed}
             contentColor={contentColor}
             reminderTimestamp={state.reminderTimestamp}
-            onRetrySave={() => void handleRetrySave()}
+            onRetrySave={databaseOutdated ? undefined : () => void handleRetrySave()}
             conversion={editor.canUndoConversion
               ? { label: 'Undo conversion', onClick: () => editor.undoConversion() }
               : editor.canRedoConversion
