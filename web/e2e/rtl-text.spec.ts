@@ -39,6 +39,11 @@ test('an Arabic note is right-aligned in the editor and on its card', async ({ p
   await page.getByRole('textbox', { name: 'Note title' }).first().fill('ملاحظة بالعربية');
   await typeInBody(page, body, 'هذه ملاحظة قصيرة');
   await page.keyboard.press('Enter');
+  // Type only once the caret is in the new line: mobile-firefox in CI left that line empty otherwise.
+  await expect.poll(() => page.evaluate(() => {
+    const caret = window.getSelection()?.anchorNode;
+    return !!caret && !!document.querySelectorAll('.rich-note-body p')[1]?.contains(caret);
+  })).toBe(true);
   await typeText(page, 'English line');
 
   await expect(page.locator('.rich-note-body p').nth(1)).toContainText('English line');
