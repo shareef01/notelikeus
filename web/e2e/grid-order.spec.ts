@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { createEmptyNote } from '../src/types/note';
 
-// Grid and Compact read across rows, like the list order: note 2 sits beside note 1, not below it.
+// Grid and Compact read across the first row, like the list order: note 2 sits beside note 1, not below it,
+// and later notes pack under the shortest column without ever starting above the note before them.
 for (const view of [2, 3] as const) {
   test(`board view ${view} places notes in row order`, async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
@@ -35,16 +36,18 @@ for (const view of [2, 3] as const) {
     );
     const columns = boxes.filter((box) => Math.abs(box.y - boxes[0]!.y) < 1).length;
     expect(columns).toBeGreaterThanOrEqual(2);
-    // Each row holds consecutive notes, left to right, and starts below the previous row.
+    // The first row holds the first notes, left to right: the second note sits beside the first, not
+    // under it (CSS columns put it under). After that the board packs by height, and a note never
+    // starts above the one before it in the list.
     for (let index = 1; index < boxes.length; index += 1) {
       const box = boxes[index]!;
       const previous = boxes[index - 1]!;
-      if (index % columns === 0) {
-        expect(box.x).toBeCloseTo(boxes[0]!.x, 0);
-        expect(box.y).toBeGreaterThan(previous.y);
-      } else {
-        expect(box.y).toBeCloseTo(previous.y, 0);
+      if (index < columns) {
+        expect(box.y).toBeCloseTo(boxes[0]!.y, 0);
         expect(box.x).toBeGreaterThan(previous.x);
+      } else {
+        expect(box.y).toBeGreaterThanOrEqual(previous.y - 1);
+        expect(box.y).toBeGreaterThan(boxes[0]!.y);
       }
     }
   });

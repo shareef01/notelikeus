@@ -2,7 +2,8 @@ import { expect, test, type Page } from '@playwright/test';
 import { createEmptyNote } from '../src/types/note';
 
 // Cards take the height of their content. A one-line note is not padded out to a fixed
-// 160px box, and on a board the cards of one row match the tallest of them.
+// 160px box, and on a board a short card keeps its own height beside a tall one: the next card packs
+// into the space under it instead of waiting for the tall card's row to end.
 const LONG = 'A longer body that wraps over several lines. '.repeat(6);
 
 async function showNotes(page: Page, viewColumns: 1 | 2 | 3, bodies: string[]) {
@@ -28,18 +29,18 @@ async function showNotes(page: Page, viewColumns: 1 | 2 | 3, bodies: string[]) {
 }
 
 for (const view of [2, 3] as const) {
-  test(`board view ${view}: short rows are short, mixed rows share the tallest height`, async ({ page }) => {
+  test(`board view ${view}: a short card stays short beside a tall one and the board packs under it`, async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     // Row one pairs a one-liner with a long note; every later row holds one-liners only.
     const boxes = await showNotes(page, view, ['Milk', LONG, ...Array(8).fill('Eggs')]);
     const short = boxes[0]!;
     const tall = boxes[1]!;
-    const last = boxes.at(-1)!;
-    expect(last.y).toBeGreaterThan(tall.y + tall.height);
-    expect(last.height).toBeLessThan(120);
     expect(short.y).toBeCloseTo(tall.y, 0);
-    expect(tall.height).toBeGreaterThan(last.height + 30);
-    expect(short.height).toBeCloseTo(tall.height, 0);
+    expect(short.height, 'the one-liner keeps its own height').toBeLessThan(120);
+    expect(tall.height).toBeGreaterThan(short.height + 30);
+    // Some later note sits under the short card, beside the tall one: not pushed below its row.
+    const packed = boxes.slice(2).filter((b) => b.y > short.y + short.height && b.y < tall.y + tall.height);
+    expect(packed.length, 'a note packs under the short card, beside the tall one').toBeGreaterThan(0);
   });
 }
 

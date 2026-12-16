@@ -311,8 +311,14 @@ test.describe('Scalability & Progressive Grid Validation', () => {
     const countAfterEdit = await page.locator('[data-note-open]').count();
     expect(countAfterEdit).toBeGreaterThan(300);
     expect(Math.abs(countAfterEdit - mountedCards)).toBeLessThanOrEqual(5);
-    const scrollAfterEdit = await page.evaluate(() => window.scrollY);
-    expect(Math.abs(scrollAfterEdit - beforeScrollY)).toBeLessThanOrEqual(5);
+    // A card above the reader that gains a line moves the cards after it in its column on a packed
+    // board, so scrollY follows to keep the reader's card where it was: that card must not move.
+    const anchorAfterEdit = await page.evaluate((id) => {
+      const el = document.querySelector<HTMLElement>(`[data-note-open="${id}"]`);
+      return el ? el.getBoundingClientRect().top : null;
+    }, anchorId);
+    expect(anchorAfterEdit).not.toBeNull();
+    expect(Math.abs(anchorAfterEdit! - anchor!.top)).toBeLessThanOrEqual(5);
 
     // 3. Checklist checkbox toggle
     await page.evaluate(() => {
@@ -335,8 +341,15 @@ test.describe('Scalability & Progressive Grid Validation', () => {
     const countAfterChecklist = await page.locator('[data-note-open]').count();
     expect(countAfterChecklist).toBeGreaterThan(300);
     expect(Math.abs(countAfterChecklist - mountedCards)).toBeLessThanOrEqual(5);
-    const scrollAfterChecklist = await page.evaluate(() => window.scrollY);
-    expect(Math.abs(scrollAfterChecklist - beforeScrollY)).toBeLessThanOrEqual(5);
+    // Ticking an item reorders the card's preview, which can change its height by a line. On a packed
+    // board that moves the cards after it, so what must hold still is the card the reader is on (as
+    // for pinning below); scrollY may change so that it does.
+    const anchorAfterChecklist = await page.evaluate((id) => {
+      const el = document.querySelector<HTMLElement>(`[data-note-open="${id}"]`);
+      return el ? el.getBoundingClientRect().top : null;
+    }, anchorId);
+    expect(anchorAfterChecklist).not.toBeNull();
+    expect(Math.abs(anchorAfterChecklist! - anchor!.top)).toBeLessThanOrEqual(5);
 
     // 4. Pinning a note
     await page.evaluate(() => {

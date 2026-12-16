@@ -102,7 +102,10 @@ function usePackedRows(
   enabled: boolean,
   items: unknown,
   shown: number,
+  onRepacked: () => void,
 ) {
+  const repacked = useRef(onRepacked);
+  repacked.current = onRepacked;
   const observer = useRef<ResizeObserver | null>(null);
   const seen = useRef(new WeakSet<Element>());
   useLayoutEffect(() => {
@@ -114,6 +117,8 @@ function usePackedRows(
       entries.forEach((entry, i) => {
         (entry.target as HTMLElement).style.gridRowEnd = `span ${spanFor(heights[i]!)}`;
       });
+      // Cards after a resized one moved: keep the reader's card where it was.
+      repacked.current();
     });
     return () => {
       observer.current?.disconnect();
@@ -134,6 +139,7 @@ function usePackedRows(
       seen.current.add(child);
       ro.observe(child);
     });
+    if (fresh.length > 0) repacked.current();
   }, [enabled, gridRef, items, shown]);
 }
 
@@ -217,21 +223,32 @@ const WINDOWED_BOARD_THRESHOLD = 1_500;
 interface ScrollAnchor { id: string; top: number }
 
 /**
- * The first card that starts at or below the top of the viewport, else the last card. Cards run in
- * reading order and their tops never go back up, packed or not; their bottoms do (a short card
- * beside a tall one), so a search on tops is the only one that holds on a packed board.
+ * The card the reader is on: the one across the middle of the viewport, else the nearest after it.
+ * Cards run in reading order and their tops never go back up, packed or not (their bottoms do: a
+ * short card beside a tall one), so the search is on tops. The middle rather than the top edge,
+ * because when a card above changes height a packed board moves cards in other columns by
+ * different amounts, and the middle is where the eye is.
  */
 function readScrollAnchor(grid: HTMLElement | null): ScrollAnchor | null {
   if (!grid || window.scrollY <= 0) return null;
   const cards = grid.querySelectorAll<HTMLElement>('[data-note-open]');
+  const middle = window.innerHeight / 2;
   let low = 0;
   let high = cards.length;
   while (low < high) {
     const mid = (low + high) >> 1;
-    if (cards[mid]!.getBoundingClientRect().top >= 0) high = mid;
+    if (cards[mid]!.getBoundingClientRect().top >= middle) high = mid;
     else low = mid + 1;
   }
-  const card = cards[low] ?? cards[cards.length - 1];
+  let card = cards[low] ?? cards[cards.length - 1];
+  // Several columns can cross the middle; the earliest in reading order is the reader's card.
+  for (let i = Math.max(0, low - 12); i < low; i += 1) {
+    const box = cards[i]!.getBoundingClientRect();
+    if (box.top <= middle && box.bottom >= middle) {
+      card = cards[i];
+      break;
+    }
+  }
   return card?.dataset.noteOpen ? { id: card.dataset.noteOpen, top: card.getBoundingClientRect().top } : null;
 }
 const WINDOWED_SECTION_SIZE = 80;
@@ -360,7 +377,8 @@ export function NoteStaggeredGrid({
       cancelAnimationFrame(frame);
     };
   }, []);
-  useLayoutEffect(() => {
+  // Put the reader's card back where it was after the layout moved it, then note where it is now.
+  const restoreScrollAnchor = () => {
     const anchor = scrollAnchor.current;
     const card = anchor && gridRef.current?.querySelector<HTMLElement>(`[data-note-open="${CSS.escape(anchor.id)}"]`);
     if (anchor && card && window.scrollY > 0) {
@@ -368,7 +386,8 @@ export function NoteStaggeredGrid({
       if (Math.abs(moved) >= 1) window.scrollBy(0, moved);
     }
     scrollAnchor.current = readScrollAnchor(gridRef.current);
-  }, [boardItems]);
+  };
+  useLayoutEffect(restoreScrollAnchor, [boardItems]);
 
   // Stable callbacks per note (A13). NoteCard is memoised, but every render handed each card new
   // closures, so the memo never held: ticking one checkbox re-rendered all 500 cards of a large
@@ -537,7 +556,7 @@ export function NoteStaggeredGrid({
 
   const visibleItems =
     boardItems.length > INITIAL_RENDER_COUNT ? boardItems.slice(0, visibleCount) : boardItems;
-  usePackedRows(gridRef, packed, boardItems, visibleItems.length);
+  usePackedRows(gridRef, packed, boardItems, visibleItems.length, restoreScrollAnchor);
 
   const renderItem = (item: BoardItem) => {
     if (item.type === 'header') {
