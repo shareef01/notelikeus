@@ -449,6 +449,9 @@ export function EditorScreen({ route }: EditorScreenProps) {
   // and opens a menu of the three, each a menuitemradio. Arrow keys, Home and End move between
   // them, Enter or Space chooses, Escape closes; the preference itself is unchanged.
   const [layoutAnchor, setLayoutAnchor] = useState<HTMLElement | null>(null);
+  // The phone header has no layout control: forget an open menu, or it reappears, anchored to a button
+  // that no longer exists, when the window widens again.
+  if (!isTabletUp && layoutAnchor) setLayoutAnchor(null);
   const currentLayout = EDITOR_LAYOUTS.find((entry) => entry.id === editorLayout) ?? EDITOR_LAYOUTS[0];
   const CurrentLayoutIcon = currentLayout.icon;
   const closeLayoutMenu = () => {

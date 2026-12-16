@@ -305,8 +305,10 @@ export function MainScreen() {
       // steps aside while the list is read downwards and returns on any upward scroll, near the top and
       // at the end of the list.
       const atEnd = window.innerHeight + y >= document.documentElement.scrollHeight - 8;
+      // lastY only moves once a threshold is crossed, so a slow drag adds up instead of never counting.
       if (y <= 160 || atEnd || y < lastY - 4) setAddButtonAside(false);
       else if (y > lastY + 6) setAddButtonAside(true);
+      else return;
       lastY = y;
     };
     handleScroll();
@@ -696,7 +698,7 @@ export function MainScreen() {
             onClick={openNewNote}
             onFocus={() => setAddButtonAside(false)}
             data-aside={addButtonAside || undefined}
-            className={`fixed z-20 flex size-14 items-center justify-center rounded-2xl bg-brand-primary text-true-surface shadow-elevated transition-all duration-150 motion-reduce:transition-none hover:opacity-95 active:scale-95 data-[aside]:pointer-events-none data-[aside]:translate-y-20 data-[aside]:opacity-0 bottom-[calc(1.5rem+env(safe-area-inset-bottom,0px))] right-[calc(1.5rem+env(safe-area-inset-right,0px))] md:hidden ${CHROME_FOCUS}`}
+            className={`fixed z-20 flex size-14 items-center justify-center rounded-2xl bg-brand-primary text-true-surface shadow-elevated transition-all duration-150 motion-reduce:transition-none hover:opacity-95 active:scale-95 data-[aside]:not-focus-visible:pointer-events-none data-[aside]:not-focus-visible:translate-y-20 data-[aside]:not-focus-visible:opacity-0 bottom-[calc(1.5rem+env(safe-area-inset-bottom,0px))] right-[calc(1.5rem+env(safe-area-inset-right,0px))] md:hidden ${CHROME_FOCUS}`}
             aria-label="Add note"
           >
             <AddIcon size={28} />

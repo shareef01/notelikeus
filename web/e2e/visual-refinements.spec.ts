@@ -71,6 +71,47 @@ test('phone: the Add button steps aside while reading down, returns on scroll up
   await expect.poll(hidden).toBe(false);
 });
 
+test('phone: a slow scroll still counts, and a keyboard-focused Add button never hides', async ({ page }) => {
+  await enterGuestBoard(page, 390, 800);
+  await seedVisualBoard(page, { filler: 90 });
+  const add = page.getByRole('button', { name: 'Add note', exact: true });
+  const hidden = async () => (await add.evaluate((el) => Number(getComputedStyle(el).opacity))) < 0.1;
+  // One scroll event per frame, as a slow finger makes them.
+  const creep = (step: number, times: number) =>
+    page.evaluate(async ({ step, times }) => {
+      for (let i = 0; i < times; i += 1) {
+        window.scrollBy(0, step);
+        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      }
+    }, { step, times });
+  await creep(150, 8);
+  await expect.poll(hidden, { message: 'aside while scrolling down' }).toBe(true);
+  await creep(-3, 30);
+  await expect.poll(hidden, { message: 'back after a slow scroll up' }).toBe(false);
+
+  await add.focus();
+  // A key press while it holds focus: the browser now treats the focus as keyboard focus.
+  await page.keyboard.press('Shift');
+  await expect(add).toBeFocused();
+  await creep(150, 8);
+  await page.waitForTimeout(300);
+  expect(await hidden(), 'a focused control stays visible').toBe(false);
+});
+
+test('the layout menu does not come back after the window narrows to a phone and widens again', async ({ page }) => {
+  await enterGuestBoard(page, 1366, 900);
+  await seedVisualBoard(page);
+  await page.locator('[data-note-open]').first().click();
+  await page.getByRole('button', { name: /^Editor layout:/ }).click();
+  const menu = page.getByRole('menu', { name: 'Editor layout' });
+  await expect(menu).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 800 });
+  await expect(menu).toHaveCount(0);
+  await page.setViewportSize({ width: 1366, height: 900 });
+  await expect(page.getByRole('button', { name: /^Editor layout:/ })).toBeVisible();
+  await expect(menu).toHaveCount(0);
+});
+
 test('short windows: the whole sidebar scrolls as one, so the footer never hides Manage or Settings', async ({ page }) => {
   await enterGuestBoard(page, 1024, 500);
   // Not a nested scroller under a pinned footer: on a short window that left Manage half hidden with
