@@ -1,38 +1,19 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { openNewNote } from './helpers/newNote';
 
+// Playwright's DOM snapshots (the config's trace) disturb the caret under the Android user agent: after
+// Enter the next text lands in the previous paragraph (mobile-chrome, unchanged main: 8 of 10 runs with
+// snapshots, 0 of 10 without). Screenshots stay on, so a failure still has a trace to read.
+test.use({ trace: { mode: 'retain-on-failure', snapshots: false, screenshots: true } });
+
 /**
  * Types into the rich-text body. The engines disagree: WebKit ignores insertText into this editor
  * (it needs key events), while Firefox drops letters when Arabic is sent key by key (it needs
  * insertText after one real keystroke). Chromium takes either.
  */
 async function typeText(page: Page, text: string): Promise<void> {
-  // Latin text goes in as key events everywhere (touch-emulated Chromium inserts a bare insertText at
-  // the selection from before the last Enter); Arabic is the case Firefox drops letters on.
-  const latin = /^[\x20-\x7e]+$/.test(text);
-  if (latin || page.context().browser()?.browserType().name() === 'webkit') await page.keyboard.type(text);
+  if (page.context().browser()?.browserType().name() === 'webkit') await page.keyboard.type(text);
   else await page.keyboard.insertText(text);
-}
-
-/**
- * Enter, then make sure the caret is in the new last paragraph before anything is typed. Touch-emulated
- * Chromium intermittently leaves the DOM selection in the previous paragraph after Enter (it does so on
- * the unchanged main branch too), so the new line is tapped as a user would, and the caret is checked.
- */
-async function enterNewParagraph(page: Page, paragraphs: number): Promise<void> {
-  await page.keyboard.press('Enter');
-  await expect(page.locator('.rich-note-body p')).toHaveCount(paragraphs);
-  await page.locator('.rich-note-body p').last().click();
-  await expect
-    .poll(
-      () => page.evaluate((count) => {
-        const node = getSelection()?.anchorNode;
-        const block = (node instanceof Element ? node : node?.parentElement)?.closest('.rich-note-body p');
-        return block === document.querySelectorAll('.rich-note-body p')[count - 1];
-      }, paragraphs),
-      { message: 'the caret should be in the new paragraph' },
-    )
-    .toBe(true);
 }
 
 async function typeInBody(page: Page, body: Locator, text: string): Promise<void> {
@@ -57,7 +38,7 @@ test('an Arabic note is right-aligned in the editor and on its card', async ({ p
   await expect(body).toBeFocused({ timeout: 15_000 });
   await page.getByRole('textbox', { name: 'Note title' }).first().fill('ملاحظة بالعربية');
   await typeInBody(page, body, 'هذه ملاحظة قصيرة');
-  await enterNewParagraph(page, 2);
+  await page.keyboard.press('Enter');
   await typeText(page, 'English line');
 
   await expect(page.locator('.rich-note-body p').nth(1)).toContainText('English line');
@@ -114,8 +95,8 @@ test('Arabic, English and German share one note; each block keeps its side throu
     'English start ثم عربي ثم English end',
   ];
   await typeInBody(page, body, lines[0]);
-  for (const [index, line] of lines.slice(1).entries()) {
-    await enterNewParagraph(page, index + 2);
+  for (const line of lines.slice(1)) {
+    await page.keyboard.press('Enter');
     await typeText(page, line);
   }
   await expect(page.locator('.rich-note-body p')).toHaveCount(4);
