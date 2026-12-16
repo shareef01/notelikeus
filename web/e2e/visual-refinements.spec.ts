@@ -5,8 +5,8 @@ import { enterGuestBoard, seedVisualBoard } from './helpers/visualFixture';
  * Measured, not eyeballed: the layout claims of the visual-refinement pass, on the shared synthetic
  * board. Chromium only; the geometry does not depend on the engine.
  */
-test.beforeEach(({}, testInfo) => {
-  test.skip(testInfo.project.name !== 'chromium', 'geometry is measured once, on desktop Chromium');
+test.beforeEach(({ browserName }, testInfo) => {
+  test.skip(browserName !== 'chromium' || testInfo.project.name !== 'chromium', 'geometry is measured once, on desktop Chromium');
 });
 
 const cardTop = (page: Page) => page.locator('[data-note-open]').first().evaluate((el) => Math.round(el.getBoundingClientRect().top));
