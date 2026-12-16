@@ -112,6 +112,33 @@ test('the layout menu does not come back after the window narrows to a phone and
   await expect(menu).toHaveCount(0);
 });
 
+for (const [view, width] of [['Archive', 390], ['Trash', 390], ['Archive', 1366], ['Trash', 1366]] as const) {
+  test(`${view} at ${width}px: a colour that matches nothing stays visible and can be reset`, async ({ page }) => {
+    await enterGuestBoard(page, width, 800);
+    await seedVisualBoard(page, { filler: 0 });
+    await page.evaluate((key) => {
+      const store = (window as any).__NOTELIKEUS_NOTES_STORE__.getState();
+      store.setNotes(store.notes.map((note: any, i: number) => (i === 1 ? { ...note, [key]: true } : note)));
+    }, view === 'Archive' ? 'isArchived' : 'isTrashed');
+    const menu = page.getByRole('button', { name: 'Open menu' });
+    if (await menu.isVisible()) await menu.click();
+    await page.getByLabel('Navigation').getByRole('button', { name: new RegExp(`^${view}`) }).click();
+    await expect(page.locator('[data-note-open]')).toHaveCount(1);
+    // The only note here is green; ask for blue.
+    await page.getByRole('button', { name: 'Open filters' }).click();
+    const sheet = page.getByRole('dialog');
+    await sheet.getByRole('button', { name: 'Blue' }).click();
+    await page.keyboard.press('Escape');
+    await expect(sheet).toHaveCount(0);
+    await expect(page.locator('[data-note-open]')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /^Filters, 1 on/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Blue', pressed: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Clear all filters' })).toBeVisible();
+    await page.getByRole('button', { name: 'Clear filters' }).click();
+    await expect(page.locator('[data-note-open]')).toHaveCount(1);
+  });
+}
+
 test('short windows: the whole sidebar scrolls as one, so the footer never hides Manage or Settings', async ({ page }) => {
   await enterGuestBoard(page, 1024, 500);
   // Not a nested scroller under a pinned footer: on a short window that left Manage half hidden with
