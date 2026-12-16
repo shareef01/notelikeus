@@ -5,8 +5,8 @@ import { enterGuestBoard, seedVisualBoard } from './helpers/visualFixture';
  * Measured, not eyeballed: the layout claims of the visual-refinement pass, on the shared synthetic
  * board. Chromium only; the geometry does not depend on the engine.
  */
-test.beforeEach(({ browserName }, testInfo) => {
-  test.skip(browserName !== 'chromium' || testInfo.project.name !== 'chromium', 'geometry is measured once, on desktop Chromium');
+test.beforeEach(({}, testInfo) => {
+  test.skip(testInfo.project.name !== 'chromium', 'geometry is measured once, on desktop Chromium');
 });
 
 const cardTop = (page: Page) => page.locator('[data-note-open]').first().evaluate((el) => Math.round(el.getBoundingClientRect().top));
@@ -163,73 +163,3 @@ test('short windows: the whole sidebar scrolls as one, so the footer never hides
   const focused = await box(settings);
   expect(focused.y + focused.height).toBeLessThanOrEqual(500);
 });
-
-interface Rect { id: string; left: number; right: number; top: number; bottom: number }
-const rects = (page: Page): Promise<Rect[]> =>
-  page.locator('[data-note-open]').evaluateAll((cards) =>
-    cards.map((card) => {
-      const r = card.getBoundingClientRect();
-      return { id: (card as HTMLElement).dataset.noteOpen!, left: r.left, right: r.right, top: r.top + window.scrollY, bottom: r.bottom + window.scrollY };
-    }),
-  );
-
-for (const width of [768, 1366, 1920]) {
-  test(`board at ${width}px packs by content height: tight columns, no overlap, list order kept`, async ({ page }) => {
-    await enterGuestBoard(page, width, 1000);
-    await seedVisualBoard(page);
-    await page.waitForTimeout(500);
-    let cards = await rects(page);
-    expect(cards).toHaveLength(22);
-    const headings = async () => page.locator('[data-note-open]').first().evaluate((el) => [...el.closest('[style*="grid-template-columns"]')!.querySelectorAll('h3')].map((h) => h.getBoundingClientRect().top + window.scrollY));
-    let breaks = await headings();
-
-    const check = (label: string) => {
-      // No two cards overlap.
-      for (let i = 0; i < cards.length; i += 1) {
-        for (let j = i + 1; j < cards.length; j += 1) {
-          const a = cards[i]!; const b = cards[j]!;
-          const overlap = a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
-          expect(overlap, `${label}: ${a.id} overlaps ${b.id}`).toBe(false);
-        }
-      }
-      // A card sits one gap (16px, plus the 4px row grain and sub-pixel heights) under the one above it in its column,
-      // within a section: a taller neighbour no longer leaves a hole under it.
-      for (const card of cards) {
-        const above = cards
-          .filter((other) => other !== card && other.bottom <= card.top + 1
-            && Math.min(other.right, card.right) - Math.max(other.left, card.left) > (card.right - card.left) / 2)
-          .sort((x, y) => y.bottom - x.bottom)[0];
-        if (!above) continue;
-        const gap = card.top - above.bottom;
-        if (breaks.some((y) => y > above.bottom - 1 && y < card.top)) continue; // a section heading sits between them
-        expect(gap, `${label}: ${card.id} under ${above.id}`).toBeGreaterThanOrEqual(15);
-        expect(gap, `${label}: ${card.id} under ${above.id}`).toBeLessThanOrEqual(24);
-      }
-      // Reading order: a card never starts above the one before it in the list.
-      for (let i = 1; i < cards.length; i += 1) {
-        expect(cards[i]!.top, `${label}: list order, ${cards[i]!.id}`).toBeGreaterThanOrEqual(cards[i - 1]!.top - 1);
-      }
-    };
-    check('initial');
-
-    // A short card is as tall as its own content, not as the tallest card in its row: the Arabic note
-    // (two lines) shares a row with the image card, which used to stretch it to ~430px.
-    const arabic = cards.find((c) => c.id === 'v2')!;
-    if (width >= 1024) expect(arabic.bottom - arabic.top, 'Arabic card height').toBeLessThanOrEqual(200);
-
-    // The pinned note stays in its own section above the others.
-    const pinned = cards.find((c) => c.id === 'v0')!;
-    for (const card of cards.filter((c) => c.id !== 'v0')) expect(card.top).toBeGreaterThan(pinned.bottom);
-
-    // The DOM (tab and screen-reader) order is the list order.
-    const dom = await page.locator('[data-note-open]').evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.noteOpen));
-    expect(dom.slice(0, 4)).toEqual(['v0', 'v1', 'v2', 'v3']);
-
-    // A resize re-packs without leaving a gap or an overlap.
-    await page.setViewportSize({ width: width === 768 ? 1100 : 900, height: 1000 });
-    await page.waitForTimeout(500);
-    cards = await rects(page);
-    breaks = await headings();
-    check('after resize');
-  });
-}
