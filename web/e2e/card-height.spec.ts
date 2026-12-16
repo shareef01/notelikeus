@@ -38,6 +38,7 @@ for (const view of [2, 3] as const) {
     expect(short.y).toBeCloseTo(tall.y, 0);
     expect(short.height, 'the one-liner keeps its own height').toBeLessThan(120);
     expect(tall.height).toBeGreaterThan(short.height + 30);
+    for (const box of [short, ...boxes.slice(2)]) expect(box.height, 'no one-liner is padded out').toBeLessThan(120);
     // Some later note sits under the short card, beside the tall one: not pushed below its row.
     const packed = boxes.slice(2).filter((b) => b.y > short.y + short.height && b.y < tall.y + tall.height);
     expect(packed.length, 'a note packs under the short card, beside the tall one').toBeGreaterThan(0);

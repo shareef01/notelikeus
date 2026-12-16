@@ -48,6 +48,8 @@ for (const view of [2, 3] as const) {
       } else {
         expect(box.y).toBeGreaterThanOrEqual(previous.y - 1);
         expect(box.y).toBeGreaterThan(boxes[0]!.y);
+        // Notes starting on one line still read left to right.
+        if (Math.abs(box.y - previous.y) < 1) expect(box.x).toBeGreaterThan(previous.x);
       }
     }
   });
