@@ -1,0 +1,126 @@
+100 main same cols=3 paint=11 [11-12] stable=11 [11-13] ro=1/1 roMs=0 [0-0] commits=0
+100 main cross cols=2 paint=25 [24-27] stable=308 [304-311] ro=18/18 roMs=1 [0-1] commits=1
+100 main zoom125 cols=2 paint=24 [24-26] stable=313 [308-314] ro=18/18 roMs=1 [0-1] commits=1
+100 main orient cols=2 paint=17 [17-18] stable=310 [306-312] ro=19/19 roMs=0 [0-1] commits=1
+100 main sidebar cols=3 paint=6 [6-7] stable=317 [308-319] ro=18/18 roMs=1 [0-1] commits=2
+100 main continuous perStep=22 [20-24] worstTask=0
+100 branch same cols=3 paint=21 [20-22] stable=22 [21-22] ro=2/101 roMs=0 [0-1] commits=0
+100 branch cross cols=2 paint=38 [36-46] stable=316 [313-319] ro=34/1668 roMs=9 [9-10] commits=5
+100 branch zoom125 cols=2 paint=37 [36-44] stable=315 [312-316] ro=36/1768 roMs=6 [6-7] commits=3
+100 branch orient cols=2 paint=41 [36-54] stable=314 [312-319] ro=36/1768 roMs=6 [6-8] commits=1
+100 branch sidebar cols=3 paint=12 [11-12] stable=323 [314-335] ro=26/1313 roMs=6 [5-6] commits=2
+100 branch continuous perStep=38 [36-38] worstTask=0
+100 nopack same cols=3 paint=11 [11-12] stable=12 [11-19] ro=1/1 roMs=0 [0-0] commits=0
+100 nopack cross cols=2 paint=26 [25-28] stable=310 [305-311] ro=18/18 roMs=1 [0-1] commits=3
+100 nopack zoom125 cols=2 paint=24 [24-28] stable=313 [311-314] ro=18/18 roMs=1 [1-1] commits=3
+100 nopack orient cols=2 paint=16 [16-17] stable=311 [306-313] ro=19/19 roMs=1 [0-1] commits=1
+100 nopack sidebar cols=3 paint=6 [6-7] stable=318 [310-319] ro=18/18 roMs=1 [0-1] commits=2
+100 nopack continuous perStep=20 [19-21] worstTask=0
+200 main same cols=3 paint=11 [11-12] stable=11 [11-12] ro=1/1 roMs=0 [0-0] commits=0
+200 main cross cols=2 paint=27 [26-30] stable=307 [305-309] ro=18/18 roMs=1 [1-1] commits=1
+200 main zoom125 cols=2 paint=27 [26-29] stable=312 [309-313] ro=18/18 roMs=1 [0-1] commits=1
+200 main orient cols=2 paint=19 [19-21] stable=309 [304-311] ro=18/18 roMs=1 [0-1] commits=1
+200 main sidebar cols=3 paint=6 [6-7] stable=317 [309-323] ro=18/18 roMs=0 [0-1] commits=2
+200 main continuous perStep=22 [20-22] worstTask=0
+200 branch same cols=3 paint=32 [30-38] stable=32 [30-38] ro=2/201 roMs=1 [1-1] commits=0
+200 branch cross cols=2 paint=69 [69-73] stable=320 [306-328] ro=24/2412 roMs=13 [13-13] commits=5
+200 branch zoom125 cols=2 paint=68 [68-69] stable=333 [327-340] ro=24/2313 roMs=6 [5-6] commits=3
+200 branch orient cols=2 paint=64 [63-66] stable=329 [319-335] ro=24/2313 roMs=7 [6-7] commits=1
+200 branch sidebar cols=3 paint=12 [12-13] stable=363 [348-377] ro=22/2211 roMs=8 [7-8] commits=2
+200 branch continuous perStep=50 [49-53] worstTask=0
+200 nopack same cols=3 paint=11 [11-12] stable=11 [11-20] ro=1/1 roMs=0 [0-0] commits=0
+200 nopack cross cols=2 paint=28 [26-30] stable=309 [309-320] ro=19/19 roMs=1 [1-1] commits=5
+200 nopack zoom125 cols=2 paint=27 [27-29] stable=311 [309-313] ro=18/18 roMs=1 [0-1] commits=3
+200 nopack orient cols=2 paint=19 [18-21] stable=311 [304-312] ro=18/18 roMs=1 [0-1] commits=1
+200 nopack sidebar cols=3 paint=6 [6-9] stable=318 [316-320] ro=18/18 roMs=1 [0-1] commits=2
+200 nopack continuous perStep=24 [21-26] worstTask=0
+300 main same cols=3 paint=13 [12-16] stable=13 [12-17] ro=1/1 roMs=0 [0-0] commits=0
+300 main cross cols=2 paint=38 [32-69] stable=306 [305-321] ro=17/17 roMs=1 [1-1] commits=1
+300 main zoom125 cols=2 paint=37 [32-44] stable=310 [307-319] ro=17/17 roMs=1 [1-1] commits=1
+300 main orient cols=2 paint=22 [21-23] stable=309 [306-321] ro=19/19 roMs=1 [0-1] commits=1
+300 main sidebar cols=3 paint=7 [7-10] stable=316 [310-319] ro=18/18 roMs=1 [0-1] commits=2
+300 main continuous perStep=24 [22-27] worstTask=0
+300 branch same cols=3 paint=34 [31-38] stable=35 [31-39] ro=2/301 roMs=1 [1-1] commits=0
+300 branch cross cols=2 paint=88 [87-95] stable=349 [345-369] ro=16/2258 roMs=16 [8-17] commits=5
+300 branch zoom125 cols=2 paint=93 [88-96] stable=332 [320-348] ro=16/2408 roMs=7 [6-7] commits=3
+300 branch orient cols=2 paint=88 [86-88] stable=330 [319-353] ro=20/3010 roMs=7 [6-7] commits=1
+300 branch sidebar cols=3 paint=9 [8-9] stable=337 [327-350] ro=20/3010 roMs=10 [9-11] commits=2
+300 branch continuous perStep=62 [61-63] worstTask=0
+300 nopack same cols=3 paint=13 [12-14] stable=13 [12-19] ro=1/1 roMs=0 [0-0] commits=0
+300 nopack cross cols=2 paint=32 [30-34] stable=307 [306-320] ro=18/18 roMs=1 [1-1] commits=5
+300 nopack zoom125 cols=2 paint=31 [31-35] stable=308 [308-312] ro=18/18 roMs=1 [0-1] commits=3
+300 nopack orient cols=2 paint=21 [21-22] stable=309 [306-321] ro=19/19 roMs=1 [0-1] commits=1
+300 nopack sidebar cols=3 paint=7 [6-7] stable=317 [316-329] ro=18/18 roMs=1 [0-1] commits=2
+300 nopack continuous perStep=25 [22-27] worstTask=0
+500 main same cols=3 paint=13 [12-14] stable=14 [12-20] ro=1/1 roMs=0 [0-0] commits=0
+500 main cross cols=2 paint=38 [37-42] stable=318 [306-319] ro=18/18 roMs=1 [0-1] commits=1
+500 main zoom125 cols=2 paint=37 [36-37] stable=320 [307-322] ro=18/18 roMs=1 [1-1] commits=1
+500 main orient cols=2 paint=26 [26-28] stable=321 [320-321] ro=19/19 roMs=1 [1-1] commits=1
+500 main sidebar cols=3 paint=8 [7-9] stable=319 [317-337] ro=18/18 roMs=1 [1-1] commits=2
+500 main continuous perStep=29 [29-31] worstTask=0
+500 branch same cols=3 paint=55 [53-58] stable=55 [53-58] ro=2/501 roMs=1 [1-1] commits=0
+500 branch cross cols=2 paint=142 [139-152] stable=355 [354-367] ro=10/2505 roMs=22 [21-23] commits=4
+500 branch zoom125 cols=2 paint=142 [140-143] stable=349 [344-371] ro=12/3006 roMs=6 [6-7] commits=3
+500 branch orient cols=2 paint=140 [139-146] stable=364 [340-367] ro=14/3258 roMs=7 [6-7] commits=1
+500 branch sidebar cols=3 paint=11 [11-11] stable=374 [366-398] ro=14/3507 roMs=15 [13-22] commits=2
+500 branch continuous perStep=86 [85-88] worstTask=61
+500 nopack same cols=3 paint=14 [14-17] stable=15 [14-20] ro=1/1 roMs=0 [0-0] commits=0
+500 nopack cross cols=2 paint=39 [38-41] stable=320 [318-322] ro=18/18 roMs=1 [1-1] commits=5
+500 nopack zoom125 cols=2 paint=39 [38-40] stable=321 [306-322] ro=18/18 roMs=0 [0-1] commits=3
+500 nopack orient cols=2 paint=27 [25-27] stable=320 [318-322] ro=19/19 roMs=1 [0-1] commits=1
+500 nopack sidebar cols=3 paint=8 [7-11] stable=316 [316-322] ro=18/18 roMs=1 [0-1] commits=2
+500 nopack continuous perStep=32 [30-45] worstTask=0
+1000 main same cols=3 paint=22 [20-23] stable=22 [20-23] ro=1/1 roMs=0 [0-0] commits=0
+1000 main cross cols=2 paint=61 [56-61] stable=317 [311-344] ro=16/16 roMs=0 [0-1] commits=1
+1000 main zoom125 cols=2 paint=56 [56-63] stable=312 [310-315] ro=16/16 roMs=1 [0-1] commits=1
+1000 main orient cols=2 paint=37 [36-38] stable=317 [311-323] ro=18/18 roMs=1 [0-1] commits=1
+1000 main sidebar cols=3 paint=12 [9-26] stable=336 [327-375] ro=12/12 roMs=0 [0-1] commits=2
+1000 main continuous perStep=40 [37-46] worstTask=0
+1000 branch same cols=3 paint=90 [89-96] stable=90 [89-96] ro=2/1001 roMs=2 [2-3] commits=0
+1000 branch cross cols=2 paint=287 [275-295] stable=479 [452-510] ro=6/3003 roMs=14 [13-37] commits=4
+1000 branch zoom125 cols=2 paint=271 [270-280] stable=433 [424-464] ro=6/3003 roMs=6 [6-8] commits=3
+1000 branch orient cols=2 paint=267 [263-270] stable=413 [409-441] ro=6/3003 roMs=6 [6-16] commits=1
+1000 branch sidebar cols=3 paint=15 [13-17] stable=460 [429-482] ro=10/5005 roMs=21 [20-24] commits=2
+1000 branch continuous perStep=137 [131-140] worstTask=113
+1000 nopack same cols=3 paint=18 [17-20] stable=19 [19-21] ro=1/1 roMs=0 [0-0] commits=0
+1000 nopack cross cols=2 paint=57 [55-61] stable=318 [310-327] ro=17/17 roMs=1 [1-1] commits=5
+1000 nopack zoom125 cols=2 paint=59 [56-64] stable=312 [311-326] ro=17/17 roMs=1 [1-1] commits=3
+1000 nopack orient cols=2 paint=37 [36-37] stable=316 [312-327] ro=18/18 roMs=0 [0-1] commits=1
+1000 nopack sidebar cols=3 paint=10 [9-11] stable=331 [314-344] ro=17/17 roMs=1 [0-1] commits=2
+1000 nopack continuous perStep=38 [36-39] worstTask=0
+1500 main same cols=3 paint=24 [23-25] stable=24 [23-25] ro=1/1 roMs=0 [0-0] commits=0
+1500 main cross cols=2 paint=78 [74-81] stable=326 [319-336] ro=14/14 roMs=0 [0-1] commits=1
+1500 main zoom125 cols=2 paint=72 [71-73] stable=321 [316-325] ro=15/15 roMs=1 [1-1] commits=1
+1500 main orient cols=2 paint=51 [49-54] stable=335 [322-348] ro=17/17 roMs=1 [0-1] commits=1
+1500 main sidebar cols=3 paint=12 [12-15] stable=339 [336-349] ro=14/14 roMs=0 [0-1] commits=2
+1500 main continuous perStep=46 [45-54] worstTask=0
+1500 branch same cols=3 paint=128 [127-130] stable=129 [127-130] ro=2/1501 roMs=3 [3-3] commits=0
+1500 branch cross cols=2 paint=408 [390-419] stable=580 [539-616] ro=4/3002 roMs=18 [17-19] commits=4
+1500 branch zoom125 cols=2 paint=397 [392-412] stable=511 [505-528] ro=4/3002 roMs=6 [6-6] commits=3
+1500 branch orient cols=2 paint=397 [387-399] stable=505 [494-511] ro=4/3002 roMs=7 [6-7] commits=1
+1500 branch sidebar cols=3 paint=21 [12-24] stable=555 [522-596] ro=8/6004 roMs=27 [26-34] commits=2
+1500 branch continuous perStep=187 [186-188] worstTask=163
+1500 nopack same cols=3 paint=23 [23-25] stable=24 [23-26] ro=1/1 roMs=0 [0-0] commits=0
+1500 nopack cross cols=2 paint=76 [72-80] stable=327 [319-333] ro=12/12 roMs=0 [0-1] commits=5
+1500 nopack zoom125 cols=2 paint=76 [75-77] stable=324 [318-325] ro=15/15 roMs=1 [0-1] commits=3
+1500 nopack orient cols=2 paint=49 [49-50] stable=319 [315-330] ro=16/16 roMs=1 [0-1] commits=1
+1500 nopack sidebar cols=3 paint=11 [11-13] stable=344 [334-355] ro=14/14 roMs=1 [0-1] commits=2
+1500 nopack continuous perStep=45 [45-48] worstTask=0
+1501 main same cols=3 paint=13 [13-14] stable=13 [13-18] ro=1/1 roMs=0 [0-0] commits=0
+1501 main cross cols=2 paint=31 [31-32] stable=319 [318-320] ro=19/19 roMs=1 [1-1] commits=1
+1501 main zoom125 cols=2 paint=32 [31-32] stable=319 [304-319] ro=19/19 roMs=1 [0-1] commits=1
+1501 main orient cols=2 paint=31 [31-34] stable=319 [318-320] ro=19/19 roMs=1 [0-1] commits=1
+1501 main sidebar cols=3 paint=6 [6-7] stable=317 [315-318] ro=18/18 roMs=0 [0-1] commits=2
+1501 main continuous perStep=30 [29-30] worstTask=0
+1501 branch same cols=3 paint=14 [13-15] stable=14 [13-15] ro=1/1 roMs=0 [0-0] commits=0
+1501 branch cross cols=2 paint=31 [31-33] stable=318 [317-319] ro=18/18 roMs=1 [0-1] commits=1
+1501 branch zoom125 cols=2 paint=32 [31-32] stable=318 [304-319] ro=19/19 roMs=1 [0-1] commits=3
+1501 branch orient cols=2 paint=31 [31-34] stable=318 [315-321] ro=18/18 roMs=0 [0-1] commits=1
+1501 branch sidebar cols=3 paint=6 [5-7] stable=316 [315-316] ro=18/18 roMs=1 [0-1] commits=2
+1501 branch continuous perStep=31 [30-45] worstTask=0
+1501 nopack same cols=3 paint=13 [13-14] stable=13 [13-18] ro=1/1 roMs=0 [0-0] commits=0
+1501 nopack cross cols=2 paint=31 [30-32] stable=318 [303-319] ro=18/18 roMs=1 [0-1] commits=1
+1501 nopack zoom125 cols=2 paint=31 [31-33] stable=318 [318-320] ro=19/19 roMs=1 [0-1] commits=3
+1501 nopack orient cols=2 paint=32 [31-33] stable=318 [306-318] ro=18/18 roMs=0 [0-1] commits=1
+1501 nopack sidebar cols=3 paint=6 [5-7] stable=316 [315-318] ro=18/18 roMs=1 [0-1] commits=2
+1501 nopack continuous perStep=30 [29-47] worstTask=0

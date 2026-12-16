@@ -1,0 +1,27 @@
+# Audit ledger (compact; history in archive/)
+
+2.10.0 RELEASED 2026-12-15: main `a40425cd`, tag `v2.10.0`. Fixed before it: NEW-02..06, 08, 10..14, 18..27, 29, 30, 32; NLK-06/11/13/16.
+Owner: only user, existing data disposable, backups deferred. IndexedDB 3, roll forward only.
+
+## 2.10.1: MERGED, READY FOR PRODUCTION MIGRATION
+PR #607 MERGED 2026-12-15T16:15:59Z as squash `5491bb28f856f4a4ae477b32fb36c32ac11d8042` (origin/main; parent `a40425cd`). Its tree `bb4bf433` is identical to the approved head `b5d94b0b` (git diff empty). Post-merge runs queued or running on `5491bb28` (Web CI in progress; Pages CI, Android CI, Rust desktop, Desktop CI, Account deletion e2e, CodeQL, Supabase CI queued); none finished, no pending production approvals, no Cloudflare deployment yet (checked 0 deployments). `production` environment has required reviewers. Production Supabase (project `notelikeus`, ref `ddxmubeaeeomureolvbu`, CLI-reported "production"): `20261215000000` is the only pending migration; last applied `20261214000000`; no remote-only rows; reviewed SQL on main is byte-identical to the reviewed file. Nothing applied, approved, deployed or tagged. Local checkout is still on `maint/2.10.1` (behind main; contents identical).
+
+| ID | Status | Result | Commit |
+|---|---|---|---|
+| NEW-33 P2 | FIXED | Outdated tab: reload message, newer worker fetched; editor offers Copy draft (click only), manual-copy box, Reload gated on the current text being copied or confirmed; no Retry for this error | `ab504e42`, `76205db8`, `f0986f7e` |
+| NEW-07 P2 (was P1) | FIXED | `clear_note_tombstone` revoked. Pre-migration: it deleted the caller's own tombstone (direct DELETE refused); own account only, no released caller | `6d223b40`, `9a9bc56a`; migration `20261215000000` |
+| NLK-05 P2 | FIXED | Export-not-encrypted warning (web, Kotlin, Rust) | `e63ab853` |
+| NLK-10 P2 | FIXED | Snapshot re-read waits 500 ms, 2 s | `4edbd126` |
+| NEW-09 P2 | FIXED (web) | Reminders of a session that ended while closed are cancelled | `895220c4` |
+| NLK-04 P3 | FIXED, owner approved | Privacy wording: what is sealed and what stays readable | `bb395a01`, `dc554bc5` |
+| — | DONE | In-flight typing test; backend doc; version bump; changelog | `8719d1a2`, `d47f88f0`, `fcf426f5`, `86dda7bd`, `b841b2a5`, `b5d94b0b` |
+
+## Closed without change
+NLK-08 (orphan R2 objects only counted); NEW-16 (at-most-once notifications); NEW-15, NEW-31 (Compose desktop; MSI retired); NLK-17; Phase 4 (nothing measured).
+
+## Open
+NLK-09 tombstone pruning; NEW-17 old-tab chunk cleanup. P3: inexact Android reminders up to ~45 min late; flaky mobile-safari rich-text and `nlk-native` teardown.
+Unverified in production: signed-in new note with image on two devices; photo share and reminder on the Pixel; Windows zip never run; iOS; live cloud wipe; restore rehearsal.
+
+## Next
+Owner dispatches the Supabase migration from main (RELEASE_CHECKLIST.md step 2).
