@@ -1,3 +1,4 @@
+import { chooseEditorLayout } from './helpers/editorLayout';
 import { expect, test } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import type { Note } from '../src/types/note';
@@ -37,7 +38,7 @@ for (const base of ['dark', 'light'] as const) {
         (window as unknown as { __NOTELIKEUS_NOTES_STORE__: { getState(): { setNotes(notes: Note[]): void } } }).__NOTELIKEUS_NOTES_STORE__.getState().setNotes(notes);
       }, notes);
       await page.locator('[data-note-open="workspace-0"]').click();
-      await page.getByRole('radio', { name: 'Dock note', exact: true }).click();
+      await chooseEditorLayout(page, 'Dock note');
       const surface = page.locator('[data-editor-surface]');
       await expect(surface).toBeVisible();
       await expect(page.getByRole('textbox', { name: 'Note body' }).locator('strong')).toHaveText('clear thinking');
@@ -76,10 +77,10 @@ for (const base of ['dark', 'light'] as const) {
         if (width === 1920) await page.screenshot({ path: testInfo.outputPath(`${base}-${layout}.png`) });
       };
       await checkAlignment('dock');
-      await page.getByRole('radio', { name: 'Full screen', exact: true }).click();
+      await chooseEditorLayout(page, 'Full screen');
       await expect(page.locator('[data-editor-surface]')).toHaveCSS('background-color', background);
       await checkAlignment('fullscreen');
-      await page.getByRole('radio', { name: 'Float note', exact: true }).click();
+      await chooseEditorLayout(page, 'Float note');
       await expect(page.locator('[data-editor-surface]')).toHaveCSS('background-color', background);
       await checkAlignment('float');
       expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);

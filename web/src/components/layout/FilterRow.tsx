@@ -4,6 +4,10 @@ import type { Label } from '@/types/label';
 import type { MouseEvent, ReactNode } from 'react';
 import { CHROME_FOCUS } from '@/lib/ui/focusStyles';
 import { useOverflowHint } from '@/hooks/useOverflowHint';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
+import { ColorSwatch } from '@/components/layout/ColorSwatch';
+import { NOTE_COLOR_NAMES, noteColorsForTheme, noteColorsMatch } from '@/theme/colors';
+import { useNotePaletteDark } from '@/theme/useNotePaletteDark';
 
 /**
  * The cue that a filter row continues off-screen, shown only while it does.
@@ -140,6 +144,91 @@ export function FilterRow({
   const labelRow = useOverflowHint<HTMLDivElement>();
   const offeredColors = usedColors ? [...usedColors, ...selectedColors] : undefined;
   const showColors = !offeredColors || offeredColors.length > 0;
+  const isPhone = !useMediaQuery('(min-width: 640px)');
+  const paletteDark = useNotePaletteDark();
+
+  if (isPhone) {
+    // One scrolling line on a phone: sort, Filters, then the labels. Colours live in the Filters
+    // sheet; only colours that are switched on show here, so an active filter is never hidden and
+    // pressing its swatch turns it off.
+    const activeColors = noteColorsForTheme(paletteDark)
+      .map((argb, paletteIndex) => ({ argb, name: NOTE_COLOR_NAMES[paletteIndex] }))
+      .filter(({ argb }) => argb !== 0 && selectedColors.some((value) => noteColorsMatch(value, argb)));
+    return (
+      <div className="pb-1">
+        <div className="relative flex items-center">
+          <div
+            ref={colorRow.ref}
+            tabIndex={0}
+            role="group"
+            aria-label="Filters"
+            className={`flex min-w-0 flex-1 items-center gap-2 overflow-x-auto px-shell py-1.5 scrollbar-none ${CHROME_FOCUS}`}
+          >
+            <FilterChip
+              compact
+              label={sortLabel}
+              selected={true}
+              onClick={(event) => onSortOrderClick(event.currentTarget)}
+              disabled={sortDisabled}
+              ariaLabel={
+                sortDisabled
+                  ? 'Sort locked to relevance while searching'
+                  : `Sort: ${SORT_LABELS[sortOrder]}. Choose sort order`
+              }
+              title={sortDisabled ? 'Relevance while searching' : 'Choose sort order'}
+              leading={<SortIcon size={14} />}
+              trailing={sortDisabled ? null : <ChevronRightIcon size={14} className="rotate-90 opacity-70" />}
+            />
+            {onOpenFilters ? (
+              <FilterChip
+                compact
+                label={filterCount > 0 ? `Filters · ${filterCount}` : 'Filters'}
+                selected={filterCount > 0}
+                onClick={onOpenFilters}
+                ariaLabel={filterCount > 0 ? `Filters, ${filterCount} on. Open filters` : 'Open filters'}
+                leading={<FilterIcon size={14} />}
+              />
+            ) : null}
+            {activeColors.length > 0 ? (
+              <div role="group" aria-label="Active color filter" className="flex shrink-0 items-center gap-1">
+                {activeColors.map(({ argb, name }) => (
+                  <ColorSwatch key={argb} argb={argb} selected label={name ?? undefined} onClick={() => onColorToggle(argb)} />
+                ))}
+              </div>
+            ) : null}
+            {hasActiveFilters ? (
+              <FilterChip compact label="Clear" ariaLabel="Clear all filters" selected onClick={onClearFilters} />
+            ) : null}
+            {labels.length > 0 ? (
+              <div role="group" aria-label="Label filter" className="flex shrink-0 items-center gap-2">
+                <FilterChip
+                  compact
+                  label="All labels"
+                  selected={selectedLabelNames.length === 0}
+                  pressed={selectedLabelNames.length === 0}
+                  onClick={onLabelsClear}
+                />
+                {labels.map((label) => {
+                  const on = selectedLabelNames.includes(label.name);
+                  return (
+                    <FilterChip
+                      key={label.id}
+                      compact
+                      label={label.name}
+                      selected={on}
+                      pressed={on}
+                      onClick={() => onLabelToggle(label.name)}
+                    />
+                  );
+                })}
+              </div>
+            ) : null}
+          </div>
+          <ScrollCue target={colorRow.ref} visible={colorRow.canScrollRight} />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-1.5 pb-2">

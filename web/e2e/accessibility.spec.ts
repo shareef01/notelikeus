@@ -1,3 +1,4 @@
+import { chooseEditorLayout } from './helpers/editorLayout';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { createNoteWithTitle, openNewNote } from './helpers/newNote';
@@ -77,38 +78,58 @@ test('the note title and body expose accessible names, not just placeholders', a
   await expect(page.getByRole('textbox', { name: 'Note title' })).toBeVisible();
 });
 
-test('the editor layout radiogroup follows the keyboard contract its roles promise', async ({
+test('the editor layout menu follows the keyboard contract its roles promise', async ({
   page,
 }, testInfo) => {
   test.skip(testInfo.project.name !== 'chromium', 'Layout controls only render on tablet and up');
   await enterGuestMode(page);
   await openNewNote(page);
 
-  const group = page.getByRole('radiogroup', { name: 'Editor layout' });
-  await expect(group).toBeVisible();
-  const options = group.getByRole('radio');
-  const count = await options.count();
-  expect(count).toBeGreaterThan(1);
+  const trigger = page.getByRole('button', { name: /^Editor layout:/ });
+  await expect(trigger).toHaveAttribute('aria-haspopup', 'menu');
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  await trigger.focus();
+  await page.keyboard.press('Enter');
+  await expect(trigger).toHaveAttribute('aria-expanded', 'true');
 
-  // Exactly one tab stop, as a radiogroup is meant to have.
-  await expect(group.locator('[tabindex="0"]')).toHaveCount(1);
+  const menu = page.getByRole('menu', { name: 'Editor layout' });
+  const options = menu.getByRole('menuitemradio');
+  const count = await options.count();
+  expect(count).toBe(3);
+  // Opens on the current layout, exactly one of them checked.
+  await expect(menu.locator('[aria-checked="true"]')).toHaveCount(1);
+  await expect(menu.locator('[aria-checked="true"]')).toBeFocused();
 
   await options.first().focus();
-  await expect(options.first()).toBeFocused();
-
-  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowDown');
   await expect(options.nth(1)).toBeFocused();
-  await expect(options.nth(1)).toHaveAttribute('aria-checked', 'true');
-
-  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowUp');
   await expect(options.first()).toBeFocused();
-  await expect(options.first()).toHaveAttribute('aria-checked', 'true');
-
   await page.keyboard.press('End');
   await expect(options.nth(count - 1)).toBeFocused();
-
   await page.keyboard.press('Home');
   await expect(options.first()).toBeFocused();
+
+  // Escape closes the menu only, hands focus back, and leaves the editor open.
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+  await expect(page.getByRole('textbox', { name: 'Note body' })).toBeVisible();
+
+  // Enter chooses; the trigger reports the new layout and the choice survives a reload.
+  await page.keyboard.press('Enter');
+  await page.getByRole('menuitemradio', { name: 'Dock note' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(trigger).toHaveAttribute('aria-label', /Dock note/);
+  await expect(trigger).toBeFocused();
+
+  // In the floating panel the editor has its own Escape-to-close trap: the menu still takes the first Escape.
+  await chooseEditorLayout(page, 'Float note');
+  await page.keyboard.press('Enter');
+  await expect(menu).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+  await expect(page.getByRole('textbox', { name: 'Note body' })).toBeVisible();
 });
 
 test('the editor dialog traps focus and Escape returns to the grid', async ({ page }) => {

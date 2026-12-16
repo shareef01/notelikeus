@@ -1,6 +1,8 @@
 import {
   ArchiveIcon,
   ArrowBackIcon,
+  CheckIcon,
+  ChevronRightIcon,
   DockIcon,
   FloatWindowIcon,
   FullscreenIcon,
@@ -10,6 +12,7 @@ import {
   PinIcon,
 } from '@/components/icons/Icons';
 import { ChecklistEditor } from '@/components/editor/ChecklistEditor';
+import { ResponsiveSheet } from '@/components/layout/ResponsiveSheet';
 import { AttachmentImageStrip } from '@/components/editor/AttachmentImageStrip';
 import { EditorBottomBar } from '@/components/editor/EditorBottomBar';
 import { useSyncQueue } from '@/hooks/useSyncQueue';
@@ -55,24 +58,17 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 const EDITOR_LAYOUTS: {
   id: EditorLayout;
   label: string;
+  short: string;
   icon: typeof FloatWindowIcon;
 }[] = [
-  { id: 'float', label: 'Float note', icon: FloatWindowIcon },
-  { id: 'dock', label: 'Dock note', icon: DockIcon },
-  { id: 'fullscreen', label: 'Full screen', icon: FullscreenIcon },
+  { id: 'float', label: 'Float note', short: 'Float', icon: FloatWindowIcon },
+  { id: 'dock', label: 'Dock note', short: 'Dock', icon: DockIcon },
+  { id: 'fullscreen', label: 'Full screen', short: 'Full screen', icon: FullscreenIcon },
 ];
 
 interface EditorScreenProps {
   route: Exclude<EditorRoute, { mode: 'closed' }>;
 }
-
-/**
- * Which layout button to focus once the editor has rebuilt itself.
- *
- * Module scope rather than a ref because a layout change remounts EditorScreen (see the effect
- * that reads this), so anything held inside the component is gone before it can be used.
- */
-let pendingLayoutFocusIndex: number | null = null;
 
 function formatNoteForSharing(
   title: string,
@@ -449,90 +445,95 @@ export function EditorScreen({ route }: EditorScreenProps) {
     </div>
   );
 
-  // A radiogroup is a single tab stop whose selection moves with the arrow keys. The markup
-  // already claimed those roles, so without the roving tabindex and key handling below the
-  // control announced a contract that keyboard users could not actually drive.
-  const layoutRefs = useRef<(HTMLButtonElement | null)[]>([]);
-  const selectLayoutAt = (index: number) => {
-    const bounded = (index + EDITOR_LAYOUTS.length) % EDITOR_LAYOUTS.length;
-    pendingLayoutFocusIndex = bounded;
-    setEditorLayout(EDITOR_LAYOUTS[bounded].id);
+  // One compact control instead of three always-visible chips: the trigger names the current layout
+  // and opens a menu of the three, each a menuitemradio. Arrow keys, Home and End move between
+  // them, Enter or Space chooses, Escape closes; the preference itself is unchanged.
+  const [layoutAnchor, setLayoutAnchor] = useState<HTMLElement | null>(null);
+  // The phone header has no layout control: forget an open menu, or it reappears, anchored to a button
+  // that no longer exists, when the window widens again.
+  if (!isTabletUp && layoutAnchor) setLayoutAnchor(null);
+  const currentLayout = EDITOR_LAYOUTS.find((entry) => entry.id === editorLayout) ?? EDITOR_LAYOUTS[0];
+  const CurrentLayoutIcon = currentLayout.icon;
+  const closeLayoutMenu = () => {
+    setLayoutAnchor(null);
+    // The header can be redrawn by a layout change, so find the trigger again instead of keeping a ref.
+    requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-editor-layout-trigger]')?.focus());
   };
-
-  // Restoring focus after an arrow key. The editor itself no longer remounts on a layout change
-  // (one slot in MainScreen, one shell here), but the intent is still held outside the component
-  // and applied after the re-render, so the focused radio follows the selection even when the
-  // control is redrawn in a different part of the header. Before, the whole screen was rebuilt and
-  // focused the note body, so a keyboard user pressing ArrowRight saw selection move while focus
-  // jumped out of the control entirely.
-  //
-  // The rAF lands after any focus effect the re-render runs, which would otherwise win.
   useEffect(() => {
-    const target = pendingLayoutFocusIndex;
-    if (target == null) return;
-    pendingLayoutFocusIndex = null;
-    const id = requestAnimationFrame(() => layoutRefs.current[target]?.focus());
+    if (!layoutAnchor) return;
+    const id = requestAnimationFrame(() =>
+      document.querySelector<HTMLElement>('[data-editor-layout-menu] [aria-checked="true"]')?.focus(),
+    );
     return () => cancelAnimationFrame(id);
-  }, [editorLayout]);
+  }, [layoutAnchor]);
 
   const layoutControls = isTabletUp ? (
-    <div
-      className="flex shrink-0 items-center gap-1 rounded-full border border-brand-outline/45 bg-true-surface-variant/55 p-1"
-      role="radiogroup"
-      aria-label="Editor layout"
-    >
-      {EDITOR_LAYOUTS.map((button, index) => {
-        const active = editorLayout === button.id;
-        const Icon = button.icon;
-        return (
-          <button
-            key={button.id}
-            ref={(node) => {
-              layoutRefs.current[index] = node;
-            }}
-            type="button"
-            role="radio"
-            aria-checked={active}
-            tabIndex={active ? 0 : -1}
-            onClick={() => setEditorLayout(button.id)}
-            onKeyDown={(event) => {
-              switch (event.key) {
-                case 'ArrowRight':
-                case 'ArrowDown':
-                  event.preventDefault();
-                  selectLayoutAt(index + 1);
-                  break;
-                case 'ArrowLeft':
-                case 'ArrowUp':
-                  event.preventDefault();
-                  selectLayoutAt(index - 1);
-                  break;
-                case 'Home':
-                  event.preventDefault();
-                  selectLayoutAt(0);
-                  break;
-                case 'End':
-                  event.preventDefault();
-                  selectLayoutAt(EDITOR_LAYOUTS.length - 1);
-                  break;
-                default:
-                  break;
-              }
-            }}
-            className={`flex h-10 w-10 items-center justify-center gap-1.5 rounded-full text-xs font-semibold transition-colors duration-150 min-[1200px]:w-auto min-[1200px]:px-2.5 ${CHROME_FOCUS} ${
-              active
-                ? 'bg-brand-primary text-true-surface shadow-sm'
-                : 'text-brand-secondary hover:bg-brand-primary/5'
-            }`}
-            aria-label={button.label}
-            title={button.label}
-          >
-            <Icon size={18} />
-            <span className="hidden min-[1200px]:inline">{button.id === 'float' ? 'Float' : button.id === 'dock' ? 'Dock' : 'Full screen'}</span>
-          </button>
-        );
-      })}
-    </div>
+    <>
+      <button
+        type="button"
+        data-editor-layout-trigger
+        aria-haspopup="menu"
+        aria-expanded={layoutAnchor != null}
+        aria-label={`Editor layout: ${currentLayout.label}. Change layout`}
+        title="Editor layout"
+        onClick={(event) => setLayoutAnchor(layoutAnchor ? null : event.currentTarget)}
+        className={`flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-full border border-brand-outline/45 bg-true-surface-variant/55 px-3 text-xs font-semibold text-brand-secondary transition-colors duration-150 hover:bg-brand-primary/5 ${CHROME_FOCUS}`}
+      >
+        <CurrentLayoutIcon size={18} />
+        <span className="hidden min-[1200px]:inline">{currentLayout.short}</span>
+        <ChevronRightIcon size={14} className="rotate-90 opacity-70" />
+      </button>
+      <ResponsiveSheet
+        open={layoutAnchor != null}
+        onClose={closeLayoutMenu}
+        ariaLabel="Editor layout"
+        maxWidthClass="md:max-w-[15rem]"
+        anchor={layoutAnchor}
+      >
+        <div
+          role="menu"
+          aria-label="Editor layout"
+          data-editor-layout-menu
+          className="px-2 pb-safe-action pt-1 sm:px-2"
+          onKeyDown={(event) => {
+            const items = [...event.currentTarget.querySelectorAll<HTMLElement>('[role="menuitemradio"]')];
+            const at = items.indexOf(document.activeElement as HTMLElement);
+            const go = (to: number) => {
+              event.preventDefault();
+              items[(to + items.length) % items.length]?.focus();
+            };
+            if (event.key === 'ArrowDown' || event.key === 'ArrowRight') go(at + 1);
+            else if (event.key === 'ArrowUp' || event.key === 'ArrowLeft') go(at - 1);
+            else if (event.key === 'Home') go(0);
+            else if (event.key === 'End') go(items.length - 1);
+          }}
+        >
+          {EDITOR_LAYOUTS.map((option) => {
+            const Icon = option.icon;
+            const active = editorLayout === option.id;
+            return (
+              <button
+                key={option.id}
+                type="button"
+                role="menuitemradio"
+                aria-checked={active}
+                onClick={() => {
+                  setEditorLayout(option.id);
+                  closeLayoutMenu();
+                }}
+                className={`flex min-h-11 w-full items-center gap-3 rounded-note px-3 text-start text-sm transition-colors hover:bg-brand-primary/5 ${CHROME_FOCUS} ${
+                  active ? 'font-semibold text-brand-primary' : 'text-brand-secondary'
+                }`}
+              >
+                <Icon size={18} />
+                <span className="flex-1">{option.label}</span>
+                {active ? <CheckIcon size={16} /> : null}
+              </button>
+            );
+          })}
+        </div>
+      </ResponsiveSheet>
+    </>
   ) : null;
 
 

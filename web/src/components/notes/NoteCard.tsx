@@ -1,3 +1,4 @@
+import { sortChecklistItems } from '@/types/checklist';
 import {
   ArchiveIcon,
   CheckCircleIcon,
@@ -250,7 +251,7 @@ function NoteCardImpl({
       data-note-id={note.id}
       // Board cards fill their grid row, so a row matches its tallest card while a row of
       // one-liners stays short. A fixed minimum height turned every one-line note into a 160px box.
-      className={`group relative flex w-full overflow-hidden rounded-note text-left transition-all duration-150 hover:shadow-card-hover ${
+      className={`group relative flex w-full overflow-hidden rounded-note text-start transition-all duration-150 hover:shadow-card-hover ${
         isList
           ? 'h-auto flex-row items-stretch gap-0'
           : isDense
@@ -356,7 +357,7 @@ function NoteCardImpl({
           </div>
 
           <div className="flex shrink-0 flex-col items-end gap-1.5 pt-0.5">
-            {statusIcons(15)}
+            {statusIcons(16)}
             <time
               dateTime={new Date(note.timestamp).toISOString()}
               className="text-[12px] font-medium tabular-nums opacity-80"
@@ -416,7 +417,7 @@ function NoteCardImpl({
               </p>
             ) : (
               <div className="mt-2 space-y-1.5">
-                {note.checklist.slice(0, 3).map((item) => (
+                {sortChecklistItems(note.checklist).slice(0, 3).map((item) => (
                   <div key={item.id} className="flex items-center gap-2">
                     {item.isChecked ? (
                       <CheckCircleIcon size={14} className="shrink-0 opacity-60" />
@@ -446,7 +447,7 @@ function NoteCardImpl({
 
           {labelChips}
           <div className="mt-auto flex items-center justify-between gap-3 pt-3 text-xs font-medium opacity-80 transition-opacity sm:group-hover:opacity-0 sm:group-focus-within:opacity-0">
-            {statusIcons(15)}
+            {statusIcons(16)}
             <time dateTime={new Date(note.timestamp).toISOString()} className="ml-auto shrink-0 tabular-nums">{timeLabel}</time>
           </div>
         </>

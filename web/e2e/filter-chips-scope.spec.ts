@@ -20,7 +20,10 @@ test('Archive offers only the colours and labels its notes use', async ({ page }
 
   const colors = page.getByRole('group', { name: 'Color filter' });
   const labels = page.getByRole('group', { name: 'Label filter' });
-  await expect(colors.getByRole('button', { name: 'Blue' })).toBeVisible();
+  // A phone has no colour dots (colour lives in the Filters sheet); everywhere else the row offers them.
+  const hasColourRow = (page.viewportSize()?.width ?? 0) >= 640;
+  if (hasColourRow) await expect(colors.getByRole('button', { name: 'Blue' })).toBeVisible();
+  else await expect(colors).toHaveCount(0);
   await expect(labels.getByRole('button', { name: 'Travel' })).toBeVisible();
 
   // On phones the sidebar is a drawer behind the menu button.

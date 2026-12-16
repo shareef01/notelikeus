@@ -34,6 +34,10 @@ test('an Arabic note is right-aligned in the editor and on its card', async ({ p
   await page.getByRole('textbox', { name: 'Note title' }).first().fill('ملاحظة بالعربية');
   await typeInBody(page, body, 'هذه ملاحظة قصيرة');
   await page.keyboard.press('Enter');
+  // Under the Android user agent the config's trace snapshots can send the caret back to the first line
+  // after Enter, so tap the new one there. Every other project types straight on; the test below does
+  // so across several lines in all of them.
+  if (/^mobile-(chrome|edge)$/.test(test.info().project.name)) await page.locator('.rich-note-body p').nth(1).click();
   await typeText(page, 'English line');
 
   await expect(page.locator('.rich-note-body p').nth(1)).toContainText('English line');
@@ -62,6 +66,15 @@ test('an Arabic note is right-aligned in the editor and on its card', async ({ p
   const heading = page.getByRole('heading', { name: 'ملاحظة بالعربية', level: 2 }).first();
   await expect(heading).toBeVisible({ timeout: 15_000 });
   expect(await heading.evaluate((el) => getComputedStyle(el).direction)).toBe('rtl');
+
+  // And it sits on the right of the card, with the English-only card text staying on the left.
+  const gap = await heading.evaluate((el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const card = el.closest('[data-note-card], article, li, div')!.getBoundingClientRect();
+    return Math.round(card.right - range.getBoundingClientRect().right);
+  });
+  expect(gap, 'the Arabic title should sit at the right edge of its card padding').toBeLessThan(48);
 });
 
 test('Arabic, English and German share one note; each block keeps its side through reload, checklists and search', async ({ page }) => {

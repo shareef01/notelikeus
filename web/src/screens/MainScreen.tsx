@@ -297,12 +297,26 @@ export function MainScreen() {
   useEffect(() => {
     // The document owns list scrolling. An unconstrained overflow container here
     // cannot scroll, and overscroll containment traps native touch gestures in it.
-    const handleScroll = () => setListScrolled(window.scrollY > 0);
+    let lastY = window.scrollY;
+    const handleScroll = () => {
+      const y = window.scrollY;
+      setListScrolled(y > 0);
+      // The floating Add button sits over the bottom-right of whatever card is passing under it. It
+      // steps aside while the list is read downwards and returns on any upward scroll, near the top and
+      // at the end of the list.
+      const atEnd = window.innerHeight + y >= document.documentElement.scrollHeight - 8;
+      // lastY only moves once a threshold is crossed, so a slow drag adds up instead of never counting.
+      if (y <= 160 || atEnd || y < lastY - 4) setAddButtonAside(false);
+      else if (y > lastY + 6) setAddButtonAside(true);
+      else return;
+      lastY = y;
+    };
     handleScroll();
     window.addEventListener('scroll', handleScroll, { passive: true });
     return () => window.removeEventListener('scroll', handleScroll);
   }, [setListScrolled]);
 
+  const [addButtonAside, setAddButtonAside] = useState(false);
   const [sortAnchor, setSortAnchor] = useState<HTMLElement | null>(null);
   const openSortSheet = (anchor: HTMLElement) => {
     setSortAnchor(anchor);
@@ -682,7 +696,9 @@ export function MainScreen() {
           <button
             type="button"
             onClick={openNewNote}
-            className={`fixed z-20 flex size-14 items-center justify-center rounded-2xl bg-brand-primary text-true-surface shadow-elevated transition-all duration-150 hover:opacity-95 active:scale-95 bottom-[calc(1.5rem+env(safe-area-inset-bottom,0px))] right-[calc(1.5rem+env(safe-area-inset-right,0px))] md:hidden ${CHROME_FOCUS}`}
+            onFocus={() => setAddButtonAside(false)}
+            data-aside={addButtonAside || undefined}
+            className={`fixed z-20 flex size-14 items-center justify-center rounded-2xl bg-brand-primary text-true-surface shadow-elevated transition-all duration-150 motion-reduce:transition-none hover:opacity-95 active:scale-95 data-[aside]:not-focus-visible:pointer-events-none data-[aside]:not-focus-visible:translate-y-20 data-[aside]:not-focus-visible:opacity-0 bottom-[calc(1.5rem+env(safe-area-inset-bottom,0px))] right-[calc(1.5rem+env(safe-area-inset-right,0px))] md:hidden ${CHROME_FOCUS}`}
             aria-label="Add note"
           >
             <AddIcon size={28} />

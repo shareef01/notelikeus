@@ -92,7 +92,7 @@ export function ColorSwatchRow({
             allSelected ? `${SWATCH_SELECTED} text-brand-primary` : SWATCH_IDLE
           }`}
         >
-          {allSelected ? <CheckIcon size={12} /> : <PaletteIcon size={14} />}
+          <PaletteIcon size={14} />
         </button>
       ) : null}
       {colors.map(({ argb, name }) => {
