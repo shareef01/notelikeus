@@ -1,11 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { openNewNote } from './helpers/newNote';
 
-// Playwright's DOM snapshots (the config's trace) disturb the caret under the Android user agent: after
-// Enter the next text lands in the previous paragraph (mobile-chrome, unchanged main: 8 of 10 runs with
-// snapshots, 0 of 10 without). Screenshots stay on, so a failure still has a trace to read.
-test.use({ trace: { mode: 'retain-on-failure', snapshots: false, screenshots: true } });
-
 /**
  * Types into the rich-text body. The engines disagree: WebKit ignores insertText into this editor
  * (it needs key events), while Firefox drops letters when Arabic is sent key by key (it needs
@@ -39,11 +34,10 @@ test('an Arabic note is right-aligned in the editor and on its card', async ({ p
   await page.getByRole('textbox', { name: 'Note title' }).first().fill('ملاحظة بالعربية');
   await typeInBody(page, body, 'هذه ملاحظة قصيرة');
   await page.keyboard.press('Enter');
-  // Type only once the caret is in the new line: mobile-firefox in CI left that line empty otherwise.
-  await expect.poll(() => page.evaluate(() => {
-    const caret = window.getSelection()?.anchorNode;
-    return !!caret && !!document.querySelectorAll('.rich-note-body p')[1]?.contains(caret);
-  })).toBe(true);
+  // Under the Android user agent the config's trace snapshots can send the caret back to the first line
+  // after Enter, so tap the new one there. Every other project types straight on; the test below does
+  // so across several lines in all of them.
+  if (/^mobile-(chrome|edge)$/.test(test.info().project.name)) await page.locator('.rich-note-body p').nth(1).click();
   await typeText(page, 'English line');
 
   await expect(page.locator('.rich-note-body p').nth(1)).toContainText('English line');
