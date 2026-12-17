@@ -131,7 +131,7 @@ function SwatchRow<T extends string>({
               onClick={() => onChange(option)}
               {...getRadioProps(option)}
               className={`flex flex-col items-center gap-2 rounded-xl border px-1 py-3 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-brand-primary/50 forced-colors:focus-visible:[outline:2px_solid_Highlight] forced-colors:focus-visible:outline-offset-2 ${
-                selected ? 'border-brand-primary/50 bg-brand-primary/10' : 'border-brand-outline/35 hover:bg-brand-primary/5'
+                selected ? 'border-brand-primary/45' : 'border-transparent hover:bg-brand-primary/[0.05]'
               }`}
             >
               <Swatch meta={optionMeta} selected={selected} />
@@ -190,7 +190,7 @@ export function ThemePicker({
         onChange={onAccentChange}
       />
       <label
-        className={`flex items-center justify-between gap-4 rounded-xl border border-brand-outline/35 px-3 py-3 ${
+        className={`flex items-center justify-between gap-4 border-t border-brand-outline/30 px-1 pt-4 ${
           amoledApplies ? '' : 'opacity-45'
         }`}
       >

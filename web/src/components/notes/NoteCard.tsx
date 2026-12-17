@@ -446,7 +446,11 @@ function NoteCardImpl({
           ) : null}
 
           {labelChips}
-          <div className="mt-auto flex items-center justify-between gap-3 pt-3 text-xs font-medium opacity-80 transition-opacity sm:group-hover:opacity-0 sm:group-has-[:focus-visible]:opacity-0">
+          <div className={`mt-auto flex items-center justify-between gap-3 ${
+            // An image-only card has no text above the footer to space it from; the image's own
+            // bottom margin already does, so the extra 12px made the footer band look bloated.
+            thumbnailAttachment && !title && !showBody && !showChecklist && !showLabels ? 'pt-0' : 'pt-3'
+          } text-xs font-medium opacity-80 transition-opacity sm:group-hover:opacity-0 sm:group-has-[:focus-visible]:opacity-0`}>
             {statusIcons(16)}
             <time dateTime={new Date(note.timestamp).toISOString()} className="ml-auto shrink-0 tabular-nums">{timeLabel}</time>
           </div>
