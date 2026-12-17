@@ -1,0 +1,102 @@
+{
+ "sw": "activating",
+ "arabicEnglish": {
+  "paragraphs": [
+   "هذه ملاحظة قصيرة",
+   "English line"
+  ],
+  "arabicRightGap": 0,
+  "englishLeftGap": 0
+ },
+ "layoutMenu": [
+  "Float note",
+  "Dock note",
+  "Full screen"
+ ],
+ "reminderDialog": [
+  "Reminders",
+  "Set reminder",
+  "Notifications are blocked for this site. Allow them in your browser’s site settings, then set the reminder.",
+  "Quick reminder choices",
+  "How reminders work"
+ ],
+ "moreOptions": [
+  "Back",
+  "Editor layout: Full screen. Ch",
+  "Set reminder",
+  "Pin",
+  "Archive",
+  "Bold",
+  "Italic",
+  "Link",
+  "Bullet list",
+  "Checklist",
+  "Add image",
+  "More options",
+  "Done",
+  "No Color",
+  "Red",
+  "Orange",
+  "Yellow",
+  "Green",
+  "Teal",
+  "Blue",
+  "Purple",
+  "Pink",
+  "Add",
+  "In 1 hour",
+  "Tomorrow 9:00",
+  "Next week",
+  "Share note",
+  "Download as Markdown (.md)",
+  "Delete note"
+ ],
+ "checkboxNames": [
+  "Select ملاحظة تجريبية",
+  "first (done)",
+  "second open",
+  "third open"
+ ],
+ "editorOrder": [
+  "second open",
+  "third open",
+  "first (done)"
+ ],
+ "cardChecklist": [
+  "Checklist order",
+  "second open",
+  "third open",
+  "first (done)",
+  "4:12 AM"
+ ],
+ "cardsBefore": 3,
+ "colourFilterButtons": 2,
+ "cardsBlue": 1,
+ "cardsCleared": 3,
+ "afterReload": {
+  "cards": 3,
+  "titles": [
+   "Views",
+   "Manage",
+   "ملاحظة تجريبية",
+   "Checklist order",
+   "Plain note"
+  ]
+ },
+ "offlineReload": {
+  "cards": 3,
+  "titles": [
+   "Views",
+   "Manage",
+   "ملاحظة تجريبية",
+   "Checklist order",
+   "Plain note"
+  ]
+ },
+ "errors": [
+  "[\"%c%d\",\"font-size:0;color:transparent\",null] @normal?lang=auto:0 step=",
+  "[\"%c%d\",\"font-size:0;color:transparent\",null] @normal?lang=auto:0 step=",
+  "[\"%c%o\",\"font-size:0;color:transparent\",\"?\"] @normal?lang=auto:0 step=",
+  "[\"%c%o\",\"font-size:0;color:transparent\",{}] @normal?lang=auto:0 step="
+ ]
+}

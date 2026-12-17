@@ -1,0 +1,62 @@
+{
+ "storageIsolated": "before-nav",
+ "signedOutGuest": {
+  "guestButtonSeen": true,
+  "localStorageKeys": 3,
+  "ua": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0"
+ },
+ "viewport": {
+  "iw": 375,
+  "ih": 731,
+  "vvh": 731,
+  "vvw": 376,
+  "dpr": 2.875,
+  "sy": 0
+ },
+ "visible": "visible",
+ "keyboardOpen": {
+  "before": {
+   "iw": 375,
+   "ih": 731,
+   "vvh": 389,
+   "vvw": 376,
+   "dpr": 2.875,
+   "sy": 0
+  },
+  "after": {
+   "iw": 375,
+   "ih": 731,
+   "vvh": 389,
+   "vvw": 376,
+   "dpr": 2.875,
+   "sy": 0
+  },
+  "focused": "Note body"
+ },
+ "caretAfterEnter": [
+  "1/2",
+  "1/2",
+  "1/2",
+  "1/2",
+  "1/2",
+  "1/2",
+  "1/2",
+  "1/2"
+ ],
+ "paragraphs": [
+  "هذه ملاحظة قصيرة",
+  "English line"
+ ],
+ "alignment": {
+  "arabicRight": 0,
+  "englishLeft": 0
+ },
+ "keyboardClosed": {
+  "iw": 375,
+  "ih": 731,
+  "vvh": 731,
+  "vvw": 376,
+  "dpr": 2.875,
+  "sy": 0
+ }
+}

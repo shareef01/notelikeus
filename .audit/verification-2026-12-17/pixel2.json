@@ -1,0 +1,62 @@
+{
+ "items": 18,
+ "wrapHeights": [
+  138,
+  138,
+  138
+ ],
+ "noHScroll": true,
+ "editorScroll": {
+  "before": {
+   "vvh": 731,
+   "sy": 0,
+   "sh": 787
+  },
+  "after": {
+   "vvh": 731,
+   "sy": 0,
+   "sh": 787
+  }
+ },
+ "keyboardWithChecklist": {
+  "active": "List item",
+  "vvh": 389,
+  "bottom": 278,
+  "top": 140,
+  "visibleAboveKeyboard": true
+ },
+ "editApplied": false,
+ "viewportAfterBlur": {
+  "vvh": 731,
+  "sy": 0,
+  "sh": 787
+ },
+ "fabTop": {
+  "opacity": 1,
+  "hidden": false,
+  "onScreen": true,
+  "pointer": "auto"
+ },
+ "fabAfterScrollDown": {
+  "sy": 1008,
+  "opacity": 1,
+  "hidden": false,
+  "onScreen": true,
+  "pointer": "auto"
+ },
+ "fabAfterScrollUp": {
+  "sy": 380,
+  "opacity": 1,
+  "hidden": false,
+  "onScreen": true,
+  "pointer": "auto"
+ },
+ "fabAtTop": {
+  "sy": 0,
+  "opacity": 1,
+  "hidden": false,
+  "onScreen": true,
+  "pointer": "auto"
+ },
+ "ERR": "TimeoutError: locator.boundingBox: Timeout 30000ms exceeded.\nCall log:\n  - waiting for getByRole('button', { name: /^Filters/ }).first()\n"
+}

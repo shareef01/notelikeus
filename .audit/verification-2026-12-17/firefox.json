@@ -1,0 +1,59 @@
+{
+ "sw": "no controller yet",
+ "arabicEnglish": {
+  "paragraphs": [
+   "هذه ملاحظة قصيرة",
+   "English line"
+  ],
+  "arabicRightGap": 0,
+  "englishLeftGap": 0
+ },
+ "layoutMenu": [
+  "Float note",
+  "Dock note",
+  "Full screen"
+ ],
+ "reminderDialog": [
+  "Reminders",
+  "Set reminder",
+  "Your browser will ask whether Notelikeus may show notifications.",
+  "Quick reminder choices",
+  "How reminders work"
+ ],
+ "blue": true,
+ "tick": "clicked",
+ "editorOrder": [
+  "second open",
+  "third open",
+  "first (done)"
+ ],
+ "cardChecklist": [
+  "Checklist order",
+  "second open",
+  "third open",
+  "first (done)",
+  "4:13 AM"
+ ],
+ "cardsBefore": 3,
+ "blueFilter": "clicked",
+ "cardsBlue": 1,
+ "cardsCleared": 3,
+ "afterReload": [
+  "Views",
+  "Manage",
+  "ملاحظة تجريبية",
+  "Checklist order",
+  "Plain note"
+ ],
+ "swControlled": false,
+ "offlineRestart": {
+  "online": true,
+  "titles": [
+   "Views",
+   "Manage",
+   "ملاحظة تجريبية",
+   "Checklist order",
+   "Plain note"
+  ]
+ }
+}

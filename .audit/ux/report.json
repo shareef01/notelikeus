@@ -1,0 +1,63 @@
+[
+ {
+  "tag": "light-360",
+  "hOverflow": false,
+  "over": [
+   "HEADER.flex shrink-0 items-center gap-3 pb-3 pt 0",
+   "DIV.flex min-w-0 items-center gap-2.5 -120",
+   "DIV.min-w-0 leading-none -120",
+   "P.truncate text-[15px] font-bold tracking- -120",
+   "P.mt-1 truncate text-[12px] font-medium tr -120"
+  ],
+  "arabicCard": {
+   "dir": "rtl",
+   "align": "left",
+   "dirAttr": "auto"
+  },
+  "axe": [
+   "page-has-heading-one:moderate:1",
+   "region:moderate:1"
+  ],
+  "errs": []
+ },
+ {
+  "tag": "editor-arabic-light-360",
+  "body": {
+   "dir": "ltr",
+   "align": "start",
+   "dirAttr": null,
+   "overflowX": false
+  },
+  "title": {
+   "dir": "rtl",
+   "align": "start",
+   "dirAttr": "auto",
+   "overflowX": false
+  }
+ },
+ {
+  "tag": "editor-german-light-360",
+  "body": {
+   "dir": "ltr",
+   "align": "start",
+   "dirAttr": null,
+   "overflowX": false
+  },
+  "title": {
+   "dir": "ltr",
+   "align": "start",
+   "dirAttr": "auto",
+   "overflowX": false
+  }
+ },
+ {
+  "tag": "editor-checklist-light-360",
+  "body": null,
+  "title": {
+   "dir": "ltr",
+   "align": "start",
+   "dirAttr": "auto",
+   "overflowX": false
+  }
+ }
+]

@@ -1,0 +1,102 @@
+{
+ "afterCreating": {
+  "aside": false,
+  "focusVisible": false,
+  "focused": true,
+  "opacity": "1",
+  "sy": 0
+ },
+ "start": {
+  "aside": false,
+  "focusVisible": false,
+  "focused": false,
+  "opacity": "1",
+  "sy": 0
+ },
+ "scrollMax": {
+  "max": 4863
+ },
+ "down1": {
+  "aside": true,
+  "focusVisible": false,
+  "focused": false,
+  "opacity": "0",
+  "sy": 447
+ },
+ "down2": {
+  "aside": true,
+  "focusVisible": false,
+  "focused": false,
+  "opacity": "0",
+  "sy": 951
+ },
+ "up1": {
+  "aside": false,
+  "focusVisible": false,
+  "focused": false,
+  "opacity": "1",
+  "sy": 506
+ },
+ "down3": {
+  "aside": true,
+  "focusVisible": false,
+  "focused": false,
+  "opacity": "0",
+  "sy": 953
+ },
+ "slowDragDown": {
+  "aside": true,
+  "focusVisible": false,
+  "focused": false,
+  "opacity": "0",
+  "sy": 997
+ },
+ "up2": {
+  "aside": false,
+  "focusVisible": false,
+  "focused": false,
+  "opacity": "1",
+  "sy": 553
+ },
+ "atEnd": {
+  "aside": false,
+  "focusVisible": false,
+  "focused": false,
+  "opacity": "1",
+  "sy": 3329,
+  "max": 4863
+ },
+ "backAtTop": {
+  "aside": false,
+  "focusVisible": false,
+  "focused": false,
+  "opacity": "1",
+  "sy": 0
+ },
+ "topButtons": [
+  "Close menu",
+  "Notes34",
+  "Archive",
+  "Trash",
+  "Reminders",
+  "Open menu",
+  "View: Grid. Tap to change",
+  "Account and settings",
+  "Sort: Manual. Choose sort orde",
+  "Open filters",
+  "Filler 1",
+  "Select Filler 1",
+  "Filler 2",
+  "Select Filler 2"
+ ],
+ "filtersSheet": {
+  "name": "Filters",
+  "modal": "true",
+  "focusInside": true,
+  "small": 0,
+  "targets": 31,
+  "minPx": 32
+ },
+ "filtersClosedByEscape": true,
+ "topLineTargets": 0
+}
