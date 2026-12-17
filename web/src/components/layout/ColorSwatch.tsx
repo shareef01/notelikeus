@@ -88,13 +88,19 @@ export function ColorSwatchRow({
           aria-label="All colors"
           aria-pressed={allSelected}
           title="All colors"
-          className={`${SWATCH_BASE} bg-true-surface-variant/40 text-brand-muted ${CHROME_FOCUS} ${
-            allSelected ? `${SWATCH_SELECTED} text-brand-primary` : SWATCH_IDLE
+          // "No colour filter" is the resting state, so it gets a quiet marker (a solid outline,
+          // primary icon) instead of the double ring a chosen colour wears; two rings side by side
+          // read as "a colour is picked" when none is.
+          className={`${SWATCH_BASE} bg-true-surface-variant/40 ${CHROME_FOCUS} ${
+            allSelected
+              ? 'border-brand-primary text-brand-primary'
+              : `${SWATCH_IDLE} text-brand-muted`
           }`}
         >
           <PaletteIcon size={14} />
         </button>
       ) : null}
+      {onSelectAll ? <span aria-hidden className="h-5 w-px shrink-0 bg-brand-outline/40" /> : null}
       {colors.map(({ argb, name }) => {
         return (
           <ColorSwatch
