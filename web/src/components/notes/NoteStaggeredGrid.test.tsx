@@ -247,3 +247,45 @@ describe('NoteStaggeredGrid windowed sections', () => {
     }
   });
 });
+
+/** UX-04: a card offered "Move up" and "Move down" even when the note could go neither way. */
+describe('NoteStaggeredGrid card move actions', () => {
+  it('offers only the moves that can happen, within each pinned section', () => {
+    const pinned = (id: string) => ({ ...note(id), isPinned: true });
+    const notes = [pinned('p1'), note('o1'), note('o2'), note('o3')];
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    act(() =>
+      root.render(
+        createElement(NoteStaggeredGrid, {
+          notes,
+          viewPreference: 2,
+          filter: 'active',
+          allowReorder: true,
+          onMoveNoteBy: vi.fn(),
+          onNoteClick: vi.fn(),
+          onNoteLongPress: vi.fn(),
+          onNoteToggleSelect: vi.fn(),
+          selectedNoteIds: [],
+          selectionMode: false,
+          listActions: {
+            onArchive: vi.fn(),
+            onTrash: vi.fn(),
+            onRestore: vi.fn(),
+            onPermanentDelete: vi.fn(),
+            onPinToggle: vi.fn(),
+          },
+        }),
+      ),
+    );
+    const moves = (id: string) => [
+      Boolean(lastPropsFor(id).onMoveUp),
+      Boolean(lastPropsFor(id).onMoveDown),
+    ];
+    expect(moves('p1')).toEqual([false, false]); // the only pinned note: both neighbours cross the boundary
+    expect(moves('o1')).toEqual([false, true]); // first of the others: above it is the pinned section
+    expect(moves('o2')).toEqual([true, true]);
+    expect(moves('o3')).toEqual([true, false]); // last
+    act(() => root.unmount());
+  });
+});
