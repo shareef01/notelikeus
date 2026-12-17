@@ -216,11 +216,11 @@ describe('NoteCard', () => {
 
     const archiveBtn = container.querySelector('button[aria-label="Archive note"]');
     expect(archiveBtn).not.toBeNull();
-    // Invisible until hover or focus, and not tappable while invisible (touch tablets).
+    // Invisible until hover or keyboard focus (:focus-visible, so a card the mouse just left does not keep its toolbar), and not tappable while invisible (touch tablets).
     const toolbar = container.querySelector('[data-quick-actions]')!;
     expect(toolbar.classList).toContain('pointer-events-none');
     expect(toolbar.classList).toContain('group-hover:pointer-events-auto');
-    expect(toolbar.classList).toContain('group-focus-within:pointer-events-auto');
+    expect(toolbar.classList).toContain('group-has-[:focus-visible]:pointer-events-auto');
     act(() => {
       archiveBtn?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     });

@@ -303,7 +303,7 @@ function NoteCardImpl({
                 // selecting, as on Android, and from then on (data-selecting on the grid) every
                 // card shows its circle so the rest can be added with a tap. Until then the hidden
                 // circle lets taps through to the card, or a tap near the corner started selecting.
-                'pointer-coarse:pointer-events-none pointer-coarse:in-data-selecting:pointer-events-auto pointer-coarse:in-data-selecting:opacity-100 opacity-0 group-hover:opacity-100 focus:opacity-100 group-focus-within:opacity-100 bg-true-surface/85 text-brand-muted hover:text-brand-primary hover:bg-true-surface shadow-sm border border-brand-outline/40'
+                'pointer-coarse:pointer-events-none pointer-coarse:in-data-selecting:pointer-events-auto pointer-coarse:in-data-selecting:opacity-100 opacity-0 group-hover:opacity-100 focus:opacity-100 group-has-[:focus-visible]:opacity-100 bg-true-surface/85 text-brand-muted hover:text-brand-primary hover:bg-true-surface shadow-sm border border-brand-outline/40'
           }`}
         >
           {isSelected ? (
@@ -446,7 +446,7 @@ function NoteCardImpl({
           ) : null}
 
           {labelChips}
-          <div className="mt-auto flex items-center justify-between gap-3 pt-3 text-xs font-medium opacity-80 transition-opacity sm:group-hover:opacity-0 sm:group-focus-within:opacity-0">
+          <div className="mt-auto flex items-center justify-between gap-3 pt-3 text-xs font-medium opacity-80 transition-opacity sm:group-hover:opacity-0 sm:group-has-[:focus-visible]:opacity-0">
             {statusIcons(16)}
             <time dateTime={new Date(note.timestamp).toISOString()} className="ml-auto shrink-0 tabular-nums">{timeLabel}</time>
           </div>
@@ -458,7 +458,7 @@ function NoteCardImpl({
           Not hit-testable while invisible, so a tap on a touch tablet can't archive or delete unseen. */}
       {!isSelected && (onPinToggle || onArchive || onRestore || onTrash || onMoveUp || onMoveDown) ? (
         <div
-          className="absolute right-2 bottom-2 z-10 hidden sm:flex items-center gap-0.5 rounded-full bg-true-surface border border-brand-outline/35 p-0.5 shadow-sm opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-150 pointer-events-none group-hover:pointer-events-auto group-focus-within:pointer-events-auto"
+          className="absolute right-2 bottom-2 z-10 hidden sm:flex items-center gap-0.5 rounded-full bg-true-surface border border-brand-outline/35 p-0.5 shadow-sm opacity-0 group-hover:opacity-100 group-has-[:focus-visible]:opacity-100 transition-opacity duration-150 pointer-events-none group-hover:pointer-events-auto group-has-[:focus-visible]:pointer-events-auto"
           role="toolbar"
           aria-label="Note quick actions"
           data-quick-actions=""
