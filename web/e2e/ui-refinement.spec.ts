@@ -66,3 +66,35 @@ test('UX-05: the chosen theme keeps its preview uncovered; the check sits on the
   expect(geometry.badgeLeft).toBeGreaterThan(geometry.discCentre);
   expect(geometry.badgeBottom).toBeLessThan(geometry.discCentreY);
 });
+
+test('UX-09: Note options keeps Done in view while scrolling and sets Delete apart from Share and Download', async ({ page }) => {
+  // A short viewport makes the sheet scroll internally on every width.
+  await enterGuestBoard(page, 390, 380);
+  await seedVisualBoard(page);
+  await card(page, 'Reading list').click();
+  await page.getByRole('button', { name: 'More options', exact: true }).first().click();
+  const dialog = page.getByRole('dialog', { name: 'Note options' });
+  await expect(dialog).toBeVisible();
+  const done = dialog.getByRole('button', { name: 'Done', exact: true });
+  const del = dialog.getByRole('button', { name: 'Delete note' });
+  const download = dialog.getByRole('button', { name: /Download as Markdown/ });
+
+  // Reach the bottom with the pointer over the sheet; Done must still be on screen.
+  await dialog.hover({ position: { x: 20, y: 120 } });
+  for (let i = 0; i < 10; i += 1) await page.mouse.wheel(0, 600);
+  await expect(del).toBeInViewport({ ratio: 1 });
+  await expect(done).toBeInViewport({ ratio: 1 });
+
+  // Delete is not in the same group as Share and Download.
+  const apart = await dialog.evaluate((d) => {
+    const find = (text: string) => [...d.querySelectorAll('button')].find((b) => b.textContent?.trim().startsWith(text))!;
+    return find('Delete note').closest('section') !== find('Download').closest('section');
+  });
+  expect(apart).toBe(true);
+  void download;
+
+  // Keyboard: Escape closes and focus returns to the opener.
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'More options', exact: true }).first()).toBeFocused();
+});
