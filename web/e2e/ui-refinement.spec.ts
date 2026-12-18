@@ -150,6 +150,40 @@ for (const scenario of reorderCases) {
   });
 }
 
+test('UX-13: rapid consecutive reorders end on the moved card, never on the page', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name.startsWith('mobile'), 'the quick-action toolbar is hidden below the sm breakpoint');
+  await enterGuestBoard(page, 1366, 900);
+  await seedVisualBoard(page);
+  await card(page, 'Groceries').locator('xpath=..').getByRole('button', { name: 'Move down', exact: true }).focus();
+  for (let i = 0; i < 30; i += 1) await page.keyboard.press('Enter');
+  await expect.poll(async () => (await activeCardAndLabel(page)).label).toBe('Move up');
+  const after = await activeCardAndLabel(page);
+  expect(after.isBody).toBe(false);
+  expect(after.card).toContain('Groceries');
+});
+
+test('UX-13: a card pushed to the end by another card keeps no claim on focus the person parked on the page', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name.startsWith('mobile'), 'the quick-action toolbar is hidden below the sm breakpoint');
+  await enterGuestBoard(page, 1366, 900);
+  await seedVisualBoard(page);
+  // The last three cards of the unpinned section, in order: third, second, last.
+  const titles = await page.locator('[data-note-open]').evaluateAll((els) => els.map((el) => el.getAttribute('aria-label') ?? ''));
+  const [third, , last] = titles.slice(-3);
+  const thirdCard = card(page, third).locator('xpath=..');
+  const lastCard = card(page, last).locator('xpath=..');
+  // Move the third-from-last card down once (it can still move down), then park focus on the page.
+  await thirdCard.getByRole('button', { name: 'Move down', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(300);
+  await page.mouse.click(5, 450);
+  await expect.poll(() => page.evaluate(() => document.activeElement === document.body)).toBe(true);
+  // The last card moves above it, so the first card is now last and loses its Move down button.
+  await lastCard.getByRole('button', { name: 'Move up', exact: true }).evaluate((el) => (el as HTMLElement).click());
+  await expect(thirdCard.getByRole('button', { name: 'Move down', exact: true })).toHaveCount(0);
+  await page.waitForTimeout(900);
+  expect((await activeCardAndLabel(page)).isBody).toBe(true);
+});
+
 // UX-14: with a sticky header, a focused control must not end up behind it (browsers do not know the header's height).
 for (const [width, height] of [[390, 380], [341, 225]] as const) {
   test(`UX-14: focus never lands behind the sticky Note options header at ${width}x${height}`, async ({ page }) => {

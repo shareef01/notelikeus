@@ -151,9 +151,29 @@ function NoteCardImpl({
   // hand it to the opposite move, which now exists, or to the card itself.
   const toolbarRef = useRef<HTMLDivElement>(null);
   const pendingMoveFocus = useRef<{ kind: 'up' | 'down'; until: number } | null>(null);
+  const cancelPendingMove = useRef<(() => void) | null>(null);
   const rememberMove = (kind: 'up' | 'down') => {
+    cancelPendingMove.current?.();
+    const abort = new AbortController();
+    const cancel = () => {
+      pendingMoveFocus.current = null;
+      abort.abort();
+    };
+    cancelPendingMove.current = cancel;
     pendingMoveFocus.current = { kind, until: performance.now() + 1500 };
+    // The handoff belongs to this press only. Anything the person does next (a pointer press, focus
+    // going elsewhere, any key but the Enter/Space that repeats this one) cancels it, so a card pushed
+    // to the end by some other move never takes focus the person parked on purpose.
+    window.setTimeout(() => {
+      if (abort.signal.aborted) return;
+      const options = { capture: true, signal: abort.signal };
+      document.addEventListener('pointerdown', cancel, options);
+      document.addEventListener('focusin', cancel, options);
+      document.addEventListener('keydown', (event) => event.key !== 'Enter' && event.key !== ' ' && cancel(), options);
+      window.setTimeout(cancel, 1500);
+    }, 0);
   };
+  useEffect(() => () => cancelPendingMove.current?.(), []);
   useEffect(() => {
     const pending = pendingMoveFocus.current;
     if (!pending) return;
@@ -162,7 +182,7 @@ function NoteCardImpl({
       return;
     }
     if (pending.kind === 'up' ? onMoveUp : onMoveDown) return;
-    pendingMoveFocus.current = null;
+    cancelPendingMove.current?.();
     const active = document.activeElement;
     if (active && active !== document.body) return;
     const toolbar = toolbarRef.current;
