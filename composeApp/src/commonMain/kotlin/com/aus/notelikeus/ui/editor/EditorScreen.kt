@@ -66,7 +66,7 @@ import com.aus.notelikeus.ui.editor.components.EditorBottomSheet
 import com.aus.notelikeus.ui.editor.components.PositionedNoteBody
 import com.aus.notelikeus.ui.editor.components.RichTextToolbar
 import com.aus.notelikeus.ui.editor.rememberAttachmentImagePicker
-import com.aus.notelikeus.ui.theme.getContentColor
+import com.aus.notelikeus.ui.theme.getContentColorOver
 import com.aus.notelikeus.ui.theme.isNoteColorDarkTheme
 import com.aus.notelikeus.ui.theme.noteColorForTheme
 import com.aus.notelikeus.ui.theme.noteColorsForTheme
@@ -152,7 +152,10 @@ fun EditorScreen(
         MaterialTheme.colorScheme.surface
     }
     val contentColor = if (tintWholeEditor) {
-        noteColor.getContentColor(fallback = MaterialTheme.colorScheme.onSurface)
+        noteColor.getContentColorOver(
+            surface = MaterialTheme.colorScheme.surface,
+            fallback = MaterialTheme.colorScheme.onSurface,
+        )
     } else {
         MaterialTheme.colorScheme.onSurface
     }

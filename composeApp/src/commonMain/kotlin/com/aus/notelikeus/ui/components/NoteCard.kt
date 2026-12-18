@@ -63,7 +63,7 @@ import com.aus.notelikeus.domain.model.Note
 import com.aus.notelikeus.ui.editor.RichTextParser
 import com.aus.notelikeus.ui.theme.AppType
 import com.aus.notelikeus.ui.theme.Chrome
-import com.aus.notelikeus.ui.theme.getContentColor
+import com.aus.notelikeus.ui.theme.getContentColorOver
 import com.aus.notelikeus.ui.theme.isNoteColorDarkTheme
 import com.aus.notelikeus.ui.theme.noteColorForTheme
 import com.aus.notelikeus.util.DateUtils
@@ -413,7 +413,10 @@ fun NoteCard(
     val contentColor = when {
         isSelected -> MaterialTheme.colorScheme.onSecondaryContainer
         displayColorArgb == 0 -> MaterialTheme.colorScheme.onSurface
-        else -> Color(displayColorArgb).getContentColor(fallback = MaterialTheme.colorScheme.onSurface)
+        else -> Color(displayColorArgb).getContentColorOver(
+            surface = MaterialTheme.colorScheme.surface,
+            fallback = MaterialTheme.colorScheme.onSurface,
+        )
     }
 
     val highlightColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)
