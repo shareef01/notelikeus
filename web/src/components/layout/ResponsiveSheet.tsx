@@ -35,6 +35,29 @@ export function ResponsiveSheet({
 }: ResponsiveSheetProps) {
   const panelRef = useFocusTrap<HTMLDivElement>(open, onClose, { closeOnEscape });
   useBodyScrollLock(open);
+  // Browsers scroll a focused control into view without knowing a sticky header's height, and Firefox
+  // does not scroll at all when the control is already fully visible, leaving its focus ring under
+  // the header. A sheet that marks its header `data-sheet-sticky` gets the control nudged clear.
+  useEffect(() => {
+    const panel = panelRef.current;
+    if (!open || !panel) return;
+    let frame = 0;
+    const onFocusIn = (event: FocusEvent) => {
+      const target = event.target;
+      const header = panel.querySelector<HTMLElement>('[data-sheet-sticky]');
+      if (!header || !(target instanceof HTMLElement) || header.contains(target)) return;
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const deficit = header.getBoundingClientRect().bottom + 6 - target.getBoundingClientRect().top;
+        if (deficit > 0) panel.scrollTop -= deficit;
+      });
+    };
+    panel.addEventListener('focusin', onFocusIn);
+    return () => {
+      cancelAnimationFrame(frame);
+      panel.removeEventListener('focusin', onFocusIn);
+    };
+  }, [open, panelRef]);
   const isTabletUp = useIsTabletUp();
   // The lock above hides the page's scrollbar after the first render, which moves a right-aligned
   // (RTL) button sideways: measure the anchor again once it has.

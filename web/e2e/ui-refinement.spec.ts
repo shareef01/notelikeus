@@ -155,7 +155,13 @@ test('UX-13: rapid consecutive reorders end on the moved card, never on the page
   await enterGuestBoard(page, 1366, 900);
   await seedVisualBoard(page);
   await card(page, 'Groceries').locator('xpath=..').getByRole('button', { name: 'Move down', exact: true }).focus();
-  for (let i = 0; i < 30; i += 1) await page.keyboard.press('Enter');
+  // Batches of back-to-back presses with no pause; a press that lands while the previous move is still
+  // settling is ignored, so keep going until the card reaches the end of its section.
+  for (let batch = 0; batch < 12; batch += 1) {
+    for (let i = 0; i < 10; i += 1) await page.keyboard.press('Enter');
+    await page.waitForTimeout(150);
+    if ((await activeCardAndLabel(page)).label !== 'Move down') break;
+  }
   await expect.poll(async () => (await activeCardAndLabel(page)).label).toBe('Move up');
   const after = await activeCardAndLabel(page);
   expect(after.isBody).toBe(false);
@@ -201,10 +207,12 @@ for (const [width, height] of [[390, 380], [341, 225]] as const) {
     expect(total).toBeGreaterThan(10);
     const hidden: string[] = [];
     for (let index = total - 1; index >= 0; index -= 1) {
-      const result = await dialog.evaluate((el, i) => {
+      const result = await dialog.evaluate(async (el, i) => {
         const controls = [...el.querySelectorAll<HTMLElement>('button, input')].filter((c) => !c.closest('header') && !(c as HTMLButtonElement).disabled);
         const control = controls[i];
         control.focus();
+        // The sheet settles a focused control clear of its header on the next frame.
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
         const header = el.querySelector('header')!.getBoundingClientRect();
         const box = control.getBoundingClientRect();
         const centre = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
