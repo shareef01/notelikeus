@@ -21,6 +21,8 @@ import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -130,6 +132,8 @@ fun EditorScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val autosavePending by viewModel.autosavePending.collectAsStateWithLifecycle()
+    // Backgrounded with an edit still inside the autosave delay: save it before the OS can kill us.
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.flushPendingAutosave() }
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val attachmentsEnabled = viewModel.isAttachmentsEnabled()

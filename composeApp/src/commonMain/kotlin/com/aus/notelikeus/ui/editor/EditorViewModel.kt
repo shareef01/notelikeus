@@ -1319,12 +1319,30 @@ class EditorViewModel(
         // elapsed and the account may have moved on. Reading it inside the coroutine (or worse,
         // when it wakes) would stamp a stale edit with the new account's generation.
         val commitToken = localCommitTokenProvider.capture()
+        pendingAutosaveToken = commitToken
         autosaveJob = viewModelScope.launch {
             delay(1000)
             // persistNote, not saveNote: saveNote cancels autosaveJob, which from in here would
             // mean cancelling the very coroutine about to do the work.
             persistNoteReportingFailure(commitToken)
         }
+    }
+
+    /** The token captured with the edit the countdown in [autosaveJob] will save. */
+    private var pendingAutosaveToken: LocalCommitToken? = null
+
+    /**
+     * Saves an edit that is still waiting out the 1 s autosave delay, now. Called when the editor
+     * stops being visible: the process can be killed in the background at any time after that, and
+     * the countdown would not have finished (NAT-03). Does nothing when no edit is waiting. The
+     * token is the one captured when the edit was made, so a flush after an account switch is
+     * still refused rather than written into the new account.
+     */
+    fun flushPendingAutosave() {
+        val token = pendingAutosaveToken ?: return
+        if (autosaveJob?.isActive != true) return
+        autosaveJob?.cancel()
+        autosaveJob = viewModelScope.launch { persistNoteReportingFailure(token) }
     }
 
     fun saveNote() {
