@@ -10,6 +10,8 @@ interface ResponsiveSheetProps {
   children: ReactNode;
   maxWidthClass?: string;
   maxHeightClass?: string;
+  /** Extra classes for the panel, e.g. scroll padding that clears a sticky header. */
+  panelClassName?: string;
   /** When false, Escape is not handled by this sheet (e.g. nested confirm dialog). */
   closeOnEscape?: boolean;
   /**
@@ -27,6 +29,7 @@ export function ResponsiveSheet({
   children,
   maxWidthClass = 'md:max-w-lg',
   maxHeightClass = 'max-h-[92vh] md:max-h-[85vh]',
+  panelClassName = '',
   closeOnEscape = true,
   anchor = null,
 }: ResponsiveSheetProps) {
@@ -77,7 +80,7 @@ export function ResponsiveSheet({
       />
       <div
         ref={panelRef}
-        className={`fixed inset-x-0 bottom-0 z-50 w-full overflow-y-auto rounded-t-[20px] bg-true-surface pb-safe-action shadow-2xl animate-in slide-in-from-bottom-6 duration-200 md:slide-in-from-bottom-0 md:zoom-in-95 md:inset-x-auto md:bottom-auto md:left-1/2 md:top-1/2 md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-note ${maxWidthClass} ${maxHeightClass}`}
+        className={`fixed inset-x-0 bottom-0 z-50 w-full overflow-y-auto rounded-t-[20px] bg-true-surface pb-safe-action shadow-2xl animate-in slide-in-from-bottom-6 duration-200 md:slide-in-from-bottom-0 md:zoom-in-95 md:inset-x-auto md:bottom-auto md:left-1/2 md:top-1/2 md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-note ${maxWidthClass} ${maxHeightClass} ${panelClassName}`}
         role="dialog"
         aria-modal="true"
         aria-label={ariaLabel}

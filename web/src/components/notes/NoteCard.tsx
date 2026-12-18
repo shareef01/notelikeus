@@ -23,7 +23,7 @@ import { useUiStore } from '@/store/uiStore';
 import type { Note } from '@/types/note';
 import { noteSurfaceStyle } from '@/theme/contrast';
 import { useNotePaletteDark } from '@/theme/useNotePaletteDark';
-import { useId, memo, type KeyboardEventHandler, type PointerEventHandler, type ReactNode } from 'react';
+import { useEffect, useId, useRef, memo, type KeyboardEventHandler, type PointerEventHandler, type ReactNode } from 'react';
 import { NoteCardThumbnail } from '@/components/notes/NoteCardThumbnail';
 
 export interface NoteReorderHandleProps {
@@ -144,6 +144,32 @@ function NoteCardImpl({
 
   const { longPressProps, shouldSuppressClick } = useLongPress({
     onLongPress: () => onLongPress?.(),
+  });
+
+  // A Move button leaves the toolbar when its move stops being possible (the card reached the first
+  // or last place of its section). Pressed from the keyboard, that would drop focus to the page, so
+  // hand it to the opposite move, which now exists, or to the card itself.
+  const toolbarRef = useRef<HTMLDivElement>(null);
+  const pendingMoveFocus = useRef<{ kind: 'up' | 'down'; until: number } | null>(null);
+  const rememberMove = (kind: 'up' | 'down') => {
+    pendingMoveFocus.current = { kind, until: performance.now() + 1500 };
+  };
+  useEffect(() => {
+    const pending = pendingMoveFocus.current;
+    if (!pending) return;
+    if (performance.now() > pending.until) {
+      pendingMoveFocus.current = null;
+      return;
+    }
+    if (pending.kind === 'up' ? onMoveUp : onMoveDown) return;
+    pendingMoveFocus.current = null;
+    const active = document.activeElement;
+    if (active && active !== document.body) return;
+    const toolbar = toolbarRef.current;
+    const opposite = toolbar?.querySelector<HTMLElement>(
+      pending.kind === 'up' ? 'button[aria-label="Move down"]' : 'button[aria-label="Move up"]',
+    );
+    (opposite ?? toolbar?.parentElement?.querySelector<HTMLElement>('[data-note-open]'))?.focus();
   });
 
   const handleClick = (e: React.MouseEvent) => {
@@ -463,6 +489,7 @@ function NoteCardImpl({
       {!isSelected && (onPinToggle || onArchive || onRestore || onTrash || onMoveUp || onMoveDown) ? (
         <div
           className="absolute right-2 bottom-2 z-10 hidden sm:flex items-center gap-0.5 rounded-full bg-true-surface border border-brand-outline/35 p-0.5 shadow-sm opacity-0 group-hover:opacity-100 group-has-[:focus-visible]:opacity-100 transition-opacity duration-150 pointer-events-none group-hover:pointer-events-auto group-has-[:focus-visible]:pointer-events-auto"
+          ref={toolbarRef}
           role="toolbar"
           aria-label="Note quick actions"
           data-quick-actions=""
@@ -472,6 +499,7 @@ function NoteCardImpl({
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
+                rememberMove('up');
                 onMoveUp();
               }}
               aria-label="Move up"
@@ -486,6 +514,7 @@ function NoteCardImpl({
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
+                rememberMove('down');
                 onMoveDown();
               }}
               aria-label="Move down"
