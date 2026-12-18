@@ -132,8 +132,10 @@ fun EditorScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val autosavePending by viewModel.autosavePending.collectAsStateWithLifecycle()
-    // Backgrounded with an edit still inside the autosave delay: save it before the OS can kill us.
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.flushPendingAutosave() }
+    // Leaving the foreground with an edit still inside the autosave delay: save it before the OS can
+    // kill us. ON_PAUSE, not ON_STOP: after Home the stop callback waits for the window transition
+    // (about a second on the emulator), which is as long as the delay itself.
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { viewModel.flushPendingAutosave() }
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val attachmentsEnabled = viewModel.isAttachmentsEnabled()
