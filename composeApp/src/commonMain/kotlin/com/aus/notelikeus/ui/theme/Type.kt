@@ -7,6 +7,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.sp
 import notelikeus.composeapp.generated.resources.Res
 import notelikeus.composeapp.generated.resources.inter_bold
@@ -103,13 +104,20 @@ fun rememberNotelikeusTypography(): Typography {
  */
 object AppType {
 
-    /** Note card title — 18/28, matching the web client's `note-title`. */
+    /**
+     * Note card title — 18/28, matching the web client's `note-title`.
+     *
+     * The note text styles (card title and body, editor title and body) use `TextDirection.Content`:
+     * a paragraph takes its direction from its first strong character, as on web. Compose otherwise
+     * follows the UI locale, so an Arabic note in an English UI sat flush left.
+     */
     val noteCardTitle: TextStyle
         @Composable get() = MaterialTheme.typography.titleMedium.copy(
             fontWeight = FontWeight.SemiBold,
             fontSize = 18.sp,
             lineHeight = 28.sp,
-            letterSpacing = (-0.36).sp
+            letterSpacing = (-0.36).sp,
+            textDirection = TextDirection.Content
         )
 
     /** Note card body preview — 15/24, matching the web client's `note-body`. */
@@ -118,7 +126,8 @@ object AppType {
             fontWeight = FontWeight.Normal,
             fontSize = 15.sp,
             lineHeight = 24.sp,
-            letterSpacing = 0.075.sp
+            letterSpacing = 0.075.sp,
+            textDirection = TextDirection.Content
         )
 
     /**
@@ -157,7 +166,8 @@ object AppType {
             fontWeight = FontWeight.SemiBold,
             fontSize = 22.sp,
             lineHeight = 28.sp,
-            letterSpacing = (-0.66).sp
+            letterSpacing = (-0.66).sp,
+            textDirection = TextDirection.Content
         )
 
     /** Editor body. */
@@ -166,6 +176,7 @@ object AppType {
             fontWeight = FontWeight.Normal,
             fontSize = 16.sp,
             lineHeight = 24.8.sp,
-            letterSpacing = 0.16.sp
+            letterSpacing = 0.16.sp,
+            textDirection = TextDirection.Content
         )
 }
