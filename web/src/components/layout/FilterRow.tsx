@@ -167,7 +167,7 @@ export function FilterRow({
             <FilterChip
               compact
               label={sortLabel}
-              selected={true}
+              selected={sortDisabled}
               onClick={(event) => onSortOrderClick(event.currentTarget)}
               disabled={sortDisabled}
               ariaLabel={
@@ -247,7 +247,9 @@ export function FilterRow({
           <FilterChip
             compact
             label={sortLabel}
-            selected={true}
+            // Neutral at rest: the order is a setting, not a filter, and a filled chip beside the real
+            // filters read as one that was on. It fills only when search overrides it with Relevance.
+            selected={sortDisabled}
             onClick={(event) => onSortOrderClick(event.currentTarget)}
             disabled={sortDisabled}
             ariaLabel={

@@ -1,6 +1,7 @@
 import { BrandMark } from '@/components/brand/BrandMark';
 import {
   AccountIcon,
+  LogoutIcon,
   ArchiveIcon,
   BookmarkIcon,
   CheckBoxOutlineIcon,
@@ -443,9 +444,10 @@ export function SideDrawer({
                 <button
                   type="button"
                   onClick={onSignOut}
-                  className="w-full rounded-xl bg-rose-500/15 px-3 py-2.5 text-center text-sm font-semibold text-rose-700 ring-1 ring-inset ring-rose-500/25 transition-colors hover:bg-rose-500/25 hover:text-rose-800 dark:text-rose-400 dark:hover:text-rose-300"
+                  className={`flex w-full items-center gap-2.5 rounded-lg px-2 py-2 text-left text-sm font-medium text-brand-muted transition-colors hover:bg-brand-primary/[0.06] hover:text-brand-primary ${CHROME_FOCUS}`}
                 >
-                  Sign out
+                  <LogoutIcon size={18} />
+                  <span>Sign out</span>
                 </button>
               </div>
             ) : (

@@ -267,7 +267,7 @@ export function ProfileSheet({
         {/*
           One column on a phone, read top to bottom: account, appearance, layout, data, about. On a
           wide screen Layout heads the second column so the two are about the same height. Sign out
-          and Delete account come last on purpose, away from routine settings.
+          sits with the account it ends; Delete account is last and alone, away from routine settings.
         */}
         <div className="mx-auto grid w-full max-w-content gap-5 px-4 py-5 pb-12 sm:px-6 lg:grid-cols-2 lg:gap-6 lg:px-8 xl:grid-cols-[1fr_1.15fr]">
           <div className="flex min-w-0 flex-col gap-5">
@@ -277,7 +277,14 @@ export function ProfileSheet({
                 subtitle={`${accountStatus} · ${noteCountText(noteCount)}`}
                 icon={<AccountIcon size={18} />}
               />
-              {signedIn ? null : (
+              {signedIn ? (
+                <SettingsRow
+                  title="Sign out"
+                  subtitle="Stop syncing notes on this browser"
+                  onClick={onSignOut}
+                  icon={<LogoutIcon size={18} />}
+                />
+              ) : (
                 <>
                   <SettingsRow
                     title="Sign in"
@@ -372,14 +379,7 @@ export function ProfileSheet({
             </SettingsSection>
 
             {signedIn ? (
-              <SettingsSection title="Account">
-                <SettingsRow
-                  title="Sign out"
-                  subtitle="Stop syncing notes on this browser"
-                  onClick={onSignOut}
-                  icon={<LogoutIcon size={18} />}
-                  destructive
-                />
+              <SettingsSection title="Danger zone">
                 <SettingsRow
                   title="Delete account"
                   subtitle="Permanently remove your account and notes"

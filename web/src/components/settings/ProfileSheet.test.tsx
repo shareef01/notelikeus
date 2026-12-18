@@ -8,7 +8,7 @@ type Props = ComponentProps<typeof ProfileSheet>;
 
 /**
  * Settings opens with the account, shows the view and sort options instead of cycling through
- * them, and keeps Sign out and Delete account last.
+ * them. Sign out sits with the account; Delete account is last and alone, and Sign out is not styled as destructive.
  */
 describe('ProfileSheet layout', () => {
   let container: HTMLDivElement;
@@ -72,11 +72,16 @@ describe('ProfileSheet layout', () => {
     expect(headings()).toEqual(['Account & Sync', 'Appearance', 'Layout', 'Data & Backup', 'About']);
   });
 
-  it('shows Sign out and Delete account last, and only when signed in', async () => {
+  it('keeps Sign out with the account and Delete account last and alone, only when signed in', async () => {
     await render({ isSignedIn: true, isGuest: false, userEmail: 'a@example.com', syncStatus: 'online' });
 
     expect(document.body.textContent).toContain('a@example.comConnected · 3 notes');
-    expect(headings().at(-1)).toBe('Account');
+    expect(headings().at(-1)).toBe('Danger zone');
+    const rowTitle = (text: string) =>
+      [...document.querySelectorAll('p')].find((p) => p.textContent === text)!;
+    // Only a permanent action wears the destructive colour; signing out is routine and reversible.
+    expect(rowTitle('Delete account').className).toContain('text-red-700');
+    expect(rowTitle('Sign out').className).not.toContain('text-red');
     expect(document.body.textContent).not.toContain('Create account');
   });
 

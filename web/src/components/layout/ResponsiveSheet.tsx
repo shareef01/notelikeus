@@ -10,6 +10,8 @@ interface ResponsiveSheetProps {
   children: ReactNode;
   maxWidthClass?: string;
   maxHeightClass?: string;
+  /** Extra classes for the panel, e.g. scroll padding that clears a sticky header. */
+  panelClassName?: string;
   /** When false, Escape is not handled by this sheet (e.g. nested confirm dialog). */
   closeOnEscape?: boolean;
   /**
@@ -27,11 +29,35 @@ export function ResponsiveSheet({
   children,
   maxWidthClass = 'md:max-w-lg',
   maxHeightClass = 'max-h-[92vh] md:max-h-[85vh]',
+  panelClassName = '',
   closeOnEscape = true,
   anchor = null,
 }: ResponsiveSheetProps) {
   const panelRef = useFocusTrap<HTMLDivElement>(open, onClose, { closeOnEscape });
   useBodyScrollLock(open);
+  // Browsers scroll a focused control into view without knowing a sticky header's height, and Firefox
+  // does not scroll at all when the control is already fully visible, leaving its focus ring under
+  // the header. A sheet that marks its header `data-sheet-sticky` gets the control nudged clear.
+  useEffect(() => {
+    const panel = panelRef.current;
+    if (!open || !panel) return;
+    let frame = 0;
+    const onFocusIn = (event: FocusEvent) => {
+      const target = event.target;
+      const header = panel.querySelector<HTMLElement>('[data-sheet-sticky]');
+      if (!header || !(target instanceof HTMLElement) || header.contains(target)) return;
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const deficit = header.getBoundingClientRect().bottom + 6 - target.getBoundingClientRect().top;
+        if (deficit > 0) panel.scrollTop -= deficit;
+      });
+    };
+    panel.addEventListener('focusin', onFocusIn);
+    return () => {
+      cancelAnimationFrame(frame);
+      panel.removeEventListener('focusin', onFocusIn);
+    };
+  }, [open, panelRef]);
   const isTabletUp = useIsTabletUp();
   // The lock above hides the page's scrollbar after the first render, which moves a right-aligned
   // (RTL) button sideways: measure the anchor again once it has.
@@ -77,7 +103,7 @@ export function ResponsiveSheet({
       />
       <div
         ref={panelRef}
-        className={`fixed inset-x-0 bottom-0 z-50 w-full overflow-y-auto rounded-t-[20px] bg-true-surface pb-safe-action shadow-2xl animate-in slide-in-from-bottom-6 duration-200 md:slide-in-from-bottom-0 md:zoom-in-95 md:inset-x-auto md:bottom-auto md:left-1/2 md:top-1/2 md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-note ${maxWidthClass} ${maxHeightClass}`}
+        className={`fixed inset-x-0 bottom-0 z-50 w-full overflow-y-auto rounded-t-[20px] bg-true-surface pb-safe-action shadow-2xl animate-in slide-in-from-bottom-6 duration-200 md:slide-in-from-bottom-0 md:zoom-in-95 md:inset-x-auto md:bottom-auto md:left-1/2 md:top-1/2 md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-note ${maxWidthClass} ${maxHeightClass} ${panelClassName}`}
         role="dialog"
         aria-modal="true"
         aria-label={ariaLabel}

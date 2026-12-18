@@ -93,8 +93,8 @@ export function EditorOptionsSheet({
 
   return (
     <>
-      <ResponsiveSheet open={open} onClose={onClose} ariaLabel="Note options" maxWidthClass="md:max-w-xl" closeOnEscape={!confirmDelete}>
-        <header className="flex items-center justify-between gap-3 border-b border-brand-outline/35 px-5 py-3">
+      <ResponsiveSheet open={open} onClose={onClose} ariaLabel="Note options" maxWidthClass="md:max-w-xl" closeOnEscape={!confirmDelete} panelClassName="scroll-pt-24">
+        <header data-sheet-sticky="" className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-brand-outline/35 bg-true-surface px-5 py-3">
           <h2 className="text-lg font-semibold text-brand-primary">Note options</h2>
           <button type="button" onClick={onClose} className={`min-h-11 rounded-full bg-brand-primary/8 px-4 text-sm font-semibold text-brand-primary ${CHROME_FOCUS}`}>Done</button>
         </header>
@@ -244,6 +244,9 @@ export function EditorOptionsSheet({
               Add a title or some text to share or download this note. Pictures aren’t included.
             </p>
           )}
+        </section>
+
+        <section className="border-t border-brand-outline/35 px-3 pb-2 pt-2">
           <button
             type="button"
             onClick={() => setConfirmDelete(true)}

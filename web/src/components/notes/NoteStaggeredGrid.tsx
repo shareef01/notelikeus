@@ -3,6 +3,7 @@ import { NoteSectionHeader } from '@/components/notes/NoteSectionHeader';
 import { SwipeableNoteCard } from '@/components/notes/SwipeableNoteCard';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { getDateHeader } from '@/lib/text/dateTime';
+import { moveBlockReason } from '@/lib/notes/noteOrder';
 import type { ViewColumns } from '@/store/uiStore';
 import type { Note, NoteFilter } from '@/types/note';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -359,6 +360,14 @@ export function NoteStaggeredGrid({
   // Quick actions are hidden in selection mode by the grid's data-selecting attribute (see
   // globals.css), not by withdrawing them from every card: that changed all 500 cards' props, so
   // ticking the first checkbox or clearing the selection still re-rendered the whole list.
+  const indexById = useMemo(
+    () => (canMoveByStep ? new Map(notes.map((note, index) => [note.id, index])) : null),
+    [canMoveByStep, notes],
+  );
+  const canMove = (noteId: string, delta: -1 | 1) => {
+    const index = indexById?.get(noteId);
+    return index !== undefined && moveBlockReason(notes, index, delta) === null;
+  };
   const cardProps = (note: Note) => {
     const handlers = handlersFor(note.id);
     return {
@@ -384,8 +393,11 @@ export function NoteStaggeredGrid({
             ? handlers.permanentDelete
             : undefined,
       isPermanentDelete: filter === 'trashed',
-      onMoveUp: canMoveByStep ? handlers.moveUp : undefined,
-      onMoveDown: canMoveByStep ? handlers.moveDown : undefined,
+      // Only the moves that can happen: a lone pinned note, or the first and last of a section, has
+      // nowhere to go one way, and an arrow that only answers "can't" is noise. The reorder handle's
+      // arrow keys still say why (moveBlockReason via onMoveNoteBy).
+      onMoveUp: canMoveByStep && canMove(note.id, -1) ? handlers.moveUp : undefined,
+      onMoveDown: canMoveByStep && canMove(note.id, 1) ? handlers.moveDown : undefined,
     };
   };
 

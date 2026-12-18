@@ -12,8 +12,6 @@ type SwatchMeta = {
   accent: string;
   /** Second half, for the System split. */
   surfaceAlt?: string;
-  /** Dark ink on a light surface. */
-  lightCheck?: boolean;
 };
 
 const BASE_META: Record<ThemeBase, SwatchMeta> = {
@@ -22,65 +20,66 @@ const BASE_META: Record<ThemeBase, SwatchMeta> = {
     surface: '#f4f4f2',
     surfaceAlt: '#1b1b1b',
     accent: '#8b8b8b',
-    lightCheck: true,
   },
-  light: { label: 'Light', surface: '#ffffff', accent: '#151515', lightCheck: true },
+  light: { label: 'Light', surface: '#ffffff', accent: '#151515' },
   dark: { label: 'Dark', surface: '#1b1b1b', accent: '#ededed' },
 };
 
 const ACCENT_META: Record<AccentColor, SwatchMeta> = {
-  neutral: { label: 'Neutral', surface: '#ffffff', accent: '#151515', lightCheck: true },
-  blue: { label: 'Blue', surface: '#ffffff', accent: '#0b57d0', lightCheck: true },
-  green: { label: 'Green', surface: '#ffffff', accent: '#1b6b2e', lightCheck: true },
+  neutral: { label: 'Neutral', surface: '#ffffff', accent: '#151515' },
+  blue: { label: 'Blue', surface: '#ffffff', accent: '#0b57d0' },
+  green: { label: 'Green', surface: '#ffffff', accent: '#1b6b2e' },
 };
 
 function Swatch({ meta, selected }: { meta: SwatchMeta; selected: boolean }) {
+  // The preview stays whole: the check is a corner badge outside the circle, so what the option
+  // looks like is never covered by the sign that it is chosen.
   return (
-    <span
-      className={`relative flex size-10 items-center justify-center overflow-hidden rounded-full sm:size-11 ${
-        selected
-          ? 'ring-2 ring-brand-primary ring-offset-2 ring-offset-true-surface'
-          : 'ring-1 ring-brand-outline/45'
-      }`}
-    >
-      {meta.surfaceAlt ? (
-        <>
-          <span
-            className="absolute inset-0"
-            style={{
-              background: `linear-gradient(120deg, ${meta.surface} 49.5%, ${meta.surfaceAlt} 50.5%)`,
-            }}
-          />
-          <span
-            className="absolute left-[28%] top-[30%] size-1.5 rounded-full shadow-sm"
-            style={{ backgroundColor: '#151515' }}
-            aria-hidden
-          />
-          <span
-            className="absolute right-[28%] bottom-[30%] size-1.5 rounded-full shadow-sm"
-            style={{ backgroundColor: '#f5f5f5' }}
-            aria-hidden
-          />
-        </>
-      ) : (
-        <>
-          <span className="absolute inset-0" style={{ backgroundColor: meta.surface }} />
-          <span
-            className="absolute bottom-[22%] left-1/2 size-2 -translate-x-1/2 rounded-full shadow-sm"
-            style={{ backgroundColor: meta.accent }}
-            aria-hidden
-          />
-        </>
-      )}
-
+    <span className="relative flex size-10 sm:size-11">
+      <span
+        className={`relative flex size-full items-center justify-center overflow-hidden rounded-full ${
+          selected
+            ? 'ring-2 ring-brand-primary ring-offset-2 ring-offset-true-surface'
+            : 'ring-1 ring-brand-outline/45'
+        }`}
+      >
+        {meta.surfaceAlt ? (
+          <>
+            <span
+              className="absolute inset-0"
+              style={{
+                background: `linear-gradient(120deg, ${meta.surface} 49.5%, ${meta.surfaceAlt} 50.5%)`,
+              }}
+            />
+            <span
+              className="absolute left-[28%] top-[30%] size-1.5 rounded-full shadow-sm"
+              style={{ backgroundColor: '#151515' }}
+              aria-hidden
+            />
+            <span
+              className="absolute right-[28%] bottom-[30%] size-1.5 rounded-full shadow-sm"
+              style={{ backgroundColor: '#f5f5f5' }}
+              aria-hidden
+            />
+          </>
+        ) : (
+          <>
+            <span className="absolute inset-0" style={{ backgroundColor: meta.surface }} />
+            <span
+              className="absolute left-1/2 top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full shadow-sm"
+              style={{ backgroundColor: meta.accent }}
+              aria-hidden
+            />
+          </>
+        )}
+      </span>
       {selected ? (
         <span
-          className={`relative z-10 flex size-5 items-center justify-center rounded-full shadow-md ${
-            meta.lightCheck ? 'bg-neutral-900 text-white' : 'bg-white text-neutral-900'
-          }`}
+          className="absolute -right-1 -top-1 z-10 flex size-4 items-center justify-center rounded-full bg-brand-primary text-true-surface ring-2 ring-true-surface"
           aria-hidden
+          data-swatch-check=""
         >
-          <CheckIcon size={11} />
+          <CheckIcon size={10} />
         </span>
       ) : null}
     </span>
@@ -132,7 +131,7 @@ function SwatchRow<T extends string>({
               onClick={() => onChange(option)}
               {...getRadioProps(option)}
               className={`flex flex-col items-center gap-2 rounded-xl border px-1 py-3 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-brand-primary/50 forced-colors:focus-visible:[outline:2px_solid_Highlight] forced-colors:focus-visible:outline-offset-2 ${
-                selected ? 'border-brand-primary/50 bg-brand-primary/10' : 'border-brand-outline/35 hover:bg-brand-primary/5'
+                selected ? 'border-brand-primary/45' : 'border-transparent hover:bg-brand-primary/[0.05]'
               }`}
             >
               <Swatch meta={optionMeta} selected={selected} />
@@ -191,7 +190,7 @@ export function ThemePicker({
         onChange={onAccentChange}
       />
       <label
-        className={`flex items-center justify-between gap-4 rounded-xl border border-brand-outline/35 px-3 py-3 ${
+        className={`flex items-center justify-between gap-4 border-t border-brand-outline/30 px-1 pt-4 ${
           amoledApplies ? '' : 'opacity-45'
         }`}
       >

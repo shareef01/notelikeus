@@ -23,7 +23,7 @@ import { useUiStore } from '@/store/uiStore';
 import type { Note } from '@/types/note';
 import { noteSurfaceStyle } from '@/theme/contrast';
 import { useNotePaletteDark } from '@/theme/useNotePaletteDark';
-import { useId, memo, type KeyboardEventHandler, type PointerEventHandler, type ReactNode } from 'react';
+import { useEffect, useId, useRef, memo, type KeyboardEventHandler, type PointerEventHandler, type ReactNode } from 'react';
 import { NoteCardThumbnail } from '@/components/notes/NoteCardThumbnail';
 
 export interface NoteReorderHandleProps {
@@ -144,6 +144,52 @@ function NoteCardImpl({
 
   const { longPressProps, shouldSuppressClick } = useLongPress({
     onLongPress: () => onLongPress?.(),
+  });
+
+  // A Move button leaves the toolbar when its move stops being possible (the card reached the first
+  // or last place of its section). Pressed from the keyboard, that would drop focus to the page, so
+  // hand it to the opposite move, which now exists, or to the card itself.
+  const toolbarRef = useRef<HTMLDivElement>(null);
+  const pendingMoveFocus = useRef<{ kind: 'up' | 'down'; until: number } | null>(null);
+  const cancelPendingMove = useRef<(() => void) | null>(null);
+  const rememberMove = (kind: 'up' | 'down') => {
+    cancelPendingMove.current?.();
+    const abort = new AbortController();
+    const cancel = () => {
+      pendingMoveFocus.current = null;
+      abort.abort();
+    };
+    cancelPendingMove.current = cancel;
+    pendingMoveFocus.current = { kind, until: performance.now() + 1500 };
+    // The handoff belongs to this press only. Anything the person does next (a pointer press, focus
+    // going elsewhere, any key but the Enter/Space that repeats this one) cancels it, so a card pushed
+    // to the end by some other move never takes focus the person parked on purpose.
+    window.setTimeout(() => {
+      if (abort.signal.aborted) return;
+      const options = { capture: true, signal: abort.signal };
+      document.addEventListener('pointerdown', cancel, options);
+      document.addEventListener('focusin', cancel, options);
+      document.addEventListener('keydown', (event) => event.key !== 'Enter' && event.key !== ' ' && cancel(), options);
+      window.setTimeout(cancel, 1500);
+    }, 0);
+  };
+  useEffect(() => () => cancelPendingMove.current?.(), []);
+  useEffect(() => {
+    const pending = pendingMoveFocus.current;
+    if (!pending) return;
+    if (performance.now() > pending.until) {
+      pendingMoveFocus.current = null;
+      return;
+    }
+    if (pending.kind === 'up' ? onMoveUp : onMoveDown) return;
+    cancelPendingMove.current?.();
+    const active = document.activeElement;
+    if (active && active !== document.body) return;
+    const toolbar = toolbarRef.current;
+    const opposite = toolbar?.querySelector<HTMLElement>(
+      pending.kind === 'up' ? 'button[aria-label="Move down"]' : 'button[aria-label="Move up"]',
+    );
+    (opposite ?? toolbar?.parentElement?.querySelector<HTMLElement>('[data-note-open]'))?.focus();
   });
 
   const handleClick = (e: React.MouseEvent) => {
@@ -303,7 +349,7 @@ function NoteCardImpl({
                 // selecting, as on Android, and from then on (data-selecting on the grid) every
                 // card shows its circle so the rest can be added with a tap. Until then the hidden
                 // circle lets taps through to the card, or a tap near the corner started selecting.
-                'pointer-coarse:pointer-events-none pointer-coarse:in-data-selecting:pointer-events-auto pointer-coarse:in-data-selecting:opacity-100 opacity-0 group-hover:opacity-100 focus:opacity-100 group-focus-within:opacity-100 bg-true-surface/85 text-brand-muted hover:text-brand-primary hover:bg-true-surface shadow-sm border border-brand-outline/40'
+                'pointer-coarse:pointer-events-none pointer-coarse:in-data-selecting:pointer-events-auto pointer-coarse:in-data-selecting:opacity-100 opacity-0 group-hover:opacity-100 focus:opacity-100 group-has-[:focus-visible]:opacity-100 bg-true-surface/85 text-brand-muted hover:text-brand-primary hover:bg-true-surface shadow-sm border border-brand-outline/40'
           }`}
         >
           {isSelected ? (
@@ -446,7 +492,11 @@ function NoteCardImpl({
           ) : null}
 
           {labelChips}
-          <div className="mt-auto flex items-center justify-between gap-3 pt-3 text-xs font-medium opacity-80 transition-opacity sm:group-hover:opacity-0 sm:group-focus-within:opacity-0">
+          <div className={`mt-auto flex items-center justify-between gap-3 ${
+            // An image-only card has no text above the footer to space it from; the image's own
+            // bottom margin already does, so the extra 12px made the footer band look bloated.
+            thumbnailAttachment && !title && !showBody && !showChecklist && !showLabels ? 'pt-0' : 'pt-3'
+          } text-xs font-medium opacity-80 transition-opacity sm:group-hover:opacity-0 sm:group-has-[:focus-visible]:opacity-0`}>
             {statusIcons(16)}
             <time dateTime={new Date(note.timestamp).toISOString()} className="ml-auto shrink-0 tabular-nums">{timeLabel}</time>
           </div>
@@ -458,7 +508,8 @@ function NoteCardImpl({
           Not hit-testable while invisible, so a tap on a touch tablet can't archive or delete unseen. */}
       {!isSelected && (onPinToggle || onArchive || onRestore || onTrash || onMoveUp || onMoveDown) ? (
         <div
-          className="absolute right-2 bottom-2 z-10 hidden sm:flex items-center gap-0.5 rounded-full bg-true-surface border border-brand-outline/35 p-0.5 shadow-sm opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-150 pointer-events-none group-hover:pointer-events-auto group-focus-within:pointer-events-auto"
+          className="absolute right-2 bottom-2 z-10 hidden sm:flex items-center gap-0.5 rounded-full bg-true-surface border border-brand-outline/35 p-0.5 shadow-sm opacity-0 group-hover:opacity-100 group-has-[:focus-visible]:opacity-100 transition-opacity duration-150 pointer-events-none group-hover:pointer-events-auto group-has-[:focus-visible]:pointer-events-auto"
+          ref={toolbarRef}
           role="toolbar"
           aria-label="Note quick actions"
           data-quick-actions=""
@@ -468,6 +519,7 @@ function NoteCardImpl({
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
+                rememberMove('up');
                 onMoveUp();
               }}
               aria-label="Move up"
@@ -482,6 +534,7 @@ function NoteCardImpl({
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
+                rememberMove('down');
                 onMoveDown();
               }}
               aria-label="Move down"
