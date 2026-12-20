@@ -1,6 +1,7 @@
 # Notelikeus backend architecture
 
-Canonical backend as of 2026-09-06. Firebase is not part of the runtime.
+Canonical backend as of 2026-09-06; guest-adoption and sync notes re-verified 2026-12-20. Firebase is
+not part of the runtime.
 
 ## Auth
 
@@ -8,7 +9,11 @@ Supabase Auth is the only cloud identity provider.
 
 - Web: `@supabase/supabase-js` PKCE session, email one-time-code sign-in, optional email/password in dev/e2e only.
 - Android / Desktop: `SupabaseSessionManager` signing in with an emailed one-time code: `POST /auth/v1/otp` (`create_user: true`, so the first sign-in creates the account), then `POST /auth/v1/verify` (`type: email`) with the code the user types in. Session persistence is platform-specific (EncryptedSharedPreferences / DPAPI file).
-- Guest mode remains local-only (`__guest__` namespace). No anonymous Supabase user is created. Signing in from guest mode moves the guest notes into the account on every client (web `adoptGuestNotes.ts`, Android's shared database, Windows `NotesService::signed_in`), to upload as new notes. An account switch moves nothing.
+- Guest mode remains local-only (`__guest__` namespace). No anonymous Supabase user is created. An
+  account switch moves nothing. What happens to guest notes at sign-in differs by client: web and
+  native Rust Windows ask before importing; Android and the legacy Kotlin Windows desktop still
+  move the device's notes into the account automatically on the first sign-in (see "Guest notes
+  and sign-in" below and [`GUEST_ADOPTION.md`](GUEST_ADOPTION.md)).
 
 Cloud ownership is `auth.uid()` (Supabase UUID). There is no Firebase UID mapping.
 

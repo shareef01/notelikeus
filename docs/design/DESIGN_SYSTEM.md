@@ -86,6 +86,24 @@ The Windows native client maps every role to `Type.*` in `desktop-rust/crates/nl
 Readability rules: editor measure ≤ 48 rem (~70 characters); body never below 15 px; titles clamp at
 2–3 lines on cards, never in the editor; untitled notes show no title line (D15).
 
+### 3.1 Text direction
+
+The interface is English, but note content keeps the direction it was written in. Alignment follows
+the text's first strong character (Arabic, Hebrew and the other right-to-left scripts align right;
+digits, punctuation, emoji and URLs carry no direction), never the app's locale.
+
+- **Web:** `dir="auto"` on note content, with `unicode-bidi: plaintext` per line so a mixed Arabic
+  and English note aligns each line on its own.
+- **Android:** `TextDirection.Content` on note title, body and checklist styles, resolved per
+  paragraph; card previews align per line.
+- **Windows (Rust/Slint):** Slint 1.19 has no content-direction property, so `view::text_is_rtl`
+  supplies the first-strong result to cards, editor fields, checklist rows and conflict review;
+  checklist rows read the live field text. Alignment is per field/block, not per line.
+
+Markdown is a common subset: `**bold**`, `__bold__` (also read as bold on web, Android and Windows),
+`_italic_`, `[label](url)` and `• ` bullets. Unsupported syntax stays literal text rather than being
+discarded.
+
 ## 4. Space, shape, elevation, motion
 
 - **Spacing** 2 / 4 / 8 / 12 / 16 / 20 / 24 / 32; card gap 14; layout gap 20 (`Spacing.kt`, `--spacing-*`).

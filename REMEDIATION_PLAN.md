@@ -1,5 +1,12 @@
 # Remediation plan
 
+> **Historical plan (superseded).** This records the 2026-12-09–14 audit response. Since then the
+> web and native Rust guest-adoption choices shipped, Rust became the only Windows client, the Tauri
+> experiment was removed (#574), and the licence is AGPL-3.0-only. Android guest adoption (R-4) is
+> still open; see [`docs/GUEST_ADOPTION.md`](docs/GUEST_ADOPTION.md) and
+> [`docs/audits/2026-12-20/RELEASE_READINESS.md`](docs/audits/2026-12-20/RELEASE_READINESS.md).
+> Rows marked "open" below may therefore be stale.
+
 Ordered by risk. IDs refer to `AUDIT.md`. "Done" items are in `IMPLEMENTATION_PROGRESS.md`.
 
 ## Phase 3 release gates (supersede Phase 1 status below)

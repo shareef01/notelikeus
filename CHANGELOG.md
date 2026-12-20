@@ -4,6 +4,60 @@ All notable changes to Notelikeus are documented here.
 
 ## [Unreleased]
 
+### Changed
+
+- **Arabic and other right-to-left notes align to their content on every client.** The Windows app
+  now aligns note titles, previews, checklist rows, the editor and conflict review from the text's
+  first strong character, like the web and Android. Android and the web already did; Android also
+  keeps per-line mixed direction, while Slint aligns each field or block as one unit.
+- **Android reminder alarms follow synced notes.** A future reminder set on another device is
+  armed after a download and at launch; an alarm for a note that was deleted, archived, trashed,
+  cleared or postponed no longer shows a reminder. A reminder whose time passed while the app was
+  stopped is not replayed by this path (delivery-state semantics remain open, AND-R2/AND-R3).
+- **The Windows black theme is called "Pure black"**, matching Android and the web.
+- **One sign-in row in web Settings.** "Sign in" and "Create account" opened the same email-code
+  flow and promised different things; the row now says "Sign in or create an account".
+- **Unpaired conflict copies say "Keep this copy"** on the web, instead of "Keep both" when only
+  one version can be identified.
+- **The Filters sheet keeps its Show / Save / Clear actions in view** at the smallest phone
+  viewport, and phone toasts use the width their message needs instead of half the screen.
+- **Creating a note from a search or filtered view clears that narrowing** so the new note is
+  visible when the editor closes, and a blocking local database error hides the create and filter
+  controls until Reload or Retry succeeds.
+- **Selected filters, settings choices, view modes and note-colour swatches remain distinguishable
+  in Windows high-contrast (forced-colors) mode.**
+
+### Fixed
+
+- **Enter in a note title no longer sends the first keystrokes of the body back into the title**
+  (web). Focus now moves to the body synchronously; before, the first key could land in the title
+  or split the text between the two fields.
+- **`[] ` starts a checklist only in an empty note** (web), matching Android: the trigger is cleared
+  so it does not become an item, and typing in a written note stays text. Choosing `+ Add
+  checklist`, the toolbar's Checklist button, `Convert to text`, or removing the last item now
+  leaves focus in the right field, so typing is not dropped.
+- **`__bold__` is read as bold on the web**, as it already was on Android and Windows; it no longer
+  leaves underscores in card previews or corrupts the italic text after it, and saving keeps the
+  formatting.
+- **Closing a nested confirmation in Note options returns focus to More options** (web), not
+  `<body>`.
+- **The labels manager's accessible names include each label's note count** (WCAG 2.5.3), and the
+  scrollable sync diagnostics report is reachable by keyboard.
+- **A save that had already started is no longer cancelled by the next keystroke, an explicit save
+  or Back** (Android), which could insert a new note twice. A pause still starts a pending save.
+- **Finalizing an attachment racing a note deletion can no longer leave a live attachment on a
+  deleted note** (database). `finalize_note_attachment_put` now takes the per-owner note write lock
+  before the quota lock, so deletion and finalization serialize; the stale row could previously
+  escape both the orphan sweep and quota cleanup.
+
+### Documentation
+
+- Corrected current-status claims: Android still uploads guest notes at sign-in without an
+  Import / Keep separate / Not now prompt (P1, [GUEST_ADOPTION.md](docs/GUEST_ADOPTION.md)); the
+  legacy Kotlin Windows desktop app was last released in 2.9.0 and is unsupported; the Rust client
+  is the supported Windows app; the Tauri experiment is gone. Historical audit and remediation
+  documents now say they are snapshots.
+
 ## [2.10.1] — 2026-12-15
 
 ### Changed

@@ -9,7 +9,7 @@ This directory archives the engineering audits, defect analyses, and verificatio
 | Document | Scope & Purpose | Status |
 |---|---|:---:|
 | **[AUDIT_REPORT.md](AUDIT_REPORT.md)** | Comprehensive production audit (commit `0551a5b6`, Oct 12, 2026). Identified critical findings $F\text{-}01$ through $F\text{-}14$, offline durability merge gaps, and worker isolation boundaries. | **RESOLVED** (SHIPPED v2.4.1) |
-| **[REMAINING_WORK.md](REMAINING_WORK.md)** | Post-audit milestone tracking leading up to v2.4.1 release. Tracked PRs #316–#388. | **RESOLVED** (SHIPPED v2.4.1) |
+| **[REMAINING_WORK.md](REMAINING_WORK.md)** | Living tracker opened after the v2.4.1 work and appended through the 2026-12-09 audit; its header date is 2026-11-17. | **HISTORICAL**; current status in [`../audits/2026-12-20/`](../audits/2026-12-20/) |
 | **[archive/](archive/)** | Detailed historical logs, DeepSeek / Claude review snapshots, iterative project audits (Oct 15–21), and UI/UX benchmark verification logs. | **ARCHIVED** |
 
 ---
