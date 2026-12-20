@@ -206,18 +206,32 @@ insert into public.account_deletion_requests (owner_id, requested_at)
 values (tests.get_supabase_uid('del_b@notelikeus.test'), now());
 select notelikeus_internal.end_sync_mutation();
 
+-- OBS-6: the sweep queue is global, so a dirty database may hold unrelated pending requests that
+-- sort ahead of this fixture's rows. The helper claims real one-row batches and skips claims for
+-- unrelated owners; the test transaction rolls back, so skipped rows keep their timestamps.
+-- Ordering still fails if the fixture rows rotate wrongly: (26) del_a is the oldest unattempted,
+-- (27) unattempted del_b goes before already-attempted del_a, (28) del_a is retried after del_b.
 select is(
-  public.list_pending_account_deletions(1)->0->>'owner_id',
+  tests.claim_next_pending_account_deletion(array[
+    tests.get_supabase_uid('del_a@notelikeus.test'),
+    tests.get_supabase_uid('del_b@notelikeus.test')
+  ])->>'owner_id',
   tests.get_supabase_uid('del_a@notelikeus.test')::text,
   'the oldest unattempted request is selected first'
 );
 select is(
-  public.list_pending_account_deletions(1)->0->>'owner_id',
+  tests.claim_next_pending_account_deletion(array[
+    tests.get_supabase_uid('del_a@notelikeus.test'),
+    tests.get_supabase_uid('del_b@notelikeus.test')
+  ])->>'owner_id',
   tests.get_supabase_uid('del_b@notelikeus.test')::text,
   'a pending older request does not block an unattempted one'
 );
 select is(
-  public.list_pending_account_deletions(1)->0->>'owner_id',
+  tests.claim_next_pending_account_deletion(array[
+    tests.get_supabase_uid('del_a@notelikeus.test'),
+    tests.get_supabase_uid('del_b@notelikeus.test')
+  ])->>'owner_id',
   tests.get_supabase_uid('del_a@notelikeus.test')::text,
   'an unfinished request is retried after the other request gets a turn'
 );

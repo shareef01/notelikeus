@@ -229,6 +229,69 @@ as $$
     );
 $$;
 
+-- OBS-6: claim pending account-deletion requests until one belongs to a fixture owner.
+--
+-- `list_pending_account_deletions` is a global queue. A dirty local/CI database can still hold
+-- unrelated account_deletion_requests rows left by E2E runs, and those sort ahead of the fixture
+-- rows; asserting that a single claim is the fixture owner then fails for reasons that have nothing
+-- to do with the rotation logic under test. This helper calls the real sweep RPC one row at a time
+-- (so ordering and last_attempted_at rotation are exercised exactly as in production) and skips
+-- claims for owners the caller is not interested in. It never truncates or edits the queue; the
+-- caller runs inside a transaction it rolls back, so skipped rows are left as they were.
+--
+-- Fails loudly on an empty/null owner list, an empty or malformed claim, or a safety cap: if the
+-- rotation never reaches a pending fixture owner, the test should fail rather than hang or pass.
+create or replace function tests.claim_next_pending_account_deletion(p_owner_ids uuid[])
+returns jsonb
+language plpgsql
+set search_path = public
+as $$
+declare
+    v_batch jsonb;
+    v_claimed jsonb;
+    v_total integer;
+    v_seen integer := 0;
+    v_cap integer;
+begin
+    if p_owner_ids is null or coalesce(array_length(p_owner_ids, 1), 0) = 0 then
+        raise exception 'claim_next_pending_account_deletion needs at least one fixture owner';
+    end if;
+    if exists (select 1 from unnest(p_owner_ids) as owner_id where owner_id is null) then
+        raise exception 'claim_next_pending_account_deletion owner list must not contain null';
+    end if;
+
+    -- One full rotation claims every pending row once, so twice the row count plus two is enough
+    -- to reach any pending fixture owner while still bounding a broken rotation.
+    select count(*) into v_total from public.account_deletion_requests;
+    v_cap := (v_total * 2) + 2;
+
+    loop
+        v_batch := public.list_pending_account_deletions(1);
+        if v_batch is null or jsonb_typeof(v_batch) is distinct from 'array' then
+            raise exception 'list_pending_account_deletions did not return a JSON array';
+        end if;
+        if jsonb_array_length(v_batch) = 0 then
+            raise exception 'list_pending_account_deletions returned no request';
+        end if;
+        v_claimed := v_batch -> 0;
+        if v_claimed is null or jsonb_typeof(v_claimed) is distinct from 'object'
+           or (v_claimed ->> 'owner_id') is null then
+            raise exception 'list_pending_account_deletions returned a malformed claim';
+        end if;
+
+        v_seen := v_seen + 1;
+        if (v_claimed ->> 'owner_id')::uuid = any (p_owner_ids) then
+            return v_claimed;
+        end if;
+        if v_seen >= v_cap then
+            raise exception
+                'claim_next_pending_account_deletion did not reach a fixture owner in % claims',
+                v_seen;
+        end if;
+    end loop;
+end;
+$$;
+
 begin;
 select plan(1);
 select ok(true, 'test helpers installed');
