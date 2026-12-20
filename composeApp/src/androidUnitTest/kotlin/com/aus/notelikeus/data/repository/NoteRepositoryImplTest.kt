@@ -10,12 +10,16 @@ import com.aus.notelikeus.domain.platform.PlatformWidgetManager
 import com.aus.notelikeus.domain.platform.SyncCoordinator
 import com.aus.notelikeus.data.local.model.NoteWithLabels
 import com.aus.notelikeus.data.mapper.toNoteEntity
+import com.aus.notelikeus.data.guest.GuestAdoptionBlocking
 import com.aus.notelikeus.domain.model.Note
 import io.mockk.*
 import androidx.room.Transactor
 import androidx.room.TransactionScope
 import androidx.room.useWriterConnection
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -186,6 +190,36 @@ private fun Note.toNoteWithLabels(): NoteWithLabels =
 
         coVerify { reminderManager.cancelReminder(1L) }
         coVerify { noteDao.deleteNote(any()) }
+    }
+
+    @Test
+    fun `restored notes become visible as soon as the guest adoption gate opens`() = runTest {
+        // P4-QA-002: sign-out restores the parked guest rows while the adoption gate is still
+        // closed. The Room emission arrives during that window; if the note flow only maps each
+        // Room emission, it stays empty until another write or a relaunch even though the rows
+        // are already restored. The flow must re-map when the gate state changes.
+        val restored = Note(id = 5L, title = "Guest note", content = "body", timestamp = 1L, color = 0)
+        val roomRows = MutableStateFlow(listOf(restored.toNoteWithLabels()))
+        every { noteDao.getActiveNotes() } returns roomRows
+        var blocking = true
+        GuestAdoptionBlocking.install({ blocking }, { "guest" })
+        try {
+            val emissions = mutableListOf<List<Note>>()
+            val job = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                repository.getActiveNotes().collect { emissions += it }
+            }
+            assertEquals(emptyList<Note>(), emissions.last())
+
+            // Rows restored and the transition settles: the gate opens with no further Room write.
+            blocking = false
+            GuestAdoptionBlocking.notifyStateChanged()
+
+            assertEquals(listOf(5L), emissions.last().map { it.id })
+            assertEquals("Guest note", emissions.last().single().title)
+            job.cancel()
+        } finally {
+            GuestAdoptionBlocking.install(null)
+        }
     }
 }
 

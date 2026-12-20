@@ -28,14 +28,15 @@ internal suspend fun reminderStillApplies(
     noteId: Long,
     now: Long,
     alarmOwnerKey: String? = null,
-    ownerBindingActive: Boolean = GuestAdoptionBlocking.ownerBindingActive(),
-    currentOwnerKey: String? = GuestAdoptionBlocking.currentOwnerKey(),
 ): Boolean {
     // A transition in flight or a fail-closed adoption state means the live library's owner is
     // not established; do not publish a reminder that could belong to a parked guest or departed
     // account under a colliding note id.
     if (GuestAdoptionBlocking.isBlocking()) return false
-    if (ownerBindingActive && !alarmOwnerAllowed(alarmOwnerKey, currentOwnerKey)) {
+    if (
+        GuestAdoptionBlocking.ownerBindingActive() &&
+        !alarmOwnerAllowed(alarmOwnerKey, GuestAdoptionBlocking.currentOwnerKey())
+    ) {
         AppLog.warn(
             "ReminderReceiver",
             "Ignoring reminder for note $noteId: alarm owner does not match the live library owner",

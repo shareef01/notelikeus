@@ -104,6 +104,12 @@ internal class GuestAdoptionCoordinator(
 
     @Volatile
     private var failClosed = true
+        set(value) {
+            if (field != value) {
+                field = value
+                GuestAdoptionBlocking.notifyStateChanged()
+            }
+        }
 
     @Volatile
     private var transitionInFlight = false
@@ -116,9 +122,21 @@ internal class GuestAdoptionCoordinator(
      */
     @Volatile
     private var settled = false
+        set(value) {
+            if (field != value) {
+                field = value
+                GuestAdoptionBlocking.notifyStateChanged()
+            }
+        }
 
     @Volatile
     private var intentPending = false
+        set(value) {
+            if (field != value) {
+                field = value
+                GuestAdoptionBlocking.notifyStateChanged()
+            }
+        }
 
     @Volatile
     private var liveOwner: GuestLiveOwner = GuestLiveOwner.Unknown
@@ -473,58 +491,79 @@ internal class GuestAdoptionCoordinator(
         if (!incomplete && !pending) return state
 
         if (incomplete && pending && currentUid != null) {
-            // The process stopped after a sign-out marker was written but while the session was
-            // still present: the live library is still the account's. Finish the epoch boundary
-            // without wiping the rows the user kept, and drop the stale seal.
-            settled = false
-            LocalCommitGate.isolate {
-                syncCoordinator.clearPending()
-                syncStateStore.setSignOutPending(false)
-                syncCoordinator.completeDatasetIsolation()
-            }
-            bestEffort("discard stale seal") { runCatching { vault.discard(currentUid) } }
-            val next = state.withOwner(GuestLiveOwner.Account(currentUid), intent = null)
-            persistState(next)
-            settled = true
-            return next
+            return finishPendingIsolationWithSession(state, currentUid)
         }
 
         if (incomplete || (pending && currentUid == null)) {
-            settled = false
-            val departingUid = (state.owner as? GuestLiveOwner.Account)?.uid ?: syncStateStore.lastMergedUserId()
-            val departingIds = rows.liveNoteIds()
-            val departingOwnerKey = departingUid ?: state.owner.ownerKey()
-            val withCleanup = state.withPendingAlarmCleanup(departingOwnerKey, departingIds)
-            if (withCleanup != state) persistState(withCleanup)
-            if (departingUid != null && rows.hasLiveRows()) {
-                // A pre-guest-adoption isolation never wrote our intent; make sure its unsynced
-                // work is preserved before the wipe. If this cannot be written, fail closed.
-                vault.seal(departingUid)
-            }
-            val target = if (currentUid == null) GuestLiveOwner.Guest else GuestLiveOwner.Account(currentUid)
-            syncCoordinator.beginDatasetIsolation()
-            LocalCommitGate.isolate {
-                rows.wipeLiveAccountRows()
-                syncCoordinator.clearPending()
-                syncStateStore.setSignOutPending(false)
-                syncStateStore.clear()
-                clearAccountScopedPreferences()
-                clearInMemoryState()
-                vault.armAll()
-                syncCoordinator.completeDatasetIsolation()
-            }
-            if (target is GuestLiveOwner.Guest && rows.hasParkedRows()) {
-                rows.restoreParkedAsGuest()
-            }
-            bestEffort("reconcile reminders") { reconcileReminders(target) }
-            bestEffort("refresh widget") { widgetManager.refreshWidgets() }
-            val next = withCleanup.withOwner(target, intent = null)
-            persistState(next)
-            settled = true
-            return next
+            return finishLegacyIsolation(state, currentUid)
         }
 
         // pending && currentUid != null && !incomplete: sign-out never ended; keep the live library.
+        return keepLiveLibraryAfterPendingSignOut(state, currentUid)
+    }
+
+    /** Finishes a sign-out marker left present while the session was still active, without a wipe. */
+    private suspend fun finishPendingIsolationWithSession(
+        state: GuestAdoptionState,
+        currentUid: String,
+    ): GuestAdoptionState {
+        settled = false
+        LocalCommitGate.isolate {
+            syncCoordinator.clearPending()
+            syncStateStore.setSignOutPending(false)
+            syncCoordinator.completeDatasetIsolation()
+        }
+        bestEffort("discard stale seal") { runCatching { vault.discard(currentUid) } }
+        val next = state.withOwner(GuestLiveOwner.Account(currentUid), intent = null)
+        persistState(next)
+        settled = true
+        return next
+    }
+
+    /** Completes a legacy dataset isolation, preserving the departing account's unsynced work. */
+    private suspend fun finishLegacyIsolation(
+        state: GuestAdoptionState,
+        currentUid: String?,
+    ): GuestAdoptionState {
+        settled = false
+        val departingUid = (state.owner as? GuestLiveOwner.Account)?.uid ?: syncStateStore.lastMergedUserId()
+        val departingIds = rows.liveNoteIds()
+        val departingOwnerKey = departingUid ?: state.owner.ownerKey()
+        val withCleanup = state.withPendingAlarmCleanup(departingOwnerKey, departingIds)
+        if (withCleanup != state) persistState(withCleanup)
+        if (departingUid != null && rows.hasLiveRows()) {
+            // A pre-guest-adoption isolation never wrote our intent; make sure its unsynced
+            // work is preserved before the wipe. If this cannot be written, fail closed.
+            vault.seal(departingUid)
+        }
+        val target = if (currentUid == null) GuestLiveOwner.Guest else GuestLiveOwner.Account(currentUid)
+        syncCoordinator.beginDatasetIsolation()
+        LocalCommitGate.isolate {
+            rows.wipeLiveAccountRows()
+            syncCoordinator.clearPending()
+            syncStateStore.setSignOutPending(false)
+            syncStateStore.clear()
+            clearAccountScopedPreferences()
+            clearInMemoryState()
+            vault.armAll()
+            syncCoordinator.completeDatasetIsolation()
+        }
+        if (target is GuestLiveOwner.Guest && rows.hasParkedRows()) {
+            rows.restoreParkedAsGuest()
+        }
+        bestEffort("reconcile reminders") { reconcileReminders(target) }
+        bestEffort("refresh widget") { widgetManager.refreshWidgets() }
+        val next = withCleanup.withOwner(target, intent = null)
+        persistState(next)
+        settled = true
+        return next
+    }
+
+    /** A pending sign-out marker whose session never ended: keep the account's live library. */
+    private suspend fun keepLiveLibraryAfterPendingSignOut(
+        state: GuestAdoptionState,
+        currentUid: String?,
+    ): GuestAdoptionState {
         val activeUid = currentUid ?: return state
         bestEffort("discard stale seal") { runCatching { vault.discard(activeUid) } }
         syncStateStore.setSignOutPending(false)

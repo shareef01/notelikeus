@@ -25,6 +25,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
@@ -86,19 +87,19 @@ class NoteRepositoryImpl(
     }
 
     override fun getActiveNotes(): Flow<List<Note>> {
-        return noteDao.getActiveNotes().map { entities ->
+        return noteDao.getActiveNotes().combine(GuestAdoptionBlocking.stateVersion) { entities, _ ->
             if (GuestAdoptionBlocking.isBlocking()) emptyList() else entities.map { it.toNote() }
         }
     }
 
     override fun getArchivedNotes(): Flow<List<Note>> {
-        return noteDao.getArchivedNotes().map { entities ->
+        return noteDao.getArchivedNotes().combine(GuestAdoptionBlocking.stateVersion) { entities, _ ->
             if (GuestAdoptionBlocking.isBlocking()) emptyList() else entities.map { it.toNote() }
         }
     }
 
     override fun getTrashedNotes(): Flow<List<Note>> {
-        return noteDao.getTrashedNotes().map { entities ->
+        return noteDao.getTrashedNotes().combine(GuestAdoptionBlocking.stateVersion) { entities, _ ->
             if (GuestAdoptionBlocking.isBlocking()) emptyList() else entities.map { it.toNote() }
         }
     }

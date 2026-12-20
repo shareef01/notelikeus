@@ -1,6 +1,9 @@
 package com.aus.notelikeus.data.guest
 
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 
 /**
  * Guest notes at sign-in: the explicit Import / Keep separate / Not now question
@@ -126,6 +129,20 @@ object GuestAdoptionBlocking {
     @Volatile
     private var required = false
 
+    private val _stateVersion = MutableStateFlow(0L)
+
+    /**
+     * Bumped whenever the gate's fail-closed state can have changed. Note-list flows combine with
+     * this so rows restored during sign-out become visible as soon as the gate opens instead of
+     * waiting for the next database write or process start (P4-QA-002).
+     */
+    val stateVersion: StateFlow<Long> = _stateVersion.asStateFlow()
+
+    /** Signals that [isBlocking] or the live owner may have changed. */
+    fun notifyStateChanged() {
+        _stateVersion.update { it + 1 }
+    }
+
     /**
      * Marks this process as one where the adoption gate must fail closed until a coordinator
      * installs its check. Android's Application calls this before any widget, boot or reminder
@@ -134,6 +151,7 @@ object GuestAdoptionBlocking {
      */
     fun requireInstall() {
         required = true
+        notifyStateChanged()
     }
 
     fun install(check: (() -> Boolean)?) {
@@ -151,6 +169,7 @@ object GuestAdoptionBlocking {
         // Uninstalling is a test-only reset; clear the Android startup requirement with it so a
         // later test that intentionally runs without a coordinator is not blocked.
         if (check == null) required = false
+        notifyStateChanged()
     }
 
     /** Fails closed when the installed check throws: a broken gate must not look open. */
