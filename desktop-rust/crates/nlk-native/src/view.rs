@@ -336,6 +336,57 @@ fn task_line(line: &str) -> String {
     line.to_string()
 }
 
+/// Whether note text reads right to left, decided by its first strong character, as Android's
+/// `TextDirection.Content` and the web's `dir="auto"` do.
+///
+/// Slint 1.19 exposes no text-direction property, and its `horizontal-alignment: start` is mapped to
+/// parley's `Alignment::Left` rather than parley's content-aware `Alignment::Start`
+/// (`i-slint-core` `textlayout/sharedparley/layout.rs`). Parley already orders right-to-left glyphs
+/// correctly, but a paragraph of Arabic is laid out flush left unless the item asks for `right`.
+///
+/// Digits, punctuation, emoji, a URL's scheme, and empty text carry no strong direction and stay left
+/// to right. A leading right-to-left mark (U+200F) or Arabic letter mark (U+061C) counts as strong
+/// RTL, and a leading left-to-right mark (U+200E) as strong LTR.
+pub fn text_is_rtl(text: &str) -> bool {
+    text.chars().find_map(strong_direction).unwrap_or(false)
+}
+
+/// `Some(true)` for a strong right-to-left character, `Some(false)` for a strong left-to-right one,
+/// and `None` for weak or neutral characters that do not decide a paragraph's direction.
+fn strong_direction(c: char) -> Option<bool> {
+    match c {
+        '\u{200F}' | '\u{061C}' => Some(true),
+        '\u{200E}' => Some(false),
+        c if c.is_alphabetic() => Some(is_rtl_script(c)),
+        _ => None,
+    }
+}
+
+/// Scripts written right to left (Unicode bidi classes R and AL), plus their presentation forms.
+fn is_rtl_script(c: char) -> bool {
+    matches!(
+        c as u32,
+        0x0590..=0x05FF
+            | 0x0600..=0x06FF
+            | 0x0700..=0x074F
+            | 0x0750..=0x077F
+            | 0x0780..=0x07BF
+            | 0x07C0..=0x07FF
+            | 0x0800..=0x083F
+            | 0x0840..=0x085F
+            | 0x0860..=0x086F
+            | 0x0870..=0x089F
+            | 0x08A0..=0x08FF
+            | 0xFB1D..=0xFB4F
+            | 0xFB50..=0xFDFF
+            | 0xFE70..=0xFEFF
+            | 0x10800..=0x10FFF
+            | 0x1E800..=0x1E8DF
+            | 0x1E900..=0x1E95F
+            | 0x1EE00..=0x1EEFF
+    )
+}
+
 /// When a note was last edited, as the web app's cards say it: the time today, the day this year,
 /// and the full date before that.
 pub fn card_time<Tz: TimeZone>(timestamp_ms: i64, now: &DateTime<Tz>) -> String
@@ -518,6 +569,46 @@ mod tests {
         let wide = "x".repeat(1000);
         assert_eq!(preview(&wide).chars().count(), PREVIEW_MAX_CHARS + 1);
         assert_eq!(preview(""), "");
+    }
+
+    /// The same cases as Android's `NoteTextDirectionTest` (NAT-01), so a note resolves to the same
+    /// direction in the Windows client as on Android.
+    #[test]
+    fn note_text_takes_its_direction_from_its_first_strong_character() {
+        let cases = [
+            ("مرحبا بالعالم", true),
+            ("Hello world", false),
+            ("Größe Straße", false),
+            ("123 مرحبا", true),
+            ("12.5, (3)", false),
+            ("😀 مرحبا", true),
+            ("😀😀", false),
+            ("...", false),
+            ("", false),
+            ("https://example.com/a", false),
+            ("abc مرحبا def", false),
+            ("שלום", true),
+            ("مرحبا\nHello", true),
+            ("Hello\nمرحبا", false),
+            ("\u{200F}Hello", true),
+            ("\u{200E}مرحبا", false),
+            ("\u{061C}Hello", true),
+        ];
+        for (text, rtl) in cases {
+            assert_eq!(text_is_rtl(text), rtl, "{text:?}");
+        }
+    }
+
+    #[test]
+    fn a_card_shows_rtl_text_in_its_preview_and_checklist() {
+        // Markdown markers and task boxes are neutral, so the note's own first strong character decides.
+        assert!(text_is_rtl(&preview("# مرحبا\nHello")));
+        assert!(text_is_rtl(&preview("- [ ] مرحبا")));
+        assert!(!text_is_rtl(&preview("- [ ] milk")));
+        // The title as displayed (trimmed and capped) decides the card title's direction.
+        assert!(text_is_rtl(&card_title("  مرحبا ")));
+        assert!(text_is_rtl("مرحبا"));
+        assert!(!text_is_rtl("milk"));
     }
 
     #[test]

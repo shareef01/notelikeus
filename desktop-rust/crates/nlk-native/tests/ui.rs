@@ -155,7 +155,7 @@ fn appearance_density_sort_and_sidebar_persistence() {
     assert!(ui.get_settings_open());
     press(&ui, "Dark");
     press(&ui, "Blue");
-    tick(&ui, "AMOLED black");
+    tick(&ui, "Pure black");
     press(&ui, "Back from settings");
     assert!(!ui.get_settings_open());
     assert_eq!((ui.get_theme_mode(), ui.get_theme_accent(), ui.get_theme_amoled()), (2, 1, true));

@@ -17,6 +17,8 @@ import "fonts/inter_bold.ttf";
 export struct ChecklistLine {
     text: string,
     checked: bool,
+    /// Whether `text` reads right to left, so the row aligns to the right.
+    rtl: bool,
 }
 
 /// One of a note's pictures, as the window shows it: drawn once `ready`, or why it can't be.
@@ -40,6 +42,8 @@ export struct DocumentBlock {
     kind: DocumentKind,
     quote-depth: int,
     picture: Picture,
+    /// Whether this block's text reads right to left, so it aligns to the right.
+    rtl: bool,
 }
 
 export struct NoteCard {
@@ -48,7 +52,9 @@ export struct NoteCard {
     has-cover: bool,
     more-images: int,
     title: string,
+    title-rtl: bool,
     preview: string,
+    preview-rtl: bool,
     time: string,
     reminder: string,
     reminder-overdue: bool,
@@ -103,6 +109,8 @@ export struct ChoiceRow {
 export struct ReviewRow {
     text: string,
     changed: bool,
+    /// Whether `text` reads right to left, so the line aligns to the right.
+    rtl: bool,
 }
 
 /// A smart view or a saved filter in the sidebar.
@@ -283,6 +291,7 @@ component ReviewVersion inherits Rectangle {
     in property <string> heading;
     in property <string> edited;
     in property <string> note-title;
+    in property <bool> note-title-rtl;
     in property <[ReviewRow]> lines;
     border-radius: Theme.radius-md;
     border-width: 1px;
@@ -307,6 +316,7 @@ component ReviewVersion inherits Rectangle {
             font-weight: 600;
             color: Theme.on-surface;
             wrap: word-wrap;
+            horizontal-alignment: root.note-title-rtl ? right : left;
         }
         if root.lines.length == 0: Text { text: "(empty)"; font-size: Type.body; color: Theme.muted; }
         for line in root.lines: Rectangle {
@@ -323,6 +333,8 @@ component ReviewVersion inherits Rectangle {
                     font-weight: line.changed ? 500 : 400;
                     color: Theme.on-surface;
                     wrap: word-wrap;
+                    horizontal-stretch: 1;
+                    horizontal-alignment: line.rtl ? right : left;
                 }
             }
         }
@@ -718,6 +730,7 @@ component Card inherits FocusScope {
                     color: root.fg;
                     wrap: word-wrap;
                     horizontal-stretch: 1;
+                    horizontal-alignment: card.title-rtl ? right : left;
                 }
                 if card.title == "": Rectangle { horizontal-stretch: 1; }
                 HorizontalLayout {
@@ -763,6 +776,7 @@ component Card inherits FocusScope {
                     font-size: root.compact ? Type.card-body-compact : Type.card-body;
                     color: card.title != "" ? root.fg-secondary : root.fg;
                     wrap: word-wrap;
+                    horizontal-alignment: card.preview-rtl ? right : left;
                 }
                 for line in card.checklist: HorizontalLayout {
                     spacing: 10px;
@@ -782,6 +796,7 @@ component Card inherits FocusScope {
                         color: line.checked ? root.fg-muted : root.fg-secondary;
                         wrap: word-wrap;
                         horizontal-stretch: 1;
+                        horizontal-alignment: line.rtl ? right : left;
                     }
                 }
                 if card.more-items > 0: Text {
@@ -1634,7 +1649,9 @@ component NoteWorkspace inherits Rectangle {
     in property <View> mode;
     in-out property <bool> reading;
     in-out property <string> title;
+    in property <bool> title-rtl;
     in-out property <string> body;
+    in property <bool> body-rtl;
     in property <bool> pinned;
     in property <bool> reminder-set;
     in property <string> footer;
@@ -1673,6 +1690,7 @@ component NoteWorkspace inherits Rectangle {
     callback delete-forever();
     callback open-options();
     callback open-reminder();
+    pure callback text-is-rtl(string) -> bool;
     callback item-edited(int, string);
     callback item-toggled(int);
     callback item-removed(int);
@@ -1929,6 +1947,7 @@ component NoteWorkspace inherits Rectangle {
                     color: root.fg;
                     single-line: false;
                     wrap: word-wrap;
+                    horizontal-alignment: root.title-rtl ? right : left;
                     accessible-role: text-input;
                     accessible-label: "Title";
                     edited => { root.edited(); }
@@ -1966,6 +1985,7 @@ component NoteWorkspace inherits Rectangle {
                             vertical-stretch: 1;
                         }
                         VerticalLayout {
+                            horizontal-stretch: 1;
                             if block.kind == DocumentKind.divider: Rectangle {
                                 height: 1px;
                                 background: Theme.outline;
@@ -2007,6 +2027,7 @@ component NoteWorkspace inherits Rectangle {
                                         text: block.text;
                                         accessible-role: text;
                                         accessible-label: block.description;
+                                        horizontal-alignment: block.rtl ? right : left;
                                         default-color: block.kind == DocumentKind.code ? Theme.on-surface : root.fg;
                                         default-font-family: block.kind == DocumentKind.code ? "Consolas" : "Inter";
                                         default-font-size: block.heading == 0 ? Type.editor-body
@@ -2049,6 +2070,7 @@ component NoteWorkspace inherits Rectangle {
                     color: root.fg;
                     single-line: false;
                     wrap: word-wrap;
+                    horizontal-alignment: root.body-rtl ? right : left;
                     accessible-role: text-input;
                     accessible-label: "Note";
                     edited => { root.edited(); }
@@ -2126,6 +2148,9 @@ component NoteWorkspace inherits Rectangle {
                                 color: row.checked ? root.fg-muted : root.fg;
                                 single-line: false;
                                 wrap: word-wrap;
+                                // Read from the field itself: an edit does not rebuild the rows, so a row's
+                                // stored direction would lag behind what is typed.
+                                horizontal-alignment: root.text-is-rtl(item-input.text) ? right : left;
                                 accessible-role: text-input;
                                 accessible-label: row.text != "" ? "Edit " + row.text : "Edit empty item";
                                 edited => { root.item-edited(row.position, self.text); }
@@ -2361,9 +2386,11 @@ export component AppWindow inherits Window {
     in-out property <bool> review-open;
     in property <bool> review-has-original;
     in property <string> review-original-title;
+    in property <bool> review-original-title-rtl;
     in property <string> review-original-edited;
     in property <[ReviewRow]> review-original-lines;
     in property <string> review-copy-title;
+    in property <bool> review-copy-title-rtl;
     in property <string> review-copy-edited;
     in property <[ReviewRow]> review-copy-lines;
 
@@ -2387,7 +2414,10 @@ export component AppWindow inherits Window {
     in-out property <bool> editor-reading;
     in property <View> editor-mode;
     in-out property <string> editor-title;
+    // Whether the open note's title and body read right to left, so their fields align to the right.
+    in property <bool> editor-title-rtl;
     in-out property <string> editor-body;
+    in property <bool> editor-body-rtl;
     in property <bool> editor-pinned;
     in property <bool> editor-reminder-set;
     in property <bool> editor-saved-once;
@@ -2528,6 +2558,8 @@ export component AppWindow inherits Window {
     callback editor-edited();
     callback close-editor();
     pure callback render-preview(string, [Picture]) -> [DocumentBlock];
+    /// Whether note text reads right to left, so the editor can align it like the web's `dir="auto"`.
+    pure callback text-is-rtl(string) -> bool;
     callback open-preview-link(string);
     callback toggle-pin();
     callback archive-toggled();
@@ -3284,10 +3316,13 @@ export component AppWindow inherits Window {
         if root.editor-open: NoteWorkspace {
             mode: root.editor-mode;
             reading <=> root.editor-reading;
+            text-is-rtl(text) => { return root.text-is-rtl(text); }
             preview: root.editor-reading && !root.editor-is-checklist ? root.render-preview(
                 root.editor-body, root.editor-picture-body == root.editor-body ? root.editor-pictures : []) : [];
             title <=> root.editor-title;
+            title-rtl: root.editor-title-rtl;
             body <=> root.editor-body;
+            body-rtl: root.editor-body-rtl;
             pinned: root.editor-pinned;
             reminder-set: root.editor-reminder-set;
             footer: root.editor-footer;
@@ -4062,13 +4097,13 @@ export component AppWindow inherits Window {
                                 CheckBox {
                                     y: (parent.height - self.height) / 2;
                                     checked: root.theme-amoled;
-                                    label: "AMOLED black";
+                                    label: "Pure black";
                                     toggled => { root.amoled-toggled(); }
                                 }
                                 VerticalLayout {
                                     spacing: 2px;
                                     Text {
-                                        text: "AMOLED black";
+                                        text: "Pure black";
                                         font-size: Type.body;
                                         font-weight: 500;
                                         color: Theme.on-surface;
@@ -4374,6 +4409,7 @@ export component AppWindow inherits Window {
                                 heading: "CURRENT NOTE";
                                 edited: root.review-original-edited;
                                 note-title: root.review-original-title;
+                                note-title-rtl: root.review-original-title-rtl;
                                 lines: root.review-original-lines;
                             }
                             ReviewVersion {
@@ -4381,6 +4417,7 @@ export component AppWindow inherits Window {
                                 heading: "CONFLICTED COPY";
                                 edited: root.review-copy-edited;
                                 note-title: root.review-copy-title;
+                                note-title-rtl: root.review-copy-title-rtl;
                                 lines: root.review-copy-lines;
                             }
                         }
@@ -4827,5 +4864,3 @@ export component TrayIcon inherits SystemTrayIcon {
         }
     }
 }
-
-
