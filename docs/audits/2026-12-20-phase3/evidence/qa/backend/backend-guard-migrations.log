@@ -1,0 +1,19 @@
+ok: every migration applied
+ok: a local migration not applied
+ok: a remote-only migration is not this check's concern
+ok: versions in backticks (Supabase CLI 2.120)
+ok: a backticked migration not applied
+ok: an unreadable listing
+ok: an empty listing
+ok: --allow naming the exact pending migration
+ok: --allow naming both exact pending migrations
+ok: --allow with spaces and backticks is normalised
+ok: --allow= form works
+ok: --allow missing a pending migration
+ok: --allow naming a migration that is not pending
+ok: --allow when nothing is pending
+ok: --allow with a malformed version
+ok: --allow with an empty list
+ok: --allow with a duplicate version
+ok: --allow with an unknown argument
+ok: --allow cannot acknowledge a non-Worker-first migration

@@ -1,0 +1,53 @@
+independent backend spot-check 2026-12-20T17:46:16+01:00 candidate=0ad1445e453a8171ca02e559c5db320ba8d6bca9 backend_commit=426f4e73 container=supabase_db_notelikeus-p3qa ident=postgres|8
+
+===== A refresh workdir from committed candidate supabase tree =====
+workdir migrations=47 tests=47 diff_426f4e73..HEAD=0 lines
+
+===== B clean reset + full pgTAP =====
+clean reset exit=0
+migrations=47
+queue_rows=0
+clean pgTAP exit=0
+Files=47, Tests=614,  3 wallclock secs ( 0.18 usr  0.09 sys +  0.39 cusr  0.25 csys =  0.91 CPU)
+Result: PASS
+/mnt/dev-data/archive/notelikeus-p3qa/workdir/supabase/tests/database/notelikeus_account_deletion.test.sql .......................... ok
+/mnt/dev-data/archive/notelikeus-p3qa/workdir/supabase/tests/database/notelikeus_attachment_worker_finalize.test.sql ................ ok
+
+===== C dirty OBS-6 fixture + full pgTAP + preservation =====
+dirty pgTAP exit=0
+Files=47, Tests=614,  4 wallclock secs ( 0.17 usr  0.10 sys +  0.39 cusr  0.23 csys =  0.89 CPU)
+Result: PASS
+OBS-6 dirty rows preserved byte-identical: YES
+
+===== D races + negative controls + DB-02 abuse =====
+race attachment-finalize-delete-race exit=0 ok=9 fail=0
+race note-write-race exit=0 ok=5 fail=0
+race wipe-lock-race exit=0 ok=2 fail=0
+control note-lock exit=0 (0=caught) fail/expected lines=4
+control finalize-locks exit=0 (0=caught) fail/expected lines=8
+db01-db02 race exit=0 ok=5 fail=0
+db01-db02 control exit=0 expected-fail-lines=0
+db02-abuse exit=0 ok=9 fail=0
+
+===== E Worker lifecycle + account-deletion E2E (Worker 8788, local R2) =====
+lifecycle exit=0
+ok 15 - owner deletion leaves only the other account’s original bytes and listing intact
+ok 16 - both disposable Auth users removed (verified by local Auth readback)
+Attachment lifecycle: 16 checks passed (local Supabase + emulated R2).
+account-deletion exit=1
+
+===== F reversal SQL spot-check on p3qa (temporary; then clean reset restores migrated state) =====
+reversal apply exit=1
+worker_rpc=1
+core=1
+legacy7_auth=false
+legacy7_svc=true
+new Worker on reversed DB: PUT HTTP 403 body=Forbidden
+rev_row=none
+fallback-warning-count=0
+final clean reset exit=127
+migrations=47
+trusted_rpc=1
+legacy7_auth=false
+legacy7_svc=true
+DONE 2026-12-20T17:48:31+01:00

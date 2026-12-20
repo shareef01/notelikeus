@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.aus.notelikeus.platform.AndroidSyncManagerSignOutTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-20T15:39:49.175Z" hostname="shareef01-Lenovo-Legion-5-15ARH05H" time="0.058">
+  <properties/>
+  <testcase name="a seal that cannot be written stops the sign-out with nothing lost" classname="com.aus.notelikeus.platform.AndroidSyncManagerSignOutTest" time="0.042"/>
+  <testcase name="a session that does not end keeps the library and drops the copy just sealed" classname="com.aus.notelikeus.platform.AndroidSyncManagerSignOutTest" time="0.002"/>
+  <testcase name="signing out keeps the unsynced note sealed, and signing back in returns it" classname="com.aus.notelikeus.platform.AndroidSyncManagerSignOutTest" time="0.014"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

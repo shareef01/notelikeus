@@ -1,0 +1,10 @@
+doc:nlk_native: passed=0 failed=0 ignored=0 test-binaries=1
+doc:notelikeus_app: passed=0 failed=0 ignored=0 test-binaries=1
+doc:notelikeus_core: passed=0 failed=0 ignored=0 test-binaries=1
+nlk-cli: passed=0 failed=0 ignored=0 test-binaries=1
+nlk-native: passed=54 failed=0 ignored=2 test-binaries=12
+notelikeus-app: passed=51 failed=0 ignored=1 test-binaries=1
+notelikeus-core: passed=101 failed=0 ignored=3 test-binaries=8
+TOTAL: passed=206 failed=0 ignored=6 test-binaries+doctests=25
+TEST_EXIT lines: ['0']
+FMT_EXIT lines: ['0']

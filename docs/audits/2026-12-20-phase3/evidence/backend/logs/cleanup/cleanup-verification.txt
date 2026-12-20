@@ -1,0 +1,21 @@
+cleanup captured_utc=2026-12-20T15:49:20Z
+--- p3bt containers (expect none)
+none
+--- p3bt volumes (expect none)
+none
+--- target ports (expect none)
+none
+--- owner DB container state
+supabase_db_notelikeus	Exited (0) 3 hours ago
+--- QA stack still running (owned by qa-p3)
+supabase_auth_notelikeus-p3qa
+supabase_db_notelikeus-p3qa
+supabase_inbucket_notelikeus-p3qa
+supabase_kong_notelikeus-p3qa
+supabase_realtime_notelikeus-p3qa
+supabase_rest_notelikeus-p3qa
+supabase_storage_notelikeus-p3qa
+--- wrangler/workerd processes
+   473373 node /home/shareef01/.npm/_npx/32026684e21afda6/node_modules/.bin/wrangler dev --ip 0.0.0.0 --port 8788 --test-scheduled
+   473672 /home/shareef01/.npm/_npx/32026684e21afda6/node_modules/@cloudflare/workerd-linux-64/bin/workerd serve --binary --experimental --socket-addr=entry=0.0.0.0:8788 --external-addr=loopback=127.0.0.1:43459 --control-fd=3 -
+   473733 /home/shareef01/.npm/_npx/32026684e21afda6/node_modules/@cloudflare/workerd-linux-64/bin/workerd serve --binary --experimental --socket-addr=entry=127.0.0.1:0 --external-addr=loopback=127.0.0.1:39987 --control-fd=3 - --inspector-addr=127.0.0.1:0 --debug-port=127.0.0.1:0

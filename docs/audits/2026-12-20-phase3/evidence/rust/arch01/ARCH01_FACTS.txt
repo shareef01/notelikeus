@@ -1,0 +1,134 @@
+date_utc=2026-12-20T15:40:09Z
+code_head=644aa0f2b9e0482dffea02fad7461b13f4df3bb9 branch=audit/2026-12-20-phase3
+phase3_start_head=bcc491e233a48e2eb08773f53358685a4443f494
+
+== desktop-rust committed diff bcc491e2..HEAD ==
+(empty = no committed desktop-rust changes)
+
+== file counts (HEAD) ==
+jvmMain files: 9
+desktopMain files: 52
+desktopTest files: 106
+desktopTest @Test annotations: 593
+desktopTest Compose-UI test files: 32
+androidUnitTest files: 57, @Test: 405
+commonTest files: 84
+Compose-UI test files in androidUnitTest+commonTest: 0
+
+== counts at Phase 2 final 4f4b2e6f ==
+jvmMain: 9
+desktopMain: 52
+desktopTest: 104
+Phase 2 desktopTest additions:
+A	composeApp/src/desktopTest/kotlin/com/aus/notelikeus/ui/auth/GuestAdoptionDialogUiTest.kt
+A	composeApp/src/desktopTest/kotlin/com/aus/notelikeus/ui/editor/EditorSaveFailureFlowTest.kt
+
+== jvmMain files (9) ==
+data/attachments/AttachmentAtRestMigrator.kt
+data/attachments/AttachmentBytesCodec.kt
+data/attachments/BoundedAttachmentRead.kt
+data/backup/bundle/BackupBundleCodec.kt
+data/backup/bundle/BackupBundleLimits.kt
+data/backup/bundle/BackupBundleTransfer.kt
+data/backup/bundle/BackupFileReads.kt
+data/backup/bundle/CloudAttachmentSource.kt
+data/backup/bundle/OpenedBackupBundle.kt
+
+== build.gradle.kts source set wiring ==
+128:val verifyReleaseBackendConfig by tasks.registering {
+158:    dependsOn(verifyReleaseBackendConfig)
+208:    androidTarget {
+215:    jvm("desktop")
+254:        val jvmMain by creating {
+258:        val androidMain by getting {
+259:            dependsOn(jvmMain)
+305:        val desktopMain by getting {
+306:            dependsOn(jvmMain)
+485:val verifyComposeLine by tasks.registering {
+496:    val root = configurations.named("desktopRuntimeClasspath")
+525:                    "\nSee verifyComposeLine in composeApp/build.gradle.kts.",
+532:tasks.matching { it.name == "desktopTest" }.configureEach { dependsOn(verifyComposeLine) }
+
+== Android uses jvmMain classes ==
+composeApp/src/androidMain/kotlin/com/aus/notelikeus/data/attachments/AndroidAttachmentBytesProtector.kt
+composeApp/src/androidMain/kotlin/com/aus/notelikeus/di/PlatformModule.kt
+composeApp/src/androidUnitTest/kotlin/com/aus/notelikeus/data/attachments/AndroidPictureSealingTest.kt
+composeApp/src/androidUnitTest/kotlin/com/aus/notelikeus/data/attachments/AttachmentBytesCodecTest.kt
+
+== desktopTest files touching jvmMain/shared backup/attachment code ==
+composeApp/src/desktopTest/kotlin/com/aus/notelikeus/data/attachments/BoundedAttachmentReadTest.kt
+composeApp/src/desktopTest/kotlin/com/aus/notelikeus/data/attachments/DesktopAttachmentCryptoTest.kt
+composeApp/src/desktopTest/kotlin/com/aus/notelikeus/data/backup/bundle/BackupBundleCodecTest.kt
+composeApp/src/desktopTest/kotlin/com/aus/notelikeus/data/backup/bundle/BackupBundleTransferTest.kt
+composeApp/src/desktopTest/kotlin/com/aus/notelikeus/data/backup/bundle/BackupFileReadsTest.kt
+composeApp/src/desktopTest/kotlin/com/aus/notelikeus/data/backup/bundle/BundleExportHeapTest.kt
+composeApp/src/desktopTest/kotlin/com/aus/notelikeus/data/backup/bundle/BundleImportHeapTest.kt
+composeApp/src/desktopTest/kotlin/com/aus/notelikeus/data/backup/bundle/CompleteBundleExportTest.kt
+
+== RpcSignatureContractTest location + desktop-only file IO ==
+composeApp/src/desktopTest/kotlin/com/aus/notelikeus/contract/RpcSignatureContractTest.kt
+14:import java.io.File
+207:                val candidate = dir?.resolve("supabase/migrations")
+211:            error("No supabase/migrations within 12 levels of ${File(".").canonicalPath}")
+68:`supabase/migrations`, by `RpcSignatureContractTest.kt` (Kotlin, `composeApp/src/desktopTest`) and
+
+== desktop.yml required-check matrix ==
+  required-checks:
+    name: ${{ matrix.check }}
+    needs: [changes, build, windows-crypto, package]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - check: Desktop build
+            result: ${{ needs.build.result }}
+          - check: windows-crypto
+            result: ${{ needs.windows-crypto.result }}
+          - check: package
+            result: ${{ needs.package.result }}
+    steps:
+      - name: Require the checks to have passed or been correctly skipped
+        env:
+
+== documented required checks (docs/audit/REMAINING_WORK.md:68) ==
+Done on 2026-11-10. Twelve checks block a merge: `Web build`, `Web e2e`, `Android build`, `instrumented (30)`, `instrumented (36)`, `Desktop build`, `package`, `windows-crypto`, `Analyze (java-kotlin)`, `database-tests`, `Worker verify` and `Account deletion e2e`. The last three come from workflows that now start on every pull request and skip their work when nothing under their paths changed ([#451](https://github.com/shareef01/notelikeus/pull/451)). Since [#486](https://github.com/shareef01/notelikeus/pull/486) those three names belong to gate jobs that always run and fail if the `changes` job failed; the jobs that do the work are named `… (run)`.
+
+== CI dependencies on desktop target / desktopTest ==
+.github/workflows/codeql.yml:114:          ./gradlew :composeApp:compileKotlinDesktop :composeApp:compileDebugKotlinAndroid --no-daemon
+.github/workflows/desktop.yml:104:        run: ./gradlew :composeApp:compileKotlinDesktop --stacktrace
+.github/workflows/desktop.yml:107:        run: ./gradlew :composeApp:desktopTest --stacktrace
+.github/workflows/desktop.yml:146:        run: ./gradlew.bat :composeApp:desktopTest --stacktrace
+.github/dependabot.yml:74:      # D28). `:composeApp:verifyComposeLine` now fails the desktop test job when that happens, so
+
+== runbook §3 stale desktop.yml secret row ==
+77:| `desktop.yml` | `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_ATTACHMENTS_WORKER_URL`, `NOTELIKEUS_CAPTCHA_PAGE_URL` |
+325:v2.9.0 was the last release with `Notelikeus-<version>.msi` (NLK-13), and `desktop.yml` no longer
+
+== DECISIONS.md ARCH-01 mention count ==
+ARCH-01 mentions in docs/DECISIONS.md: 0
+
+== legacy quarantine/refusal and auto-adopt ==
+244:    val MIGRATION_13_14 = object : RoomMigration(13, 14) {
+247:                "CREATE TABLE IF NOT EXISTS legacy_library_quarantine (id INTEGER NOT NULL PRIMARY KEY)",
+251:                INSERT OR IGNORE INTO legacy_library_quarantine (id)
+280:        MIGRATION_13_14,
+5:    if (db.guestLibraryDao.requiresLegacyRecovery()) return false
+14: * is set and differs from the incoming uid, so a first-ever sign-in still uploads guest notes.
+75:        isolator.isolateIfAccountChanged(uid)
+197:        sessionManager.getCurrentAccount().userId?.let { isolator.isolateIfAccountChanged(it) }
+204:        sessionManager.getCurrentAccount().userId?.let { isolator.isolateIfAccountChanged(it) }
+
+== msI attach job absent; only createDistributable ==
+189:        run: ./gradlew.bat :composeApp:createDistributable --stacktrace
+
+== backup fixtures + Kotlin exporter unchanged since v2.9.0 ==
+ .../kotlin/com/aus/notelikeus/data/backup/NoteBackupExporter.kt         | 2 ++
+ .../com/aus/notelikeus/data/backup/bundle/BackupBundleTransfer.kt       | 1 +
+ 2 files changed, 3 insertions(+)
+backup fixtures diff empty above; exporter diff is only the GuestAdoptionBlocking precondition:
++import com.aus.notelikeus.data.guest.GuestAdoptionBlocking
++        GuestAdoptionBlocking.requireSettled("Backup export")
++        com.aus.notelikeus.data.guest.GuestAdoptionBlocking.requireSettled("Backup export")

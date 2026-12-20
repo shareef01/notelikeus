@@ -1,0 +1,7 @@
+=== cargo clippy --workspace --all-features --all-targets --locked --offline -- -D warnings ===
+    Checking notelikeus-core v2.10.1 (/home/shareef01/Development/Projects/Active/Notelikeus/desktop-rust/crates/notelikeus-core)
+   Compiling nlk-native v2.10.1 (/home/shareef01/Development/Projects/Active/Notelikeus/desktop-rust/crates/nlk-native)
+    Checking notelikeus-app v2.10.1 (/home/shareef01/Development/Projects/Active/Notelikeus/desktop-rust/crates/notelikeus-app)
+    Checking nlk-cli v2.10.1 (/home/shareef01/Development/Projects/Active/Notelikeus/desktop-rust/crates/nlk-cli)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 4m 49s
+CLIPPY_EXIT=0

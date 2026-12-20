@@ -50,9 +50,10 @@ the old Worker still uses, the Worker that stops using it (and falls back while 
 pending) must be deployed first. `20261220010000` (DB-02, trusted attachment finalization) is that
 case; section 5 has the exact sequence and the `allow_pending_migrations` acknowledgement.
 
-Two deploys enforce this themselves. Both the Worker deploy and the web deploy run
-`scripts/ops/require-migrations-applied.sh` and stop if any committed migration is missing from the
-hosted project. Nothing enforces it for Android and Windows: check it before tagging.
+Four jobs enforce this themselves. The Worker deploy, the web deploy, the Android `release` job and
+the Rust `release` job run `scripts/ops/require-migrations-applied.sh` and stop if any committed
+migration is missing from the hosted project. Deploy migrations before tagging anyway
+(§7/§8 below).
 
 **Android before Windows.** The Android tag creates the GitHub release. The Windows job attaches its
 installer to a release that already exists and fails if there is none. The two Windows jobs are
@@ -74,8 +75,8 @@ costs seconds, not a half-applied deploy.
 | `attachments-worker.yml` | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD`, `SUPABASE_PROJECT_REF` |
 | `cloudflare-pages.yml` | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_ATTACHMENTS_WORKER_URL`, `VITE_TURNSTILE_SITE_KEY`, `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD`, `SUPABASE_PROJECT_REF` (and `STAGING_VITE_*` for previews) |
 | `android.yml` | `ANDROID_SIGNING_KEYSTORE_BASE64`, `ANDROID_SIGNING_STORE_PASSWORD`, `ANDROID_SIGNING_KEY_ALIAS`, `ANDROID_SIGNING_KEY_PASSWORD`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_ATTACHMENTS_WORKER_URL`, `NOTELIKEUS_CAPTCHA_PAGE_URL`; the `release` job also `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD`, `SUPABASE_PROJECT_REF` |
-| `desktop.yml` | `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_ATTACHMENTS_WORKER_URL`, `NOTELIKEUS_CAPTCHA_PAGE_URL` |
-| `desktop-rust.yml` | `release` only: the `VITE_*` and captcha values above and `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD`, `SUPABASE_PROJECT_REF` |
+| `desktop.yml` (retired legacy Compose MSI; no release job consumes secrets) | — |
+| `desktop-rust.yml` | `release` only: the `VITE_*` and captcha values above, `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD`, `SUPABASE_PROJECT_REF`, and optional `WINDOWS_SIGNING_PFX_BASE64` / `WINDOWS_SIGNING_PFX_PASSWORD` (mandatory when repository variable `REQUIRE_WINDOWS_SIGNING=true`) |
 | `supabase-auth.yml` | `SUPABASE_ACCESS_TOKEN`, `SUPABASE_PROJECT_REF`, `TURNSTILE_SECRET_KEY`, and the `SMTP_*` set |
 
 **Every release checks the database first.** The Android `release` job and the Rust `release` job
@@ -309,13 +310,18 @@ The job checks out the tag and refuses it if its `desktop-rust` version is not t
 tag up to v2.8.0 still carries 0.1.0). It compiles the hosted backend in from the same secrets the
 MSI used, and refuses to build without them. Then it runs `desktop-rust/packaging/native/package.ps1`,
 installs the zip on the runner and starts the installed app against a throwaway data folder. Only
-after that does it attach `NotelikeusRust-X.Y.Z-x86_64-pc-windows-msvc.zip` and its `.sha256` to
-the release.
+after that does it attach `NotelikeusRust-X.Y.Z-x86_64-pc-windows-msvc.zip`, its `.sha256` and its
+CycloneDX `.cdx.json` SBOM to the release (the SBOM is not yet in the provenance attestation
+subjects; see `docs/audits/2026-12-20-phase3/CI_SUPPLY_CHAIN_REVIEW.md`).
 
 The zip holds `install.ps1`, a per-user install (no administrator rights) into
 `%LOCALAPPDATA%\Programs\NotelikeusRust` with a Start menu entry and an Installed apps entry. Notes
 live in `%APPDATA%\NotelikeusRust`, apart from the Compose app's data, so both can be installed side
-by side. Nothing is copied from one to the other. **The package is not code-signed.**
+by side. Nothing is copied from one to the other. **Authenticode signing is opt-in:** it turns on
+when `WINDOWS_SIGNING_PFX_BASE64` / `WINDOWS_SIGNING_PFX_PASSWORD` are configured, and
+`REQUIRE_WINDOWS_SIGNING=true` makes them mandatory and fails the build without them. The current
+default release workflow runs unsigned unless those secrets/vars are set (Phase 3 owner decision
+#14; see `docs/audits/2026-12-20-phase3/CI_SUPPLY_CHAIN_REVIEW.md`).
 
 **Verify:** download the zip, check it against the `.sha256`, run `install.ps1`, sign in, and confirm
 a sync completes and the window stays responsive while it runs.

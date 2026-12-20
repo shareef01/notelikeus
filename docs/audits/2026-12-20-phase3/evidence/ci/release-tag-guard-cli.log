@@ -1,0 +1,19 @@
+# Release-tag guard CLI evidence (ARCH-03)
+repository notelikeus.versionName: 2.10.1
+
+=== RELEASE_TAG=v2.10.1 node scripts/ops/require-release-version.mjs ===
+Release tag v2.10.1 matches notelikeus.versionName=2.10.1 (gradle.properties).
+exit=0
+=== RELEASE_TAG=v2.10.2 node scripts/ops/require-release-version.mjs ===
+::error::tag v2.10.2 names version 2.10.2, but notelikeus.versionName in gradle.properties is 2.10.1. Bump notelikeus.versionName (and versionCode) before tagging, or tag the release commit.
+exit=1
+=== RELEASE_TAG=v2.10 node scripts/ops/require-release-version.mjs ===
+::error::release tag "v2.10" is not a vMAJOR.MINOR.PATCH tag (optional -prerelease suffix only)
+exit=1
+=== RELEASE_TAG=v2.10.1-rc.1 node scripts/ops/require-release-version.mjs ===
+::error::tag v2.10.1-rc.1 names version 2.10.1-rc.1, but notelikeus.versionName in gradle.properties is 2.10.1. Bump notelikeus.versionName (and versionCode) before tagging, or tag the release commit.
+exit=1
+
+=== --tag v2.10.1 --properties <temp matching 2.10.1> ===
+Release tag v2.10.1 matches notelikeus.versionName=2.10.1 (../../../../../../tmp/tmp.iMMUZkqWrb/gradle.properties).
+exit=0

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.aus.notelikeus.ui.main.CloudSyncControllerReconnectTest" tests="10" skipped="0" failures="0" errors="0" timestamp="2026-12-20T15:39:50.005Z" hostname="shareef01-Lenovo-Legion-5-15ARH05H" time="0.038">
+  <properties/>
+  <testcase name="the reconnect pull is not swallowed by a recent foreground pull" classname="com.aus.notelikeus.ui.main.CloudSyncControllerReconnectTest" time="0.008"/>
+  <testcase name="a sync already running delays the reconnect pull instead of dropping it" classname="com.aus.notelikeus.ui.main.CloudSyncControllerReconnectTest" time="0.003"/>
+  <testcase name="a flapping connection pulls once" classname="com.aus.notelikeus.ui.main.CloudSyncControllerReconnectTest" time="0.005"/>
+  <testcase name="a reconnect pulls once the delay has passed" classname="com.aus.notelikeus.ui.main.CloudSyncControllerReconnectTest" time="0.003"/>
+  <testcase name="without a network monitor nothing changes" classname="com.aus.notelikeus.ui.main.CloudSyncControllerReconnectTest" time="0.003"/>
+  <testcase name="pull-to-refresh is a no-op when signed out or already syncing" classname="com.aus.notelikeus.ui.main.CloudSyncControllerReconnectTest" time="0.003"/>
+  <testcase name="losing the network again before the delay cancels the pull" classname="com.aus.notelikeus.ui.main.CloudSyncControllerReconnectTest" time="0.002"/>
+  <testcase name="no reconnect pull when signed out or with auto-sync off" classname="com.aus.notelikeus.ui.main.CloudSyncControllerReconnectTest" time="0.003"/>
+  <testcase name="being online from the start is not a reconnect" classname="com.aus.notelikeus.ui.main.CloudSyncControllerReconnectTest" time="0.003"/>
+  <testcase name="pull-to-refresh pulls when signed in, even with auto-sync off" classname="com.aus.notelikeus.ui.main.CloudSyncControllerReconnectTest" time="0.003"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

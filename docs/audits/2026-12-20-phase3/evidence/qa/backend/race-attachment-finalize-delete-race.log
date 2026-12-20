@@ -1,0 +1,12 @@
+# starting two disposable attachment race users
+# scenario 1: finalize racing apply_note_delete
+ok: both sessions exited (A exit 0, B exit 3)
+ok: the delete committed a tombstone (notes=0, tombstones=1)
+ok: the finalizer was refused by the tombstone (waited 3092 ms)
+ok: no attachment row survived the race (all=0, live=0)
+ok: the refused transaction also rolled back its content claim (claims=0)
+# scenario 2: concurrent finalizations for the last 10 MB of quota
+ok: both sessions exited (A exit 0, B exit 3)
+ok: the second finalization waited for the first and was refused over quota (waited 2906 ms)
+ok: stored bytes stayed at the 200 MB boundary (bytes=209715200)
+ok: only the winning row on the race note exists (rows=20, q-b=0)

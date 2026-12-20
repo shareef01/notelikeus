@@ -1,0 +1,32 @@
+== cleanup start 2026-12-20T17:52:41+01:00 ==
+port 4173 pids: 679121 -> kill
+port 4174 already free
+port 4180 already free
+port 4181 already free
+port 4186 pids: 689074 -> kill
+supabase stop exit=0
+== post-cleanup state 2026-12-20T17:52:56+01:00 ==
+  4173 free
+  4174 free
+  4180 free
+  4181 free
+  4186 free
+  8788 free
+  56325 free
+  56326 free
+-- p3qa containers:
+  none
+-- p3qa volumes:
+  none
+-- owner DB containers (must be untouched/stopped):
+supabase_db_notelikeus Exited (0) 4 hours ago
+-- owner volume (must still exist):
+supabase_db_notelikeus
+-- qemu:
+  none
+-- adb devices:
+List of devices attached
+
+-- host mem:
+               total        used        free      shared  buff/cache   available
+Mem:            14Gi       9.2Gi       2.9Gi        65Mi       3.7Gi       5.8Gi

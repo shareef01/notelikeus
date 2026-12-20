@@ -1,0 +1,100 @@
+=== db reset (47 migrations)
+db-reset EXIT=0
+Finished supabase db reset.
+A new version of Supabase CLI is available: v3.7.0 (currently installed v3.4.0)
+We recommend updating regularly for new features and bug fixes: https://supabase.com/docs/guides/cli/getting-started#updating-the-supabase-cli
+migrations=47
+queue=0
+
+=== worker-http-matrix
+worker-http-matrix EXIT=1
+cleanup: synthetic auth users remaining = 0
+
+Worker/DB trust matrix: 65/67 checks passed, 2 failure(s)
+failures: disallowed MIME (text/plain) is rejected 415; quota-relevant stored bytes exclude the confirmed-deleted attachment
+
+=== worker-key-failclosed
+worker-key-failclosed EXIT=0
+ok   cleanup: main Worker account deletion 200
+ok   cleanup: synthetic auth user removed
+
+Worker key fail-closed checks: 10/10 passed, 0 failure(s)
+
+=== db02-abuse
+db02-abuse EXIT=0
+ok: Worker upload accepted (200)
+DB row for att-5 (size_bytes|mime_type): 70|image/png
+ok: DB recorded the real uploaded size and MIME (size matches body bytes) (70|image/png)
+DB-02 abuse: 0 failure(s)
+
+=== db01-db02-race
+db01-db02-race EXIT=0
+reverse: finalize returned after 2099 ms: ERROR:  note is tombstoned CONTEXT:  PL/pgSQL function notelikeus_internal.finalize_note_attachment_put_core(uuid,text,text,text,text,bigint,boolean,text) line 60 at RAISE PL/pgSQL function finalize_note_attachment_put_w
+ok: reverse finalize blocked on the delete's lock and then refused (note is tombstoned, 2099 ms)
+ok: reverse: notes=0 tombstone=1 attachments=0 (no live row on a tombstoned note) (0|1|0|0)
+DB-01/DB-02 race (worker): 0 failure(s)
+
+=== race-attachment
+race-attachment EXIT=0
+ok: both sessions exited (A exit 0, B exit 3)
+ok: the second finalization waited for the first and was refused over quota (waited 2935 ms)
+ok: stored bytes stayed at the 200 MB boundary (bytes=209715200)
+ok: only the winning row on the race note exists (rows=20, q-b=0)
+
+=== race-attachment-control-note-lock
+race-attachment-control-note-lock EXIT=0
+ok: stored bytes stayed at the 200 MB boundary (bytes=209715200)
+ok: only the winning row on the race note exists (rows=20, q-b=0)
+ok: control 'note-lock' was caught (4 check(s) failed, as they must)
+control: restored notelikeus_internal.finalize_note_attachment_put_core(uuid,text,text,text,text,bigint,boolean,text)
+
+=== race-attachment-control-finalize-locks
+race-attachment-control-finalize-locks EXIT=0
+FAIL: stored bytes stayed at the 200 MB boundary (bytes=220200960)
+FAIL: only the winning row on the race note exists (rows=21, q-b=1)
+ok: control 'finalize-locks' was caught (8 check(s) failed, as they must)
+control: restored notelikeus_internal.finalize_note_attachment_put_core(uuid,text,text,text,text,bigint,boolean,text)
+
+=== race-note-write
+race-note-write EXIT=0
+ok: session A applied (status 'applied', revision 10027 after base 10026)
+ok: session B got the revision conflict (status 'conflict', waited 3836 ms)
+ok: the conflict carried A's version (revision 10027, title 'From A')
+ok: the stored note is A's write at A's revision (revision 10027, title 'From A')
+
+=== race-wipe-lock
+race-wipe-lock EXIT=0
+ok: the in-flight note did not outlive the wipe
+ok: the wipe waited for the writer (3s)
+
+=== lifecycle-e2e
+lifecycle-e2e EXIT=0
+ok 14 - race-4: deletion confirmed, bytes removed, and the retired ID cannot be reused
+ok 15 - owner deletion leaves only the other account’s original bytes and listing intact
+ok 16 - both disposable Auth users removed (verified by local Auth readback)
+Attachment lifecycle: 16 checks passed (local Supabase + emulated R2).
+
+=== restart Worker with --test-scheduled for account-deletion E2E
+worker-scheduled EXIT=0
+=== account-deletion-e2e
+account-deletion-e2e EXIT=0
+ok   bystander: note kept
+ok   bystander: attachment row kept
+ok   bystander: object still downloads intact
+account deletion end to end: all checks passed
+
+=== DB state after E2E (leftover synthetic rows before final pgTAP)
+users=1
+queue=4
+6c46c729-2f39-4ba7-b103-9f2b95b7bca0|2026-12-20 15:40:41.869345+00|2026-12-20 15:40:42.401321+00
+71655d92-25dc-414e-a87f-cb9c85d9c4c1|2026-12-20 15:40:41.870027+00|2026-12-20 15:40:42.728567+00
+132a7130-eda5-4923-b1e1-03117c2bf52a|2026-12-20 15:40:53.783675+00|2026-12-20 15:40:54.019231+00
+8934beb0-a791-4f18-a9af-09cdaee07fe5|2026-12-20 15:40:58.368343+00|2026-12-20 15:41:01.288896+00
+=== pgtap-after-e2e
+pgtap-after-e2e EXIT=0
+Files=47, Tests=614, 10 wallclock secs ( 0.19 usr  0.08 sys +  0.40 cusr  0.24 csys =  0.91 CPU)
+Result: PASS
+A new version of Supabase CLI is available: v3.7.0 (currently installed v3.4.0)
+We recommend updating regularly for new features and bug fixes: https://supabase.com/docs/guides/cli/getting-started#updating-the-supabase-cli
+
+PHASE1 DONE

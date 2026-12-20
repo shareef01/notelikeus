@@ -1,0 +1,17 @@
+date_utc=2026-12-20T15:37:42Z
+uname: Linux shareef01-Lenovo-Legion-5-15ARH05H 7.0.0-48-generic #48-Ubuntu SMP PREEMPT_DYNAMIC Wed Dec  2 13:12:37 UTC 2026 x86_64 GNU/Linux
+os-release:
+PRETTY_NAME="Ubuntu 26.04.1 LTS"
+VERSION_ID="26.04"
+ID=ubuntu
+rustup toolchains:
+stable-x86_64-unknown-linux-gnu (active, default)
+rustup targets installed:
+x86_64-pc-windows-msvc
+x86_64-unknown-linux-gnu
+windows cmd.exe/wine:
+cmd.exe: absent
+wine: absent
+windows target toolchain (msvc): 0
+Docker running OS/architecture: linux/x86_64
+note: Linux containers only; cannot run Windows DPAPI/SChannel/tray/UI runtime.

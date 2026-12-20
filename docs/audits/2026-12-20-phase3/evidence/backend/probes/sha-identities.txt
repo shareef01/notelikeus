@@ -1,0 +1,7 @@
+repo HEAD: 426f4e73ff6d9223535b8f156674a9f58f347631 (audit/2026-12-20-phase3)
+old Worker SHA: 4f4b2e6f5595f48810fe7f87f614258a8e1ee306 (pre-DB-02; workers/attachments/src identical through 4f4b2e6f)
+DB-02 trust commit: 9c15b795 (migrations 20261220010000, 20261220020000; Worker src at new runtime)
+new Worker runtime SHA: 9c15b795..426f4e73 (workers/attachments/src unchanged since 9c15b795)
+old DB: 45 migrations (through 20261220000000)
+migrated DB: 47 migrations (through 20261220020000)
+handoff HEAD: ed5d4d96 (branch audit/2026-12-20-phase3); supabase/ and workers/attachments/src unchanged 426f4e73..ed5d4d96

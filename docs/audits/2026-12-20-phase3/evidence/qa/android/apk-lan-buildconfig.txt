@@ -1,0 +1,2 @@
+  public static final String NOTELIKEUS_ATTACHMENTS_WORKER_URL = "http://192.168.2.174:8788";
+  public static final String NOTELIKEUS_SUPABASE_URL = "http://192.168.2.174:56326";

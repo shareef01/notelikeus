@@ -1,0 +1,397 @@
+
+ RUN  v5.1.2 /tmp/notelikeus-web-p3-red/web
+
+ ✓ src/lib/auth/endDeletedAccountSession.test.ts (4 tests) 11ms
+ ❯ src/hooks/useNotesSync.test.ts (5 tests | 1 failed) 48ms
+   ❯ useNotesSync pending deletions (5)
+     ✓ restores the signing-in account’s deletions before the first snapshot 23ms
+     ✓ does not give another account’s deletions to the one signing in 4ms
+     ✓ ends the session and loads no local notes when the account was deleted elsewhere 5ms
+     × finishes a pending deleted-account cleanup on reload instead of hydrating its notes 9ms
+     ✓ shows the deleted-account cleanup failure instead of leaving loading 4ms
+stderr | src/lib/notes/retryNotesLoad.test.ts > retryNotesLoad > reports a failed local read as the blocking error
+[Notelikeus] Notes load retry failed: DOMException [InvalidStateError]: The operation failed
+    at /tmp/notelikeus-web-p3-red/web/src/lib/notes/retryNotesLoad.test.ts:70:7
+    at file:///home/shareef01/Development/Projects/Active/Notelikeus/web/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:1695:35
+    at file:///home/shareef01/Development/Projects/Active/Notelikeus/web/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:2864:26
+    at file:///home/shareef01/Development/Projects/Active/Notelikeus/web/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:3402:20
+    at new Promise (<anonymous>)
+    at runWithCancel (file:///home/shareef01/Development/Projects/Active/Notelikeus/web/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:3397:10)
+    at file:///home/shareef01/Development/Projects/Active/Notelikeus/web/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:3381:20
+    at new Promise (<anonymous>)
+    at runWithTimeout (file:///home/shareef01/Development/Projects/Active/Notelikeus/web/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:3339:10)
+    at file:///home/shareef01/Development/Projects/Active/Notelikeus/web/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:3989:64
+
+stderr | src/lib/notes/retryNotesLoad.test.ts > retryNotesLoad > never renders an object-shaped failure as [object Object]
+[Notelikeus] Notes load retry failed: { message: 'JWT expired', code: 'PGRST301' }
+
+stderr | src/lib/notes/retryNotesLoad.test.ts > retryNotesLoad > falls back to a generic message for an unreadable failure shape
+[Notelikeus] Notes load retry failed: { nothing: 'useful' }
+
+stderr | src/lib/notes/retryNotesLoad.test.ts > retryNotesLoad > keeps local notes visible when only the cloud step fails
+[Notelikeus] Notes cloud sync retry failed: { message: 'Failed to fetch' }
+
+ ❯ src/lib/auth/accountAuth.test.ts (10 tests | 2 failed) 28ms
+   ✓ signOutAccount (3)
+     ✓ wipes the cloud, then this browser’s copy of the account, then signs out 4ms
+     ✓ keeps everything local, and stays signed in, when the cloud wipe fails 3ms
+     ✓ keeps this browser’s copy on an ordinary sign-out, so unsynced edits survive 1ms
+   ✓ deleteAccount (3)
+     ✓ asks the server first, then clears this browser, then ends the session 1ms
+     ✓ keeps everything local, and stays signed in, when the server refuses 1ms
+     ✓ clears a copy for an account deleted from another device 1ms
+   ❯ clearDeletedAccount failure handling and owner scope (F11) (4)
+     × fails closed and keeps a failed local clear retryable, without signing the account in or out 10ms
+     × retries only the pending-attachment clear after the notes were already removed 2ms
+     ✓ does not hide B, sign B out or end B’s session when B takes over during cleanup 2ms
+     ✓ removes only the deleted owner’s rows when invoked while another account is active 1ms
+ ❯ src/lib/notes/retryNotesLoad.test.ts (10 tests | 2 failed) 39ms
+   ❯ retryNotesLoad (10)
+     ✓ reloads the local mirror without reloading the page 8ms
+     ✓ reports a failed local read as the blocking error 7ms
+     ✓ never renders an object-shaped failure as [object Object] 2ms
+     ✓ falls back to a generic message for an unreadable failure shape 1ms
+     ✓ keeps local notes visible when only the cloud step fails 4ms
+     ✓ clears a stale sync banner once the cloud step succeeds 2ms
+     ✓ does not attempt a cloud round trip for a guest 1ms
+     ✓ ends the deleted account’s session on NL003 without a raw sync error 2ms
+     × retries a pending deleted-account cleanup instead of reloading its notes 4ms
+     × keeps a failed deleted-account cleanup as a visible blocking error, not loading 5ms
+stderr | src/hooks/useNotesSync.deletedAccount.test.tsx > useNotesSync first hydration with a deleted account > ends the deleted account’s session on first-hydration NL003 and leaves no raw error
+An update to TestComponent inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+
+ ❯ src/hooks/useNoteEditor.deletedAccount.test.tsx (1 test | 1 failed) 41ms
+   ❯ editor saves while the deleted account cleanup is pending (1)
+     × refuses the flush and leaves the draft unwritten for a pending deleted account 38ms
+stderr | src/lib/notes/notesSyncService.deletedAccount.test.ts > deleted account cleanup from the realtime baseline > fails closed on a clearing failure and lets Retry finish the removal idempotently
+[Notelikeus] Clearing a deleted account failed: Error: IndexedDB transaction aborted
+    at /tmp/notelikeus-web-p3-red/web/src/lib/notes/notesSyncService.deletedAccount.test.ts:165:32
+    at async file:///home/shareef01/Development/Projects/Active/Notelikeus/web/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:2864:20
+
+stderr | src/hooks/useNotesSync.deletedAccount.test.tsx > useNotesSync first hydration with a deleted account > shows a recoverable blocking error when the first-hydration cleanup fails; Retry completes it
+[Notelikeus] Clearing a deleted account failed: Error: IndexedDB transaction aborted
+    at /tmp/notelikeus-web-p3-red/web/src/hooks/useNotesSync.deletedAccount.test.tsx:150:32
+    at async file:///home/shareef01/Development/Projects/Active/Notelikeus/web/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:2864:20
+
+ ❯ src/screens/main/useAccountActions.test.tsx (3 tests | 1 failed) 32ms
+   ✓ hides an old account identity prompt and refuses to retry its deletion under another account 19ms
+   ✓ retries the authorized owner after that same account confirms its identity 3ms
+   × closes the dialog and shows the recoverable cleanup error when the account was deleted but its local copy was not removed 8ms
+stderr | src/lib/notes/notesSyncService.deletedAccount.test.ts > deleted account cleanup from the realtime baseline > resumes after a pending-attachment failure without losing the notes cleanup
+[Notelikeus] Clearing a deleted account failed: Error: staged image store busy
+    at /tmp/notelikeus-web-p3-red/web/src/lib/notes/notesSyncService.deletedAccount.test.ts:216:45
+    at async file:///home/shareef01/Development/Projects/Active/Notelikeus/web/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:2864:20
+
+ ❯ src/hooks/useNotesSync.deletedAccount.test.tsx (3 tests | 2 failed) 2115ms
+   ❯ useNotesSync first hydration with a deleted account (3)
+     ✓ ends the deleted account’s session on first-hydration NL003 and leaves no raw error 91ms
+     × shows a recoverable blocking error when the first-hydration cleanup fails; Retry completes it 1014ms
+     × fails closed on reload when a previous cleanup is still pending 1008ms
+stderr | src/lib/notes/notesSyncService.deletedAccount.test.ts > deleted account cleanup from the realtime baseline > keeps B untouched and A queued for retry when a cleanup fails after B took over
+[Notelikeus] Clearing a deleted account failed: Error: IndexedDB transaction aborted
+    at /tmp/notelikeus-web-p3-red/web/src/lib/notes/notesSyncService.deletedAccount.test.ts:282:32
+    at async file:///home/shareef01/Development/Projects/Active/Notelikeus/web/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:2864:20
+
+ ❯ src/lib/notes/notesSyncService.deletedAccount.test.ts (6 tests | 5 failed) 2231ms
+   ❯ deleted account cleanup from the realtime baseline (6)
+     ✓ ends the session, clears the deleted account and reports no raw sync error 76ms
+     × fails closed on a clearing failure and lets Retry finish the removal idempotently 1006ms
+     × resumes after a pending-attachment failure without losing the notes cleanup 1004ms
+     × does not hide B, sign B out or show A’s notice when B takes over during cleanup 57ms
+     × keeps B untouched and A queued for retry when a cleanup fails after B took over 84ms
+     × only removes A’s rows when a stale cleanup is invoked while B is active 3ms
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 14 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/hooks/useNoteEditor.deletedAccount.test.tsx > editor saves while the deleted account cleanup is pending > refuses the flush and leaves the draft unwritten for a pending deleted account
+AssertionError: expected { status: 'saved', noteId: '1' } to match object { status: 'failed' }
+(1 matching property omitted from actual)
+
+- Expected
++ Received
+
+  {
+-   "status": "failed",
++   "status": "saved",
+  }
+
+ ❯ src/hooks/useNoteEditor.deletedAccount.test.tsx:62:20
+     60|     const result = await act(async () => editor.current().flushSave());
+     61|
+     62|     expect(result).toMatchObject({ status: 'failed' });
+       |                    ^
+     63|     expect(saveNote).not.toHaveBeenCalled();
+     64|     editor.unmount();
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/14]⎯
+
+ FAIL  src/hooks/useNotesSync.deletedAccount.test.tsx > useNotesSync first hydration with a deleted account > shows a recoverable blocking error when the first-hydration cleanup fails; Retry completes it
+AssertionError: expected 'loading' to be 'error' // Object.is equality
+
+Expected: "error"
+Received: "loading"
+
+ ❯ src/hooks/useNotesSync.deletedAccount.test.tsx:154:68
+    152|     await render();
+    153|
+    154|     await vi.waitFor(() => expect(useNotesStore.getState().status).toB…
+       |                                                                    ^
+    155|     expect(useNotesStore.getState().error).toBe(DELETED_ACCOUNT_CLEANU…
+    156|     expect(useNotesStore.getState().error).not.toContain('account_dele…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/14]⎯
+
+ FAIL  src/hooks/useNotesSync.deletedAccount.test.tsx > useNotesSync first hydration with a deleted account > fails closed on reload when a previous cleanup is still pending
+AssertionError: expected { …(3) } to be null
+
+- Expected:
+null
+
++ Received:
+{
+  "displayName": null,
+  "email": null,
+  "uid": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+}
+
+ ❯ src/hooks/useNotesSync.deletedAccount.test.tsx:187:65
+    185|     await render();
+    186|
+    187|     await vi.waitFor(() => expect(useAuthStore.getState().user).toBeNu…
+       |                                                                 ^
+    188|     // The deleted account's notes were never hydrated or loaded back …
+    189|     expect(localMocks.hydrateIndexedDbFromRemote).not.toHaveBeenCalled…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/14]⎯
+
+ FAIL  src/hooks/useNotesSync.test.ts > useNotesSync pending deletions > finishes a pending deleted-account cleanup on reload instead of hydrating its notes
+AssertionError: expected "vi.fn()" to not be called at all, but actually been called 1 times
+
+Received:
+
+  1st vi.fn() call:
+
+    Array [
+      "user-a",
+    ]
+
+
+Number of calls: 1
+
+ ❯ src/hooks/useNotesSync.test.ts:133:50
+    131|
+    132|     await vi.waitFor(() => expect(mocks.endSessionOfDeletedAccount).to…
+    133|     expect(mocks.hydrateIndexedDbFromRemote).not.toHaveBeenCalled();
+       |                                                  ^
+    134|     expect(mocks.loadLocalNotesIntoStore).not.toHaveBeenCalled();
+    135|     expect(mocks.clearLocalUserDataForAccountSwitch).not.toHaveBeenCal…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/14]⎯
+
+ FAIL  src/screens/main/useAccountActions.test.tsx > closes the dialog and shows the recoverable cleanup error when the account was deleted but its local copy was not removed
+AssertionError: expected +0 to be 1 // Object.is equality
+
+- Expected
++ Received
+
+- 1
++ 0
+
+ ❯ src/screens/main/useAccountActions.test.tsx:75:32
+     73|   });
+     74|
+     75|   expect(closes.deleteConfirm).toBe(1);
+       |                                ^
+     76|   expect(closes.profile).toBe(1);
+     77|   expect(useToastStore.getState().message?.text).toBe(DELETED_ACCOUNT_…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/14]⎯
+
+ FAIL  src/lib/auth/accountAuth.test.ts > clearDeletedAccount failure handling and owner scope (F11) > fails closed and keeps a failed local clear retryable, without signing the account in or out
+AssertionError: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ src/lib/auth/accountAuth.test.ts:148:51
+    146|     const failure = await clearDeletedAccount('user-a').catch((error: …
+    147|
+    148|     expect(isDeletedAccountCleanupError(failure)).toBe(true);
+       |                                                   ^
+    149|     expect((failure as Error).message).toBe(DELETED_ACCOUNT_CLEANUP_FA…
+    150|     expect((failure as Error).message).not.toContain('IndexedDB');
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/14]⎯
+
+ FAIL  src/lib/auth/accountAuth.test.ts > clearDeletedAccount failure handling and owner scope (F11) > retries only the pending-attachment clear after the notes were already removed
+AssertionError: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ src/lib/auth/accountAuth.test.ts:177:54
+    175|     expect(calls).toEqual(['clear-notes:user-a']);
+    176|     expect(calls).not.toContain('end-session');
+    177|     expect(isDeletedAccountCleanupPending('user-a')).toBe(true);
+       |                                                      ^
+    178|     expect(useNotesStore.getState().status).toBe('error');
+    179|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/14]⎯
+
+ FAIL  src/lib/notes/notesSyncService.deletedAccount.test.ts > deleted account cleanup from the realtime baseline > fails closed on a clearing failure and lets Retry finish the removal idempotently
+AssertionError: expected 'ready' to be 'error' // Object.is equality
+
+Expected: "error"
+Received: "ready"
+
+ ❯ src/lib/notes/notesSyncService.deletedAccount.test.ts:169:68
+    167|     handlers.onError(NL003);
+    168|
+    169|     await vi.waitFor(() => expect(useNotesStore.getState().status).toB…
+       |                                                                    ^
+    170|     // Hidden immediately: the deleted account's notes are not on scre…
+    171|     expect(useNotesStore.getState().notes).toEqual([]);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/14]⎯
+
+ FAIL  src/lib/notes/notesSyncService.deletedAccount.test.ts > deleted account cleanup from the realtime baseline > resumes after a pending-attachment failure without losing the notes cleanup
+AssertionError: expected 'ready' to be 'error' // Object.is equality
+
+Expected: "error"
+Received: "ready"
+
+ ❯ src/lib/notes/notesSyncService.deletedAccount.test.ts:220:68
+    218|     handlers.onError(NL003);
+    219|
+    220|     await vi.waitFor(() => expect(useNotesStore.getState().status).toB…
+       |                                                                    ^
+    221|     expect(useNotesStore.getState().notes).toEqual([]);
+    222|     expect(await listNotes(A)).toEqual([]);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/14]⎯
+
+ FAIL  src/lib/notes/notesSyncService.deletedAccount.test.ts > deleted account cleanup from the realtime baseline > does not hide B, sign B out or show A’s notice when B takes over during cleanup
+AssertionError: expected { id: 2, …(4) } to be null
+
+- Expected:
+null
+
++ Received:
+{
+  "actionLabel": undefined,
+  "id": 2,
+  "onAction": undefined,
+  "text": "This account was deleted. Its notes were removed from this browser.",
+  "tone": "default",
+}
+
+ ❯ src/lib/notes/notesSyncService.deletedAccount.test.ts:267:46
+    265|     expect(useAuthStore.getState().user?.uid).toBe(B);
+    266|     expect(signOut).not.toHaveBeenCalled();
+    267|     expect(useToastStore.getState().message).toBeNull();
+       |                                              ^
+    268|     expect(bSubscription.unsubscribe).not.toHaveBeenCalled();
+    269|     expect(bSubscription.handlers.onError).toBeTypeOf('function');
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/14]⎯
+
+ FAIL  src/lib/notes/notesSyncService.deletedAccount.test.ts > deleted account cleanup from the realtime baseline > keeps B untouched and A queued for retry when a cleanup fails after B took over
+AssertionError: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ src/lib/notes/notesSyncService.deletedAccount.test.ts:290:47
+    288|     // Let the delayed clear attempt run and fail.
+    289|     await new Promise((resolve) => setTimeout(resolve, 80));
+    290|     expect(isDeletedAccountCleanupPending(A)).toBe(true);
+       |                                               ^
+    291|     expect(await listNotes(A)).toHaveLength(1);
+    292|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/14]⎯
+
+ FAIL  src/lib/notes/notesSyncService.deletedAccount.test.ts > deleted account cleanup from the realtime baseline > only removes A’s rows when a stale cleanup is invoked while B is active
+AssertionError: expected undefined to be 'stale' // Object.is equality
+
+- Expected:
+"stale"
+
++ Received:
+undefined
+
+ ❯ src/lib/notes/notesSyncService.deletedAccount.test.ts:314:21
+    312|     const outcome = await endSessionOfDeletedAccount(A);
+    313|
+    314|     expect(outcome).toBe('stale');
+       |                     ^
+    315|     expect(await listNotes(A)).toEqual([]);
+    316|     expect(await listNotes(B)).toEqual([noteB]);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[12/14]⎯
+
+ FAIL  src/lib/notes/retryNotesLoad.test.ts > retryNotesLoad > retries a pending deleted-account cleanup instead of reloading its notes
+AssertionError: expected "vi.fn()" to not be called at all, but actually been called 1 times
+
+Received:
+
+  1st vi.fn() call:
+
+    Array [
+      "u1",
+    ]
+
+
+Number of calls: 1
+
+ ❯ src/lib/notes/retryNotesLoad.test.ts:178:52
+    176|     await retryNotesLoad();
+    177|
+    178|     expect(localMocks.loadLocalNotesIntoStore).not.toHaveBeenCalled();
+       |                                                    ^
+    179|     expect(localMocks.hydrateIndexedDbFromRemote).not.toHaveBeenCalled…
+    180|     expect(syncMocks.startNotesRealtimeSync).not.toHaveBeenCalled();
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[13/14]⎯
+
+ FAIL  src/lib/notes/retryNotesLoad.test.ts > retryNotesLoad > keeps a failed deleted-account cleanup as a visible blocking error, not loading
+AssertionError: expected 'ready' to be 'error' // Object.is equality
+
+Expected: "error"
+Received: "ready"
+
+ ❯ src/lib/notes/retryNotesLoad.test.ts:197:26
+    195|
+    196|     const state = useNotesStore.getState();
+    197|     expect(state.status).toBe('error');
+       |                          ^
+    198|     expect(state.error).toBe(DELETED_ACCOUNT_CLEANUP_FAILED_MESSAGE);
+    199|     expect(state.error).not.toContain('account_deleted');
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[14/14]⎯
+
+
+ Test Files  7 failed | 1 passed (8)
+      Tests  14 failed | 28 passed (42)
+   Start at  16:25:03
+   Duration  4.05s (transform 34%, environment 29%, tests 27%, import 8%, setup 2%, worker 1%)
+

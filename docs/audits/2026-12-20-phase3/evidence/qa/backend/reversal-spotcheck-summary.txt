@@ -1,0 +1,6 @@
+reversal spot-check 2026-12-20T17:51:18+01:00
+7-arg authenticated direct finalize|{"note_id": "1", "object_key": "owners/abababab-abab-4bab-8bab-abababababab/notes/1/att-legacy7", "attachment_id": "att-legacy7"}
+6-arg authenticated direct finalize|{"note_id": "1", "object_key": "owners/abababab-abab-4bab-8bab-abababababab/notes/1/att-legacy6", "attachment_id": "att-legacy6"}
+att-legacy6|1|image/png
+att-legacy7|1|image/png
+PUT_HTTP=200 body={"objectKey":"owners/ad9bf0de-d180-4890-bd4f-1fd2bb051f57/notes/1/rev-att-1","sizeBytes":24,"mimeType":"image/png"} row=24|image/png fallback_warnings=1

@@ -1,0 +1,116 @@
+Reusing configuration cache.
+> Task :composeApp:convertXmlValueResourcesForAndroidMain NO-SOURCE
+> Task :composeApp:kmpPartiallyResolvedDependenciesChecker
+> Task :composeApp:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :composeApp:copyNonXmlValueResourcesForAndroidMain NO-SOURCE
+> Task :composeApp:prepareComposeResourcesTaskForAndroidMain NO-SOURCE
+> Task :composeApp:convertXmlValueResourcesForCommonMain UP-TO-DATE
+> Task :composeApp:generateResourceAccessorsForAndroidMain NO-SOURCE
+> Task :composeApp:convertXmlValueResourcesForJvmMain NO-SOURCE
+> Task :composeApp:copyNonXmlValueResourcesForJvmMain NO-SOURCE
+> Task :composeApp:copyNonXmlValueResourcesForCommonMain UP-TO-DATE
+> Task :composeApp:prepareComposeResourcesTaskForJvmMain NO-SOURCE
+> Task :composeApp:prepareComposeResourcesTaskForCommonMain UP-TO-DATE
+> Task :composeApp:generateResourceAccessorsForJvmMain NO-SOURCE
+> Task :composeApp:generateResourceAccessorsForCommonMain UP-TO-DATE
+> Task :composeApp:generateAppVersion UP-TO-DATE
+> Task :composeApp:generateActualResourceCollectorsForAndroidMain UP-TO-DATE
+> Task :composeApp:generateComposeResClass UP-TO-DATE
+> Task :composeApp:preBuild UP-TO-DATE
+> Task :composeApp:convertXmlValueResourcesForAndroidDebug NO-SOURCE
+> Task :composeApp:preDebugBuild UP-TO-DATE
+> Task :composeApp:copyNonXmlValueResourcesForAndroidDebug NO-SOURCE
+> Task :composeApp:prepareComposeResourcesTaskForAndroidDebug NO-SOURCE
+> Task :composeApp:generateDebugBuildConfig UP-TO-DATE
+> Task :composeApp:copyDebugComposeResourcesToAndroidAssets UP-TO-DATE
+> Task :composeApp:generateDebugResources UP-TO-DATE
+> Task :composeApp:processDebugNavigationResources UP-TO-DATE
+> Task :composeApp:generateExpectResourceCollectorsForCommonMain UP-TO-DATE
+> Task :composeApp:generateResourceAccessorsForAndroidDebug NO-SOURCE
+> Task :composeApp:packageDebugResources UP-TO-DATE
+> Task :composeApp:javaPreCompileDebug UP-TO-DATE
+> Task :composeApp:parseDebugLocalResources UP-TO-DATE
+> Task :composeApp:convertXmlValueResourcesForAndroidUnitTest NO-SOURCE
+> Task :composeApp:copyNonXmlValueResourcesForAndroidUnitTest NO-SOURCE
+> Task :composeApp:prepareComposeResourcesTaskForAndroidUnitTest NO-SOURCE
+> Task :composeApp:generateDebugRFile UP-TO-DATE
+> Task :composeApp:generateResourceAccessorsForAndroidUnitTest NO-SOURCE
+> Task :composeApp:convertXmlValueResourcesForAndroidUnitTestDebug NO-SOURCE
+> Task :composeApp:copyNonXmlValueResourcesForAndroidUnitTestDebug NO-SOURCE
+> Task :composeApp:prepareComposeResourcesTaskForAndroidUnitTestDebug NO-SOURCE
+> Task :composeApp:generateResourceAccessorsForAndroidUnitTestDebug NO-SOURCE
+> Task :composeApp:convertXmlValueResourcesForCommonTest NO-SOURCE
+> Task :composeApp:copyNonXmlValueResourcesForCommonTest NO-SOURCE
+> Task :composeApp:prepareComposeResourcesTaskForCommonTest NO-SOURCE
+> Task :composeApp:generateResourceAccessorsForCommonTest NO-SOURCE
+> Task :composeApp:preDebugUnitTestBuild UP-TO-DATE
+> Task :composeApp:writeDebugAarMetadata UP-TO-DATE
+> Task :composeApp:checkDebugUnitTestAarMetadata UP-TO-DATE
+> Task :composeApp:mapDebugSourceSetPaths UP-TO-DATE
+> Task :composeApp:compileDebugLibraryResources UP-TO-DATE
+> Task :composeApp:mapDebugUnitTestSourceSetPaths UP-TO-DATE
+> Task :composeApp:generateDebugUnitTestResources UP-TO-DATE
+> Task :composeApp:mergeDebugUnitTestResources UP-TO-DATE
+> Task :composeApp:extractDeepLinksDebug UP-TO-DATE
+> Task :composeApp:processDebugManifest UP-TO-DATE
+> Task :composeApp:kspDebugKotlinAndroid UP-TO-DATE
+> Task :composeApp:mergeDebugUnitTestManifest UP-TO-DATE
+> Task :composeApp:processDebugUnitTestManifest UP-TO-DATE
+> Task :composeApp:compileDebugKotlinAndroid UP-TO-DATE
+> Task :composeApp:compileDebugJavaWithJavac UP-TO-DATE
+> Task :composeApp:bundleLibRuntimeToJarDebug UP-TO-DATE
+> Task :composeApp:bundleLibCompileToJarDebug UP-TO-DATE
+> Task :composeApp:javaPreCompileDebugUnitTest UP-TO-DATE
+> Task :composeApp:generateDebugUnitTestAssets UP-TO-DATE
+> Task :composeApp:debugAssetsCopyForAGP NO-SOURCE
+> Task :composeApp:generateDebugAssets UP-TO-DATE
+> Task :composeApp:mergeDebugAssets UP-TO-DATE
+> Task :composeApp:mergeDebugUnitTestAssets UP-TO-DATE
+> Task :composeApp:processDebugJavaRes UP-TO-DATE
+> Task :composeApp:processDebugUnitTestResources UP-TO-DATE
+> Task :composeApp:packageDebugUnitTestForUnitTest UP-TO-DATE
+> Task :composeApp:generateDebugUnitTestConfig UP-TO-DATE
+> Task :composeApp:kspDebugUnitTestKotlinAndroid
+
+> Task :composeApp:compileDebugUnitTestKotlinAndroid
+w: file:///home/shareef01/Development/Projects/Active/Notelikeus/composeApp/src/androidUnitTest/kotlin/com/aus/notelikeus/data/ReminderSchedulerTest.kt:46:44 'val nextScheduledAlarm: ShadowAlarmManager.ScheduledAlarm?' is deprecated. Deprecated in Java.
+w: file:///home/shareef01/Development/Projects/Active/Notelikeus/composeApp/src/androidUnitTest/kotlin/com/aus/notelikeus/data/ReminderSchedulerTest.kt:48:41 'field triggerAtTime: Long' is deprecated. Deprecated in Java.
+w: file:///home/shareef01/Development/Projects/Active/Notelikeus/composeApp/src/androidUnitTest/kotlin/com/aus/notelikeus/data/ReminderSchedulerTest.kt:57:43 'val nextScheduledAlarm: ShadowAlarmManager.ScheduledAlarm?' is deprecated. Deprecated in Java.
+w: file:///home/shareef01/Development/Projects/Active/Notelikeus/composeApp/src/androidUnitTest/kotlin/com/aus/notelikeus/data/ReminderSchedulerTest.kt:64:46 'val nextScheduledAlarm: ShadowAlarmManager.ScheduledAlarm?' is deprecated. Deprecated in Java.
+w: file:///home/shareef01/Development/Projects/Active/Notelikeus/composeApp/src/androidUnitTest/kotlin/com/aus/notelikeus/data/ReminderSchedulerTest.kt:67:43 'val nextScheduledAlarm: ShadowAlarmManager.ScheduledAlarm?' is deprecated. Deprecated in Java.
+w: file:///home/shareef01/Development/Projects/Active/Notelikeus/composeApp/src/androidUnitTest/kotlin/com/aus/notelikeus/data/backup/NoteBackupImporterTest.kt:343:13 Expression is unused.
+w: file:///home/shareef01/Development/Projects/Active/Notelikeus/composeApp/src/androidUnitTest/kotlin/com/aus/notelikeus/data/backup/NoteBackupImporterTest.kt:352:13 Expression is unused.
+w: file:///home/shareef01/Development/Projects/Active/Notelikeus/composeApp/src/androidUnitTest/kotlin/com/aus/notelikeus/data/backup/NoteBackupRoundtripTest.kt:135:47 Unchecked cast of 'Any?' to 'suspend () -> Unit'.
+w: file:///home/shareef01/Development/Projects/Active/Notelikeus/composeApp/src/androidUnitTest/kotlin/com/aus/notelikeus/data/guest/GuestAdoptionTestSupport.kt:280:5 'lateinit' is unnecessary: definitely initialized in constructors.
+w: file:///home/shareef01/Development/Projects/Active/Notelikeus/composeApp/src/androidUnitTest/kotlin/com/aus/notelikeus/data/local/DatabaseMigrationSchemaTest.kt:152:67 The corresponding parameter in the supertype 'Callback' is named 'oldVersion'. This may cause problems when calling this function with named arguments.
+w: file:///home/shareef01/Development/Projects/Active/Notelikeus/composeApp/src/androidUnitTest/kotlin/com/aus/notelikeus/data/local/DatabaseMigrationSchemaTest.kt:152:77 The corresponding parameter in the supertype 'Callback' is named 'newVersion'. This may cause problems when calling this function with named arguments.
+w: file:///home/shareef01/Development/Projects/Active/Notelikeus/composeApp/src/androidUnitTest/kotlin/com/aus/notelikeus/data/local/DatabaseMigrationSchemaTest.kt:230:67 The corresponding parameter in the supertype 'Callback' is named 'oldVersion'. This may cause problems when calling this function with named arguments.
+w: file:///home/shareef01/Development/Projects/Active/Notelikeus/composeApp/src/androidUnitTest/kotlin/com/aus/notelikeus/data/local/DatabaseMigrationSchemaTest.kt:230:77 The corresponding parameter in the supertype 'Callback' is named 'newVersion'. This may cause problems when calling this function with named arguments.
+w: file:///home/shareef01/Development/Projects/Active/Notelikeus/composeApp/src/androidUnitTest/kotlin/com/aus/notelikeus/data/remote/ReminderOwnershipF8Test.kt:112:55 'field operation: PendingIntent?' is deprecated. Deprecated in Java.
+w: file:///home/shareef01/Development/Projects/Active/Notelikeus/composeApp/src/androidUnitTest/kotlin/com/aus/notelikeus/data/remote/ReminderOwnershipF8Test.kt:122:53 'field operation: PendingIntent?' is deprecated. Deprecated in Java.
+w: file:///home/shareef01/Development/Projects/Active/Notelikeus/composeApp/src/androidUnitTest/kotlin/com/aus/notelikeus/data/remote/ReminderOwnershipF8Test.kt:126:29 'field operation: PendingIntent?' is deprecated. Deprecated in Java.
+w: file:///home/shareef01/Development/Projects/Active/Notelikeus/composeApp/src/androidUnitTest/kotlin/com/aus/notelikeus/data/remote/ReminderOwnershipF8Test.kt:127:29 'field operation: PendingIntent?' is deprecated. Deprecated in Java.
+w: file:///home/shareef01/Development/Projects/Active/Notelikeus/composeApp/src/androidUnitTest/kotlin/com/aus/notelikeus/data/remote/ReminderOwnershipF8Test.kt:136:50 'field operation: PendingIntent?' is deprecated. Deprecated in Java.
+w: file:///home/shareef01/Development/Projects/Active/Notelikeus/composeApp/src/androidUnitTest/kotlin/com/aus/notelikeus/data/remote/ReminderOwnershipF8Test.kt:151:43 'val nextScheduledAlarm: ShadowAlarmManager.ScheduledAlarm?' is deprecated. Deprecated in Java.
+w: file:///home/shareef01/Development/Projects/Active/Notelikeus/composeApp/src/androidUnitTest/kotlin/com/aus/notelikeus/data/repository/NoteRepositoryImplTest.kt:58:49 Unchecked cast of 'Any?' to 'suspend TransactionScope<Any?>.() -> Any?'.
+w: file:///home/shareef01/Development/Projects/Active/Notelikeus/composeApp/src/androidUnitTest/kotlin/com/aus/notelikeus/data/repository/NoteRepositoryImplTest.kt:63:47 Unchecked cast of 'Any?' to 'suspend (Transactor) -> Any?'.
+w: file:///home/shareef01/Development/Projects/Active/Notelikeus/composeApp/src/androidUnitTest/kotlin/com/aus/notelikeus/ui/editor/EditorArchiveTrashAccountFenceTest.kt:273:17 Expression is unused.
+w: file:///home/shareef01/Development/Projects/Active/Notelikeus/composeApp/src/commonTest/kotlin/com/aus/notelikeus/data/attachments/RemoteListingFailureSemanticsTest.kt:54:57 Unnecessary non-null assertion (!!) on a non-null receiver of type 'LocalCommitToken'.
+w: file:///home/shareef01/Development/Projects/Active/Notelikeus/composeApp/src/commonTest/kotlin/com/aus/notelikeus/data/remote/PagedSnapshotReaderTest.kt:120:43 This declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+w: file:///home/shareef01/Development/Projects/Active/Notelikeus/composeApp/src/commonTest/kotlin/com/aus/notelikeus/data/sync/FakeNoteRepository.kt:22:13 Expression is unused.
+w: file:///home/shareef01/Development/Projects/Active/Notelikeus/composeApp/src/commonTest/kotlin/com/aus/notelikeus/data/sync/FakeNoteRepository.kt:31:13 Expression is unused.
+w: file:///home/shareef01/Development/Projects/Active/Notelikeus/composeApp/src/commonTest/kotlin/com/aus/notelikeus/data/sync/FlagMergeTest.kt:65:24 Redundant creation of Json format. Creating instances for each use can be slow.
+
+> Task :composeApp:compileDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :composeApp:copyRoomSchemas NO-SOURCE
+> Task :composeApp:processDebugUnitTestJavaRes UP-TO-DATE
+> Task :composeApp:testDebugUnitTest
+
+OpenJDK 64-Bit Server VM warning: Sharing is only supported for boot loader classes because bootstrap classpath has been appended
+OpenJDK 64-Bit Server VM warning: Sharing is only supported for boot loader classes because bootstrap classpath has been appended
+
+[Incubating] Problems report is available at: file:///home/shareef01/Development/Projects/Active/Notelikeus/build/reports/problems/problems-report.html
+
+BUILD SUCCESSFUL in 4m 36s
+44 actionable tasks: 4 executed, 40 up-to-date
+Configuration cache entry reused.

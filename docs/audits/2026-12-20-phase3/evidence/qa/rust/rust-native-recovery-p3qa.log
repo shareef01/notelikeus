@@ -1,0 +1,13 @@
+=== 2026-12-20T17:42:35+01:00 native recovery lane on p3qa candidate 0ad1445e453a8171ca02e559c5db320ba8d6bca9 ===
+   Compiling notelikeus-core v2.10.1 (/mnt/dev-data/archive/notelikeus-p3qa/web-worktree/desktop-rust/crates/notelikeus-core)
+   Compiling nlk-native v2.10.1 (/mnt/dev-data/archive/notelikeus-p3qa/web-worktree/desktop-rust/crates/nlk-native)
+   Compiling notelikeus-app v2.10.1 (/mnt/dev-data/archive/notelikeus-p3qa/web-worktree/desktop-rust/crates/notelikeus-app)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2m 10s
+     Running tests/live.rs (/mnt/dev-data/cargo-target/debug/build/nlk-native/b089b8fcd4b3999b/out/live-b089b8fcd4b3999b)
+
+running 1 test
+test a_large_web_image_syncs_and_restores_on_windows ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 11.13s
+
+EXIT=0

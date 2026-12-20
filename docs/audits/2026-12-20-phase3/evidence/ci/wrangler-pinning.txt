@@ -1,0 +1,76 @@
+# Wrangler tool pinning — 2026-12-20T15:29:03Z
+Worktree: HEAD 426f4e73ff6d9223535b8f156674a9f58f347631 + uncommitted Phase 3 changes
+
+=== Search for wrangler in dependency manifests/lockfiles (expected: none) ===
+no wrangler entry in any package.json / package-lock.json
+
+=== Places that invoke wrangler ===
+.github/workflows/account-deletion-e2e.yml:119:          nohup npx wrangler dev --local --ip 127.0.0.1 --port 8787 --test-scheduled > /tmp/worker.log 2>&1 &
+.github/workflows/attachments-worker.yml:329:      # Deploy before secrets, and in two steps, because wrangler-action uploads any
+.github/workflows/attachments-worker.yml:337:        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
+.github/workflows/attachments-worker.yml:349:        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
+.github/workflows/cloudflare-pages.yml:128:        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
+.github/workflows/cloudflare-pages.yml:239:        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
+.github/workflows/desktop-rust.yml:351:          nohup npx wrangler dev --local --ip 127.0.0.1 --port 8787 > "$RUNNER_TEMP/worker.log" 2>&1 &
+scripts/ops/setup-staging.sh:215:  if [[ -z "${CLOUDFLARE_API_TOKEN:-}" ]] && ! npx wrangler whoami >/dev/null 2>&1; then
+scripts/ops/setup-staging.sh:216:    red "Set CLOUDFLARE_API_TOKEN or run: npx wrangler login"
+scripts/ops/setup-staging.sh:267:    info "[dry-run] npx wrangler r2 bucket create ${R2_BUCKET}"
+scripts/ops/setup-staging.sh:270:    bucket_out="$(npx wrangler r2 bucket create "$R2_BUCKET" 2>&1)"
+scripts/ops/setup-staging.sh:313:    info "[dry-run] npx wrangler deploy (in ${WORKER_DIR})"
+scripts/ops/setup-staging.sh:319:      printf '%s' "$SUPABASE_ANON_KEY" | npx wrangler secret put SUPABASE_ANON_KEY
+scripts/ops/setup-staging.sh:321:      npx wrangler deploy | tee "$deploy_log"
+web/package.json:20:    "deploy:pages": "npm run lint && npm test && npm run build && node scripts/verifyPagesArtifacts.mjs --deployable && npx wrangler pages deploy dist --project-name=notelikeus --branch=main",
+
+=== wrangler-action inputs used in workflows (no wranglerVersion/packageManager input) ===
+.github/workflows/attachments-worker.yml:337:        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
+.github/workflows/attachments-worker.yml-338-        with:
+.github/workflows/attachments-worker.yml-339-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+.github/workflows/attachments-worker.yml-340-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+.github/workflows/attachments-worker.yml-341-          workingDirectory: workers/attachments
+.github/workflows/attachments-worker.yml-342-          command: deploy
+.github/workflows/attachments-worker.yml-343-
+.github/workflows/attachments-worker.yml-344-      # SUPABASE_ANON_KEY and the required SUPABASE_SERVICE_ROLE_KEY are Worker secrets rather than
+.github/workflows/attachments-worker.yml-345-      # wrangler.toml vars, which would place them in the deploy log. The second deploy costs a few
+--
+.github/workflows/attachments-worker.yml:349:        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
+.github/workflows/attachments-worker.yml-350-        with:
+.github/workflows/attachments-worker.yml-351-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+.github/workflows/attachments-worker.yml-352-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+.github/workflows/attachments-worker.yml-353-          workingDirectory: workers/attachments
+.github/workflows/attachments-worker.yml-354-          command: deploy
+.github/workflows/attachments-worker.yml-355-          secrets: |
+.github/workflows/attachments-worker.yml-356-            SUPABASE_ANON_KEY
+.github/workflows/attachments-worker.yml-357-            SUPABASE_SERVICE_ROLE_KEY
+--
+.github/workflows/cloudflare-pages.yml:128:        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
+.github/workflows/cloudflare-pages.yml-129-        with:
+.github/workflows/cloudflare-pages.yml-130-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+.github/workflows/cloudflare-pages.yml-131-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+.github/workflows/cloudflare-pages.yml-132-          command: pages deploy web/dist --project-name=notelikeus-dev
+.github/workflows/cloudflare-pages.yml-133-
+.github/workflows/cloudflare-pages.yml-134-  # The verify job builds with placeholder env so PRs never need secrets, which pins its
+.github/workflows/cloudflare-pages.yml-135-  # CSP to placeholder.supabase.co — that artifact must never be deployed. This job rebuilds the
+.github/workflows/cloudflare-pages.yml-136-  # commit Web CI passed with the real secrets and publishes the production alias.
+--
+.github/workflows/cloudflare-pages.yml:239:        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
+.github/workflows/cloudflare-pages.yml-240-        with:
+.github/workflows/cloudflare-pages.yml-241-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+.github/workflows/cloudflare-pages.yml-242-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+.github/workflows/cloudflare-pages.yml-243-          command: pages deploy web/dist --project-name=notelikeus --branch=main
+
+=== Pinned action source check (public raw action.yml/README.md at 953926a2..., fetched to /tmp) ===
+action.yml input wranglerVersion exists, no default:
+26:  wranglerVersion:
+27-    description: "The version of Wrangler you'd like to use to deploy your Workers project"
+28-    required: false
+29-  secrets:
+README says:
+7:The action now defaults to **Wrangler v4**. If you need to stay on Wrangler v3, you can pin the version explicitly:
+115:You can pass `wranglerVersion` to install a specific version of Wrangler from NPM. This accepts any version format NPM understands: an exact version like `4.81.0`, a major version like `4`, a range like `^4.0.0` or `4.x`, or `latest`.
+127:If you omit `wranglerVersion` and Wrangler is already installed in your environment, the action uses the existing installation. If Wrangler is not installed, the action installs a default version.
+
+=== What this means ===
+- `npx wrangler` in account-deletion-e2e.yml and desktop-rust.yml (native-live), and `npx wrangler` in scripts/ops/setup-staging.sh and web deploy, is not backed by any local package/lockfile.
+- The four wrangler-action deployments pass no wranglerVersion; wrangler-action v4.1.3 defaults to a floating Wrangler v4 and installs a default version when wrangler is not already installed (per the action README at the pinned commit).
+- These invocations run with production credentials (CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, SUPABASE_SERVICE_ROLE_KEY, R2 bucket/vars) and publish the Worker/Pages deployment; a floating tool version is not covered by Dependabot or a lockfile.
+- Not changed in Phase 3: pinning needs an exact Wrangler version and lockfile update (network), then staging dry-run/deploy verification; see CI_SUPPLY_CHAIN_REVIEW.md for proposal.

@@ -1,0 +1,7 @@
+candidate_sha=ed5d4d96efb023f279725840978f999e377c2808
+candidate_tree=f585ecdb495832177eb851a0f48323e1d586a2e4
+worktree=/mnt/dev-data/archive/notelikeus-p3qa/candidate-worktree
+prepared_at=2026-12-20T16:51:06+01:00
+worktree_status=clean (source; node_modules symlink excluded)
+branch_main_head=ed5d4d96efb023f279725840978f999e377c2808
+branch_main_status= M desktop-rust/crates/nlk-native/tests/ui.rs; M desktop-rust/crates/notelikeus-app/src/service.rs; M web/src/App.tsx; M web/src/hooks/useNotesSync.deletedAccount.test.tsx; M web/src/hooks/useNotesSync.ts; M web/src/lib/auth/endDeletedAccountSession.test.ts; M web/src/lib/auth/supabaseAuth.ts; M web/src/lib/notes/notesSyncService.deletedAccount.test.ts; M web/src/lib/notes/notesSyncService.ts; M web/src/screens/LabelsScreen.test.tsx; M web/src/screens/LabelsScreen.tsx;?? .audit/;?? docs/audits/2026-12-20-phase3/;?? web/src/hooks/useNotesSync.accountSwitch.test.tsx;?? web/src/hooks/usePendingDeletedAccountCleanup.test.tsx;?? web/src/hooks/usePendingDeletedAccountCleanup.ts;

@@ -1,0 +1,5 @@
+ok: both sessions committed (A exit 0, B exit 0)
+ok: session A applied (status 'applied', revision 10014 after base 10013)
+ok: session B got the revision conflict (status 'conflict', waited 2971 ms)
+ok: the conflict carried A's version (revision 10014, title 'From A')
+ok: the stored note is A's write at A's revision (revision 10014, title 'From A')

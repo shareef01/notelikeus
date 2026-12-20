@@ -1,0 +1,7 @@
+date_utc=2026-12-20T15:15:43Z
+branch=audit/2026-12-20-phase3
+head=bcc491e233a48e2eb08773f53358685a4443f494
+host=Linux 7.0.0-48-generic x86_64 GNU/Linux
+rustc=rustc 1.100.0 (0ef1bc386 2026-11-09)
+cargo=cargo 1.100.0 (3acc79c0c 2026-11-05)
+CARGO_TARGET_DIR=/mnt/dev-data/cargo-target

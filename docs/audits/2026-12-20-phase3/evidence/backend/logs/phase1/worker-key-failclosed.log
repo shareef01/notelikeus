@@ -1,0 +1,12 @@
+ok   Worker without service-role key answers 503 on upload
+ok   503 names SUPABASE_SERVICE_ROLE_KEY (fail closed, not silent legacy fallback)
+ok   no-service-key upload creates no DB row
+ok   Worker with anon key in SUPABASE_SERVICE_ROLE_KEY answers 503 on upload
+ok   wrong-role 503 names SUPABASE_SERVICE_ROLE_KEY (no user-token fallback on migrated DB)
+ok   wrong-role upload creates no DB row
+ok   positive control: main Worker with service key accepts upload 200
+ok   positive control row exists with real bytes
+ok   cleanup: main Worker account deletion 200
+ok   cleanup: synthetic auth user removed
+
+Worker key fail-closed checks: 10/10 passed, 0 failure(s)

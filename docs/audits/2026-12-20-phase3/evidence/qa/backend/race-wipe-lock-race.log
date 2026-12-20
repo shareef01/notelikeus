@@ -1,0 +1,2 @@
+ok: the in-flight note did not outlive the wipe
+ok: the wipe waited for the writer (2s)

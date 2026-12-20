@@ -110,7 +110,12 @@ supported Windows download.
 | Kotlin unit tests | `./gradlew :composeApp:desktopTest :composeApp:testDebugUnitTest :androidApp:testDebugUnitTest` |
 | Kotlin static analysis | `./gradlew detekt` |
 
-CI runs all of these; required checks on `main` gate merges.
+CI runs a required subset of these: Rust gates, web lint/typecheck/unit/coverage/build, the
+workflow-invariant tests (`node --test scripts/ops/ci-workflow-invariants.test.mjs` in the Web
+build), Worker tests, Playwright end-to-end tests against a local Supabase, and Android/Kotlin
+gates. `npm run test:audit-ui` (the full light/dark/reflow accessibility matrix) is **not** run by
+any workflow — run it locally when changing UI; see `docs/audits/2026-12-20-phase3/CI_SUPPLY_CHAIN_REVIEW.md`.
+Required checks on `main` gate merges.
 
 ## Security and privacy: what it does and does not do
 

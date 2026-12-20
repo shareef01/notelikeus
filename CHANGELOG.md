@@ -6,6 +6,19 @@ All notable changes to Notelikeus are documented here.
 
 ### Changed
 
+- **Android reminders and their notifications/deep links are bound to the owner that armed them.**
+  A departing account's alarm/notification can no longer open another owner's note that reuses the
+  same id; pending departures are recorded durably and swept before the library is exposed or on
+  the next start. Unbound reminders/widgets created before this upgrade fail closed once owner
+  binding is active (one-time caveat; active reminders re-arm at launch/boot; delivery/catch-up
+  semantics unchanged). Cloud failure messages are now localized actionable text instead of raw
+  exceptions/paths/tokens. See `docs/audits/2026-12-20-phase3/ANDROID_RUNTIME_QUALIFICATION.md`.
+- **CI workflow invariants are tested, and two release guards were closed.** The required CodeQL
+  `Analyze (java-kotlin)` check can no longer pass skipped when the change filter fails; Worker dev
+  types in the attachments lock resolve `@types/node` 24.19.5 on Node 24; a 24-test invariant suite
+  executes the workflows' own path filters/gates and is wired into the Web build. Open release
+  decisions (Wrangler pin, Rust release needs/toolchain, SBOM/attestation/approval) are recorded in
+  `docs/audits/2026-12-20-phase3/CI_SUPPLY_CHAIN_REVIEW.md`.
 - **Android asks what to do with guest notes at sign-in.** Signing in no longer uploads the device's
   guest notes and staged pictures to whichever account signs in. The account opens with its own
   notes while the guest library is parked locally, and a dialog offers **Import guest notes**,
@@ -49,6 +62,25 @@ All notable changes to Notelikeus are documented here.
 
 ### Fixed
 
+- **Web: a deleted account's saved copy is now removed fail-closed and retryably.** Cleanup is
+  owner/epoch scoped, hides the deleted library immediately, keeps a durable per-owner marker,
+  finishes from the startup sweep even if the deleted session was already revoked or another
+  account is active, and never signs out another tab's account. A failure shows a recoverable
+  Retry state instead of a spinner or raw `account_deleted` banner; a reload after a failed cleanup
+  resumes it.
+- **Web: switching accounts and reloading no longer shows the sign-in gate over a valid session.**
+  The account-switch wipe cleared the session hint and did not restore it; it is now restored for
+  the signed-in account.
+- **Web: a first-visit tab now picks up a newly activated service worker.** It reloads once on
+  controller change after its draft is saved (returning tabs, repeated updates, multi-tab, offline
+  and failed-update recovery covered; no reload loop).
+- **Web: the labels manager no longer crashes Firefox during an axe scan.** The row uses an
+  `aria-label` containing both visible texts (preserving Label in Name) instead of an
+  `aria-labelledby` pair on generated ids; Firefox/mobile-Firefox axe now completes with zero
+  violations and accessibility coverage is retained (no waiver).
+- **Android: reminder delivery and notification taps are owner-checked.** Stale/legacy unbound
+  reminders cannot open a current owner's same-id note, and current-owner reminders/widgets keep
+  working; departing alarms/notifications are cancelled by owner.
 - **A failed Android save no longer loses the Retry/Discard prompt.** The prompt was keyed on the
   same flag that Retry/Discard cleared, so the Discard choice could disappear before it could be
   answered and Back never left the editor. Prompt handling is now event-keyed, Discard has its own

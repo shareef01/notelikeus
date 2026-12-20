@@ -1,0 +1,58 @@
+
+Running 44 tests using 1 worker
+
+(node:633777) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   1 [chromium] › e2e/accessibility.spec.ts:31:1 › the entry screen has no WCAG violations (624ms)
+  ✓   2 [chromium] › e2e/accessibility.spec.ts:38:1 › the notes grid has no WCAG violations (2.6s)
+  ✓   3 [chromium] › e2e/accessibility.spec.ts:45:1 › the editor has no WCAG violations (1.6s)
+  ✓   4 [chromium] › e2e/accessibility.spec.ts:52:1 › the checklist editor has no WCAG violations (2.0s)
+  ✓   5 [chromium] › e2e/accessibility.spec.ts:60:1 › the editor options sheet has no WCAG violations (2.6s)
+  ✓   6 [chromium] › e2e/accessibility.spec.ts:69:1 › the note title and body expose accessible names, not just placeholders (1.4s)
+  ✓   7 [chromium] › e2e/accessibility.spec.ts:81:1 › the editor layout menu follows the keyboard contract its roles promise (1.8s)
+  ✓   8 [chromium] › e2e/accessibility.spec.ts:135:1 › the editor dialog traps focus and Escape returns to the grid (1.4s)
+  ✓   9 [chromium] › e2e/accessibility.spec.ts:148:1 › the labels manager has no WCAG violations (2.0s)
+  ✓  10 [chromium] › e2e/accessibility.spec.ts:165:1 › the sync diagnostics report is reachable by keyboard and has no WCAG violations (2.1s)
+  ✓  11 [chromium] › e2e/accessibility.spec.ts:186:1 › forced colors keep selected controls and note-colour swatches distinguishable (1.5s)
+(node:634461) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  12 [mobile-chrome] › e2e/accessibility.spec.ts:31:1 › the entry screen has no WCAG violations (629ms)
+  ✓  13 [mobile-chrome] › e2e/accessibility.spec.ts:38:1 › the notes grid has no WCAG violations (2.0s)
+  ✓  14 [mobile-chrome] › e2e/accessibility.spec.ts:45:1 › the editor has no WCAG violations (1.6s)
+  ✓  15 [mobile-chrome] › e2e/accessibility.spec.ts:52:1 › the checklist editor has no WCAG violations (2.4s)
+  ✓  16 [mobile-chrome] › e2e/accessibility.spec.ts:60:1 › the editor options sheet has no WCAG violations (2.5s)
+  ✓  17 [mobile-chrome] › e2e/accessibility.spec.ts:69:1 › the note title and body expose accessible names, not just placeholders (1.3s)
+  -  18 [mobile-chrome] › e2e/accessibility.spec.ts:81:1 › the editor layout menu follows the keyboard contract its roles promise
+  ✓  19 [mobile-chrome] › e2e/accessibility.spec.ts:135:1 › the editor dialog traps focus and Escape returns to the grid (1.3s)
+  ✓  20 [mobile-chrome] › e2e/accessibility.spec.ts:148:1 › the labels manager has no WCAG violations (1.9s)
+  ✓  21 [mobile-chrome] › e2e/accessibility.spec.ts:165:1 › the sync diagnostics report is reachable by keyboard and has no WCAG violations (2.1s)
+  -  22 [mobile-chrome] › e2e/accessibility.spec.ts:186:1 › forced colors keep selected controls and note-colour swatches distinguishable
+(node:635034) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  23 [firefox] › e2e/accessibility.spec.ts:31:1 › the entry screen has no WCAG violations (1.9s)
+  ✓  24 [firefox] › e2e/accessibility.spec.ts:38:1 › the notes grid has no WCAG violations (2.4s)
+  ✓  25 [firefox] › e2e/accessibility.spec.ts:45:1 › the editor has no WCAG violations (1.7s)
+  ✓  26 [firefox] › e2e/accessibility.spec.ts:52:1 › the checklist editor has no WCAG violations (2.4s)
+  ✓  27 [firefox] › e2e/accessibility.spec.ts:60:1 › the editor options sheet has no WCAG violations (2.9s)
+  ✓  28 [firefox] › e2e/accessibility.spec.ts:69:1 › the note title and body expose accessible names, not just placeholders (1.5s)
+  -  29 [firefox] › e2e/accessibility.spec.ts:81:1 › the editor layout menu follows the keyboard contract its roles promise
+  ✓  30 [firefox] › e2e/accessibility.spec.ts:135:1 › the editor dialog traps focus and Escape returns to the grid (1.2s)
+  ✓  31 [firefox] › e2e/accessibility.spec.ts:148:1 › the labels manager has no WCAG violations (2.4s)
+  ✓  32 [firefox] › e2e/accessibility.spec.ts:165:1 › the sync diagnostics report is reachable by keyboard and has no WCAG violations (4.4s)
+  -  33 [firefox] › e2e/accessibility.spec.ts:186:1 › forced colors keep selected controls and note-colour swatches distinguishable
+(node:636366) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  34 [mobile-firefox] › e2e/accessibility.spec.ts:31:1 › the entry screen has no WCAG violations (2.4s)
+  ✓  35 [mobile-firefox] › e2e/accessibility.spec.ts:38:1 › the notes grid has no WCAG violations (3.1s)
+  ✓  36 [mobile-firefox] › e2e/accessibility.spec.ts:45:1 › the editor has no WCAG violations (2.2s)
+  ✓  37 [mobile-firefox] › e2e/accessibility.spec.ts:52:1 › the checklist editor has no WCAG violations (4.8s)
+  ✓  38 [mobile-firefox] › e2e/accessibility.spec.ts:60:1 › the editor options sheet has no WCAG violations (3.0s)
+  ✓  39 [mobile-firefox] › e2e/accessibility.spec.ts:69:1 › the note title and body expose accessible names, not just placeholders (1.4s)
+  -  40 [mobile-firefox] › e2e/accessibility.spec.ts:81:1 › the editor layout menu follows the keyboard contract its roles promise
+  ✓  41 [mobile-firefox] › e2e/accessibility.spec.ts:135:1 › the editor dialog traps focus and Escape returns to the grid (1.3s)
+  ✓  42 [mobile-firefox] › e2e/accessibility.spec.ts:148:1 › the labels manager has no WCAG violations (2.5s)
+  ✓  43 [mobile-firefox] › e2e/accessibility.spec.ts:165:1 › the sync diagnostics report is reachable by keyboard and has no WCAG violations (3.4s)
+  -  44 [mobile-firefox] › e2e/accessibility.spec.ts:186:1 › forced colors keep selected controls and note-colour swatches distinguishable
+
+  6 skipped
+  38 passed (1.4m)

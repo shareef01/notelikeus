@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.aus.notelikeus.data.remote.ReminderOwnershipF8Test" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-20T15:39:41.040Z" hostname="shareef01-Lenovo-Legion-5-15ARH05H" time="2.291">
+  <properties/>
+  <testcase name="alarm PendingIntent is owner-bound and cancelling a departing owner leaves the current owner's alarm" classname="com.aus.notelikeus.data.remote.ReminderOwnershipF8Test" time="0.1"/>
+  <testcase name="owner binding refuses to arm an alarm while the live owner is unsettled" classname="com.aus.notelikeus.data.remote.ReminderOwnershipF8Test" time="0.022"/>
+  <testcase name="current owner's reminder notification opens its note, stale one does not open another owner's same-id note" classname="com.aus.notelikeus.data.remote.ReminderOwnershipF8Test" time="0.386"/>
+  <testcase name="owner-bound navigation opens a current-owner widget intent and rejects a stale or unbound one" classname="com.aus.notelikeus.data.remote.ReminderOwnershipF8Test" time="0.019"/>
+  <testcase name="owner-bound delivery rejects mismatched and unbound alarms and accepts the live owner" classname="com.aus.notelikeus.data.remote.ReminderOwnershipF8Test" time="1.762"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[Dec 20, 2026 4:39:41 PM com.aus.notelikeus.util.AppLog warn
+WARNING: Not arming reminder for note 5: no settled live owner
+Dec 20, 2026 4:39:43 PM com.aus.notelikeus.util.AppLog warn
+WARNING: Ignoring reminder for note 5: alarm owner does not match the live library owner
+Dec 20, 2026 4:39:43 PM com.aus.notelikeus.util.AppLog warn
+WARNING: Ignoring reminder for note 5: alarm owner does not match the live library owner
+]]></system-err>
+</testsuite>

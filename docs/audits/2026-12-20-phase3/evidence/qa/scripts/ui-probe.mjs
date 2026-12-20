@@ -1,0 +1,12 @@
+import { chromium } from '@playwright/test';
+const base = process.env.MT_URL ?? 'http://127.0.0.1:4180';
+const browser = await chromium.launch({ headless: true });
+const page = await (await browser.newContext()).newPage();
+await page.goto(base + '/');
+await page.waitForFunction(() => !document.querySelector('#boot-splash'));
+await page.getByRole('button', { name: 'Continue without an account' }).click();
+await page.waitForFunction(() => window.__NOTELIKEUS_NOTES_STORE__?.getState().status === 'ready');
+await page.waitForTimeout(800);
+console.log('buttons:', JSON.stringify(await page.evaluate(() => [...document.querySelectorAll('button')].map((b) => ({ label: b.getAttribute('aria-label'), text: (b.textContent ?? '').trim().slice(0, 60), title: b.getAttribute('title') })))));
+console.log('url:', page.url());
+await browser.close();

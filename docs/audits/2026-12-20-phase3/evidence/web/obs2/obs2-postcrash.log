@@ -1,0 +1,3 @@
+baseline (labels-row-0-name / labels-row-0): axe=null afterWait={"setupError":"Error: page.evaluate: Page crashed"} events=["crash"]
+renamed (labels-row-0-name / labels-row-0-count): axe={"ok":true,"n":0} afterWait={"alive":true,"ids":["root","labels-row-0-name","labels-row-0-count"]} events=[]
+renamed (a-b / a): axe={"ok":true,"n":0} afterWait={"alive":true,"ids":["root","a-b","a"]} events=[]

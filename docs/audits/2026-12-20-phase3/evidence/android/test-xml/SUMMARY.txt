@@ -1,0 +1,16 @@
+TEST-com.aus.notelikeus.data.ReminderAlarmReconcilerTest.xml tests=3 failures=0 errors=0 skipped=0
+TEST-com.aus.notelikeus.data.ReminderSchedulerTest.xml tests=7 failures=0 errors=0 skipped=0
+TEST-com.aus.notelikeus.data.guest.GuestAdoptionCoordinatorTest.xml tests=28 failures=0 errors=0 skipped=0
+TEST-com.aus.notelikeus.data.remote.ReminderDeliveryGateTest.xml tests=6 failures=0 errors=0 skipped=0
+TEST-com.aus.notelikeus.data.remote.ReminderOwnershipF8Test.xml tests=5 failures=0 errors=0 skipped=0
+TEST-com.aus.notelikeus.platform.AndroidSyncManagerGuestAdoptionTest.xml tests=4 failures=0 errors=0 skipped=0
+TEST-com.aus.notelikeus.platform.AndroidSyncManagerReminderTest.xml tests=3 failures=0 errors=0 skipped=0
+TEST-com.aus.notelikeus.platform.AndroidSyncManagerSignOutTest.xml tests=3 failures=0 errors=0 skipped=0
+TEST-com.aus.notelikeus.ui.main.CloudSyncControllerDeleteAccountTest.xml tests=6 failures=0 errors=0 skipped=0
+TEST-com.aus.notelikeus.ui.main.CloudSyncControllerEmailCodeTest.xml tests=6 failures=0 errors=0 skipped=0
+TEST-com.aus.notelikeus.ui.main.CloudSyncControllerFailureTextTest.xml tests=8 failures=0 errors=0 skipped=0
+TEST-com.aus.notelikeus.ui.main.CloudSyncControllerIdentityCheckTest.xml tests=7 failures=0 errors=0 skipped=0
+TEST-com.aus.notelikeus.ui.main.CloudSyncControllerReconnectTest.xml tests=10 failures=0 errors=0 skipped=0
+TEST-com.aus.notelikeus.ui.main.CloudSyncControllerSignOutTest.xml tests=5 failures=0 errors=0 skipped=0
+TEST-com.aus.notelikeus.ui.navigation.NavigationIntentsTest.xml tests=29 failures=0 errors=0 skipped=0
+TOTAL classes=15 tests=130 failures=0 errors=0 skipped=0

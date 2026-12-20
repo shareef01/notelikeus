@@ -1,0 +1,4 @@
+worker_rpc=1
+core=1
+legacy7_auth=false
+legacy7_svc=true

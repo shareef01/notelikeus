@@ -1,0 +1,5 @@
+ok   red builds distinct
+ok   old build: returning controlled tab still auto-reloads to B — meta=b, loadsDelta=1
+ok   old build: first-visit tab does NOT auto-reload (OBS-1 reproduced) — meta=a, loadsDelta=0, sw={"active":"activated"}
+ok   old build: first-visit manual reload serves B
+red result ok=true

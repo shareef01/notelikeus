@@ -1,0 +1,9 @@
+candidate_sha=84477c5cb57d433fa79e10c4a2cb3b69a9b627fd
+built_at=2026-12-20T16:32:39+01:00
+dist=/mnt/dev-data/archive/notelikeus-p3qa/candidate-worktree/web/dist-e2e
+occurrences(56326)=3
+occurrences(8788)=2
+occurrences(54326)=0
+occurrences(8787)=0
+occurrences(https://ddxmubeaeeomureolvbu.supabase.co)=0
+occurrences(notelikeus-dev.pages.dev)=0

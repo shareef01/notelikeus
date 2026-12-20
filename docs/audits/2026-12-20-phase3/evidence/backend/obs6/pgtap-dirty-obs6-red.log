@@ -1,0 +1,24 @@
+WARN: auth.email.enable_signup is deprecated and will be removed in v4, use auth.email.enabled instead.
+WARN: auth.sms.enable_signup is deprecated and will be removed in v4, use auth.sms.enabled instead.
+Target: local stack (127.0.0.1:57325)
+/tmp/notelikeus-p3bt/workdir/supabase/tests/database/notelikeus_account_deletion.test.sql .. 
+# Failed test 26: "the oldest unattempted request is selected first"
+#         have: 11111111-1111-4111-8111-111111111101
+#         want: a672d08c-15b7-428b-8897-3fc43596ddee
+# Failed test 27: "a pending older request does not block an unattempted one"
+#         have: 11111111-1111-4111-8111-111111111102
+#         want: 2bfd0692-f5c7-484a-9031-cec0144b86ce
+# Failed test 28: "an unfinished request is retried after the other request gets a turn"
+#         have: 11111111-1111-4111-8111-111111111103
+#         want: a672d08c-15b7-428b-8897-3fc43596ddee
+# Looks like you failed 3 tests of 32
+Failed 3/32 subtests 
+
+Test Summary Report
+-------------------
+/tmp/notelikeus-p3bt/workdir/supabase/tests/database/notelikeus_account_deletion.test.sql (Wstat: 0 Tests: 32 Failed: 3)
+  Failed tests:  26-28
+Files=1, Tests=32,  0 wallclock secs ( 0.02 usr +  0.01 sys =  0.03 CPU)
+Result: FAIL
+error running container: exit 1
+Try rerunning the command with --debug to troubleshoot the error.

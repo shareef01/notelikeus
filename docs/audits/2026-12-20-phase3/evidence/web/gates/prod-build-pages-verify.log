@@ -1,0 +1,15 @@
+=== build (placeholder env) ===
+✓ built in 29ms
+
+PWA v2.0.0
+mode      injectManifest
+format:   es
+precache  56 entries (1643.25 KiB)
+files generated
+  dist/sw.js
+=== verify:pages ===
+
+> notelikeus-web@2.10.1 verify:pages
+> node scripts/verifyPagesArtifacts.mjs
+
+Cloudflare Pages artifacts verified in web/dist

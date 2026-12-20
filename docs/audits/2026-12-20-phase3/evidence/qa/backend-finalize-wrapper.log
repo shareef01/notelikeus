@@ -1,0 +1,29 @@
+finalize start 2026-12-20T17:49:48+01:00
+worker_rpc=1
+legacy7_auth=false
+=== account-deletion E2E (real Worker 8788, --test-scheduled, local R2; PATH fixed) ===
+account-deletion exit=0
+ok   sweep removes bytes that landed late
+ok   bystander: auth user kept
+ok   bystander: note kept
+ok   bystander: attachment row kept
+ok   bystander: object still downloads intact
+account deletion end to end: all checks passed
+=== reversal spot-check on p3qa (temporary; not a migration; qa container only) ===
+reversal apply exit=1
+psql: error: /home/shareef01/Development/Projects/Active/Notelikeus/docs/audits/2026-12-20-phase3/evidence/backend/scripts/reversal_DB02_temporary.sql: No such file or directory
+psql: error: /home/shareef01/Development/Projects/Active/Notelikeus/docs/audits/2026-12-20-phase3/evidence/backend/scripts/reversal_verify.sql: No such file or directory
+=== new Worker (8788) fallback on reversed DB ===
+synthetic owner=b45a4968-125b-4399-b8ce-909e3a62729d token_present=yes
+seed note: {"status": "applied", "revision": 10044, "server_updated_at": 1797785405983}
+new Worker PUT on reversed DB: HTTP 200 body={"objectKey":"owners/b45a4968-125b-4399-b8ce-909e3a62729d/notes/1/rev-att-1","sizeBytes":24,"mimeType":"image/png"} (sent bytes=24)
+rev_row=24|image/png
+fallback warning count in Worker log=0
+=== restore migrated state: clean reset (absolute CLI path) ===
+final clean reset exit=0
+migrations=47
+queue_rows=0
+trusted_rpc=1
+legacy7_auth=false
+legacy7_svc=true
+finalize DONE 2026-12-20T17:51:03+01:00
