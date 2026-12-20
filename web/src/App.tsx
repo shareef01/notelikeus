@@ -9,6 +9,7 @@ import { MainScreen } from '@/screens/MainScreen';
 import { ThemeApplier } from '@/components/theme/ThemeApplier';
 import { AppSplash } from '@/components/boot/AppSplash';
 import { ErrorBoundary } from '@/components/feedback/ErrorBoundary';
+import { ToastHost } from '@/components/feedback/ToastHost';
 import { useUiStore } from '@/store/uiStore';
 import { hadSessionLastLoad } from '@/lib/auth/sessionHint';
 import { lazy, Suspense, useEffect, useState } from 'react';
@@ -41,7 +42,7 @@ export default function App() {
   useAuthSync();
   useNotesSync(remoteReady);
   useGuestLocalNotesBootstrap(remoteReady);
-  usePendingDeletedAccountCleanup();
+  const deletedAccountCleanup = usePendingDeletedAccountCleanup();
   useEffect(() => startCrossTabNotesSync(), []);
 
   useEffect(() => {
@@ -126,9 +127,22 @@ export default function App() {
         {themeApplier}
         <ErrorBoundary allowClearData={false}>
           <Suspense fallback={<AppSplash />}>
-            <AuthScreen mode="signin" mandatory />
+            <AuthScreen
+              mode="signin"
+              mandatory
+              deletedAccountCleanup={{
+                pending: deletedAccountCleanup.pending,
+                busy: deletedAccountCleanup.busy,
+                failed: deletedAccountCleanup.failed,
+                onRetry: deletedAccountCleanup.retry,
+              }}
+            />
           </Suspense>
         </ErrorBoundary>
+        {/* The gate is outside MainScreen, which is the only other place a ToastHost is mounted:
+            without this, a resumed deleted-account cleanup on reload had no visible success
+            notice (QA3-03 / G-P3-03). */}
+        <ToastHost />
       </>
     );
   }

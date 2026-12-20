@@ -7,6 +7,7 @@ import { useBodyScrollLock } from '@/hooks/useBodyScrollLock';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { formatAuthError } from '@/lib/auth/authErrors';
 import { testLoginBuildEnabled } from '@/lib/auth/testLoginFlag';
+import { DELETED_ACCOUNT_CLEANUP_FAILED_MESSAGE } from '@/lib/notes/deletedAccountCleanup';
 import { CHROME_FOCUS, FIELD_BORDER, INPUT_FOCUS } from '@/lib/ui/focusStyles';
 import { useAuthStore } from '@/store/authStore';
 import { useToastStore } from '@/store/toastStore';
@@ -41,9 +42,20 @@ interface AuthScreenProps {
   mode: AuthMode;
   /** When true, this is the mandatory startup gate: no close button, no skipping. */
   mandatory?: boolean;
+  /**
+   * Durable deleted-account cleanup state for the gate (QA3-03 / G-P3-03). The gate is where a
+   * reload after an interrupted cleanup lands, so its outcome has to be visible and the "Retry to
+   * finish removing it" copy actionable there, not only inside the signed-in shell.
+   */
+  deletedAccountCleanup?: {
+    pending: boolean;
+    busy: boolean;
+    failed: boolean;
+    onRetry: () => void;
+  };
 }
 
-export function AuthScreen({ mode: _mode, mandatory = false }: AuthScreenProps) {
+export function AuthScreen({ mode: _mode, mandatory = false, deletedAccountCleanup }: AuthScreenProps) {
   const closeAuthScreen = useUiStore((s) => s.closeAuthScreen);
   const { user, isReady } = useAuthListener();
   const [loading, setLoading] = useState(false);
@@ -136,6 +148,44 @@ export function AuthScreen({ mode: _mode, mandatory = false }: AuthScreenProps) 
             <h1 className="mt-5 text-2xl font-semibold text-brand-primary">{copy.title}</h1>
             <p className="mt-2 text-sm text-brand-muted">{copy.subtitle}</p>
           </div>
+
+          {deletedAccountCleanup?.pending ? (
+            deletedAccountCleanup.failed ? (
+              <div
+                role="alert"
+                data-testid="deleted-account-cleanup-notice"
+                className={`mt-5 flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-left text-sm ${ERROR_ALERT}`}
+              >
+                <p className="min-w-0 flex-1">{DELETED_ACCOUNT_CLEANUP_FAILED_MESSAGE}</p>
+                <button
+                  type="button"
+                  onClick={deletedAccountCleanup.onRetry}
+                  disabled={deletedAccountCleanup.busy}
+                  className={`shrink-0 rounded-full border border-brand-outline/50 bg-brand-primary/10 px-4 py-2 text-sm font-semibold text-brand-primary transition-colors hover:bg-brand-primary/15 disabled:cursor-not-allowed disabled:opacity-50 ${CHROME_FOCUS}`}
+                >
+                  Retry
+                </button>
+              </div>
+            ) : (
+              <div
+                role="status"
+                data-testid="deleted-account-cleanup-notice"
+                className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-note border border-brand-outline/50 bg-brand-primary/5 px-4 py-3 text-left text-sm text-brand-secondary"
+              >
+                <p className="min-w-0 flex-1">
+                  Removing a deleted account’s saved copy from this browser…
+                </p>
+                <button
+                  type="button"
+                  onClick={deletedAccountCleanup.onRetry}
+                  disabled={deletedAccountCleanup.busy}
+                  className={`shrink-0 rounded-full border border-brand-outline/50 bg-brand-primary/10 px-4 py-2 text-sm font-semibold text-brand-primary transition-colors hover:bg-brand-primary/15 disabled:cursor-not-allowed disabled:opacity-50 ${CHROME_FOCUS}`}
+                >
+                  {deletedAccountCleanup.busy ? 'Retrying…' : 'Retry'}
+                </button>
+              </div>
+            )
+          ) : null}
 
           {mandatory ? null : (
             <>

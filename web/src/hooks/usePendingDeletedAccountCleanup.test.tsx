@@ -2,15 +2,23 @@ import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { usePendingDeletedAccountCleanup } from '@/hooks/usePendingDeletedAccountCleanup';
 import {
+  usePendingDeletedAccountCleanup,
+  type PendingDeletedAccountCleanupState,
+} from '@/hooks/usePendingDeletedAccountCleanup';
+import {
+  DELETED_ACCOUNT_CLEANUP_FAILED_MESSAGE,
   isDeletedAccountCleanupPending,
   markDeletedAccountCleanupPending,
   resetDeletedAccountCleanupStateForTests,
 } from '@/lib/notes/deletedAccountCleanup';
 import { stopNotesRealtimeSync } from '@/lib/notes/notesSyncService';
 import { resetNotesDatabaseForTests } from '@/lib/local/idb';
-import { listNotes, putNote } from '@/lib/local/notesLocalRepository';
+import {
+  failNextOwnerClearForTests,
+  listNotes,
+  putNote,
+} from '@/lib/local/notesLocalRepository';
 import { setSupabaseClientForTests } from '@/lib/supabase/client';
 import { useAuthStore } from '@/store/authStore';
 import { useNotesStore } from '@/store/notesStore';
@@ -21,6 +29,7 @@ import type { AuthUser } from '@/lib/auth/authUser';
 
 const A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const B = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+const SUCCESS_NOTICE = 'This account was deleted. Its notes were removed from this browser.';
 
 function note(id: string, title = `Note ${id}`): Note {
   return createEmptyNote({ id, localId: Number(id), title, timestamp: 1 });
@@ -41,15 +50,41 @@ const getSession = vi.fn(async () => ({
 }));
 
 let root: Root | null = null;
+let latest: PendingDeletedAccountCleanupState | null = null;
 async function render(): Promise<void> {
   function TestComponent() {
-    usePendingDeletedAccountCleanup();
+    latest = usePendingDeletedAccountCleanup();
     return null;
   }
   await act(async () => {
     root = createRoot(document.createElement('div'));
     root.render(React.createElement(TestComponent));
   });
+}
+
+/** Polls with `act` between attempts so the hook's own state updates flush inside a React batch. */
+async function waitFor(assertion: () => void | Promise<void>, timeout = 5_000): Promise<void> {
+  const startedAt = Date.now();
+  for (;;) {
+    try {
+      await assertion();
+      return;
+    } catch (error) {
+      if (Date.now() - startedAt > timeout) throw error;
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      });
+    }
+  }
+}
+
+/** Records every distinct toast shown, so a duplicate success notice is countable. */
+function recordToasts(): { texts: string[]; stop: () => void } {
+  const texts: string[] = [];
+  const stop = useToastStore.subscribe((state, previous) => {
+    if (state.message && state.message.id !== previous.message?.id) texts.push(state.message.text);
+  });
+  return { texts, stop };
 }
 
 /**
@@ -61,6 +96,7 @@ describe('usePendingDeletedAccountCleanup', () => {
   beforeEach(async () => {
     vi.clearAllMocks();
     (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    latest = null;
     stopNotesRealtimeSync();
     resetDeletedAccountCleanupStateForTests();
     await resetNotesDatabaseForTests();
@@ -96,18 +132,19 @@ describe('usePendingDeletedAccountCleanup', () => {
     await putNote(A, note('1', 'A secret'));
     markDeletedAccountCleanupPending(A);
     useAuthStore.getState().setReady(true);
+    const toasts = recordToasts();
 
     await render();
 
-    await vi.waitFor(async () => {
+    await waitFor(async () => {
       expect(await listNotes(A)).toEqual([]);
       expect(isDeletedAccountCleanupPending(A)).toBe(false);
+      expect(latest).toMatchObject({ pending: false, busy: false, failed: false });
     });
     expect(signOut).not.toHaveBeenCalled();
     expect(useAuthStore.getState().user).toBeNull();
-    expect(useToastStore.getState().message?.text).toBe(
-      'This account was deleted. Its notes were removed from this browser.',
-    );
+    expect(toasts.texts).toEqual([SUCCESS_NOTICE]);
+    toasts.stop();
   });
 
   it('cleans a pending deleted account while B is active without touching B', async () => {
@@ -118,35 +155,78 @@ describe('usePendingDeletedAccountCleanup', () => {
     useAuthStore.getState().setUser(user(B));
     useAuthStore.getState().setReady(true);
     useNotesStore.getState().setNotes([noteB]);
+    const toasts = recordToasts();
 
     await render();
 
-    await vi.waitFor(async () => {
+    await waitFor(async () => {
       expect(await listNotes(A)).toEqual([]);
       expect(isDeletedAccountCleanupPending(A)).toBe(false);
+      expect(latest).toMatchObject({ pending: false, busy: false, failed: false });
     });
     expect(await listNotes(B)).toEqual([noteB]);
     expect(useNotesStore.getState().notes).toEqual([noteB]);
     expect(useAuthStore.getState().user?.uid).toBe(B);
     expect(signOut).not.toHaveBeenCalled();
     expect(useToastStore.getState().message).toBeNull();
+    expect(toasts.texts).toEqual([]);
+    toasts.stop();
   });
 
-  it('finishes the cleanup for an active deleted account and ends its session', async () => {
+  it('finishes the cleanup for an active deleted account and ends its session, with one success notice', async () => {
     await putNote(A, note('1', 'A secret'));
     markDeletedAccountCleanupPending(A);
     useAuthStore.getState().setUser(user(A));
     useAuthStore.getState().setReady(true);
     useNotesStore.getState().setNotes([note('1', 'A secret')]);
+    const toasts = recordToasts();
 
     await render();
 
-    await vi.waitFor(() => expect(useAuthStore.getState().user).toBeNull());
+    await waitFor(() => expect(useAuthStore.getState().user).toBeNull());
     expect(signOut).toHaveBeenCalledTimes(1);
     expect(await listNotes(A)).toEqual([]);
     expect(isDeletedAccountCleanupPending(A)).toBe(false);
     expect(useNotesStore.getState().notes).toEqual([]);
     expect(useNotesStore.getState().error).toBeNull();
+    // G-P3-03: the active cleanup used to toast from both runEndSessionOfDeletedAccount and
+    // retryPendingDeletedAccountCleanups.
+    expect(toasts.texts).toEqual([SUCCESS_NOTICE]);
+    toasts.stop();
+  });
+
+  it('stays recoverable on a failed gate sweep and completes when Retry runs again', async () => {
+    await putNote(A, note('1', 'A secret'));
+    markDeletedAccountCleanupPending(A);
+    useAuthStore.getState().setReady(true);
+    failNextOwnerClearForTests(new Error('IndexedDB transaction aborted'));
+    const toasts = recordToasts();
+
+    await render();
+
+    await waitFor(() => {
+      expect(latest).toMatchObject({ pending: true, busy: false, failed: true });
+      expect(useToastStore.getState().message).toBeNull();
+    });
+    // The gate renders the failure inline (and its Retry), so the hook does not also toast it.
+    expect(toasts.texts).toEqual([]);
+    expect(isDeletedAccountCleanupPending(A)).toBe(true);
+    expect(await listNotes(A)).toHaveLength(1);
+    expect(useAuthStore.getState().user).toBeNull();
+    expect(signOut).not.toHaveBeenCalled();
+
+    await act(async () => {
+      await latest?.retry();
+    });
+
+    await waitFor(async () => {
+      expect(latest).toMatchObject({ pending: false, busy: false, failed: false });
+      expect(await listNotes(A)).toEqual([]);
+      expect(isDeletedAccountCleanupPending(A)).toBe(false);
+    });
+    expect(toasts.texts).toEqual([SUCCESS_NOTICE]);
+    expect(DELETED_ACCOUNT_CLEANUP_FAILED_MESSAGE).toContain('Retry to finish removing it.');
+    toasts.stop();
   });
 
   it('does nothing when no deleted-account cleanup is pending', async () => {
@@ -156,5 +236,6 @@ describe('usePendingDeletedAccountCleanup', () => {
     await new Promise((resolve) => setTimeout(resolve, 30));
     expect(signOut).not.toHaveBeenCalled();
     expect(useToastStore.getState().message).toBeNull();
+    expect(latest).toMatchObject({ pending: false, busy: false, failed: false });
   });
 });

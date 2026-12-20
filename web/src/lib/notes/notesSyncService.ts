@@ -264,7 +264,9 @@ async function runEndSessionOfDeletedAccount(userId: string): Promise<DeletedAcc
   // The notice belongs to the signed-out gate this deletion landed on. A tab that still holds
   // stale local state while another account is active (or has taken over the shared session) must
   // not show A's notice on B's screen.
-  if (wasActive && currentOwner === null) {
+  // This is the single place the success notice is shown: the startup sweep calls this function
+  // too, so announcing it again there would toast twice for the same cleanup (G-P3-03).
+  if (currentOwner === null) {
     useToastStore.getState().show('This account was deleted. Its notes were removed from this browser.');
   }
   // A session that did not end (for instance a stubbed auth layer) must not leave the screen on a
@@ -289,17 +291,43 @@ async function runEndSessionOfDeletedAccount(userId: string): Promise<DeletedAcc
  * and notices are untouched, and its Supabase session is never signed out (see
  * endDeletedAccountSessionSupabase's shared-session check).
  */
-export async function retryPendingDeletedAccountCleanups(): Promise<void> {
+export interface PendingDeletedAccountCleanupResult {
+  /** Pending owners a cleanup pass was attempted for. */
+  attempted: number;
+  /** Owners whose cleanup failed and whose markers therefore stay queued. */
+  failed: number;
+}
+
+export interface RetryPendingDeletedAccountCleanupsOptions {
+  /**
+   * Show the failure toast when the cleanup lands on the signed-out gate. The gate renders that
+   * failure inline with a Retry action, so its own sweep passes false and the message is not
+   * announced twice. Direct callers keep the toast (default true).
+   */
+  notifyFailure?: boolean;
+}
+
+export async function retryPendingDeletedAccountCleanups(
+  options: RetryPendingDeletedAccountCleanupsOptions = {},
+): Promise<PendingDeletedAccountCleanupResult> {
+  const notifyFailure = options.notifyFailure !== false;
+  let attempted = 0;
+  let failed = 0;
   for (const ownerId of pendingDeletedAccountCleanups()) {
+    attempted += 1;
     const outcome = await endSessionOfDeletedAccount(ownerId);
-    const currentOwner = resolveOwnerId();
-    if (currentOwner !== null) continue;
     if (outcome === 'failed') {
-      useToastStore.getState().show(DELETED_ACCOUNT_CLEANUP_FAILED_MESSAGE, 'error');
-    } else {
-      useToastStore.getState().show('This account was deleted. Its notes were removed from this browser.');
+      failed += 1;
+      // Only the signed-out gate may show the failure; another account's or guest's screen stays
+      // untouched and the marker keeps the retry queued for the next mount/sweep.
+      if (notifyFailure && resolveOwnerId() === null) {
+        useToastStore.getState().show(DELETED_ACCOUNT_CLEANUP_FAILED_MESSAGE, 'error');
+      }
     }
+    // Success is announced once, by runEndSessionOfDeletedAccount, when the cleanup lands on the
+    // signed-out gate. Announcing it here as well was the duplicate G-P3-03 toast.
   }
+  return { attempted, failed };
 }
 
 async function reconcileNow(userId: string): Promise<void> {

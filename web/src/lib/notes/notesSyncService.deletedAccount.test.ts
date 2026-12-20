@@ -76,6 +76,17 @@ function user(uid: string): AuthUser {
   return { uid, email: null, displayName: null };
 }
 
+const SUCCESS_NOTICE = 'This account was deleted. Its notes were removed from this browser.';
+
+/** Records every distinct toast shown, so a duplicate success notice is countable. */
+function recordToasts(): { texts: string[]; stop: () => void } {
+  const texts: string[] = [];
+  const stop = useToastStore.subscribe((state, previous) => {
+    if (state.message && state.message.id !== previous.message?.id) texts.push(state.message.text);
+  });
+  return { texts, stop };
+}
+
 type Handlers = {
   onData: (notes: Note[]) => void;
   onError: (error: unknown) => void;
@@ -399,6 +410,51 @@ describe('deleted account cleanup from the realtime baseline', () => {
     expect(useToastStore.getState().message?.text).toBe(
       'This account was deleted. Its notes were removed from this browser.',
     );
+  });
+
+  // G-P3-03: an active deleted account cleaned up by the startup sweep used to show the success
+  // notice twice (once from runEndSessionOfDeletedAccount, once from the sweep loop).
+  it('shows the success notice once when the sweep cleans an active deleted account', async () => {
+    const noteA = note('1', 'A secret');
+    await putNote(A, noteA);
+    markDeletedAccountCleanupPending(A);
+    useAuthStore.getState().setUser(user(A));
+    useNotesStore.getState().setNotes([noteA]);
+    useToastStore.getState().dismiss();
+    const toasts = recordToasts();
+
+    await retryPendingDeletedAccountCleanups();
+
+    toasts.stop();
+    expect(useAuthStore.getState().user).toBeNull();
+    expect(signOut).toHaveBeenCalledTimes(1);
+    expect(await listNotes(A)).toEqual([]);
+    expect(isDeletedAccountCleanupPending(A)).toBe(false);
+    expect(toasts.texts).toEqual([SUCCESS_NOTICE]);
+  });
+
+  it('lets the gate suppress the failure toast when it shows the failure inline', async () => {
+    await putNote(A, note('1', 'A secret'));
+    markDeletedAccountCleanupPending(A);
+    useAuthStore.getState().setUser(null);
+    useToastStore.getState().dismiss();
+    failNextOwnerClearForTests(new Error('IndexedDB transaction aborted'));
+    const toasts = recordToasts();
+
+    const result = await retryPendingDeletedAccountCleanups({ notifyFailure: false });
+
+    expect(result).toEqual({ attempted: 1, failed: 1 });
+    expect(toasts.texts).toEqual([]);
+    expect(useToastStore.getState().message).toBeNull();
+    expect(isDeletedAccountCleanupPending(A)).toBe(true);
+    expect(await listNotes(A)).toHaveLength(1);
+    toasts.stop();
+
+    // A later sweep (for example the gate's Retry or a reload) still completes and announces once.
+    await retryPendingDeletedAccountCleanups();
+    expect(isDeletedAccountCleanupPending(A)).toBe(false);
+    expect(await listNotes(A)).toEqual([]);
+    expect(useToastStore.getState().message?.text).toBe(SUCCESS_NOTICE);
   });
 
   // QA lane D unit form: this tab still thinks A is active, while the shared Supabase session
