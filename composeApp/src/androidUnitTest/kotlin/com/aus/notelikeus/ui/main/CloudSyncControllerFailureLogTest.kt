@@ -14,6 +14,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import java.io.FileNotFoundException
+import java.io.IOException
 import java.util.logging.Handler
 import java.util.logging.Level
 import java.util.logging.LogRecord
@@ -135,10 +136,10 @@ class CloudSyncControllerFailureLogTest {
     fun `failureDiagnostic reports class chain only and stays bounded`() {
         val chained = IllegalStateException(
             "top /data/secret",
-            FileNotFoundException("middle /data/secret", RuntimeException("inner token=sk-live-secret")),
+            IOException("middle /data/secret", RuntimeException("inner token=sk-live-secret")),
         )
         val diagnostic = failureDiagnostic(chained)
-        assertEquals("IllegalStateException<-FileNotFoundException<-RuntimeException", diagnostic)
+        assertEquals("IllegalStateException<-IOException<-RuntimeException", diagnostic)
         assertFalse("secret" in diagnostic)
         assertFalse("token" in diagnostic)
 
