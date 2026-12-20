@@ -30,7 +30,7 @@ for (const theme of ['light', 'dark']) {
       const card = page.locator('[data-note-id="density-0"]');
       await expect(card).toBeVisible();
       // Select Compact explicitly so this test also works if persisted settings change version.
-      if (width >= 768) await page.getByRole('radio', {name:'Compact — more columns',exact:true}).click();
+      if (width >= 768) await page.getByRole('radio', {name:'Compact — denser cards',exact:true}).click();
       const compact = (await card.boundingBox())!;
       if (width >= 1280) {
         expect(compact.width).toBeGreaterThanOrEqual(260);

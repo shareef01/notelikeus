@@ -3,6 +3,7 @@ import { clearLocalUserDataForAccountSwitch } from '@/lib/bootstrap';
 import { NotesDatabaseOutdatedError } from '@/lib/local/idb';
 import { hydrateIndexedDbFromRemote, loadLocalNotesIntoStore } from '@/lib/local/hydrateFromRemote';
 import { getGuestAdoptionOffer } from '@/lib/local/guestAdoptionOffer';
+import { isAccountDeletedError } from '@/lib/supabase/deleteAccount';
 import { useGuestAdoptionStore } from '@/store/guestAdoptionStore';
 import { migrateLegacyLocalNotes } from '@/lib/notes/legacyLocalMigration';
 import {
@@ -11,7 +12,11 @@ import {
 } from '@/lib/notes/lastMergedUser';
 import { restorePendingDeletions } from '@/lib/notes/pendingDeletionStash';
 import { formatUnknownError } from '@/lib/errors/formatUnknownError';
-import { startNotesRealtimeSync, stopNotesRealtimeSync } from '@/lib/notes/notesSyncService';
+import {
+  endSessionOfDeletedAccount,
+  startNotesRealtimeSync,
+  stopNotesRealtimeSync,
+} from '@/lib/notes/notesSyncService';
 import { useAuthStore, selectUserId } from '@/store/authStore';
 import { useNotesStore } from '@/store/notesStore';
 
@@ -67,6 +72,14 @@ export function useNotesSync(enabled: boolean) {
           bootstrappedRef.current = userId;
         } catch (error: unknown) {
           if (cancelled) return;
+          // The account was deleted on another device. A reload is a sync too: end this device's
+          // session and drop its copy now, rather than showing the deleted account's notes until
+          // a later focus/online trigger happens to reconcile (the deletion contract promises the
+          // other devices clear "the next time they sync").
+          if (isAccountDeletedError(error)) {
+            await endSessionOfDeletedAccount(userId);
+            return;
+          }
           console.warn('[Notelikeus] Remote notes hydration failed:', error);
           useNotesStore
             .getState()

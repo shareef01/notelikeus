@@ -27,8 +27,11 @@ export function RichTextToolbar({
   const [focusedIndex, setFocusedIndex] = useState(0);
   const containerRef = useRef<HTMLDivElement>(null);
 
+  // The visual box stays 40px (the design system's pointer minimum); `.tap-target` grows the touch
+  // hit area to 44px without changing the pill's look (D-07). With the 4px gap, adjacent expanded
+  // targets touch but never overlap.
   const buttonClass =
-    'flex size-10 items-center justify-center rounded-lg transition-colors hover:bg-[color-mix(in_srgb,currentColor_12%,transparent)] active:bg-[color-mix(in_srgb,currentColor_18%,transparent)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current';
+    'tap-target flex size-10 items-center justify-center rounded-lg transition-colors hover:bg-[color-mix(in_srgb,currentColor_12%,transparent)] active:bg-[color-mix(in_srgb,currentColor_18%,transparent)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current';
 
   // Click supports pointer, keyboard, and assistive activation. Preventing pointer focus
   // keeps the editor's selection and the on-screen keyboard in place during formatting.
@@ -99,11 +102,14 @@ export function RichTextToolbar({
     </button>
   );
 
+  // No sticky positioning: the toolbar lives in its own non-scrolling band above the writing
+  // scrollport (see EditorScreen), so it can never paint over a line of the note. The separators
+  // lose their side margins below sm so the six controls fit one row at 320px instead of wrapping.
   return (
     <div
       ref={containerRef}
       onKeyDown={handleKeyDown}
-      className="sticky top-0 z-10 mt-4 inline-flex self-start max-w-full flex-wrap items-center gap-1 rounded-2xl border border-brand-outline/50 p-1 shadow-sm"
+      className="inline-flex max-w-full flex-wrap items-center gap-1 rounded-2xl border border-brand-outline/50 p-1 shadow-sm"
       style={{ color: contentColor, backgroundColor }}
       role="toolbar"
       aria-label="Text formatting"
@@ -111,12 +117,12 @@ export function RichTextToolbar({
       {formatButton(0, 'Bold', <BoldIcon size={18} />, onBold, 'Control+B', active?.bold)}
       {formatButton(1, 'Italic', <ItalicIcon size={18} />, onItalic, 'Control+I', active?.italic)}
       {formatButton(2, 'Link', <LinkIcon size={18} />, onLink, undefined, active?.link)}
-      <span className="mx-0.5 h-4 w-px shrink-0 bg-current opacity-20" aria-hidden />
+      <span className="mx-0 h-4 w-px shrink-0 bg-current opacity-20 sm:mx-0.5" aria-hidden />
       {formatButton(3, 'Bullet list', <BulletListIcon size={18} />, onBullet, undefined, active?.bullet)}
       {formatButton(4, 'Checklist', <ChecklistIcon size={18} />, onChecklist)}
       {onAddImage ? (
         <>
-          <span className="mx-0.5 h-4 w-px shrink-0 bg-current opacity-20" aria-hidden />
+          <span className="mx-0 h-4 w-px shrink-0 bg-current opacity-20 sm:mx-0.5" aria-hidden />
           {formatButton(5, 'Add image', <ImageIcon size={18} />, onAddImage)}
         </>
       ) : null}

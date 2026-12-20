@@ -66,6 +66,32 @@ describe('NoteCard', () => {
     cleanup();
   });
 
+  it('collapses blank lines in the preview so the clamp starts with text (D-08)', () => {
+    const spaced = createTestNote({
+      title: 'Weekend plan',
+      content: 'Saturday morning\n\nBuy groceries and call the bike shop before lunch.',
+    });
+    const list = renderCard(spaced, { density: 'list' });
+    const preview = Array.from(list.container.querySelectorAll('p')).find((p) =>
+      p.textContent?.includes('Saturday morning'),
+    );
+    expect(preview?.textContent).toBe('Saturday morning\nBuy groceries and call the bike shop before lunch.');
+    // Stored content keeps its blank line; only the card's preview is reshaped.
+    expect(spaced.content).toContain('\n\n');
+    list.cleanup();
+
+    const leading = createTestNote({
+      title: '',
+      content: '\n\n\nLeading blank lines before the text.',
+    });
+    const dense = renderCard(leading, { density: 'dense' });
+    const lead = Array.from(dense.container.querySelectorAll('p')).find((p) =>
+      p.textContent?.includes('Leading blank lines'),
+    );
+    expect(lead?.textContent).toBe('Leading blank lines before the text.');
+    dense.cleanup();
+  });
+
   it('renders checklist items in grid view and applies line-through to completed items', () => {
     const note = createTestNote({
       checklist: [

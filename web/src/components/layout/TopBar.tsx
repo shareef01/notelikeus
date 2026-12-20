@@ -1,7 +1,15 @@
 import { FilterRow } from '@/components/layout/FilterRow';
 import { SelectionBar } from '@/components/layout/SelectionBar';
 import { ViewModeToggle } from '@/components/layout/ViewModeToggle';
-import { AccountIcon, AddIcon, CloseIcon, MenuIcon, SearchIcon } from '@/components/icons/Icons';
+import {
+  AccountIcon,
+  AddIcon,
+  ArchiveIcon,
+  CloseIcon,
+  MenuIcon,
+  SearchIcon,
+  TrashIcon,
+} from '@/components/icons/Icons';
 import { useIsTabletUp } from '@/hooks/useMediaQuery';
 import { CHROME_FOCUS } from '@/lib/ui/focusStyles';
 import type { ViewColumns } from '@/store/uiStore';
@@ -344,6 +352,31 @@ export function TopBar({
             </div>
           )}
         </div>
+
+        {/* On phones the navigation sits behind the menu drawer, so Archive and Trash had no
+            visible name in the chrome — only the search placeholder hinted at the scope. Name the
+            current scope next to the pinned search whenever it is not the default Notes list
+            (D-11). Above md the sidebar already marks it, so the row is phone-only. */}
+        {currentFilter !== 'active' ? (
+          <div
+            className={`mx-auto flex w-full items-center px-shell pb-2 md:hidden ${
+              viewColumns === 1 ? 'max-w-content' : 'max-w-board'
+            }`}
+            data-mobile-scope={currentFilter}
+          >
+            <span
+              role="status"
+              className="inline-flex min-h-7 items-center gap-1.5 rounded-full border border-brand-outline/45 bg-true-surface-variant/65 px-2.5 text-xs font-semibold text-brand-secondary"
+            >
+              {currentFilter === 'archived' ? (
+                <ArchiveIcon size={14} aria-hidden />
+              ) : (
+                <TrashIcon size={14} aria-hidden />
+              )}
+              Viewing {currentFilter === 'archived' ? 'Archive' : 'Trash'}
+            </span>
+          </div>
+        ) : null}
 
         {pinFilterRow ? filterRow : null}
 

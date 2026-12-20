@@ -172,7 +172,7 @@ export function LabelsScreen({ onClose }: LabelsScreenProps) {
                         <button
                           type="button"
                           onClick={() => handleStartEdit(label)}
-                          className={`flex size-10 items-center justify-center rounded-full text-brand-muted transition-colors hover:bg-brand-primary/5 hover:text-brand-primary ${CHROME_FOCUS}`}
+                          className={`tap-target flex size-10 items-center justify-center rounded-full text-brand-muted transition-colors hover:bg-brand-primary/5 hover:text-brand-primary ${CHROME_FOCUS}`}
                           aria-label={`Rename ${label.name}`}
                           title="Rename"
                         >
@@ -182,7 +182,7 @@ export function LabelsScreen({ onClose }: LabelsScreenProps) {
                       <button
                         type="button"
                         onClick={() => setLabelToDelete(label)}
-                        className={`flex size-10 items-center justify-center rounded-full text-brand-muted transition-colors hover:bg-red-500/10 hover:text-red-400 ${CHROME_FOCUS}`}
+                        className={`tap-target flex size-10 items-center justify-center rounded-full text-brand-muted transition-colors hover:bg-red-500/10 hover:text-red-400 ${CHROME_FOCUS}`}
                         aria-label={`Delete ${label.name}`}
                         title="Delete"
                       >

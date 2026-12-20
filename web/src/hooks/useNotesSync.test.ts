@@ -7,6 +7,7 @@ const { mocks } = vi.hoisted(() => ({
     hydrateIndexedDbFromRemote: vi.fn(),
     loadLocalNotesIntoStore: vi.fn(),
     clearLocalUserDataForAccountSwitch: vi.fn(),
+    endSessionOfDeletedAccount: vi.fn(),
   },
 }));
 
@@ -25,6 +26,7 @@ vi.mock('@/lib/notes/legacyLocalMigration', () => ({ migrateLegacyLocalNotes: vi
 vi.mock('@/lib/notes/notesSyncService', () => ({
   startNotesRealtimeSync: vi.fn(),
   stopNotesRealtimeSync: vi.fn(),
+  endSessionOfDeletedAccount: mocks.endSessionOfDeletedAccount,
 }));
 
 import { useNotesSync } from '@/hooks/useNotesSync';
@@ -96,5 +98,19 @@ describe('useNotesSync pending deletions', () => {
 
     expect(mocks.clearLocalUserDataForAccountSwitch).toHaveBeenCalledWith('user-a');
     expect(useTombstoneStore.getState().isDeleted('note-a')).toBe(false);
+  });
+
+  it('ends the session and loads no local notes when the account was deleted elsewhere', async () => {
+    mocks.hydrateIndexedDbFromRemote.mockRejectedValue({
+      code: 'NL003',
+      message: 'account_deleted: this Notelikeus account was deleted.',
+    });
+    useAuthStore.getState().setUser({ uid: 'user-a' } as AuthUser);
+    useAuthStore.getState().setReady(true);
+    await render();
+
+    await vi.waitFor(() => expect(mocks.endSessionOfDeletedAccount).toHaveBeenCalledWith('user-a'));
+    expect(mocks.loadLocalNotesIntoStore).not.toHaveBeenCalled();
+    expect(useNotesStore.getState().syncError).toBeNull();
   });
 });

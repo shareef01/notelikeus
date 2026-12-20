@@ -201,7 +201,7 @@ function trackRemoteIds(userId: string, ids: string[]) {
  *
  * Imported on demand because the auth module imports this one.
  */
-async function endSessionOfDeletedAccount(userId: string): Promise<void> {
+export async function endSessionOfDeletedAccount(userId: string): Promise<void> {
   try {
     const { clearDeletedAccount } = await import('@/lib/auth/accountAuth');
     await clearDeletedAccount(userId);

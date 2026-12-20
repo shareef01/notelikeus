@@ -10,7 +10,10 @@ const MODES: {
 }[] = [
   { value: 1, label: 'List — one column', shortLabel: 'List', icon: ViewListIcon },
   { value: 2, label: 'Grid — comfortable cards', shortLabel: 'Grid', icon: GridViewIcon },
-  { value: 3, label: 'Compact — more columns', shortLabel: 'Compact', icon: ViewDenseIcon },
+  // Measured at 1024–1440 with the sidebar open, Compact and Grid often hold the same number of
+  // columns (both 3 at 1280); what Compact always does is pack the cards denser. "More columns"
+  // promised columns the board does not always have (D-09).
+  { value: 3, label: 'Compact — denser cards', shortLabel: 'Compact', icon: ViewDenseIcon },
 ];
 
 import { useRovingRadioGroup } from '@/hooks/useRovingRadioGroup';
@@ -41,7 +44,7 @@ export function ViewModeToggle({ value, onChange }: ViewModeToggleProps) {
       <button
         type="button"
         onClick={() => onChange(nextMode(value))}
-        className={`flex size-10 shrink-0 items-center justify-center rounded-full text-brand-muted transition-colors hover:bg-brand-primary/5 hover:text-brand-primary md:hidden ${CHROME_FOCUS}`}
+        className={`tap-target flex size-10 shrink-0 items-center justify-center rounded-full text-brand-muted transition-colors hover:bg-brand-primary/5 hover:text-brand-primary md:hidden ${CHROME_FOCUS}`}
         aria-label={`View: ${current.shortLabel}. Tap to change`}
         title={current.label}
       >
