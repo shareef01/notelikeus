@@ -1,5 +1,9 @@
 # Phase 4 release readiness
 
+> **Historical audit snapshot.** This verdict reflects the audit as closed before the owner
+> authorized release operations later on 2026-12-20. For the executed 2.10.2 rollout, final
+> versions/targets, and residual limitations, see [RELEASE_EXECUTION.md](RELEASE_EXECUTION.md).
+
 **Final code SHA:** `530ef2a5a6a898998f72f766e3b2bbdca386be5f` (8 commits, `6ea1073e..530ef2a5`;
 parent `632f12ed` is the security-reviewed SHA; `530ef2a5` adds P4-QA-001 Koin wiring fix + test).
 **Docs-only commit** follows; **baseline:** Phase 3 docs `6ea1073e` / Phase 3 code `0ad1445e`.
