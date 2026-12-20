@@ -78,7 +78,7 @@ select is(
 
 -- A terminally deleted id cannot be claimed again.
 select tests.authenticate_as('claim_a@notelikeus.test');
-select public.finalize_note_attachment_put(
+select tests.finalize_note_attachment_put(
   '1', 'gone', public.expected_attachment_object_key(auth.uid(), '1', 'gone'), 'image/png', 10, 'image'
 );
 select public.begin_note_attachment_delete('1', 'gone');
@@ -104,7 +104,7 @@ select is(
 );
 
 -- Pictures deleted for good stop counting: after deleting one bulk picture, the note takes another.
-select public.finalize_note_attachment_put(
+select tests.finalize_note_attachment_put(
   '1', 'bulk1', public.expected_attachment_object_key(auth.uid(), '1', 'bulk1'), 'image/png', 10, 'image'
 );
 select public.begin_note_attachment_delete('1', 'bulk1');

@@ -1,0 +1,58 @@
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+
+=== lane A: clear-failure-retry ===
+ok   [A] device 2 holds a local copy of A notes before deletion — {"notes":1,"pending":0}
+ok   [A] account A deleted from auth + cloud (device 1)
+ok   [A] cloud rows removed for A (notes/attachments)
+[f11] lane A ERROR: locator.waitFor: Timeout 30000ms exceeded.
+Call log:
+[2m  - waiting for getByRole('alert').filter({ hasText: 'This account was deleted, but its saved copy could not be removed from this browser. Retry to finish removing it.' }) to be visible[22m
+
+    at /tmp/notelikeus-phase4-qa/scripts/qa3-f11-cleanup.mjs:256:63
+    at async runLane (/tmp/notelikeus-phase4-qa/scripts/qa3-f11-cleanup.mjs:226:9)
+    at async file:///tmp/notelikeus-phase4-qa/scripts/qa3-f11-cleanup.mjs:239:3 {
+  log: [
+    "  - waiting for getByRole('alert').filter({ hasText: 'This account was deleted, but its saved copy could not be removed from this browser. Retry to finish removing it.' }) to be visible"
+  ],
+  name: 'TimeoutError'
+}
+
+=== lane B: pending-attachment-failure ===
+ok   [B] staged-attachment clear failure shows the same recoverable blocking alert
+ok   [B] notes are hidden while staged attachments remain uncleaned
+ok   [B] pending marker persists for A after the attachment-clear failure
+ok   [B] note rows were cleared before the attachment failure (resumable progress) — {"notes":0,"pending":0}
+ok   [B] Retry completes the remaining cleanup and signs out
+
+=== lane C: reload-resume-pending ===
+ok   [C] first cleanup failure leaves alert + pending marker
+ok   [C] reload with a pending cleanup finishes it and signs out instead of loading A notes
+ok   [C] no raw account_deleted error or blocking alert after resumed cleanup
+ok   [C] resumed cleanup removes A local rows and clears the marker — marker=null local={"notes":0,"pending":0}
+ok   [C] QA3-03: success notice shown on the resumed cleanup and visible on the gate — toast=true inText=true
+ok   [C] QA3-03: success notice appears exactly once (no duplicate toast) — occurrences=1
+ok   [C] QA3-03: no pending/failed inline gate notice remains after successful sweep
+
+=== lane E: gate-failure-retry ===
+ok   [E] first cleanup failure leaves pending marker before reload
+ok   [E] QA3-03: failed reload-time cleanup shows an inline alert on the auth gate — role=alert text=This account was deleted, but its saved copy could not be removed from this brow
+ok   [E] QA3-03: failure shown once on the gate (no duplicate failure toast) — occurrences=1
+ok   [E] QA3-03: actionable Retry button is offered on the gate
+ok   [E] failed reload-time cleanup keeps A hidden and the durable marker queued
+ok   [E] failed cleanup leaves A rows in IndexedDB (hidden, not lost) — {"notes":1,"pending":0}
+ok   [E] Retry on the gate completes the cleanup: marker and A rows removed, still signed out — marker=null local={"notes":0,"pending":0}
+ok   [E] QA3-03: Retry outcome shows the success notice exactly once — occurrences=1
+ok   [E] alert cleared after successful gate Retry
+
+=== lane D: A-to-B-during-cleanup ===
+ok   [D] second tab in the same browser starts signed in as A
+FAIL [D] tab 1 recorded A pending marker and started the delayed owner clear
+ok   [D] tab 2 signed out of A and created/signed in account B — autoSignedOut=true
+ok   [D] tab 2 (B) remains signed in with B notes after A cleanup finishes — auth=true B=true A=false
+ok   [D] tab 2 (B) shows no A deletion notice or blocking error
+ok   [D] tab 2 reload keeps B signed in with B notes (B session untouched)
+ok   [D] A rows removed under A only; B rows intact; A marker cleared — A={"notes":0,"pending":0} B={"notes":1,"pending":0} marker=null
+ok   [D] B cloud rows still belong to B only
+ok   [D] tab 1 never shows the deleted A note — tab1HasA=false tab1HasB=true
+
+F11 cleanup lanes: 32/33 checks passed; ok=false

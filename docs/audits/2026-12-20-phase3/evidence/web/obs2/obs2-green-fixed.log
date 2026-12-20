@@ -1,0 +1,62 @@
+OK    chromium desktop => {"ok":true,"ids":{"labelledby":null,"targetIds":[null]},"accessibleName":null,"violations":[],"events":[]}
+OK    mobile-chrome => {"ok":true,"ids":{"labelledby":null,"targetIds":[null]},"accessibleName":null,"violations":[],"events":[]}
+OK    firefox desktop => {"ok":true,"ids":{"labelledby":null,"targetIds":[null]},"accessibleName":null,"violations":[],"events":[]}
+OK    mobile-firefox => {"ok":true,"ids":{"labelledby":null,"targetIds":[null]},"accessibleName":null,"violations":[],"events":[]}
+
+RESULT {
+ "ok": true,
+ "results": [
+  {
+   "label": "chromium desktop",
+   "ok": true,
+   "ids": {
+    "labelledby": null,
+    "targetIds": [
+     null
+    ]
+   },
+   "accessibleName": null,
+   "violations": [],
+   "events": []
+  },
+  {
+   "label": "mobile-chrome",
+   "ok": true,
+   "ids": {
+    "labelledby": null,
+    "targetIds": [
+     null
+    ]
+   },
+   "accessibleName": null,
+   "violations": [],
+   "events": []
+  },
+  {
+   "label": "firefox desktop",
+   "ok": true,
+   "ids": {
+    "labelledby": null,
+    "targetIds": [
+     null
+    ]
+   },
+   "accessibleName": null,
+   "violations": [],
+   "events": []
+  },
+  {
+   "label": "mobile-firefox",
+   "ok": true,
+   "ids": {
+    "labelledby": null,
+    "targetIds": [
+     null
+    ]
+   },
+   "accessibleName": null,
+   "violations": [],
+   "events": []
+  }
+ ]
+}

@@ -1,0 +1,68 @@
+=== Phase 4 perf — candidate identity and web-bundle equivalence ===
+generated_at=2026-12-20T19:21:43+01:00
+baseline_commit=0ad1445e453a8171ca02e559c5db320ba8d6bca9
+baseline_tree=08e5eba2ec15dca9f7da9a89dfdd860d18eec475
+baseline_extract=git archive 0ad1445e web -> /mnt/dev-data/archive/notelikeus-p4perf/baseline-src
+baseline_deps=npm ci (fresh install in extracted tree, 490 packages, exit 0)
+final_web_commit=cd94c1609b0bb8442ef079f244e45b1df4448bbd
+final_web_tree=33cd28bffc7b0407750878c4e449d4d9b8eb8128
+final_integrated_sha=632f12ed34ab5e8f3a88ac1d212d2689b47d8f82
+final_integrated_tree=a9fc9ea1ae2b6be415c6073ec09f507fef80883e
+final_extract=git archive cd94c160 web -> /mnt/dev-data/archive/notelikeus-p4perf/final-src
+final_deps=shared fresh baseline node_modules symlink (package.json/lock unchanged vs 0ad1445e at cd94c160; identical lockfile)
+
+--- git diff cd94c160..632f12ed -- web/ ---
+ web/package.json | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+(only web/package.json deploy-script line; web/src, web/e2e, vite config, index.html unchanged)
+
+--- git diff cd94c160..632f12ed -- web/src web/e2e ---
+(empty = tested web source/e2e identical to final integrated SHA)
+
+--- git diff 0ad1445e..cd94c160 -- web/ (web change under test) ---
+ web/src/App.deletedAccountGate.test.tsx            | 260 +++++++++++++++++++++
+ web/src/App.tsx                                    |  18 +-
+ .../hooks/usePendingDeletedAccountCleanup.test.tsx | 101 +++++++-
+ web/src/hooks/usePendingDeletedAccountCleanup.ts   |  80 ++++++-
+ .../notes/notesSyncService.deletedAccount.test.ts  |  56 +++++
+ web/src/lib/notes/notesSyncService.ts              |  42 +++-
+ .../AuthScreen.deletedAccountCleanup.test.tsx      | 114 +++++++++
+ web/src/screens/AuthScreen.tsx                     |  52 ++++-
+ 8 files changed, 699 insertions(+), 24 deletions(-)
+
+--- git diff 0ad1445e..632f12ed -- supabase/migrations ---
+(empty = DB schema identical baseline vs final; DB timing is a single migrated snapshot, not A/B)
+
+--- baseline reproducibility ---
+baseline dist tree diff vs Phase 3 final artifact /mnt/dev-data/archive/notelikeus-p3qa/web-dist-final-0ad1445e: byte-identical (0 differing files)
+
+--- baseline hashes ---
+24fb8a2524400b15f9b3cef971c0f28d7809c2df0bc78bd4d4e20056b3c3e0c8  /mnt/dev-data/archive/notelikeus-p4perf/baseline-dist/index.html
+62f3ffb7e65002200b6cc36ac8e8e9be39fdc5d64f01e9ff103d02236344ac14  /mnt/dev-data/archive/notelikeus-p4perf/baseline-dist/sw.js
+65e53474221574f2756f28a2215e83ff1dd28815fcc3747b90dd1b4b31cc967d  /mnt/dev-data/archive/notelikeus-p4perf/baseline-dist-prod/index.html
+e0d512744c17fde5d40710772b7e1c779b69acec1d87de1355e4a84e1d8e24e6  /mnt/dev-data/archive/notelikeus-p4perf/baseline-dist-prod/sw.js
+
+--- final hashes ---
+7959435175b84dd9ea497044b193ff37e7517e5a0a5fa1a672c29ab36fcf024e  final-dist/index.html
+3fb29ce59fe0e216f66c18f39ca39a1c8b68d7b214e907438faddcfdfc91a8ea  final-dist/sw.js
+f8f63f187aab3b4cc4e1fa60889aa72092ce84dca6cfdbcd282e81090d469672  final-dist-prod/index.html
+c6e291c8e4fe32fac0467c043e2dc53491142300dfbb7300aaf887fa3e2059ac  final-dist-prod/sw.js
+
+--- final target checks ---
+final-dist occurrences(56326)=3
+final-dist occurrences(8788)=2
+final-dist occurrences(54326)=0
+final-dist occurrences(8787)=0
+final-dist prod_host=0 pages_dev=0
+final-dist-prod occurrences(56326)=3
+final-dist-prod occurrences(8788)=2
+final-dist-prod occurrences(54326)=0
+final-dist-prod occurrences(8787)=0
+final-dist-prod prod_host=0 pages_dev=0
+
+--- host ---
+kernel=Linux 7.0.0-48-generic x86_64; cores=16; mem=14 GiB; node=v24.22.3; npm=11.19.1; playwright=1.65.2
+
+--- DB ---
+target=127.0.0.1:58325 (disposable p4bt, migrated 47 migrations, PostgreSQL 17.12)
+post_rollback_state: users=0 notes=0 tombstones=0 attachments=0 account_sync_state=0 account_note_usage=0 migrations=47 max=20261220020000 bench_uuids=0

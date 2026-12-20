@@ -1,0 +1,30 @@
+ok   builds differ (sw.js hash) — b1a41cdf5282 vs eed51800125d
+[sw] [sw-event] 77 beforeunload
+[sw] [sw-event] 721 controllerchange http://127.0.0.1:4180/sw.js
+[sw] [sw-event] 727 beforeunload
+ok   returning-visit page starts controlled on build A — controlled=true, meta=a
+[sw] returning-visit page ready on build A
+[sw] saved note created on build A
+[sw] typed unsaved marker inside the 1 s autosave window: UNSAVED-1797772608646-marker
+[sw] still waiting for build b after 6 ms
+[sw] registration.update() settled: {"ok":true,"updateReturnedMs":50}
+[sw] [sw-event] 5937 updatefound installing
+[sw] [sw-event] 6007 worker-state installed
+[sw] [sw-event] 6927 worker-state activating
+[sw] [sw-event] 6928 controllerchange http://127.0.0.1:4180/sw.js
+[sw] [sw-event] 6928 beforeunload
+[sw] [sw-event] 7932 worker-state activated
+[sw] page reloaded onto build B: {"ok":true,"updateReturnedMs":50}
+ok   the page is now running build B — meta=b
+ok   the new service worker controls the page
+[sw] ERROR locator.inputValue: Error: Node is not an <input>, <textarea> or <select> element
+Call log:
+[2m  - waiting for getByRole('textbox', { name: 'Note body' }).first()[22m
+
+    at /tmp/notelikeus-phase2-qa/scripts/sw-update-test.mjs:188:38 {
+  log: [
+    "  - waiting for getByRole('textbox', { name: 'Note body' }).first()"
+  ]
+}
+
+SW update test: 4/4 checks passed; ok=false

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.aus.notelikeus.data.ReminderAlarmReconcilerTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-20T15:38:33.548Z" hostname="shareef01-Lenovo-Legion-5-15ARH05H" time="6.674">
+  <properties/>
+  <testcase name="a note without an id or a reminder is skipped" classname="com.aus.notelikeus.data.ReminderAlarmReconcilerTest" time="6.643"/>
+  <testcase name="nothing is armed when no reminder is still in the future" classname="com.aus.notelikeus.data.ReminderAlarmReconcilerTest" time="0.017"/>
+  <testcase name="every future reminder stored on the device is armed" classname="com.aus.notelikeus.data.ReminderAlarmReconcilerTest" time="0.01"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[WARNING: A Java agent has been loaded dynamically (/mnt/dev-data/archive/gradle-cache/caches/modules-2/files-2.1/net.bytebuddy/byte-buddy-agent/1.18.2/62f38a6faf7f069d661b79a07d566f504b0b20c4/byte-buddy-agent-1.18.2.jar)
+WARNING: If a serviceability tool is in use, please run with -XX:+EnableDynamicAgentLoading to hide this warning
+WARNING: If a serviceability tool is not in use, please run with -Djdk.instrument.traceUsage for more information
+WARNING: Dynamic loading of agents will be disallowed by default in a future release
+]]></system-err>
+</testsuite>

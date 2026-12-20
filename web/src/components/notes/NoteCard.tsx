@@ -18,6 +18,7 @@ import { useLongPress } from '@/hooks/useLongPress';
 import { formatListTimestamp } from '@/lib/text/dateTime';
 import { highlightSearchText } from '@/lib/text/highlightSearch';
 import { stripMarkdownForPreview } from '@/lib/text/markdown';
+import { collapsePreviewBlankLines } from '@/lib/notes/cardPreview';
 import { isConflictedCopyTitle } from '@/lib/notes/conflictResolution';
 import { useUiStore } from '@/store/uiStore';
 import type { Note } from '@/types/note';
@@ -101,8 +102,11 @@ function NoteCardImpl({
     backgroundColor: `color-mix(in srgb, ${contentColor} 14%, transparent)`,
     color: contentColor,
   };
-  const showBody = note.content.length > 0;
-  const previewBody = stripMarkdownForPreview(note.content);
+  // Blank lines count toward a card's line clamp and could leave the truncation ellipsis alone on
+  // an empty line (D-08). Collapsing them shapes the preview only; the stored note keeps its text.
+  const previewBody = collapsePreviewBlankLines(stripMarkdownForPreview(note.content));
+  // A note holding only blank lines has nothing to preview: don't reserve an empty preview row.
+  const showBody = previewBody.length > 0;
   // D15: don't render "Untitled" in the card — an empty-title note leads with
   const title = note.title;
   const firstBodyLine = previewBody.split('\n')[0]?.trim() ?? '';

@@ -1,6 +1,7 @@
 # Notelikeus backend architecture
 
-Canonical backend as of 2026-09-06. Firebase is not part of the runtime.
+Canonical backend as of 2026-09-06; guest-adoption and sync notes re-verified 2026-12-20. Firebase is
+not part of the runtime.
 
 ## Auth
 
@@ -8,7 +9,11 @@ Supabase Auth is the only cloud identity provider.
 
 - Web: `@supabase/supabase-js` PKCE session, email one-time-code sign-in, optional email/password in dev/e2e only.
 - Android / Desktop: `SupabaseSessionManager` signing in with an emailed one-time code: `POST /auth/v1/otp` (`create_user: true`, so the first sign-in creates the account), then `POST /auth/v1/verify` (`type: email`) with the code the user types in. Session persistence is platform-specific (EncryptedSharedPreferences / DPAPI file).
-- Guest mode remains local-only (`__guest__` namespace). No anonymous Supabase user is created. Signing in from guest mode moves the guest notes into the account on every client (web `adoptGuestNotes.ts`, Android's shared database, Windows `NotesService::signed_in`), to upload as new notes. An account switch moves nothing.
+- Guest mode remains local-only (`__guest__` namespace). No anonymous Supabase user is created. An
+  account switch moves nothing. What happens to guest notes at sign-in: web, Android and native
+  Rust Windows ask before importing; the legacy Kotlin Windows desktop still moves the device's
+  notes into the account automatically (see "Guest notes and sign-in" below and
+  [`GUEST_ADOPTION.md`](GUEST_ADOPTION.md)).
 
 Cloud ownership is `auth.uid()` (Supabase UUID). There is no Firebase UID mapping.
 
@@ -31,12 +36,18 @@ while the device stays a guest. What happens at sign-in differs by client:
 - **Web** copies the guest notes and their staged images into the account, and so uploads them, only
   when the sign-in was started from an active guest session (`adoptGuestNotes.ts`, one-shot intent
   signal). Guest data left by someone else on a shared browser is not adopted by a direct sign-in.
-- **Android and legacy Kotlin Windows** keep the device's notes and upload them on the first sign-in
-  on that device (`LocalAccountIsolator`: isolation happens only when a *different* account was
-  merged before).
+- **Android** asks: after sign-in a modal offers *Import guest notes* / *Keep separate* / *Not now*
+  (default focus and dismiss = Not now). Sign-in first parks guest rows out of the live library, so
+  authentication alone uploads nothing; account sync is gated while an offer is pending. Import uses
+  new note ids, remaps labels and pictures, and clears the parked copy in one local transaction;
+  Keep separate leaves guest bytes under `__guest__`; Not now records nothing and asks again.
+  Crash-recoverable intents cover park/restore/switch, and an ambiguous populated legacy library is
+  archived fail-closed rather than exposed (`data/guest/`, `AndroidSyncManager`, `SyncWorker`).
 - **Native Rust Windows** asks: after sign-in a dialog offers *Import guest notes* or *Keep
   separate* (or *Not now*). Nothing moves or uploads until Import; the guest copies are removed only
   after the account's copy is durable.
+- **Legacy Kotlin Windows desktop (Compose MSI)** still moves the device's notes into the account
+  automatically; it is frozen/unsupported (ARCH-01) and was last released in 2.9.0.
 
 The contract all clients should meet, and each client's status against it, is in
 [`GUEST_ADOPTION.md`](GUEST_ADOPTION.md).
@@ -52,7 +63,8 @@ Supabase PostgreSQL. Authoritative note mutations go through RPCs, not direct ta
 - `clear_note_tombstone` (execution revoked from API roles in `20261215000000`; restoring goes through `restore_note`)
 - `delete_all_user_cloud_data`
 - `validate_note_payload` (shared by apply + restore)
-- attachment RPCs: `register_note_attachment`, `delete_note_attachment`, `list_user_attachments`, `list_pending_deleted_attachments`, `purge_deleted_note_attachment`, `precheck_note_attachment_put`, `authorize_note_attachment_{put,get,delete}`, `finalize_note_attachment_put`, `begin_note_attachment_delete`, `finalize_note_attachment_delete`
+- attachment RPCs: `register_note_attachment`, `delete_note_attachment`, `list_user_attachments`, `list_pending_deleted_attachments`, `purge_deleted_note_attachment`, `precheck_note_attachment_put`, `authorize_note_attachment_{put,get,delete}`, `finalize_note_attachment_put` (legacy, `service_role` only since `20261220010000`), `begin_note_attachment_delete`, `finalize_note_attachment_delete`
+- Worker-only attachment finalization (`service_role`): `finalize_note_attachment_put_worker` (DB-02; `20261220010000`)
 - Hosted sweep only (`service_role`): `list_orphaned_deleted_attachments`, `claim_orphaned_attachment_for_delete`, `purge_orphaned_deleted_attachment`, `list_unconfirmed_attachment_deletes`, `confirm_attachment_object_deleted`
 
 **Note limits** (AUD-004, `20261105000000`): an account holds at most 10 000 notes and 100 MiB of note text (title, content, labels and checklist). The `notes_account_usage` trigger keeps a running total per account in `account_note_usage`, from each row's own change, and refuses with NL005 a write that would take the account past a limit while growing it. Shrinking and deleting are always allowed, so an account already over a limit is never stuck. Per-note limits stay in `validate_note_payload`; attachments have their own 200 MB quota.
@@ -90,7 +102,8 @@ Supabase Realtime (`postgres_changes`) is a wake-up: subscribe after login, unsu
 - Blobs: Cloudflare R2.
 - Authorization: Cloudflare Worker verifies the Supabase JWT and derives `owners/{userId}/notes/{noteId}/{attachmentId}`. Callers cannot supply an arbitrary object key. Unauthorized GET/DELETE are generic 404.
 - Request pipeline order: route shape -> method -> upload headers -> rate limit -> authenticate -> per-user rate limit -> authorize the resource -> body/storage work. Everything before authentication is a property of the request alone, so the ordering cannot be used to probe for another user's notes. `PATCH /invalid-path` costs no outbound call.
-- Upload order: `precheck_note_attachment_put` decides ownership before a single body byte is read, then the body is streamed under the cap, then `authorize_note_attachment_put` runs against the real byte count, then R2, then `finalize_note_attachment_put`. The precheck is advisory; size, MIME, both quotas, note liveness, and the canonical key are all still enforced authoritatively at finalization, under the per-owner advisory lock.
+- Upload order: `precheck_note_attachment_put` decides ownership before a single body byte is read, then the body is streamed under the cap, then `authorize_note_attachment_put` runs against the real byte count, then `claim_note_attachment_content` binds the SHA-256 of those bytes, then R2, then the Worker finalizes through `finalize_note_attachment_put_worker` with its service-role credential, passing the verified owner and the actual body byte count and normalized Content-Type. The precheck and authorization are advisory; size, MIME, both quotas, note liveness, and the canonical key are all enforced authoritatively at finalization, under the per-owner advisory locks (note write, then quota).
+- Authoritative attachment metadata (DB-02, `20261220010000`): the Worker is the only party that knows the bytes it stored, so only `finalize_note_attachment_put_worker` may write their `size_bytes`/`mime_type` as authority. It is granted to `service_role` only and rejects any other role; the old seven- and six-argument `finalize_note_attachment_put` functions keep their signatures and bodies for rollback/legacy but are no longer executable by `authenticated`, `anon` or PUBLIC. A direct RPC call from an owner therefore cannot under-report or rewrite a committed row's quota. The new Worker falls back to the old user-token finalizer only while the trusted RPC is absent (old database); on a migrated database with no `SUPABASE_SERVICE_ROLE_KEY` uploads fail closed. Rollout is Worker-first with an exact pending-migration acknowledgement; see [DEPLOYMENT_RUNBOOK](DEPLOYMENT_RUNBOOK.md) §5.
 - Delete order (user-initiated): `begin_note_attachment_delete` takes a row lock, marks `deleted_at` and `delete_claimed_at`, and returns the canonical key; then the R2 object is deleted; then the Worker stamps `object_deleted_at` through the service role (`confirm_attachment_object_deleted`, for the owner it verified). Claiming first means every later failure leaves an orphaned object -- recoverable -- instead of live metadata pointing at bytes that are gone. A failure to stamp the confirmation is reported as `confirmed: false` in a 200 response, because the attachment really is deleted by then. Every phase is idempotent, so a repeated DELETE converges.
 - Quota integrity (AUD-003, `20261103000000`): a row counts against the 200 MB quota until its object is confirmed deleted, and only the service role can confirm that — `finalize_note_attachment_delete`, which runs on the user's token, records the claim but no longer the confirmation. `finalize_cloud_wipe` and `purge_deleted_note_attachment` remove only confirmed rows; an unconfirmed one waits for the sweeps below, which delete the object before the row.
 - A claimed attachment is never resurrected, by any path. `restore_note` skips rows carrying `delete_claimed_at` (the owner deleted it) or `purge_claimed_at` (a sweeper claimed it), and `finalize_note_attachment_put` refuses a claimed identity under that row's own lock, so a DELETE landing mid-upload wins over the upload rather than being undone by it. A `note_attachments` CHECK constraint makes it structural: no function can leave a live row carrying a claim. Attachments deleted only as a side effect of deleting the note carry neither stamp and still come back.

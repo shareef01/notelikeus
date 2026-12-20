@@ -1,0 +1,238 @@
+{
+  "ok": false,
+  "startedAt": "2026-12-20T16:21:09.115Z",
+  "base": "http://127.0.0.1:4173",
+  "lanes": [
+    {
+      "name": "A",
+      "desc": "clear-failure-retry",
+      "ok": true,
+      "ms": 9926
+    },
+    {
+      "name": "B",
+      "desc": "pending-attachment-failure",
+      "ok": true,
+      "ms": 5998
+    },
+    {
+      "name": "C",
+      "desc": "reload-resume-pending",
+      "ok": false,
+      "ms": 7891
+    },
+    {
+      "name": "D",
+      "desc": "A-to-B-during-cleanup",
+      "ok": true,
+      "ms": 44278
+    }
+  ],
+  "checks": [
+    {
+      "lane": "A",
+      "name": "device 2 holds a local copy of A notes before deletion",
+      "passed": true,
+      "detail": "{\"notes\":1,\"pending\":0}"
+    },
+    {
+      "lane": "A",
+      "name": "account A deleted from auth + cloud (device 1)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "lane": "A",
+      "name": "cloud rows removed for A (notes/attachments)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "lane": "A",
+      "name": "clear failure shows the recoverable blocking alert",
+      "passed": true,
+      "detail": "This account was deleted, but its saved copy could not be removed from this browser. Retry"
+    },
+    {
+      "lane": "A",
+      "name": "Retry button is offered",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "lane": "A",
+      "name": "deleted account notes are hidden immediately (fail-closed)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "lane": "A",
+      "name": "user stays signed in while the local copy is uncleaned (no auth gate)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "lane": "A",
+      "name": "store has no notes and no raw account_deleted sync error",
+      "passed": true,
+      "detail": "{\"status\":\"error\",\"notes\":0,\"error\":\"This account was deleted, but its saved copy could not be removed from this browser. Retry to finish removing it.\",\"syncError\":null}"
+    },
+    {
+      "lane": "A",
+      "name": "durable pending marker exists for A (owner id + timestamp only)",
+      "passed": true,
+      "detail": "keys=57303a48-4e56-4b91-ad46-3120bc93c85f"
+    },
+    {
+      "lane": "A",
+      "name": "failed cleanup left A rows in IndexedDB (hidden, not lost) while marker retains ownership",
+      "passed": true,
+      "detail": "{\"notes\":1,\"pending\":0}"
+    },
+    {
+      "lane": "A",
+      "name": "Retry signs out the deleted account and returns to the auth gate",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "lane": "A",
+      "name": "pending marker is cleared after successful cleanup",
+      "passed": true,
+      "detail": "null"
+    },
+    {
+      "lane": "A",
+      "name": "A local rows removed from IndexedDB after Retry",
+      "passed": true,
+      "detail": "{\"notes\":0,\"pending\":0}"
+    },
+    {
+      "lane": "A",
+      "name": "deleted notes are not shown after Retry",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "lane": "A",
+      "name": "reload after successful cleanup: auth gate shown, no alert, no notes resurrected, marker stays cleared",
+      "passed": true,
+      "detail": "authForm=true"
+    },
+    {
+      "lane": "B",
+      "name": "staged-attachment clear failure shows the same recoverable blocking alert",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "lane": "B",
+      "name": "notes are hidden while staged attachments remain uncleaned",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "lane": "B",
+      "name": "pending marker persists for A after the attachment-clear failure",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "lane": "B",
+      "name": "note rows were cleared before the attachment failure (resumable progress)",
+      "passed": true,
+      "detail": "{\"notes\":0,\"pending\":0}"
+    },
+    {
+      "lane": "B",
+      "name": "Retry completes the remaining cleanup and signs out",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "lane": "C",
+      "name": "first cleanup failure leaves alert + pending marker",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "lane": "C",
+      "name": "reload with a pending cleanup finishes it and signs out instead of loading A notes",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "lane": "C",
+      "name": "no raw account_deleted error or blocking alert after resumed cleanup",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "lane": "C",
+      "name": "resumed cleanup removes A local rows and clears the marker",
+      "passed": true,
+      "detail": "marker=null local={\"notes\":0,\"pending\":0}"
+    },
+    {
+      "lane": "C",
+      "name": "success notice shown on the resumed cleanup",
+      "passed": false,
+      "detail": ""
+    },
+    {
+      "lane": "D",
+      "name": "second tab in the same browser starts signed in as A",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "lane": "D",
+      "name": "tab 1 recorded A pending marker and started the delayed owner clear",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "lane": "D",
+      "name": "tab 2 signed out of A and created/signed in account B",
+      "passed": true,
+      "detail": "autoSignedOut=false"
+    },
+    {
+      "lane": "D",
+      "name": "tab 2 (B) remains signed in with B notes after A cleanup finishes",
+      "passed": true,
+      "detail": "auth=true B=true A=false"
+    },
+    {
+      "lane": "D",
+      "name": "tab 2 (B) shows no A deletion notice or blocking error",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "lane": "D",
+      "name": "tab 2 reload keeps B signed in with B notes (B session untouched)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "lane": "D",
+      "name": "A rows removed under A only; B rows intact; A marker cleared",
+      "passed": true,
+      "detail": "A={\"notes\":0,\"pending\":0} B={\"notes\":1,\"pending\":0} marker=null"
+    },
+    {
+      "lane": "D",
+      "name": "B cloud rows still belong to B only",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "lane": "D",
+      "name": "tab 1 never shows the deleted A note",
+      "passed": true,
+      "detail": "tab1HasA=false tab1HasB=true"
+    }
+  ],
+  "finishedAt": "2026-12-20T16:22:22.570Z"
+}

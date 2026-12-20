@@ -1,0 +1,146 @@
+=== candidate e2e build cd94c1609b0bb8442ef079f244e45b1df4448bbd 2026-12-20T19:06:00+01:00 ===
+config: VITE_E2E=1 VITE_SUPABASE_URL=http://127.0.0.1:56326 VITE_ATTACHMENTS_WORKER_URL=http://127.0.0.1:8788
+vite v8.4.1 building client environment for e2e...
+transforming...
+✓ 363 modules transformed.
+rendering chunks...
+computing gzip size...
+../../final-dist/manifest.webmanifest                                   0.78 kB
+../../final-dist/captcha.html                                           1.56 kB │ gzip:   0.81 kB
+../../final-dist/index.html                                             3.88 kB │ gzip:   1.39 kB
+../../final-dist/assets/inter-vietnamese-400-normal-DMkecbls.woff2      4.97 kB
+../../final-dist/assets/inter-vietnamese-600-normal-Cc8MFFhd.woff2      5.10 kB
+../../final-dist/assets/inter-vietnamese-700-normal-DlLaEgI2.woff2      5.10 kB
+../../final-dist/assets/inter-vietnamese-500-normal-DOriooB6.woff2      5.11 kB
+../../final-dist/assets/inter-greek-ext-400-normal-DGGRlc-M.woff2       5.26 kB
+../../final-dist/assets/inter-greek-ext-500-normal-C4iEst2y.woff2       5.42 kB
+../../final-dist/assets/inter-greek-ext-600-normal-DRtmH8MT.woff2       5.43 kB
+../../final-dist/assets/inter-greek-ext-700-normal-qfdV9bQt.woff2       5.44 kB
+../../final-dist/assets/inter-vietnamese-400-normal-Bbgyi5SW.woff       6.50 kB
+../../final-dist/assets/inter-vietnamese-500-normal-mJboJaSs.woff       6.59 kB
+../../final-dist/assets/inter-vietnamese-700-normal-BZaoP0fm.woff       6.63 kB
+../../final-dist/assets/inter-vietnamese-600-normal-BuLX-rYi.woff       6.64 kB
+../../final-dist/assets/inter-greek-ext-400-normal-KugGGMne.woff        7.06 kB
+../../final-dist/assets/inter-greek-ext-500-normal-2j5mBUwD.woff        7.19 kB
+../../final-dist/assets/inter-greek-ext-600-normal-B8X0CLgF.woff        7.21 kB
+../../final-dist/assets/inter-greek-ext-700-normal-BoQ6DsYi.woff        7.21 kB
+../../final-dist/assets/inter-cyrillic-400-normal-obahsSVq.woff2        7.71 kB
+../../final-dist/assets/inter-greek-400-normal-B4URO6DV.woff2           7.77 kB
+../../final-dist/assets/inter-cyrillic-500-normal-BasfLYem.woff2        7.90 kB
+../../final-dist/assets/inter-cyrillic-700-normal-CjBOestx.woff2        7.90 kB
+../../final-dist/assets/inter-greek-500-normal-BIZE56-Y.woff2           7.92 kB
+../../final-dist/assets/inter-greek-700-normal-C3JjAnD8.woff2           7.92 kB
+../../final-dist/assets/inter-greek-600-normal-plRanbMR.woff2           7.94 kB
+../../final-dist/assets/inter-cyrillic-600-normal-CWCymEST.woff2        7.97 kB
+../../final-dist/assets/inter-cyrillic-400-normal-HOLc17fK.woff         9.78 kB
+../../final-dist/assets/inter-cyrillic-700-normal-DrXBdSj3.woff         9.91 kB
+../../final-dist/assets/inter-greek-400-normal-q2sYcFCs.woff            9.92 kB
+../../final-dist/assets/inter-cyrillic-600-normal-4D_pXhcN.woff         9.93 kB
+../../final-dist/assets/inter-cyrillic-500-normal-CxZf_p3X.woff         9.94 kB
+../../final-dist/assets/inter-greek-500-normal-Xzm54t5V.woff            9.98 kB
+../../final-dist/assets/inter-greek-700-normal-BUv2fZ6O.woff            9.98 kB
+../../final-dist/assets/inter-greek-600-normal-BZpKdvQh.woff           10.03 kB
+../../final-dist/assets/inter-cyrillic-ext-400-normal-BQZuk6qB.woff2   10.23 kB
+../../final-dist/assets/inter-cyrillic-ext-500-normal-B0yAr1jD.woff2   10.43 kB
+../../final-dist/assets/inter-cyrillic-ext-600-normal-Dfes3d0z.woff2   10.48 kB
+../../final-dist/assets/inter-cyrillic-ext-700-normal-BjwYoWNd.woff2   10.49 kB
+../../final-dist/assets/inter-cyrillic-ext-400-normal-DQukG94-.woff    13.33 kB
+../../final-dist/assets/inter-cyrillic-ext-700-normal-LO58E6JB.woff    13.40 kB
+../../final-dist/assets/inter-cyrillic-ext-500-normal-BmqWE9Dz.woff    13.45 kB
+../../final-dist/assets/inter-cyrillic-ext-600-normal-Bcila6Z-.woff    13.46 kB
+../../final-dist/assets/inter-latin-400-normal-C38fXH4l.woff2          23.66 kB
+../../final-dist/assets/inter-latin-500-normal-Cerq10X2.woff2          24.27 kB
+../../final-dist/assets/inter-latin-700-normal-Yt3aPRUw.woff2          24.35 kB
+../../final-dist/assets/inter-latin-600-normal-LgqL8muc.woff2          24.45 kB
+../../final-dist/assets/inter-latin-400-normal-CyCys3Eg.woff           30.69 kB
+../../final-dist/assets/inter-latin-600-normal-CiBQ2DWP.woff           31.26 kB
+../../final-dist/assets/inter-latin-500-normal-BL9OpVg8.woff           31.28 kB
+../../final-dist/assets/inter-latin-700-normal-BLAVimhd.woff           31.32 kB
+../../final-dist/assets/inter-latin-ext-400-normal-C1nco2VV.woff2      35.00 kB
+../../final-dist/assets/inter-latin-ext-500-normal-CV4jyFjo.woff2      36.02 kB
+../../final-dist/assets/inter-latin-ext-700-normal-Ca8adRJv.woff2      36.24 kB
+../../final-dist/assets/inter-latin-ext-600-normal-D2bJ5OIk.woff2      36.26 kB
+../../final-dist/assets/inter-latin-ext-400-normal-77YHD8bZ.woff       47.56 kB
+../../final-dist/assets/inter-latin-ext-500-normal-BxGbmqWO.woff       48.49 kB
+../../final-dist/assets/inter-latin-ext-700-normal-TidjK2hL.woff       48.63 kB
+../../final-dist/assets/inter-latin-ext-600-normal-CIVaiw4L.woff       48.66 kB
+../../final-dist/assets/main-DkRn7MJr.css                             105.44 kB │ gzip:  17.06 kB
+../../final-dist/assets/toastStore-CeLXBYBK.js                          0.30 kB │ gzip:   0.23 kB
+../../final-dist/assets/ownerScope-C6k12nKJ.js                          0.33 kB │ gzip:   0.25 kB
+../../final-dist/assets/label-QbCVo__a.js                               0.34 kB │ gzip:   0.23 kB
+../../final-dist/assets/useBodyScrollLock-DmdXirTx.js                   0.43 kB │ gzip:   0.26 kB
+../../final-dist/assets/emailAuth-CH9krYJQ.js                           0.45 kB │ gzip:   0.24 kB
+../../final-dist/assets/useNoteLabels-CW8Cgmqx.js                       0.46 kB │ gzip:   0.30 kB
+../../final-dist/assets/rolldown-runtime-BLXQ4ufn.js                    0.77 kB │ gzip:   0.44 kB
+../../final-dist/assets/removedAttachmentCleanup-D_f5yFJC.js            0.97 kB │ gzip:   0.55 kB
+../../final-dist/assets/virtual_pwa-register-BmhDVKaK.js                1.13 kB │ gzip:   0.60 kB
+../../final-dist/assets/revisionStore-DnCzLwLg.js                       1.14 kB │ gzip:   0.51 kB
+../../final-dist/assets/turnstile-KOO-5W4H.js                           1.15 kB │ gzip:   0.60 kB
+../../final-dist/assets/supabaseAttachmentMetadata-CoX0Gpyc.js          1.23 kB │ gzip:   0.56 kB
+../../final-dist/assets/captcha-DOHxvjjb.js                             1.32 kB │ gzip:   0.75 kB
+../../final-dist/assets/preload-helper-DdBB-4Xk.js                      1.71 kB │ gzip:   0.88 kB
+../../final-dist/assets/crossTabNotes-OpPpRbqO.js                       1.71 kB │ gzip:   0.88 kB
+../../final-dist/assets/conflictCopyAttachments-CVzk4bGi.js             1.81 kB │ gzip:   0.88 kB
+../../final-dist/assets/idb-CCyTG7lH.js                                 1.88 kB │ gzip:   0.89 kB
+../../final-dist/assets/client-DdMOiwDb.js                              1.90 kB │ gzip:   1.09 kB
+../../final-dist/assets/supabaseNoteMapper-buV0Tgip.js                  2.20 kB │ gzip:   1.00 kB
+../../final-dist/assets/DiagnosticsDialog-CQvjuXzA.js                   2.23 kB │ gzip:   1.14 kB
+../../final-dist/assets/focusStyles-DtJotyj5.js                         2.32 kB │ gzip:   1.00 kB
+../../final-dist/assets/zustand-BmOntY5J.js                             2.62 kB │ gzip:   1.31 kB
+../../final-dist/assets/accountAuth-DHrfmn1U.js                         2.70 kB │ gzip:   1.23 kB
+../../final-dist/assets/supabaseAuth-B57chSEY.js                        2.99 kB │ gzip:   1.18 kB
+../../final-dist/assets/alertStyles-DEwSHvmY.js                         4.14 kB │ gzip:   1.87 kB
+../../final-dist/assets/ConflictReviewDialog-BPLXLlGr.js                5.30 kB │ gzip:   2.17 kB
+../../final-dist/assets/workbox-window.prod.es5-Bd17z0YL.js             5.65 kB │ gzip:   2.20 kB
+../../final-dist/assets/LabelsScreen-reYICm1c.js                        7.69 kB │ gzip:   2.98 kB
+../../final-dist/assets/AuthScreen-BY3eFG-J.js                          9.56 kB │ gzip:   3.15 kB
+../../final-dist/assets/colors-edNuDIqV.js                             11.60 kB │ gzip:   4.87 kB
+../../final-dist/assets/supabaseRemoteNotesDataSource-DuK32mzS.js      19.42 kB │ gzip:   6.65 kB
+../../final-dist/assets/notesLocalRepository-CCaTo5mg.js               29.18 kB │ gzip:  10.10 kB
+../../final-dist/assets/bootstrap-CeSvpbni.js                          43.50 kB │ gzip:  13.71 kB
+../../final-dist/assets/react-vendor-3TXWmzc3.js                      218.23 kB │ gzip:  68.15 kB
+../../final-dist/assets/supabase-Dk1Qpa_5.js                          218.89 kB │ gzip:  56.78 kB
+../../final-dist/assets/main-CS8ok2C7.js                              242.69 kB │ gzip:  73.43 kB
+../../final-dist/assets/EditorScreen-Cx2nUJMx.js                      473.18 kB │ gzip: 149.49 kB
+
+[INEFFECTIVE_DYNAMIC_IMPORT] src/lib/attachments/attachmentSyncService.ts is dynamically imported by src/lib/notes/noteActions.ts but also statically imported by src/lib/supabase/pendingPushes.ts, src/lib/supabase/supabaseRemoteNotesDataSource.ts, src/lib/supabase/supabaseSyncEngine.ts, src/screens/main/useNoteActions.ts, dynamic import will not move module into another chunk.
+
+✓ built in 11.18s
+
+PWA v2.0.0
+Building src/sw.ts service worker ("es" format)...
+vite v8.4.1 building client environment for e2e...
+
+ WARN  inlineDynamicImports option is deprecated, please use codeSplitting: false instead.
+
+transforming...
+✓ 62 modules transformed.
+rendering chunks...
+computing gzip size...
+../../final-dist/sw.mjs  23.29 kB │ gzip: 7.54 kB
+
+✓ built in 993ms
+
+PWA v2.0.0
+mode      injectManifest
+format:   es
+precache  56 entries (1649.72 KiB)
+files generated
+  ../../final-dist/sw.js
+[PLUGIN_TIMINGS] JavaScript callbacks ran for 87.9s, longer than the 11.1s build.
+Hooks like `closeBundle` run after the build ends.
+
+  total  %build  calls    avg    max  callback
+  77.4s    100%      1  77.4s  77.4s  plugin vite-plugin-pwa:build · closeBundle
+   7.4s     67%      1   7.4s   7.4s  plugin vite-plugin-pwa · load
+   7.1s     64%      5   1.4s   7.1s  plugin @tailwindcss/vite:generate:build · transform
+      -       -      5      -      -  plugin vite:css · transform
+      -       -      2      -      -  plugin vite:build-html · transform
+
+A "-" means calls of that hook overlapped, so their times include other work.
+To see how much CPU time that hook uses, run the build with `node --cpu-prof`.
+Some callbacks overlapped, so the rows add up to more than 87.9s.
+
+Learn more at https://rolldown.rs/reference/InputOptions.checks#bundlertimings
+
+e2e_build_exit=0

@@ -1,0 +1,54 @@
+[+13.9s] account A created 0940d84d-8c41-4f2a-9822-8f74566f9602
+[+13.9s] page2 goto+signin A
+[+15.3s] [tab1 req] POST /auth/v1/token?grant_type=password
+[+16.2s] [tab1 req] POST /rest/v1/rpc/fetch_snapshot_page
+[+16.2s] [tab1 req] POST /rest/v1/rpc/fetch_snapshot_page
+[+16.2s] [tab1 req] POST /rest/v1/rpc/fetch_snapshot_page
+[+16.2s] [tab1 req] POST /rest/v1/rpc/fetch_snapshot_page
+[+16.3s] [tab1 req] POST /rest/v1/rpc/pull_changes
+[+16.5s] both tabs signed in as A
+[+16.5s] [tab2 req] POST /rest/v1/rpc/fetch_snapshot_page
+[+16.5s] [tab2 req] POST /rest/v1/rpc/fetch_snapshot_page
+[+16.6s] SNAP {"name":"tab1-before","authForm":false,"token":{"key":"sb-127-auth-token","sub":"0940d84d-8c41-4f2a-9822-8f74566f9602","exp":1797784888},"sidebar":null,"cards":1,"marker":null,"txKeys":["notelikeus-deleted-notes"],"store":{"status":"ready","notes":1,"error":null},"keys":["notelikeus-deleted-notes","notelikeus-had-session","notelikeus-last-merged-user","notelikeus-note-filters","notelikeus-ui","sb-127-auth-token"],"hadSession":"1"}
+[+16.6s] [tab2 req] POST /rest/v1/rpc/pull_changes
+[+16.6s] SNAP {"name":"tab2-before","authForm":false,"token":{"key":"sb-127-auth-token","sub":"0940d84d-8c41-4f2a-9822-8f74566f9602","exp":1797784888},"sidebar":null,"cards":1,"marker":null,"txKeys":["notelikeus-deleted-notes"],"store":{"status":"ready","notes":1,"error":null},"keys":["notelikeus-deleted-notes","notelikeus-had-session","notelikeus-last-merged-user","notelikeus-note-filters","notelikeus-ui","sb-127-auth-token"],"hadSession":"1"}
+[+16.6s] arm delay-owner 6000 on tab1
+[+16.6s] delete A on device1
+[+17.4s] [tab1 console] info [PWA] App ready to work offline.
+[+19.9s] A deleted (auth+cloud)
+[+19.9s] nudge tab1 online
+[+21.7s] [tab2 req] POST /rest/v1/rpc/pull_changes
+[+21.7s] [tab1 req] POST /rest/v1/rpc/pull_changes
+[+22.0s] [tab1 console] error Failed to load resource: the server responded with a status of 400 (Bad Request)
+[+22.0s] [tab2 console] error Failed to load resource: the server responded with a status of 400 (Bad Request)
+[+22.0s] [tab2 req] POST /auth/v1/logout?scope=local
+[+22.0s] [tab2 console] error Failed to load resource: the server responded with a status of 403 (Forbidden)
+[+28.0s] SNAP {"name":"tab1-marker-set","authForm":true,"token":null,"sidebar":"Welcome to Notelikeus","cards":0,"marker":null,"txKeys":["notelikeus-deleted-notes"],"store":{"status":"ready","notes":0,"error":null},"keys":["notelikeus-deleted-notes","notelikeus-last-merged-user","notelikeus-note-filters","notelikeus-ui"],"hadSession":null}
+[+28.0s] SNAP {"name":"tab2-marker-set","authForm":true,"token":null,"sidebar":"Welcome to Notelikeus","cards":0,"marker":null,"txKeys":["notelikeus-deleted-notes"],"store":{"status":"ready","notes":0,"error":null},"keys":["notelikeus-deleted-notes","notelikeus-last-merged-user","notelikeus-note-filters","notelikeus-ui"],"hadSession":null}
+[+28.0s] tab2: switch to B
+[+28.3s] tab2 already signed out (realtime auto-detected)
+[+29.3s] [tab2 req] POST /auth/v1/signup
+[+29.6s] [tab1 req] POST /rest/v1/rpc/fetch_snapshot_page
+[+29.6s] [tab2 req] POST /rest/v1/rpc/fetch_snapshot_page
+[+29.7s] [tab1 req] POST /rest/v1/rpc/fetch_snapshot_page
+[+29.7s] [tab1 req] POST /rest/v1/rpc/fetch_snapshot_page
+[+29.7s] [tab1 req] POST /rest/v1/rpc/fetch_snapshot_page
+[+29.7s] [tab2 req] POST /rest/v1/rpc/fetch_snapshot_page
+[+29.7s] [tab1 req] POST /rest/v1/rpc/pull_changes
+[+29.7s] [tab2 req] POST /rest/v1/rpc/fetch_snapshot_page
+[+29.7s] [tab2 req] POST /rest/v1/rpc/fetch_snapshot_page
+[+29.7s] [tab2 req] POST /rest/v1/rpc/pull_changes
+[+31.1s] B created with note 30c4ec42-1fab-4718-8571-41bcf24c6cb7
+[+31.1s] SNAP {"name":"tab1-after-B-created","authForm":false,"token":{"key":"sb-127-auth-token","sub":"30c4ec42-1fab-4718-8571-41bcf24c6cb7","exp":1797784902},"sidebar":null,"cards":1,"marker":null,"txKeys":["notelikeus-deleted-notes"],"store":{"status":"ready","notes":1,"error":null},"keys":["notelikeus-deleted-notes","notelikeus-last-merged-user","notelikeus-note-filters","notelikeus-ui","sb-127-auth-token","sb-127-auth-token-code-verifier","sb-127-auth-token-flow-a7b69871e995218eee2b11e380779dc9-code-verifier","sb-127-auth-token-flows-code-verifier"],"hadSession":null}
+[+31.1s] SNAP {"name":"tab2-after-B-created","authForm":false,"token":{"key":"sb-127-auth-token","sub":"30c4ec42-1fab-4718-8571-41bcf24c6cb7","exp":1797784902},"sidebar":null,"cards":1,"marker":null,"txKeys":["notelikeus-deleted-notes"],"store":{"status":"ready","notes":1,"error":null},"keys":["notelikeus-deleted-notes","notelikeus-last-merged-user","notelikeus-note-filters","notelikeus-ui","sb-127-auth-token","sb-127-auth-token-code-verifier","sb-127-auth-token-flow-a7b69871e995218eee2b11e380779dc9-code-verifier","sb-127-auth-token-flows-code-verifier"],"hadSession":null}
+[+31.1s] waiting for tab1 delayed cleanup to finish (7s)
+[+31.9s] [tab2 req] POST /rest/v1/rpc/pull_changes
+[+31.9s] [tab1 req] POST /rest/v1/rpc/pull_changes
+[+38.1s] SNAP {"name":"tab1-after-cleanup","authForm":false,"token":{"key":"sb-127-auth-token","sub":"30c4ec42-1fab-4718-8571-41bcf24c6cb7","exp":1797784902},"sidebar":null,"cards":1,"marker":null,"txKeys":["notelikeus-deleted-notes"],"store":{"status":"ready","notes":1,"error":null},"keys":["notelikeus-deleted-notes","notelikeus-last-merged-user","notelikeus-note-filters","notelikeus-ui","sb-127-auth-token","sb-127-auth-token-code-verifier","sb-127-auth-token-flow-a7b69871e995218eee2b11e380779dc9-code-verifier","sb-127-auth-token-flows-code-verifier"],"hadSession":null}
+[+38.1s] SNAP {"name":"tab2-after-cleanup","authForm":false,"token":{"key":"sb-127-auth-token","sub":"30c4ec42-1fab-4718-8571-41bcf24c6cb7","exp":1797784902},"sidebar":null,"cards":1,"marker":null,"txKeys":["notelikeus-deleted-notes"],"store":{"status":"ready","notes":1,"error":null},"keys":["notelikeus-deleted-notes","notelikeus-last-merged-user","notelikeus-note-filters","notelikeus-ui","sb-127-auth-token","sb-127-auth-token-code-verifier","sb-127-auth-token-flow-a7b69871e995218eee2b11e380779dc9-code-verifier","sb-127-auth-token-flows-code-verifier"],"hadSession":null}
+[+38.1s] reload tab2
+[+39.7s] SNAP {"name":"tab2-after-reload-1.5s","authForm":true,"token":{"key":"sb-127-auth-token","sub":"30c4ec42-1fab-4718-8571-41bcf24c6cb7","exp":1797784902},"sidebar":"Welcome to Notelikeus","cards":0,"marker":null,"txKeys":["notelikeus-deleted-notes"],"store":{"status":"ready","notes":0,"error":null},"keys":["notelikeus-deleted-notes","notelikeus-last-merged-user","notelikeus-note-filters","notelikeus-ui","sb-127-auth-token","sb-127-auth-token-code-verifier","sb-127-auth-token-flow-a7b69871e995218eee2b11e380779dc9-code-verifier","sb-127-auth-token-flows-code-verifier"],"hadSession":null}
+[+43.7s] SNAP {"name":"tab2-after-reload-5.5s","authForm":true,"token":{"key":"sb-127-auth-token","sub":"30c4ec42-1fab-4718-8571-41bcf24c6cb7","exp":1797784902},"sidebar":"Welcome to Notelikeus","cards":0,"marker":null,"txKeys":["notelikeus-deleted-notes"],"store":{"status":"ready","notes":0,"error":null},"keys":["notelikeus-deleted-notes","notelikeus-last-merged-user","notelikeus-note-filters","notelikeus-ui","sb-127-auth-token","sb-127-auth-token-code-verifier","sb-127-auth-token-flow-a7b69871e995218eee2b11e380779dc9-code-verifier","sb-127-auth-token-flows-code-verifier"],"hadSession":null}
+[+43.7s] reload tab1
+[+45.3s] SNAP {"name":"tab1-after-reload","authForm":true,"token":{"key":"sb-127-auth-token","sub":"30c4ec42-1fab-4718-8571-41bcf24c6cb7","exp":1797784902},"sidebar":"Welcome to Notelikeus","cards":0,"marker":null,"txKeys":["notelikeus-deleted-notes"],"store":{"status":"ready","notes":0,"error":null},"keys":["notelikeus-deleted-notes","notelikeus-last-merged-user","notelikeus-note-filters","notelikeus-ui","sb-127-auth-token","sb-127-auth-token-code-verifier","sb-127-auth-token-flow-a7b69871e995218eee2b11e380779dc9-code-verifier","sb-127-auth-token-flows-code-verifier"],"hadSession":null}
+[+45.6s] B still in auth? true

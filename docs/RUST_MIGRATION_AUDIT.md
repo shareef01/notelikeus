@@ -1,5 +1,11 @@
 # Notelikeus — Rust Windows Migration Audit, Repair, and Production Polish
 
+> **Historical snapshot (2026-11-23).** This audit predates the shipped Rust/Slint Windows client,
+> the removal of the Tauri experiment (#574, 2026-12-05), and the 2.9/2.10 releases. In particular,
+> the mentions of `nlk-tauri`, Tauri 2, and `composeApp/src/desktopMain` below describe the repository
+> at that date, not HEAD. For current status see [`desktop-rust/README.md`](../../desktop-rust/README.md)
+> and [`docs/audits/2026-12-20/RELEASE_READINESS.md`](../audits/2026-12-20/RELEASE_READINESS.md).
+
 **Audit & Implementation Date:** 2026-11-23  
 **Repository:** `https://github.com/shareef01/notelikeus`  
 **Branch & Baseline Commit:** `rust/native-ui` @ `42867335` ("Fix Rust CI and upgrade ZIP dependency")  

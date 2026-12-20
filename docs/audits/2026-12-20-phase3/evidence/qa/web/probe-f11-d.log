@@ -1,0 +1,50 @@
+[+5.6s] account A created 7fbdcfad-3825-48c1-8b2e-3e1caae3a67a
+[+5.7s] page2 goto+signin A
+[+6.0s] [tab1 console] info [PWA] App ready to work offline.
+[+6.6s] [tab1 req] POST /auth/v1/token?grant_type=password
+[+7.0s] [tab1 req] POST /rest/v1/rpc/fetch_snapshot_page
+[+7.0s] [tab1 req] POST /rest/v1/rpc/fetch_snapshot_page
+[+7.1s] [tab1 req] POST /rest/v1/rpc/fetch_snapshot_page
+[+7.1s] [tab1 req] POST /rest/v1/rpc/fetch_snapshot_page
+[+7.1s] [tab1 req] POST /rest/v1/rpc/pull_changes
+[+7.6s] both tabs signed in as A
+[+7.6s] [tab2 req] POST /rest/v1/rpc/fetch_snapshot_page
+[+7.6s] [tab2 req] POST /rest/v1/rpc/fetch_snapshot_page
+[+7.6s] SNAP {"name":"tab1-before","authForm":false,"token":{"key":"sb-127-auth-token","sub":"7fbdcfad-3825-48c1-8b2e-3e1caae3a67a","exp":1797784829},"sidebar":null,"cards":1,"marker":null,"txKeys":["notelikeus-deleted-notes"],"store":{"status":"ready","notes":1,"error":null}}
+[+7.6s] SNAP {"name":"tab2-before","authForm":false,"token":{"key":"sb-127-auth-token","sub":"7fbdcfad-3825-48c1-8b2e-3e1caae3a67a","exp":1797784829},"sidebar":null,"cards":1,"marker":null,"txKeys":["notelikeus-deleted-notes"],"store":{"status":"ready","notes":1,"error":null}}
+[+7.6s] arm delay-owner 6000 on tab1
+[+7.6s] delete A on device1
+[+7.6s] [tab2 req] POST /rest/v1/rpc/pull_changes
+[+10.0s] [tab2 req] POST /rest/v1/rpc/pull_changes
+[+10.0s] [tab1 req] POST /rest/v1/rpc/pull_changes
+[+10.0s] [tab2 console] error Failed to load resource: the server responded with a status of 400 (Bad Request)
+[+10.0s] [tab1 console] error Failed to load resource: the server responded with a status of 400 (Bad Request)
+[+10.1s] [tab2 req] POST /auth/v1/logout?scope=local
+[+10.1s] [tab2 console] error Failed to load resource: the server responded with a status of 403 (Forbidden)
+[+10.1s] A deleted (auth+cloud)
+[+10.1s] nudge tab1 online
+[+18.9s] SNAP {"name":"tab1-marker-set","authForm":true,"token":null,"sidebar":"Welcome to Notelikeus","cards":0,"marker":null,"txKeys":["notelikeus-deleted-notes"],"store":{"status":"ready","notes":0,"error":null}}
+[+18.9s] SNAP {"name":"tab2-marker-set","authForm":true,"token":null,"sidebar":"Welcome to Notelikeus","cards":0,"marker":null,"txKeys":["notelikeus-deleted-notes"],"store":{"status":"ready","notes":0,"error":null}}
+[+18.9s] tab2: switch to B
+[+19.4s] tab2 already signed out (realtime auto-detected)
+[+23.7s] [tab1 req] POST /rest/v1/rpc/fetch_snapshot_page
+[+23.7s] [tab1 req] POST /rest/v1/rpc/fetch_snapshot_page
+[+23.7s] [tab1 req] POST /rest/v1/rpc/fetch_snapshot_page
+[+23.7s] [tab1 req] POST /rest/v1/rpc/fetch_snapshot_page
+[+23.7s] [tab1 req] POST /rest/v1/rpc/pull_changes
+[+23.9s] [tab2 req] POST /rest/v1/rpc/fetch_snapshot_page
+[+23.9s] [tab2 req] POST /rest/v1/rpc/fetch_snapshot_page
+[+23.9s] [tab2 req] POST /rest/v1/rpc/pull_changes
+[+25.6s] B created with note a67bbfa7-925e-4268-bc26-dcbde2c1c3cf
+[+25.6s] SNAP {"name":"tab1-after-B-created","authForm":false,"token":{"key":"sb-127-auth-token","sub":"a67bbfa7-925e-4268-bc26-dcbde2c1c3cf","exp":1797784845},"sidebar":null,"cards":1,"marker":null,"txKeys":["notelikeus-deleted-notes"],"store":{"status":"ready","notes":1,"error":null}}
+[+25.6s] SNAP {"name":"tab2-after-B-created","authForm":false,"token":{"key":"sb-127-auth-token","sub":"a67bbfa7-925e-4268-bc26-dcbde2c1c3cf","exp":1797784845},"sidebar":null,"cards":1,"marker":null,"txKeys":["notelikeus-deleted-notes"],"store":{"status":"ready","notes":1,"error":null}}
+[+25.6s] waiting for tab1 delayed cleanup to finish (7s)
+[+28.1s] [tab1 req] POST /rest/v1/rpc/pull_changes
+[+28.1s] [tab2 req] POST /rest/v1/rpc/pull_changes
+[+32.6s] SNAP {"name":"tab1-after-cleanup","authForm":false,"token":{"key":"sb-127-auth-token","sub":"a67bbfa7-925e-4268-bc26-dcbde2c1c3cf","exp":1797784845},"sidebar":null,"cards":1,"marker":null,"txKeys":["notelikeus-deleted-notes"],"store":{"status":"ready","notes":1,"error":null}}
+[+32.6s] SNAP {"name":"tab2-after-cleanup","authForm":false,"token":{"key":"sb-127-auth-token","sub":"a67bbfa7-925e-4268-bc26-dcbde2c1c3cf","exp":1797784845},"sidebar":null,"cards":1,"marker":null,"txKeys":["notelikeus-deleted-notes"],"store":{"status":"ready","notes":1,"error":null}}
+[+32.6s] reload tab2
+[+34.2s] SNAP {"name":"tab2-after-reload","authForm":true,"token":{"key":"sb-127-auth-token","sub":"a67bbfa7-925e-4268-bc26-dcbde2c1c3cf","exp":1797784845},"sidebar":"Welcome to Notelikeus","cards":0,"marker":null,"txKeys":["notelikeus-deleted-notes"],"store":{"status":"ready","notes":0,"error":null}}
+[+34.2s] reload tab1
+[+35.8s] SNAP {"name":"tab1-after-reload","authForm":true,"token":{"key":"sb-127-auth-token","sub":"a67bbfa7-925e-4268-bc26-dcbde2c1c3cf","exp":1797784845},"sidebar":"Welcome to Notelikeus","cards":0,"marker":null,"txKeys":["notelikeus-deleted-notes"],"store":{"status":"ready","notes":0,"error":null}}
+[+36.0s] B still in auth? true

@@ -21,6 +21,8 @@ import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,6 +58,11 @@ import com.aus.notelikeus.data.attachments.positionedAttachments
 import com.aus.notelikeus.ui.main.UndoAction
 import com.aus.notelikeus.util.AppLog
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import com.aus.notelikeus.ui.editor.components.AttachmentImageStrip
 import com.aus.notelikeus.ui.editor.components.ChecklistUI
@@ -64,7 +71,7 @@ import com.aus.notelikeus.ui.editor.components.EditorBottomSheet
 import com.aus.notelikeus.ui.editor.components.PositionedNoteBody
 import com.aus.notelikeus.ui.editor.components.RichTextToolbar
 import com.aus.notelikeus.ui.editor.rememberAttachmentImagePicker
-import com.aus.notelikeus.ui.theme.getContentColor
+import com.aus.notelikeus.ui.theme.getContentColorOver
 import com.aus.notelikeus.ui.theme.isNoteColorDarkTheme
 import com.aus.notelikeus.ui.theme.noteColorForTheme
 import com.aus.notelikeus.ui.theme.noteColorsForTheme
@@ -130,6 +137,10 @@ fun EditorScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val autosavePending by viewModel.autosavePending.collectAsStateWithLifecycle()
+    // Leaving the foreground with an edit still inside the autosave delay: save it before the OS can
+    // kill us. ON_PAUSE, not ON_STOP: after Home the stop callback waits for the window transition
+    // (about a second on the emulator), which is as long as the delay itself.
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { viewModel.flushPendingAutosave() }
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val attachmentsEnabled = viewModel.isAttachmentsEnabled()
@@ -146,7 +157,10 @@ fun EditorScreen(
         MaterialTheme.colorScheme.surface
     }
     val contentColor = if (tintWholeEditor) {
-        noteColor.getContentColor(fallback = MaterialTheme.colorScheme.onSurface)
+        noteColor.getContentColorOver(
+            surface = MaterialTheme.colorScheme.surface,
+            fallback = MaterialTheme.colorScheme.onSurface,
+        )
     } else {
         MaterialTheme.colorScheme.onSurface
     }
@@ -202,30 +216,38 @@ fun EditorScreen(
     // away cannot discard the edit — and when that write fails, stay: the editor is holding the
     // only copy of what the user typed, and a log line is not somewhere they can get it back from.
     // Leaving is then their explicit choice, through the discard action on the failure snackbar.
-    // One leave at a time: a second Back while the save runs is swallowed here, not passed on, or
-    // it popped the editor and then the library behind it (UX27-21).
+    // One leave at a time: a second Back while the save runs, or while a discard is finishing, is
+    // swallowed here, not passed on, or it popped the editor and then the library behind it
+    // (UX27-21). `left` is the final gate: a save started before a discard can still land after the
+    // discard was chosen, and the two must not both pop the editor.
     var leaving by remember { mutableStateOf(false) }
+    var discarding by remember { mutableStateOf(false) }
+    var left by remember { mutableStateOf(false) }
     var backProgress by remember { mutableFloatStateOf(0f) }
+    fun leaveOnce() {
+        if (left) return
+        left = true
+        onBack()
+    }
     fun saveThenLeave() {
-        if (leaving) return
+        if (leaving || discarding) return
         leaving = true
         scope.launch {
             when (viewModel.saveLocallyAndAwait()) {
-                is LocalSaveResult.Saved, LocalSaveResult.Unchanged -> onBack()
+                is LocalSaveResult.Saved, LocalSaveResult.Unchanged -> leaveOnce()
                 // The dataset this edit belonged to is no longer current, so there is nothing here
                 // to keep: staying would hold the editor open on a note that belongs to an account
                 // that is gone. The refusal is deliberate, not a write failure, so it is not
                 // reported as one — and it is not a claim that the edit was persisted.
-                LocalSaveResult.AccountChanged -> onBack()
+                LocalSaveResult.AccountChanged -> leaveOnce()
                 is LocalSaveResult.Failed -> {
                     // The snackbar below offers retry or discard.
-                    leaving = false
+                    if (!discarding) leaving = false
                     backProgress = 0f
                 }
             }
         }
     }
-
     // The predictive-back gesture shrinks the note as it is dragged, then saves and leaves only when
     // committed (UX27-24); letting go restores it.
     PlatformPredictiveBackHandler(onProgress = { backProgress = it }) { saveThenLeave() }
@@ -265,6 +287,29 @@ fun EditorScreen(
     val attachmentStagingFailedMsg = stringResource(Res.string.attachment_staging_failed)
     val attachmentSyncPendingMsg = stringResource(Res.string.attachment_sync_pending)
     val platformShare = rememberPlatformShare()
+
+    // Discarding runs in the screen's own scope, not the failure-prompt effect: a failure of the
+    // write that was already in flight when the user chose to discard must not be able to cancel
+    // the cleanup or the one navigation out of the editor.
+    fun discardAndLeave() {
+        if (discarding || left) return
+        discarding = true
+        leaving = true
+        scope.launch {
+            try {
+                viewModel.discardUnsavedChanges()
+                snackbarHostState.showSnackbar(changesDiscardedMsg)
+            } catch (cancellation: CancellationException) {
+                // The screen itself is going away; nothing left to navigate.
+                throw cancellation
+            } catch (error: Exception) {
+                // The user chose to discard: cleanup is best-effort by contract, and the editor
+                // must still close rather than hold a discard latch over unsaved changes.
+                AppLog.warn("EditorScreen", "Discarding unsaved changes failed", error)
+            }
+            leaveOnce()
+        }
+    }
 
     // The reminder is only confirmed once the note carrying it is in the database. Confirming off
     // the state change alone announced reminders that a failed write meant did not exist.
@@ -337,29 +382,51 @@ fun EditorScreen(
 
     // A failed local save leaves the editor holding the only copy, so the notice is indefinite and
     // carries the two ways out: try the write again, or deliberately throw the edit away.
-    LaunchedEffect(state.saveFailed) {
-        if (!state.saveFailed) return@LaunchedEffect
-        val action = snackbarHostState.showSnackbar(
-            message = noteSaveFailedMsg,
-            actionLabel = retryLabel,
-            withDismissAction = true,
-            duration = SnackbarDuration.Indefinite,
-        )
-        if (action == SnackbarResult.ActionPerformed) {
-            saveThenLeave()
-            return@LaunchedEffect
-        }
-        viewModel.clearSaveFailure()
-        val discard = snackbarHostState.showSnackbar(
-            message = noteSaveFailedMsg,
-            actionLabel = discardLabel,
-            withDismissAction = true,
-            duration = SnackbarDuration.Long,
-        )
-        if (discard == SnackbarResult.ActionPerformed) {
-            viewModel.discardUnsavedChanges()
-            snackbarHostState.showSnackbar(changesDiscardedMsg)
-            onBack()
+    //
+    // Keyed on the failure event, never on `saveFailed`: one prompt covers two steps (Retry, then
+    // Discard) and clears `saveFailed` when the edit is thrown away. Keying on the flag cancelled
+    // this effect at the next snackbar suspension, so the Discard prompt vanished before it could
+    // be answered and the editor never closed (AND-S2). `saveFailed` stays true until the failure
+    // is resolved (a write lands) or the edit is discarded, which also keeps the bottom bar's
+    // retry in reach while the prompt is up.
+    val saveFailureEvent = state.saveFailureEvent
+    LaunchedEffect(saveFailureEvent) {
+        if (saveFailureEvent == 0L || discarding || !state.saveFailed) return@LaunchedEffect
+        coroutineScope {
+            // The prompt's own actions never clear `saveFailed`, so seeing it go false while the
+            // prompt is up means a write landed (for example the bottom bar's retry): close the
+            // prompt rather than leave an indefinite snackbar over a saved note. Collect the
+            // ViewModel's StateFlow directly rather than the composition's snapshot of it, so this
+            // does not depend on the lifecycle-aware collector having caught up yet.
+            val resolved = launch {
+                viewModel.state.map { it.saveFailed }.distinctUntilChanged().first { !it }
+                this@coroutineScope.cancel()
+            }
+            try {
+                val action = snackbarHostState.showSnackbar(
+                    message = noteSaveFailedMsg,
+                    actionLabel = retryLabel,
+                    withDismissAction = true,
+                    duration = SnackbarDuration.Indefinite,
+                )
+                if (action == SnackbarResult.ActionPerformed) {
+                    resolved.cancel()
+                    saveThenLeave()
+                    return@coroutineScope
+                }
+                val discard = snackbarHostState.showSnackbar(
+                    message = noteSaveFailedMsg,
+                    actionLabel = discardLabel,
+                    withDismissAction = true,
+                    duration = SnackbarDuration.Long,
+                )
+                if (discard == SnackbarResult.ActionPerformed) {
+                    resolved.cancel()
+                    discardAndLeave()
+                }
+            } finally {
+                resolved.cancel()
+            }
         }
     }
 

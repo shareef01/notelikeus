@@ -1,0 +1,17 @@
+=== Worker-first migration guard rehearsal (mode=all)
+workdir=/tmp/notelikeus-p3bt/workdir
+pending=[20261220000000 20261220010000 20261220020000] expected=[20261220000000 20261220010000 20261220020000]
+ok: pending set matches MODE expectation
+
+ok: normal deploy with pending migrations fails (exit 1, expected fail)
+    ::error::Not applied to the hosted database yet: 20261220000000 20261220010000 20261220020000. Run the Supabase CI workflow (deploy) first, then re-run this deploy.
+ok: all three allowlisted pending versions accepted (exit 0, expected pass)
+    ::warning::Worker-first deploy acknowledged: 20261220000000 20261220010000 20261220020000 intentionally not applied yet. Deploy this Worker, verify the old-schema fallback and the service-role secret, then apply the migration(s) with Supaba
+ok: subset of allowlisted pending versions rejected (exit 1, expected fail)
+    ::error::--allow must name exactly the pending migrations. Pending: 20261220000000 20261220010000 20261220020000; allowed: 20261220000000 20261220010000; not allowed: 20261220020000; not pending: none.
+ok: extra non-pending version rejected (exit 1, expected fail)
+    ::error::--allow must name exactly the pending migrations. Pending: 20261220000000 20261220010000 20261220020000; allowed: 20261220000000 20261220010000 20261220020000 20261220030000; not allowed: none; not pending: 20261220030000.
+ok: non-compatible version among pending rejected (exit 1, expected fail)
+    ::error::--allow must name exactly the pending migrations. Pending: 20261220000000 20261220010000 20261220020000; allowed: 20261220000000 20261220010000 20261220020000 20261220030000; not allowed: none; not pending: 20261220030000.
+
+Guard rehearsal (all): 0 failure(s)

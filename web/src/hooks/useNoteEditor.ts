@@ -13,6 +13,7 @@ import { saveNote, removeNote, type CloudSaveQueue } from '@/lib/notes/noteActio
 import { reserveLocalNoteId } from '@/lib/local/notesLocalRepository';
 import { captureOwnerScope } from '@/lib/local/ownerScope';
 import { markEditorSavePending, markEditorSaveSettled } from '@/lib/notes/pendingEditorSaves';
+import { isDeletedAccountCleanupPending } from '@/lib/notes/deletedAccountCleanup';
 import {
   releaseCopiedPendingAttachments,
   withPendingAttachments,
@@ -150,6 +151,17 @@ export function useNoteEditor(noteId: string | 'new' | null) {
     const isCurrentRoute = () => loadedRouteRef.current === savingForRoute;
 
     if (!ownerScope.current.isActive()) return { status: 'failed', error: new Error('Account changed') };
+    // The account was deleted and this browser is removing its copy: an unmount/pagehide flush
+    // must not write the draft back into the namespace being cleared.
+    if (
+      ownerScope.current.ownerId &&
+      isDeletedAccountCleanupPending(ownerScope.current.ownerId)
+    ) {
+      return {
+        status: 'failed',
+        error: new Error('This account was deleted, so this note was not saved.'),
+      };
+    }
     const savingRevision = draftRevision.current;
     const current = stateRef.current;
     if (!current.id && isNoteEmpty(current)) return { status: 'unchanged' };

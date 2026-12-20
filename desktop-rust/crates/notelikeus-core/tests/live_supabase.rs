@@ -8,6 +8,7 @@
 //!
 //!   NLK_TEST_SUPABASE_URL=http://127.0.0.1:54326
 //!   NLK_TEST_SUPABASE_KEY=<local anon or publishable key>
+//!   NLK_TEST_SUPABASE_SERVICE_ROLE_KEY=<local service_role key>  (for Worker-authoritative finalization)
 //!   NLK_TEST_MAILPIT_URL=http://127.0.0.1:54324      (for the emailed-code test)
 //!
 //!   cargo test -p notelikeus-core --all-features --test live_supabase -- --test-threads=1
@@ -292,16 +293,27 @@ fn positioned_image_syncs_across_devices_and_survives_legacy_client_edits() {
     device_a.sync();
 
     // Register a provisional upload row for this note as the attachments Worker does.
+    // DB-02: finalization is Worker-authoritative, so this uses the service-role RPC and passes the
+    // JWT-verified owner explicitly, exactly like the Worker. Direct authenticated calls are
+    // deliberately revoked and are covered by the database tests.
     let att_id = "att-live-place-1";
     let object_key = format!("owners/{}/notes/{note_id}/{att_id}", session.user_id);
+    let service_key = match std::env::var("NLK_TEST_SUPABASE_SERVICE_ROLE_KEY") {
+        Ok(key) if !key.trim().is_empty() => key,
+        _ => {
+            skip("NLK_TEST_SUPABASE_SERVICE_ROLE_KEY is not set; cannot finalize as the Worker");
+            return;
+        }
+    };
     let agent: ureq::Agent =
         ureq::Agent::config_builder().timeout_global(Some(std::time::Duration::from_secs(15))).build().into();
     let finalize = agent
-        .post(&format!("{}/rest/v1/rpc/finalize_note_attachment_put", live.url))
-        .header("apikey", &live.key)
-        .header("Authorization", &format!("Bearer {}", session.access_token))
+        .post(&format!("{}/rest/v1/rpc/finalize_note_attachment_put_worker", live.url))
+        .header("apikey", &service_key)
+        .header("Authorization", &format!("Bearer {service_key}"))
         .header("Content-Type", "application/json")
         .send_json(json!({
+            "p_owner_id": session.user_id,
             "p_note_id": note_id,
             "p_attachment_id": att_id,
             "p_object_key": object_key,

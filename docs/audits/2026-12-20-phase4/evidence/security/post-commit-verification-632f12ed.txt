@@ -1,0 +1,53 @@
+# security-p4 FINAL post-commit verification at 632f12ed34ab5e8f3a88ac1d212d2689b47d8f82 (parent d34fda76672c346d1832341488017e0582e0cbbb) 2026-12-20T19:21:32+01:00
+
+## git log 6ea1073e..HEAD
+632f12ed test(android): use an IOException cause in the diagnostic chain fixture
+d34fda76 test(android): build the diagnostic cause chain with constructors
+a44e1ece desktop: keep the New note FAB clear of card details at narrow widths
+3dca6918 android: dedupe sanitized diagnostics by throwable identity
+81871b40 ci: pin Wrangler and Rust toolchain and close release gates
+870ed898 android: close departing-alarm sweep, sanitize F12 logs and scope debug cleartext config
+cd94c160 web: show deleted-account cleanup status and Retry on the sign-in gate
+
+## diff stat
+ web/src/lib/notes/notesSyncService.ts              |   42 +-
+ .../AuthScreen.deletedAccountCleanup.test.tsx      |  114 +
+ web/src/screens/AuthScreen.tsx                     |   52 +-
+ 31 files changed, 4227 insertions(+), 210 deletions(-)
+
+## attribution (all 7 commits)
+cd94c160 | author=shareef01 <shareef.q13@gmail.com> | committer=shareef01 <shareef.q13@gmail.com> | web: show deleted-account cleanup status and Retry on the sign-in gate
+870ed898 | author=shareef01 <shareef.q13@gmail.com> | committer=shareef01 <shareef.q13@gmail.com> | android: close departing-alarm sweep, sanitize F12 logs and scope debug cleartext config
+81871b40 | author=shareef01 <shareef.q13@gmail.com> | committer=shareef01 <shareef.q13@gmail.com> | ci: pin Wrangler and Rust toolchain and close release gates
+3dca6918 | author=shareef01 <shareef.q13@gmail.com> | committer=shareef01 <shareef.q13@gmail.com> | android: dedupe sanitized diagnostics by throwable identity
+a44e1ece | author=shareef01 <shareef.q13@gmail.com> | committer=shareef01 <shareef.q13@gmail.com> | desktop: keep the New note FAB clear of card details at narrow widths
+d34fda76 | author=shareef01 <shareef.q13@gmail.com> | committer=shareef01 <shareef.q13@gmail.com> | test(android): build the diagnostic cause chain with constructors
+632f12ed | author=shareef01 <shareef.q13@gmail.com> | committer=shareef01 <shareef.q13@gmail.com> | test(android): use an IOException cause in the diagnostic chain fixture
+
+## git diff --check 6ea1073e..HEAD
+exit=0
+
+## scope boundaries
+phase1-3 docs touched: 0
+migrations/worker-src touched: 0
+non-audit docs touched: 0
+androidApp/src/main or build.gradle.kts touched: 0
+
+## 632f12ed delta vs d34fda76
+ .../com/aus/notelikeus/ui/main/CloudSyncControllerFailureLogTest.kt  | 5 +++--
+ 1 file changed, 3 insertions(+), 2 deletions(-)
+composeApp/src/androidUnitTest/kotlin/com/aus/notelikeus/ui/main/CloudSyncControllerFailureLogTest.kt
+
+## invariants
+ℹ tests 28
+ℹ pass 28
+ℹ fail 0
+## migration guard
+19
+## worker deploy cfg
+ℹ tests 8
+ℹ pass 8
+ℹ fail 0
+
+## working tree product files
+(none)

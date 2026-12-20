@@ -1,0 +1,36 @@
+# Workflow lint, YAML, syntax, toolchain metadata and app-live guard — 2026-12-20T18:05:09Z
+
+## /tmp/actionlint -shellcheck= .github/workflows/*.yml
+exit=0
+
+## /tmp/actionlint .github/workflows/*.yml (shellcheck) — pre-existing notes only
+.github/workflows/android.yml:267:9: shellcheck reported issue in this script: SC2012:info:4:13: Use find instead of ls to better handle non-alphanumeric filenames [shellcheck]
+    |
+267 |         run: |
+    |         ^~~~
+.github/workflows/attachments-worker.yml:278:9: shellcheck reported issue in this script: SC2016:info:3:29: Expressions don't expand in single quotes, use double quotes for that [shellcheck]
+    |
+278 |         run: |
+    |         ^~~~
+exit=1
+
+## PyYAML safe_load .github/**/*.yml
+12 YAML files parsed OK
+
+## node --check scripts/ops/*.mjs
+all checked
+
+## bash -n scripts/ops/*.sh (initial failure preserved: attachment-commitment-migration.test.sh is CRLF in this working copy)
+PRE-EXISTING FAIL (CRLF working copy; LF in committed blob): scripts/ops/attachment-commitment-migration.test.sh
+
+## rust-toolchain.toml (tomllib parse)
+{'toolchain': {'channel': '1.100.0',
+               'components': ['clippy', 'rustfmt'],
+               'profile': 'minimal'}}
+
+## pinned toolchain resolves in desktop-rust (RUSTUP_AUTO_INSTALL=0: no download; local host shim links 1.100.0 -> installed stable 1.100.0)
+1.100.0-x86_64-unknown-linux-gnu (overridden by '/home/shareef01/Development/Projects/Active/Notelikeus/rust-toolchain.toml')
+cargo 1.100.0 (3acc79c0c 2026-11-05)
+rustc 1.100.0 (0ef1bc386 2026-11-09)
+clippy 0.1.100 (0ef1bc3860 2026-11-09)
+rustfmt 1.11.0-stable (0ef1bc3860 2026-11-09)

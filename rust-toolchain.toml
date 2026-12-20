@@ -1,0 +1,14 @@
+# Pinned Rust toolchain for desktop-rust (CI-P3-04).
+#
+# rustup discovers this file from desktop-rust/ (it searches parent directories), so every local
+# `cargo` command and every Rust CI job uses this exact compiler instead of whatever `stable` is at
+# the time. The Rust jobs in .github/workflows/desktop-rust.yml install the active toolchain from
+# here (`rustup toolchain install`), including clippy and rustfmt for the `test` job.
+#
+# Bumping is a reviewed change: update `channel` here, run `cargo fmt --all -- --check`, clippy and
+# the workspace tests on the new version, and update docs/SECURITY_AUTOMATION.md and the Phase
+# audit notes if the release process changes. Cargo.lock pins dependencies, not rustc.
+[toolchain]
+channel = "1.100.0"
+profile = "minimal"
+components = ["clippy", "rustfmt"]

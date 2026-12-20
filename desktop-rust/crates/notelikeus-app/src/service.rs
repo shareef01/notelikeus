@@ -2235,21 +2235,39 @@ mod tests {
         laptop.create("written as a guest", "").unwrap();
         laptop.sign_in_with_password(&email, "a-long-test-password-1").unwrap();
         assert!(laptop.list().is_empty(), "guest notes are not merged into the account without Import");
+        assert_eq!(laptop.account().waiting, 0, "signing in queues no guest notes for upload");
+        assert_eq!(
+            laptop.guest_notes_offer().unwrap(),
+            Some(GuestNotesOffer { notes: 1, pictures: 0 }),
+            "the guest note stays in guest mode until the user chooses Import",
+        );
         laptop.create("Groceries", "milk").unwrap();
-        assert_eq!(laptop.account().waiting, 2);
+        assert_eq!(laptop.account().waiting, 1);
         let summary = laptop.sync_now().unwrap();
-        assert_eq!(summary.uploaded, 2);
+        assert_eq!(summary.uploaded, 1);
         assert_eq!(laptop.account().waiting, 0);
 
-        // Another install signs in to the same account and gets the note.
+        // Another install signs in to the same account and gets only the account's note, not the
+        // guest note, until Import is chosen explicitly.
         let mut desktop = open_with(&dir_b, Some(config.clone()), Box::new(TestIds(9_000_000)));
         desktop.sign_in_with_password(&email, "a-long-test-password-1").unwrap();
         desktop.sync_now().unwrap();
         let mut titles: Vec<String> = desktop.list().into_iter().map(|n| n.title).collect();
         titles.sort();
+        assert_eq!(titles, ["Groceries"]);
+
+        // Import is the explicit choice that copies guest notes into the account and uploads them.
+        let report = laptop.import_guest_notes().unwrap();
+        assert_eq!(report.notes_imported, 1);
+        let summary = laptop.sync_now().unwrap();
+        assert_eq!(summary.uploaded, 1);
+        desktop.sync_now().unwrap();
+        let mut titles: Vec<String> = desktop.list().into_iter().map(|n| n.title).collect();
+        titles.sort();
         assert_eq!(titles, ["Groceries", "written as a guest"]);
 
-        // The sign-in survives a restart; signing out brings the guest notes back.
+        // The sign-in survives a restart; Import cleared the guest store, so signing out shows no
+        // duplicate.
         drop(laptop);
         let mut laptop = open_with(&dir_a, Some(config), Box::new(TestIds(2_000_000)));
         assert!(laptop.account().signed_in);

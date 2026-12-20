@@ -1,0 +1,1 @@
+::error::--allow cannot acknowledge 20261221000000: only 20261220000000 20261220010000 20261220020000 are Worker-first compatible. Apply the other pending migrations before deploying the Worker.

@@ -1,6 +1,8 @@
 package com.aus.notelikeus.data.remote
 
 import com.aus.notelikeus.data.sync.DatasetAuthority
+import com.aus.notelikeus.data.guest.AccountSyncGate
+import com.aus.notelikeus.data.guest.GuestAdoptionController
 import com.aus.notelikeus.domain.platform.PendingSyncKind
 import android.content.Context
 import androidx.work.CoroutineWorker
@@ -39,6 +41,9 @@ class SyncWorker(
     private val syncEngine: NoteSyncEngine by inject()
     private val sessionManager: CloudSessionManager by inject()
     private val epochAuthority: DatasetEpochAuthority by inject()
+    private val guestAdoption: GuestAdoptionController? by lazy {
+        runCatching { getKoin().getOrNull<GuestAdoptionController>() }.getOrNull()
+    }
 
     override suspend fun doWork(): ListenableWorker.Result {
         val payload = readScheduledSyncPayload(inputData)
@@ -48,11 +53,18 @@ class SyncWorker(
             // reconciliation is what recovers a missed write.
             return ListenableWorker.Result.success()
         }
+        val expectedUid = payload.expectedUid
+        if (expectedUid != null && guestAdoption?.ensureReadyForSession(expectedUid) == false) {
+            AppLog.warn("SyncWorker", "Guest adoption gate closed for $expectedUid; not dispatching")
+            return if (runAttemptCount < MAX_RETRIES) ListenableWorker.Result.retry()
+            else ListenableWorker.Result.success()
+        }
 
         val outcome = ScheduledSyncDispatcher(
             syncEngine = syncEngine,
             epochAuthority = epochAuthority,
             currentUid = { sessionManager.getCurrentAccount().userId },
+            accountSyncGate = guestAdoption,
         ).dispatch(payload)
 
         // `success()` below covers a refused stale origin as well as an applied write, and nothing else
@@ -144,6 +156,7 @@ class ScheduledSyncDispatcher(
     private val syncEngine: NoteSyncEngine,
     private val epochAuthority: DatasetEpochAuthority,
     private val currentUid: suspend () -> String?,
+    private val accountSyncGate: AccountSyncGate? = null,
 ) {
     suspend fun dispatch(payload: ScheduledSyncPayload): ScheduledWorkOutcome {
         val expectedUid = payload.expectedUid ?: return ScheduledWorkOutcome.RefusedStaleOrigin
@@ -158,6 +171,7 @@ class ScheduledSyncDispatcher(
             return ScheduledWorkOutcome.RefusedStaleOrigin
         }
         if (expectedUid != currentUid()) return ScheduledWorkOutcome.RefusedStaleOrigin
+        if (accountSyncGate?.syncAllowed(expectedUid) == false) return ScheduledWorkOutcome.Retryable
 
         val origin = ScheduledWorkOrigin(expectedUid = expectedUid, datasetEpoch = epoch)
         return when (payload.kind) {

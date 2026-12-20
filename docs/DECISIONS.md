@@ -1219,6 +1219,34 @@ Material3 surfaces on a device and on Windows.
 
 **Cost to reverse:** one catalog change back, plus restoring the holds from this file's history.
 
+**Update (2026-12-20, audit ARCH-05).** Dependabot commit `a999e15b` (2026-12-14, PR #598) bumped
+only `compose-multiplatform` from 1.12.2 to 1.13.0, alongside the `compileSdkMinor = 1` change and
+new verification-metadata pins. It left `composeMaterial3` at `1.12.0-alpha03` and `composeAdaptive`
+at `1.3.0`. Two claims above are wrong against the resolved graph:
+
+- `compose.material3` does not resolve to the catalog's `composeMaterial3` value. The Compose Gradle
+  plugin 1.13.0 hardcodes `org.jetbrains.compose.material3:material3:1.9.0` (the 1.12.2 plugin did
+  the same). The effective `1.12.0-alpha03` comes from the explicit
+  `libs.compose.material3.windowSizeClass` pin, whose constraint lifts `material3` to
+  `1.12.0-alpha03`.
+- The CMP 1.13.0 release notes pair Material3 **1.13.0** (Jetpack Material3 1.5.0) and Material3
+  Adaptive **1.4.0-alpha01**, not `1.12.0-alpha03` / `1.3.0`. Lifecycle 2.11.0 and Navigation
+  2.10.0 do match the 1.13.0 notes.
+
+Evidence on this branch (Linux, JDK 21, offline):
+`./gradlew --offline :composeApp:dependencies --configuration desktopRuntimeClasspath` resolves
+Compose runtime/ui/foundation/animation/desktop 1.13.0, material3 1.12.0-alpha03 (requested as
+1.9.0 from the plugin, lifted by window-size-class), adaptive 1.3.0, lifecycle 2.11.0, navigation
+2.10.0, skiko 0.156.1 only, and no `ui-text-jvmstubs`; `:composeApp:verifyComposeLine` passes. The
+current graph is internally consistent, but it is not the 1.13.0 release-notes pair.
+
+No dependency version changed in the Phase 2 audit pass: the 1.13.0 Material3/adaptive artifacts
+are not in the offline cache and have no checksums in `gradle/verification-metadata.xml`. The
+catalog and `.github/dependabot.yml` comments now state the observed resolution and the pending
+move. Follow-up: bump `composeMaterial3` to 1.13.0 and `composeAdaptive` to 1.4.0-alpha01 together
+with `compose-multiplatform` (and regenerate the matching verification-metadata pins), then rerun
+the resolved graph, `verifyComposeLine`, and the desktop and Android test matrices.
+
 ## Proposed — Place attachments between paragraphs without changing the note body format
 
 The first version places a picture between text blocks. The Markdown body stays a string, and the
@@ -1282,3 +1310,79 @@ and validated placements in a single transaction. Web, Rust, and Kotlin call
 `apply_note_change_with_placements` when committing notes with uploaded (`r2:`) attachments and
 fall back to `apply_note_change` on `PGRST202` against older servers; older clients continue
 calling `apply_note_change` without disruption.
+
+---
+
+## D33 — The legacy Kotlin/Compose Windows desktop app is frozen, and Phase 4 did not remove it
+
+**Decided:** keep the legacy Compose Desktop target frozen and unsupported (ARCH-01); the native
+Rust client is the supported Windows app. Phase 4 did not remove the target, its tests or its CI
+checks. The current Compose/Material3 pairing remains recorded as a known mismatch (ARCH-05,
+decision D27/D32) and no dependency silent bump was made.
+
+**Why:** removing the target requires a coordinated required-check/branch-protection change and a
+test-relocation plan; it is owner-gated. The Phase 4 prompt did not authorize legacy desktop removal
+or release-policy changes.
+
+**Cost to reverse:** low for the freeze itself (re-enable builds) and moderate for a later removal PR
+(required checks + test relocation); Phase 4's decision is to keep the status quo until the owner
+authorizes removal explicitly.
+
+---
+
+## D34 — The notes grid reserves a FAB-safe right gutter instead of moving the New note button
+
+**Decided:** in the Rust/Slint notes view, keep the 56×56 FAB at its existing bottom-right position
+and reserve an 88 px right gutter (112 px combined horizontal inset in the column-count/column-width
+math, including list density; bottom padding 24 px in notes, 88 px in Archive/Trash). Archive/Trash
+keep their old geometry. D-12 was reproduced at 640×480 (cards 264..616 under the FAB 556..612) and
+fixed so every card ends 4 px left of the FAB at 640×480, 1024×768, 1280×720 and 1920×1080, with a
+new headless `fab_geometry` regression test. The alternative (moving the FAB) was rejected because
+it would diverge from the web/Android FAB placement and the mobile layout.
+
+**Why:** the FAB covered the right-hand timestamp/pin row at the minimum window; a gutter keeps all
+controls unchanged while guaranteeing no overlap at every scroll position. The cost is slightly
+narrower card columns at narrow widths (e.g. 352→288 px at 640×480). Headless Linux geometry is a
+regression proof, not a Windows visual/DPI qualification: a real Windows visual pass at
+100/125/150% DPI remains required before a Windows release claim.
+
+**Cost to reverse:** one-file Slint revert; the D-12 overlap returns, so reverting requires an
+alternative FAB placement and a new visual review.
+
+---
+
+## D35 — Wrangler and the Rust toolchain are pinned exactly, and release gates must prove their own platforms
+
+**Decided:** Wrangler is pinned to `4.173.1` in root `package.json`/`package-lock.json`, passed as
+`wranglerVersion` to every `wrangler-action` use, and every CLI invocation uses
+`npx --no-install` after `npm ci`. Rust pins `1.100.0` in `rust-toolchain.toml`; every Rust job
+installs the active toolchain; the Rust `release` job `needs: [changes, test, audit]`, requires both
+results to be `success`, and checks out `refs/tags/<release_tag>`. Rust attestation covers the zip,
+`.sha256` and `.cdx.json`; Android tag releases generate/attest `.sha256` sidecars; app live tests
+run in `native-live` with a strict guard. Android CycloneDX SBOM, approval environments, tag
+protection and hosted attestation prerequisites remain owner-gated proposals.
+
+**Why:** floating tools and a publish-while-red gate made release artifacts non-reproducible; the
+pinned versions are the ones exercised in Phase 3/4. No hosted run was performed in Phase 4, so the
+first PR/tag/dispatch must verify the hosted paths (documented as residual).
+
+**Cost to reverse:** revert `81871b40`; Wrangler/toolchain pins, invariants and gate conditions
+revert together. Future bumps are reviewed changes with lock/invariant updates.
+
+---
+
+## D36 — Deleted-account cleanup on the web sign-in gate is inline and Retryable, with one success toast
+
+**Decided:** the mandatory sign-in gate mounts `ToastHost` and receives the cleanup hook state; while
+pending/running it shows an inline `role=status` notice with a disabled-while-busy Retry; on failure
+it shows the exact failure copy in a `role=alert` with an enabled Retry inside the focus trap; a
+successful retry shows the success toast exactly once (the gate sweep suppresses its duplicate
+toast while direct callers keep it). Owner-scoped IDB clearing, shared-session guard and the QA3-01
+account-switch hint restore are unchanged.
+
+**Why:** reloading after an interrupted deleted-account cleanup previously cleared data silently
+with no Retry, and the two toast sources could duplicate. Inline+Retry is visible on the gate without
+relying on a transient toast; success remains transient (4 s), failure is persistent.
+
+**Cost to reverse:** revert `cd94c160`; the QA3-03/G-P3-03 UX regression returns. Other-tab in-flight
+writes during cleanup remain unfenced (pre-existing residual, not changed).

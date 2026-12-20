@@ -1,0 +1,79 @@
+# ARCH-04 / ARCH-09 / ARCH-11 assessment metrics — 2026-12-20T15:27:47Z
+Worktree: HEAD 426f4e73ff6d9223535b8f156674a9f58f347631 + uncommitted Phase 3 changes
+
+=== Oversized modules (tracked source lines; prod + tests) ===
+   3533 desktop-rust/crates/notelikeus-app/src/service.rs
+   2468 desktop-rust/crates/nlk-native/src/controller.rs
+   2424 composeApp/src/commonMain/kotlin/com/aus/notelikeus/data/sync/NoteSyncEngine.kt
+   1529 composeApp/src/commonMain/kotlin/com/aus/notelikeus/ui/editor/EditorViewModel.kt
+   1583 composeApp/src/commonMain/kotlin/com/aus/notelikeus/data/guest/GuestAdoptionCoordinator.kt
+   1243 composeApp/src/commonMain/kotlin/com/aus/notelikeus/ui/editor/EditorScreen.kt
+   1093 composeApp/src/commonMain/kotlin/com/aus/notelikeus/data/attachments/AttachmentSyncService.kt
+    885 composeApp/src/commonMain/kotlin/com/aus/notelikeus/ui/main/MainViewModel.kt
+   1129 web/src/lib/local/notesLocalRepository.ts
+    856 workers/attachments/src/index.ts
+
+=== Layering: production code importing com.aus.notelikeus.ui.main from outside ui.main ===
+composeApp/src/commonMain/kotlin/com/aus/notelikeus/di/Koin.kt:11:import com.aus.notelikeus.ui.main.MainViewModel
+composeApp/src/commonMain/kotlin/com/aus/notelikeus/domain/repository/SyncManager.kt:3:import com.aus.notelikeus.ui.main.CloudSyncStatus
+composeApp/src/commonMain/kotlin/com/aus/notelikeus/domain/repository/SyncManager.kt:4:import com.aus.notelikeus.ui.main.CloudSyncEvent
+composeApp/src/commonMain/kotlin/com/aus/notelikeus/domain/repository/SyncManager.kt:5:import com.aus.notelikeus.ui.main.CloudAccount
+composeApp/src/commonMain/kotlin/com/aus/notelikeus/data/sync/TimedSyncRunner.kt:3:import com.aus.notelikeus.ui.main.CloudSyncEvent
+composeApp/src/commonMain/kotlin/com/aus/notelikeus/data/sync/TimedSyncRunner.kt:4:import com.aus.notelikeus.ui.main.CloudSyncStatus
+composeApp/src/commonMain/kotlin/com/aus/notelikeus/ui/editor/EditorScreen.kt:58:import com.aus.notelikeus.ui.main.UndoAction
+composeApp/src/commonMain/kotlin/com/aus/notelikeus/ui/editor/EditorViewModel.kt:33:import com.aus.notelikeus.ui.main.CloudSyncStatus
+composeApp/src/commonMain/kotlin/com/aus/notelikeus/ui/editor/components/EditorBottomBar.kt:31:import com.aus.notelikeus.ui.main.CloudSyncStatus
+composeApp/src/commonMain/kotlin/com/aus/notelikeus/ui/editor/components/EditorBottomBar.kt:32:import com.aus.notelikeus.ui.main.components.scrollEdgeFades
+composeApp/src/commonMain/kotlin/com/aus/notelikeus/ui/editor/components/EditorBottomSheet.kt:26:import com.aus.notelikeus.ui.main.components.SettingsSectionHeader
+composeApp/src/commonMain/kotlin/com/aus/notelikeus/ui/navigation/NavGraph.kt:27:import com.aus.notelikeus.ui.main.MainScreen
+composeApp/src/commonMain/kotlin/com/aus/notelikeus/ui/navigation/NavGraph.kt:28:import com.aus.notelikeus.ui.main.MainViewModel
+composeApp/src/commonMain/kotlin/com/aus/notelikeus/ui/navigation/EditorWindowLauncher.kt:5:import com.aus.notelikeus.ui.main.UndoAction
+composeApp/src/commonMain/kotlin/com/aus/notelikeus/App.kt:21:import com.aus.notelikeus.ui.main.CloudSyncEvent
+composeApp/src/commonMain/kotlin/com/aus/notelikeus/App.kt:22:import com.aus.notelikeus.ui.main.MainViewModel
+
+=== Duplicated Android/Desktop SyncManager surface ===
+captureAccount                   Android=1 Desktop=1
+refreshAccount                   Android=1 Desktop=1
+onSignedIn                       Android=1 Desktop=1
+endDeletedAccountSession         Android=1 Desktop=1
+runSync                          Android=1 Desktop=1
+clearPendingEvent                Android=1 Desktop=1
+allowUploadAfterCloudWipe        Android=1 Desktop=1
+unsyncedWorkBeforeSignOut        Android=1 Desktop=1
+  415 composeApp/src/androidMain/kotlin/com/aus/notelikeus/platform/AndroidSyncManager.kt
+  264 composeApp/src/desktopMain/kotlin/com/aus/notelikeus/platform/DesktopSyncManager.kt
+  679 total
+
+=== Tracked repository size ===
+tracked files: 2211; total: 66.93 MB
+  docs                   51.23 MB
+  composeApp              5.75 MB
+  web                     3.28 MB
+  desktop-rust            2.97 MB
+  screenshots             0.94 MB
+  gradle                  0.91 MB
+  supabase                0.66 MB
+  workers                 0.32 MB
+docs/audits: 456 files, 36.75 MB
+duplicate groups >=50KB: 27; redundant bytes: 11.02 MB
+  6.16 MB x2: docs/audits/2026-12-20-phase2/evidence/android-runtime/logcat-runtime.txt | docs/audits/2026-12-20-phase2/evidence/qa/android/logcat-runtime.txt
+  1.31 MB x2: docs/audits/2026-12-20-phase2/evidence/android-runtime/03-after-create-attempt.png | docs/audits/2026-12-20-phase2/evidence/qa/android/03-after-create-attempt.png
+  0.40 MB x2: composeApp/src/commonMain/composeResources/font/inter_bold.ttf | desktop-rust/crates/nlk-native/ui/fonts/inter_bold.ttf
+  0.40 MB x2: composeApp/src/commonMain/composeResources/font/inter_semibold.ttf | desktop-rust/crates/nlk-native/ui/fonts/inter_semibold.ttf
+  0.40 MB x2: composeApp/src/commonMain/composeResources/font/inter_medium.ttf | desktop-rust/crates/nlk-native/ui/fonts/inter_medium.ttf
+  0.39 MB x2: composeApp/src/commonMain/composeResources/font/inter_regular.ttf | desktop-rust/crates/nlk-native/ui/fonts/inter_regular.ttf
+  0.06 MB x4: docs/audits/2026-12-20-phase2/evidence/android-runtime/10-toolbar-scrolled.png | docs/audits/2026-12-20-phase2/evidence/android-runtime/11-state.png | docs/audits/2026-12-20-phase2/evidence/qa/android/10-toolbar-scrolled.png | docs/audits/2026-12-20-phase2/evidence/qa/android/11-state.png
+  0.17 MB x2: docs/audits/2026-12-20-phase2/evidence/android-runtime/04-signin-filled.png | docs/audits/2026-12-20-phase2/evidence/qa/android/04-signin-filled.png
+font files: 8, 3.18 MB
+     411 KB composeApp/src/commonMain/composeResources/font/inter_bold.ttf
+     408 KB composeApp/src/commonMain/composeResources/font/inter_medium.ttf
+     402 KB composeApp/src/commonMain/composeResources/font/inter_regular.ttf
+     410 KB composeApp/src/commonMain/composeResources/font/inter_semibold.ttf
+     411 KB desktop-rust/crates/nlk-native/ui/fonts/inter_bold.ttf
+     408 KB desktop-rust/crates/nlk-native/ui/fonts/inter_medium.ttf
+     402 KB desktop-rust/crates/nlk-native/ui/fonts/inter_regular.ttf
+     410 KB desktop-rust/crates/nlk-native/ui/fonts/inter_semibold.ttf
+
+=== Phase 3 evidence directory sizes at capture time ===
+100K	docs/audits/2026-12-20-phase3
+40K	evidence

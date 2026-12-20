@@ -5,6 +5,10 @@ import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.Update
 import com.aus.notelikeus.data.local.entity.GuestLibraryEntity
+import com.aus.notelikeus.data.local.entity.ParkedGuestChecklistItem
+import com.aus.notelikeus.data.local.entity.ParkedGuestLabel
+import com.aus.notelikeus.data.local.entity.ParkedGuestLabelLink
+import com.aus.notelikeus.data.local.entity.ParkedGuestNote
 
 private const val NOTE_COLUMNS = "id, title, content, timestamp, color, isPinned, isArchived, " +
     "isTrashed, position, isLocked, reminderTimestamp, serverUpdatedAt, searchText, attachmentsJson"
@@ -16,6 +20,27 @@ internal interface GuestLibraryDao {
 
     @Query("SELECT * FROM guest_library WHERE id = 0")
     suspend fun get(): GuestLibraryEntity?
+
+    @Query("SELECT * FROM parked_guest_notes ORDER BY id ASC")
+    suspend fun getParkedNotes(): List<ParkedGuestNote>
+
+    @Query("SELECT * FROM parked_guest_labels ORDER BY id ASC")
+    suspend fun getParkedLabels(): List<ParkedGuestLabel>
+
+    @Query("SELECT * FROM parked_guest_checklist ORDER BY id ASC")
+    suspend fun getParkedChecklist(): List<ParkedGuestChecklistItem>
+
+    @Query("SELECT * FROM parked_guest_label_links ORDER BY noteId ASC, labelId ASC")
+    suspend fun getParkedLabelLinks(): List<ParkedGuestLabelLink>
+
+    @Query("SELECT id FROM notes ORDER BY id ASC")
+    suspend fun getLiveNoteIds(): List<Long>
+
+    @Query("SELECT id FROM parked_guest_notes ORDER BY id ASC")
+    suspend fun getParkedNoteIds(): List<Long>
+
+    @Query("SELECT COUNT(*) FROM parked_guest_notes")
+    suspend fun parkedNoteCount(): Int
 
     @Insert
     suspend fun insert(row: GuestLibraryEntity)

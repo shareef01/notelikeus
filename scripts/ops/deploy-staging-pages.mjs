@@ -66,9 +66,12 @@ function main() {
   run('node', [resolve(WEB, 'scripts/verifyPagesArtifacts.mjs'), '--deployable'], { env: {} });
 
   console.log('Deploying to Cloudflare Pages project notelikeus-dev (Production alias)…');
+  // --no-install uses the exact Wrangler pinned in the root package.json/lockfile (CI-P3-03), so a
+  // manual staging deploy cannot silently pick up a different release; run `npm ci` at the root.
   run(
     'npx',
     [
+      '--no-install',
       'wrangler',
       'pages',
       'deploy',

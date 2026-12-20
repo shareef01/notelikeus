@@ -93,7 +93,7 @@ select results_eq(
 -- 5. Finalize PUT commits metadata
 select tests.authenticate_as('pf_user_a@notelikeus.test');
 select throws_ok(
-  $$ select public.finalize_note_attachment_put(
+  $$ select tests.finalize_note_attachment_put(
        '10', 'att1',
        'owners/other-user/notes/10/att1',
        'image/png', 1024
@@ -104,7 +104,7 @@ select throws_ok(
 );
 
 select results_eq(
-  $$ select (public.finalize_note_attachment_put(
+  $$ select (tests.finalize_note_attachment_put(
        '10', 'att1',
        public.expected_attachment_object_key(auth.uid(), '10', 'att1'),
        'image/png', 1024

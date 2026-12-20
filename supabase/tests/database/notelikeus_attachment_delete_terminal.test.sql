@@ -62,7 +62,7 @@ select public.apply_note_change(
   'Terminal', 'body', 100::bigint, 0, false, false, false, 0, null::bigint,
   '[]'::jsonb, '[]'::jsonb
 );
-select public.finalize_note_attachment_put(
+select tests.finalize_note_attachment_put(
   '910', 'attT',
   public.expected_attachment_object_key(auth.uid(), '910', 'attT'),
   'image/png', 1024
@@ -86,7 +86,7 @@ select results_eq(
   'authorization refuses a claimed identity too'
 );
 select results_eq(
-  $$ select public.finalize_note_attachment_put(
+  $$ select tests.finalize_note_attachment_put(
        '910', 'attT',
        public.expected_attachment_object_key(auth.uid(), '910', 'attT'),
        'image/png', 10)->>'reason' $$,
@@ -96,7 +96,7 @@ select results_eq(
 -- Refused as a value, not an exception: only an unambiguous answer lets the Worker delete the
 -- bytes it just wrote.
 select results_eq(
-  $$ select public.finalize_note_attachment_put(
+  $$ select tests.finalize_note_attachment_put(
        '910', 'attT',
        public.expected_attachment_object_key(auth.uid(), '910', 'attT'),
        'image/png', 10)->>'object_key' $$,
@@ -114,7 +114,7 @@ select results_eq(
 -- 2. Confirmed deletion stays terminal.
 select public.finalize_note_attachment_delete('910', 'attT');
 select results_eq(
-  $$ select public.finalize_note_attachment_put(
+  $$ select tests.finalize_note_attachment_put(
        '910', 'attT',
        public.expected_attachment_object_key(auth.uid(), '910', 'attT'),
        'image/png', 10)->>'reason' $$,
@@ -132,7 +132,7 @@ select results_eq(
 
 -- 3. A NEW attachment id is unaffected: this is how replacement content is uploaded.
 select results_eq(
-  $$ select public.finalize_note_attachment_put(
+  $$ select tests.finalize_note_attachment_put(
        '910', 'attU',
        public.expected_attachment_object_key(auth.uid(), '910', 'attU'),
        'image/png', 10)->>'attachment_id' $$,
@@ -147,7 +147,7 @@ select results_eq(
 );
 
 -- 4. The sweeper's own claim retires an identity just as the owner's does.
-select public.finalize_note_attachment_put(
+select tests.finalize_note_attachment_put(
   '910', 'attV',
   public.expected_attachment_object_key(auth.uid(), '910', 'attV'),
   'image/png', 10
@@ -155,7 +155,7 @@ select public.finalize_note_attachment_put(
 select public.begin_note_attachment_delete('910', 'attV');
 select tests.force_claim('attV', 'purge_claimed_at');
 select results_eq(
-  $$ select public.finalize_note_attachment_put(
+  $$ select tests.finalize_note_attachment_put(
        '910', 'attV',
        public.expected_attachment_object_key(auth.uid(), '910', 'attV'),
        'image/png', 10)->>'reason' $$,
@@ -181,7 +181,7 @@ select public.apply_note_change(
   '[]'::jsonb, '[]'::jsonb
 );
 select results_eq(
-  $$ select public.finalize_note_attachment_put(
+  $$ select tests.finalize_note_attachment_put(
        '911', 'attT',
        public.expected_attachment_object_key(auth.uid(), '911', 'attT'),
        'image/png', 10)->>'attachment_id' $$,
@@ -197,7 +197,7 @@ select results_eq(
 -- 7. Attachments deleted only as a side effect of deleting the note carry no claim, so a restore
 --    still brings them back and a re-upload of the same id is still allowed.
 select tests.authenticate_as('term_a@notelikeus.test');
-select public.finalize_note_attachment_put(
+select tests.finalize_note_attachment_put(
   '910', 'attW',
   public.expected_attachment_object_key(auth.uid(), '910', 'attW'),
   'image/png', 10

@@ -1,0 +1,113 @@
+# ARCH-10 Node 24 / @types/node alignment — 2026-12-20T15:27:43Z
+Worktree: HEAD 426f4e73ff6d9223535b8f156674a9f58f347631 + uncommitted Phase 3 changes
+
+=== Before (HEAD) worker lock @types/node and undici-types ===
+@types/node 26.6.12 undici-types 8.9.0
+
+=== After (worktree) worker lock resolution ===
+@types/node 24.19.5 undici-types 7.24.6
+root devDependencies: {"@cloudflare/workers-types": "^5.20261203.1", "@types/node": "^24.19.5", "esbuild": "0.28.2", "miniflare": "5.20261208.1", "oxlint": "^1.96.0", "typescript": "^7.0.2", "vitest": "^5.1.2"}
+
+=== web lock @types/node (already aligned in Phase 2) ===
+@types/node 24.19.5 undici-types 7.24.6
+
+=== Diff (workers/attachments) ===
+diff --git a/workers/attachments/package-lock.json b/workers/attachments/package-lock.json
+index a8e11aa7..2668842a 100644
+--- a/workers/attachments/package-lock.json
++++ b/workers/attachments/package-lock.json
+@@ -7,6 +7,7 @@
+       "name": "@notelikeus/attachments-worker",
+       "devDependencies": {
+         "@cloudflare/workers-types": "^5.20261203.1",
++        "@types/node": "^24.19.5",
+         "esbuild": "0.28.2",
+         "miniflare": "5.20261208.1",
+         "oxlint": "^1.96.0",
+@@ -1933,13 +1934,13 @@
+       "license": "MIT"
+     },
+     "node_modules/@types/node": {
+-      "version": "26.6.12",
+-      "resolved": "https://registry.npmjs.org/@types/node/-/node-26.6.12.tgz",
+-      "integrity": "sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg==",
++      "version": "24.19.5",
++      "resolved": "https://registry.npmjs.org/@types/node/-/node-24.19.5.tgz",
++      "integrity": "sha512-ec/rFZqAUZi/EC7ULlCz+5PA1LhVyJRuKosNWxIwxqmTBl2s3HrNfHePxJboPKzzjPl4POoSp1b0bSyrjz2sRQ==",
+       "dev": true,
+       "license": "MIT",
+       "dependencies": {
+-        "undici-types": "~8.9.0"
++        "undici-types": ">=7.24.0 <7.24.7"
+       }
+     },
+     "node_modules/@types/ws": {
+@@ -3195,9 +3196,9 @@
+       }
+     },
+     "node_modules/undici-types": {
+-      "version": "8.9.0",
+-      "resolved": "https://registry.npmjs.org/undici-types/-/undici-types-8.9.0.tgz",
+-      "integrity": "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg==",
++      "version": "7.24.6",
++      "resolved": "https://registry.npmjs.org/undici-types/-/undici-types-7.24.6.tgz",
++      "integrity": "sha512-WRNW+sJgj5OBN4/0JpHFqtqzhpbnV0GuB+OozA9gCL7a993SmU+1JBZCzLNxYsbMfIeDL+lTsphD5jN5N+n0zg==",
+       "dev": true,
+       "license": "MIT"
+     },
+diff --git a/workers/attachments/package.json b/workers/attachments/package.json
+index e8250ee8..1e875f5e 100644
+--- a/workers/attachments/package.json
++++ b/workers/attachments/package.json
+@@ -10,6 +10,7 @@
+   },
+   "devDependencies": {
+     "@cloudflare/workers-types": "^5.20261203.1",
++    "@types/node": "^24.19.5",
+     "esbuild": "0.28.2",
+     "miniflare": "5.20261208.1",
+     "oxlint": "^1.96.0",
+
+=== Fresh temp-copy verification: npm ci --offline + typecheck + lint + tests ===
+temp=/tmp/worker-final-GXCG
+=== npm ci --offline --ignore-scripts ===
+
+added 69 packages in 2s
+npm ci exit=0
+=== versions ===
+@types/node 24.19.5
+vitest 5.1.2
+vite 8.4.0
+undici-types 7.24.6
+=== typecheck ===
+
+> typecheck
+> tsc --noEmit
+
+typecheck exit=0
+=== lint ===
+
+> lint
+> oxlint
+
+Found 0 warnings and 0 errors.
+Finished in 13ms on 18 files with 96 rules using 16 threads.
+lint exit=0
+=== test ===
+[Sweep] Upstream RPC failed { rpc: 'confirm_attachment_object_deleted', status: 500 }
+
+stderr | src/index.test.ts > DELETE confirms through the service role > converges on a retry: the second DELETE confirms again and still answers 200
+[Worker] Attachment delete left unconfirmed: Sweep RPC failed: confirm_attachment_object_deleted (500)
+
+ ✓ src/index.test.ts (124 tests) 337ms
+
+ Test Files  8 passed (8)
+      Tests  210 passed (210)
+   Start at  16:25:09
+   Duration  772ms (transform 45%, tests 34%, import 19%, worker 3%)
+
+test exit=0
+
+=== npm lock determinism: re-running --package-lock-only --offline on the final manifests ===
+exit=0
+lockfile unchanged by regeneration

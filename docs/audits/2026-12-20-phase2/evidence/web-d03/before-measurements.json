@@ -1,0 +1,1788 @@
+[
+  {
+    "label": "before",
+    "theme": "light",
+    "forcedColors": false,
+    "viewport": {
+      "name": "320x640",
+      "width": 320,
+      "height": 640
+    },
+    "scrollport": {
+      "x": 0,
+      "y": 60,
+      "left": 0,
+      "top": 60,
+      "bottom": 640,
+      "right": 320,
+      "width": 320,
+      "height": 580
+    },
+    "toolbar": {
+      "x": 20,
+      "y": 80,
+      "left": 20,
+      "top": 80,
+      "bottom": 174,
+      "right": 300,
+      "width": 280,
+      "height": 94
+    },
+    "toolbarBand": {
+      "x": 20,
+      "y": 80,
+      "left": 20,
+      "top": 80,
+      "bottom": 174,
+      "right": 300,
+      "width": 280,
+      "height": 94
+    },
+    "toolbarInsideScrollport": true,
+    "top": {
+      "overlap": {
+        "coveredLines": [],
+        "maxCoveredFraction": 0
+      },
+      "title": {
+        "x": 20,
+        "y": 80,
+        "left": 20,
+        "top": 80,
+        "bottom": 174,
+        "right": 300,
+        "width": 280,
+        "height": 94
+      },
+      "firstLine": {
+        "top": 304,
+        "bottom": 324,
+        "left": 20,
+        "right": 296.81,
+        "text": "Paragraph 1: The quick brown fox"
+      },
+      "bodyTop": 300
+    },
+    "scrolled": {
+      "scrollTop": 381,
+      "overlap": {
+        "coveredLines": [
+          {
+            "text": "Paragraph 2: The quick brown fox",
+            "line": {
+              "left": 20,
+              "top": 71.75,
+              "right": 299.81,
+              "bottom": 91.75
+            },
+            "overlap": {
+              "x": 279.8,
+              "y": 11.8
+            },
+            "coveredFraction": 0.588
+          },
+          {
+            "text": "jumps over the lazy dog while the",
+            "line": {
+              "left": 20,
+              "top": 101.5,
+              "right": 298.89,
+              "bottom": 121.5
+            },
+            "overlap": {
+              "x": 278.9,
+              "y": 20
+            },
+            "coveredFraction": 1
+          },
+          {
+            "text": "app is being audited at several",
+            "line": {
+              "left": 20,
+              "top": 131.25,
+              "right": 274.73,
+              "bottom": 151.25
+            },
+            "overlap": {
+              "x": 254.7,
+              "y": 20
+            },
+            "coveredFraction": 1
+          },
+          {
+            "text": "viewport sizes.",
+            "line": {
+              "left": 20,
+              "top": 161,
+              "right": 142.28,
+              "bottom": 181
+            },
+            "overlap": {
+              "x": 122.3,
+              "y": 13
+            },
+            "coveredFraction": 0.65
+          }
+        ],
+        "maxCoveredFraction": 1
+      },
+      "titleOverlap": null,
+      "visibleLines": 16,
+      "hiddenLineCount": 4
+    },
+    "worstOverlap": {
+      "scrollTop": 168,
+      "maxCoveredFraction": 1,
+      "coveredLines": [
+        {
+          "text": "Paragraph 1: The quick brown fox",
+          "line": {
+            "left": 20,
+            "top": 136,
+            "right": 296.81,
+            "bottom": 156
+          },
+          "overlap": {
+            "x": 276.8,
+            "y": 20
+          },
+          "coveredFraction": 1
+        },
+        {
+          "text": "jumps over the lazy dog while the",
+          "line": {
+            "left": 20,
+            "top": 165.75,
+            "right": 298.89,
+            "bottom": 185.75
+          },
+          "overlap": {
+            "x": 278.9,
+            "y": 8.3
+          },
+          "coveredFraction": 0.413
+        }
+      ]
+    },
+    "end": {
+      "scrollTop": 2114,
+      "maxScrollTop": 2114,
+      "lastLine": {
+        "top": 510.5,
+        "bottom": 530.5,
+        "left": 20,
+        "right": 206.97,
+        "text": "several viewport sizes."
+      },
+      "bottomBar": {
+        "x": 0,
+        "y": 575,
+        "left": 0,
+        "top": 575,
+        "bottom": 640,
+        "right": 320,
+        "width": 320,
+        "height": 65
+      },
+      "lastLineClearOfBottomBar": true,
+      "toolbarOverlap": {
+        "coveredLines": [
+          {
+            "text": "several viewport sizes.",
+            "line": {
+              "left": 20,
+              "top": 64.25,
+              "right": 206.97,
+              "bottom": 84.25
+            },
+            "overlap": {
+              "x": 187,
+              "y": 4.3
+            },
+            "coveredFraction": 0.212
+          },
+          {
+            "text": "Paragraph 14: The quick brown",
+            "line": {
+              "left": 20,
+              "top": 123.75,
+              "right": 277.56,
+              "bottom": 143.75
+            },
+            "overlap": {
+              "x": 257.6,
+              "y": 20
+            },
+            "coveredFraction": 1
+          },
+          {
+            "text": "fox jumps over the lazy dog while",
+            "line": {
+              "left": 20,
+              "top": 153.5,
+              "right": 297.89,
+              "bottom": 173.5
+            },
+            "overlap": {
+              "x": 277.9,
+              "y": 20
+            },
+            "coveredFraction": 1
+          }
+        ],
+        "maxCoveredFraction": 1
+      },
+      "caret": {
+        "top": 523.5,
+        "bottom": 543.5,
+        "left": 206.953125,
+        "right": 206.953125
+      },
+      "caretObscured": false
+    },
+    "formatting": {
+      "selectedWord": {
+        "paragraphTop": 149.25,
+        "word": "quick"
+      },
+      "beforeOverlap": {
+        "coveredLines": [
+          {
+            "text": "the app is being audited at",
+            "line": {
+              "left": 20,
+              "top": 64,
+              "right": 241.39,
+              "bottom": 84
+            },
+            "overlap": {
+              "x": 221.4,
+              "y": 4
+            },
+            "coveredFraction": 0.2
+          },
+          {
+            "text": "several viewport sizes.",
+            "line": {
+              "left": 20,
+              "top": 93.75,
+              "right": 206.97,
+              "bottom": 113.75
+            },
+            "overlap": {
+              "x": 187,
+              "y": 20
+            },
+            "coveredFraction": 1
+          },
+          {
+            "text": "Paragraph 4: The quick brown",
+            "line": {
+              "left": 20,
+              "top": 153.25,
+              "right": 270.47,
+              "bottom": 173.25
+            },
+            "overlap": {
+              "x": 250.5,
+              "y": 20
+            },
+            "coveredFraction": 1
+          }
+        ],
+        "maxCoveredFraction": 1
+      },
+      "boldBox": {
+        "x": 25,
+        "y": 85,
+        "width": 40,
+        "height": 40
+      },
+      "afterFormat": {
+        "strongText": "quick",
+        "selectionText": "quick",
+        "boldPressed": "true",
+        "activeLabel": "Note body",
+        "bodyContainsFocus": true,
+        "bodyTextStillHasQuick": true
+      },
+      "afterOverlap": {
+        "coveredLines": [
+          {
+            "text": "fox jumps over the lazy dog while",
+            "line": {
+              "left": 20,
+              "top": 73.25,
+              "right": 297.89,
+              "bottom": 93.25
+            },
+            "overlap": {
+              "x": 277.9,
+              "y": 13.3
+            },
+            "coveredFraction": 0.663
+          },
+          {
+            "text": "the app is being audited at",
+            "line": {
+              "left": 20,
+              "top": 103,
+              "right": 241.39,
+              "bottom": 123
+            },
+            "overlap": {
+              "x": 221.4,
+              "y": 20
+            },
+            "coveredFraction": 1
+          },
+          {
+            "text": "several viewport sizes.",
+            "line": {
+              "left": 20,
+              "top": 132.75,
+              "right": 206.97,
+              "bottom": 152.75
+            },
+            "overlap": {
+              "x": 187,
+              "y": 20
+            },
+            "coveredFraction": 1
+          }
+        ],
+        "maxCoveredFraction": 1
+      },
+      "undoState": {
+        "strongCount": 0,
+        "hasQuick": true
+      },
+      "boldPressedAfterUndo": "false"
+    },
+    "reach": {
+      "toolbar": {
+        "x": 20,
+        "y": 80,
+        "right": 300,
+        "bottom": 174,
+        "width": 280,
+        "height": 94
+      },
+      "buttons": [
+        {
+          "name": "Bold",
+          "x": 25,
+          "y": 85,
+          "right": 65,
+          "bottom": 125,
+          "inViewport": true,
+          "visible": true
+        },
+        {
+          "name": "Italic",
+          "x": 69,
+          "y": 85,
+          "right": 109,
+          "bottom": 125,
+          "inViewport": true,
+          "visible": true
+        },
+        {
+          "name": "Link",
+          "x": 113,
+          "y": 85,
+          "right": 153,
+          "bottom": 125,
+          "inViewport": true,
+          "visible": true
+        },
+        {
+          "name": "Bullet list",
+          "x": 166,
+          "y": 85,
+          "right": 206,
+          "bottom": 125,
+          "inViewport": true,
+          "visible": true
+        },
+        {
+          "name": "Checklist",
+          "x": 210,
+          "y": 85,
+          "right": 250,
+          "bottom": 125,
+          "inViewport": true,
+          "visible": true
+        },
+        {
+          "name": "Add image",
+          "x": 25,
+          "y": 129,
+          "right": 65,
+          "bottom": 169,
+          "inViewport": true,
+          "visible": true
+        }
+      ],
+      "allInViewport": true,
+      "horizontalOverflow": 0
+    },
+    "consoleErrors": []
+  },
+  {
+    "label": "before",
+    "theme": "light",
+    "forcedColors": false,
+    "viewport": {
+      "name": "390x844",
+      "width": 390,
+      "height": 844
+    },
+    "scrollport": {
+      "x": 0,
+      "y": 60,
+      "left": 0,
+      "top": 60,
+      "bottom": 844,
+      "right": 390,
+      "width": 390,
+      "height": 784
+    },
+    "toolbar": {
+      "x": 20,
+      "y": 80,
+      "left": 20,
+      "top": 80,
+      "bottom": 130,
+      "right": 308,
+      "width": 288,
+      "height": 50
+    },
+    "toolbarBand": {
+      "x": 20,
+      "y": 80,
+      "left": 20,
+      "top": 80,
+      "bottom": 130,
+      "right": 308,
+      "width": 288,
+      "height": 50
+    },
+    "toolbarInsideScrollport": true,
+    "top": {
+      "overlap": {
+        "coveredLines": [],
+        "maxCoveredFraction": 0
+      },
+      "title": {
+        "x": 20,
+        "y": 80,
+        "left": 20,
+        "top": 80,
+        "bottom": 142,
+        "right": 370,
+        "width": 350,
+        "height": 62
+      },
+      "firstLine": {
+        "top": 228,
+        "bottom": 248,
+        "left": 20,
+        "right": 350.33,
+        "text": "Paragraph 1: The quick brown fox jumps"
+      },
+      "bodyTop": 224
+    },
+    "scrolled": {
+      "scrollTop": 275,
+      "overlap": {
+        "coveredLines": [
+          {
+            "text": "Paragraph 2: The quick brown fox jumps",
+            "line": {
+              "left": 20,
+              "top": 72,
+              "right": 353.33,
+              "bottom": 92
+            },
+            "overlap": {
+              "x": 288,
+              "y": 12
+            },
+            "coveredFraction": 0.518
+          },
+          {
+            "text": "over the lazy dog while the app is being",
+            "line": {
+              "left": 20,
+              "top": 101.75,
+              "right": 348.5,
+              "bottom": 121.75
+            },
+            "overlap": {
+              "x": 288,
+              "y": 20
+            },
+            "coveredFraction": 0.877
+          }
+        ],
+        "maxCoveredFraction": 0.877
+      },
+      "titleOverlap": null,
+      "visibleLines": 20,
+      "hiddenLineCount": 2
+    },
+    "worstOverlap": {
+      "scrollTop": 192,
+      "maxCoveredFraction": 1,
+      "coveredLines": [
+        {
+          "text": "over the lazy dog while the app is being",
+          "line": {
+            "left": 20,
+            "top": 65.75,
+            "right": 348.5,
+            "bottom": 85.75
+          },
+          "overlap": {
+            "x": 288,
+            "y": 5.8
+          },
+          "coveredFraction": 0.252
+        },
+        {
+          "text": "audited at several viewport sizes.",
+          "line": {
+            "left": 20,
+            "top": 95.5,
+            "right": 293.89,
+            "bottom": 115.5
+          },
+          "overlap": {
+            "x": 273.9,
+            "y": 20
+          },
+          "coveredFraction": 1
+        }
+      ]
+    },
+    "end": {
+      "scrollTop": 1358,
+      "maxScrollTop": 1358,
+      "lastLine": {
+        "top": 714.5,
+        "bottom": 734.5,
+        "left": 20,
+        "right": 293.89,
+        "text": "audited at several viewport sizes."
+      },
+      "bottomBar": {
+        "x": 0,
+        "y": 779,
+        "left": 0,
+        "top": 779,
+        "bottom": 844,
+        "right": 390,
+        "width": 390,
+        "height": 65
+      },
+      "lastLineClearOfBottomBar": true,
+      "toolbarOverlap": {
+        "coveredLines": [
+          {
+            "text": "over the lazy dog while the app is being",
+            "line": {
+              "left": 20,
+              "top": 89.75,
+              "right": 348.5,
+              "bottom": 109.75
+            },
+            "overlap": {
+              "x": 288,
+              "y": 20
+            },
+            "coveredFraction": 0.877
+          },
+          {
+            "text": "audited at several viewport sizes.",
+            "line": {
+              "left": 20,
+              "top": 119.5,
+              "right": 293.89,
+              "bottom": 139.5
+            },
+            "overlap": {
+              "x": 273.9,
+              "y": 10.5
+            },
+            "coveredFraction": 0.525
+          }
+        ],
+        "maxCoveredFraction": 0.877
+      },
+      "caret": {
+        "top": 727.5,
+        "bottom": 747.5,
+        "left": 293.875,
+        "right": 293.875
+      },
+      "caretObscured": false
+    },
+    "formatting": {
+      "selectedWord": {
+        "paragraphTop": 150,
+        "word": "quick"
+      },
+      "beforeOverlap": {
+        "coveredLines": [
+          {
+            "text": "over the lazy dog while the app is being",
+            "line": {
+              "left": 20,
+              "top": 64.75,
+              "right": 348.5,
+              "bottom": 84.75
+            },
+            "overlap": {
+              "x": 288,
+              "y": 4.8
+            },
+            "coveredFraction": 0.208
+          },
+          {
+            "text": "audited at several viewport sizes.",
+            "line": {
+              "left": 20,
+              "top": 94.5,
+              "right": 293.89,
+              "bottom": 114.5
+            },
+            "overlap": {
+              "x": 273.9,
+              "y": 20
+            },
+            "coveredFraction": 1
+          }
+        ],
+        "maxCoveredFraction": 1
+      },
+      "boldBox": {
+        "x": 25,
+        "y": 85,
+        "width": 40,
+        "height": 40
+      },
+      "afterFormat": {
+        "strongText": "quick",
+        "selectionText": "quick",
+        "boldPressed": "true",
+        "activeLabel": "Note body",
+        "bodyContainsFocus": true,
+        "bodyTextStillHasQuick": true
+      },
+      "afterOverlap": {
+        "coveredLines": [
+          {
+            "text": "Paragraph 3: The quick brown fox jumps",
+            "line": {
+              "left": 20,
+              "top": 74,
+              "right": 354.33,
+              "bottom": 94
+            },
+            "overlap": {
+              "x": 288,
+              "y": 14
+            },
+            "coveredFraction": 0.603
+          },
+          {
+            "text": "over the lazy dog while the app is being",
+            "line": {
+              "left": 20,
+              "top": 103.75,
+              "right": 348.5,
+              "bottom": 123.75
+            },
+            "overlap": {
+              "x": 288,
+              "y": 20
+            },
+            "coveredFraction": 0.877
+          }
+        ],
+        "maxCoveredFraction": 0.877
+      },
+      "undoState": {
+        "strongCount": 0,
+        "hasQuick": true
+      },
+      "boldPressedAfterUndo": "false"
+    },
+    "reach": {
+      "toolbar": {
+        "x": 20,
+        "y": 80,
+        "right": 308,
+        "bottom": 130,
+        "width": 288,
+        "height": 50
+      },
+      "buttons": [
+        {
+          "name": "Bold",
+          "x": 25,
+          "y": 85,
+          "right": 65,
+          "bottom": 125,
+          "inViewport": true,
+          "visible": true
+        },
+        {
+          "name": "Italic",
+          "x": 69,
+          "y": 85,
+          "right": 109,
+          "bottom": 125,
+          "inViewport": true,
+          "visible": true
+        },
+        {
+          "name": "Link",
+          "x": 113,
+          "y": 85,
+          "right": 153,
+          "bottom": 125,
+          "inViewport": true,
+          "visible": true
+        },
+        {
+          "name": "Bullet list",
+          "x": 166,
+          "y": 85,
+          "right": 206,
+          "bottom": 125,
+          "inViewport": true,
+          "visible": true
+        },
+        {
+          "name": "Checklist",
+          "x": 210,
+          "y": 85,
+          "right": 250,
+          "bottom": 125,
+          "inViewport": true,
+          "visible": true
+        },
+        {
+          "name": "Add image",
+          "x": 263,
+          "y": 85,
+          "right": 303,
+          "bottom": 125,
+          "inViewport": true,
+          "visible": true
+        }
+      ],
+      "allInViewport": true,
+      "horizontalOverflow": 0
+    },
+    "consoleErrors": []
+  },
+  {
+    "label": "before",
+    "theme": "light",
+    "forcedColors": false,
+    "viewport": {
+      "name": "640x450",
+      "width": 640,
+      "height": 450
+    },
+    "scrollport": {
+      "x": 0,
+      "y": 60,
+      "left": 0,
+      "top": 60,
+      "bottom": 450,
+      "right": 640,
+      "width": 640,
+      "height": 390
+    },
+    "toolbar": {
+      "x": 20,
+      "y": 88,
+      "left": 20,
+      "top": 88,
+      "bottom": 138,
+      "right": 308,
+      "width": 288,
+      "height": 50
+    },
+    "toolbarBand": {
+      "x": 20,
+      "y": 88,
+      "left": 20,
+      "top": 88,
+      "bottom": 138,
+      "right": 308,
+      "width": 288,
+      "height": 50
+    },
+    "toolbarInsideScrollport": true,
+    "top": {
+      "overlap": {
+        "coveredLines": [],
+        "maxCoveredFraction": 0
+      },
+      "title": {
+        "x": 20,
+        "y": 88,
+        "left": 20,
+        "top": 88,
+        "bottom": 122,
+        "right": 620,
+        "width": 600,
+        "height": 34
+      },
+      "firstLine": {
+        "top": 209,
+        "bottom": 230,
+        "left": 20,
+        "right": 613.03,
+        "text": "Paragraph 1: The quick brown fox jumps over the lazy dog while the"
+      },
+      "bodyTop": 204
+    },
+    "scrolled": {
+      "scrollTop": 231,
+      "overlap": {
+        "coveredLines": [
+          {
+            "text": "Paragraph 2: The quick brown fox jumps over the lazy dog whi",
+            "line": {
+              "left": 20,
+              "top": 72.5,
+              "right": 617.03,
+              "bottom": 93.5
+            },
+            "overlap": {
+              "x": 288,
+              "y": 5.5
+            },
+            "coveredFraction": 0.126
+          },
+          {
+            "text": "app is being audited at several viewport sizes.",
+            "line": {
+              "left": 20,
+              "top": 104,
+              "right": 421.23,
+              "bottom": 125
+            },
+            "overlap": {
+              "x": 288,
+              "y": 21
+            },
+            "coveredFraction": 0.718
+          }
+        ],
+        "maxCoveredFraction": 0.718
+      },
+      "titleOverlap": null,
+      "visibleLines": 8,
+      "hiddenLineCount": 2
+    },
+    "worstOverlap": {
+      "scrollTop": 144,
+      "maxCoveredFraction": 0.718,
+      "coveredLines": [
+        {
+          "text": "app is being audited at several viewport sizes.",
+          "line": {
+            "left": 20,
+            "top": 96.5,
+            "right": 421.23,
+            "bottom": 117.5
+          },
+          "overlap": {
+            "x": 288,
+            "y": 21
+          },
+          "coveredFraction": 0.718
+        }
+      ]
+    },
+    "end": {
+      "scrollTop": 1339,
+      "maxScrollTop": 1339,
+      "lastLine": {
+        "top": 319,
+        "bottom": 340,
+        "left": 20,
+        "right": 454.59,
+        "text": "the app is being audited at several viewport sizes."
+      },
+      "bottomBar": {
+        "x": 0,
+        "y": 385,
+        "left": 0,
+        "top": 385,
+        "bottom": 450,
+        "right": 640,
+        "width": 640,
+        "height": 65
+      },
+      "lastLineClearOfBottomBar": true,
+      "toolbarOverlap": {
+        "coveredLines": [
+          {
+            "text": "Paragraph 14: The quick brown fox jumps over the lazy dog wh",
+            "line": {
+              "left": 20,
+              "top": 98.5,
+              "right": 591.77,
+              "bottom": 119.5
+            },
+            "overlap": {
+              "x": 288,
+              "y": 21
+            },
+            "coveredFraction": 0.504
+          },
+          {
+            "text": "the app is being audited at several viewport sizes.",
+            "line": {
+              "left": 20,
+              "top": 130,
+              "right": 454.59,
+              "bottom": 151
+            },
+            "overlap": {
+              "x": 288,
+              "y": 8
+            },
+            "coveredFraction": 0.252
+          }
+        ],
+        "maxCoveredFraction": 0.504
+      },
+      "caret": {
+        "top": 333,
+        "bottom": 354,
+        "left": 454.578125,
+        "right": 454.578125
+      },
+      "caretObscured": false
+    },
+    "formatting": {
+      "selectedWord": {
+        "paragraphTop": 151.5,
+        "word": "quick"
+      },
+      "beforeOverlap": {
+        "coveredLines": [
+          {
+            "text": "app is being audited at several viewport sizes.",
+            "line": {
+              "left": 20,
+              "top": 93.5,
+              "right": 421.23,
+              "bottom": 114.5
+            },
+            "overlap": {
+              "x": 288,
+              "y": 21
+            },
+            "coveredFraction": 0.718
+          }
+        ],
+        "maxCoveredFraction": 0.718
+      },
+      "boldBox": {
+        "x": 25,
+        "y": 93,
+        "width": 40,
+        "height": 40
+      },
+      "afterFormat": {
+        "strongText": "quick",
+        "selectionText": "quick",
+        "boldPressed": "true",
+        "activeLabel": "Note body",
+        "bodyContainsFocus": true,
+        "bodyTextStillHasQuick": true
+      },
+      "afterOverlap": {
+        "coveredLines": [
+          {
+            "text": "Paragraph 3: The quick brown fox jumps over the lazy dog whi",
+            "line": {
+              "left": 20,
+              "top": 93,
+              "right": 617.03,
+              "bottom": 114
+            },
+            "overlap": {
+              "x": 288,
+              "y": 21
+            },
+            "coveredFraction": 0.482
+          },
+          {
+            "text": "app is being audited at several viewport sizes.",
+            "line": {
+              "left": 20,
+              "top": 124.5,
+              "right": 421.23,
+              "bottom": 145.5
+            },
+            "overlap": {
+              "x": 288,
+              "y": 13.5
+            },
+            "coveredFraction": 0.461
+          }
+        ],
+        "maxCoveredFraction": 0.482
+      },
+      "undoState": {
+        "strongCount": 0,
+        "hasQuick": true
+      },
+      "boldPressedAfterUndo": "false"
+    },
+    "reach": {
+      "toolbar": {
+        "x": 20,
+        "y": 88,
+        "right": 308,
+        "bottom": 138,
+        "width": 288,
+        "height": 50
+      },
+      "buttons": [
+        {
+          "name": "Bold",
+          "x": 25,
+          "y": 93,
+          "right": 65,
+          "bottom": 133,
+          "inViewport": true,
+          "visible": true
+        },
+        {
+          "name": "Italic",
+          "x": 69,
+          "y": 93,
+          "right": 109,
+          "bottom": 133,
+          "inViewport": true,
+          "visible": true
+        },
+        {
+          "name": "Link",
+          "x": 113,
+          "y": 93,
+          "right": 153,
+          "bottom": 133,
+          "inViewport": true,
+          "visible": true
+        },
+        {
+          "name": "Bullet list",
+          "x": 166,
+          "y": 93,
+          "right": 206,
+          "bottom": 133,
+          "inViewport": true,
+          "visible": true
+        },
+        {
+          "name": "Checklist",
+          "x": 210,
+          "y": 93,
+          "right": 250,
+          "bottom": 133,
+          "inViewport": true,
+          "visible": true
+        },
+        {
+          "name": "Add image",
+          "x": 263,
+          "y": 93,
+          "right": 303,
+          "bottom": 133,
+          "inViewport": true,
+          "visible": true
+        }
+      ],
+      "allInViewport": true,
+      "horizontalOverflow": 0
+    },
+    "consoleErrors": []
+  },
+  {
+    "label": "before",
+    "theme": "light",
+    "forcedColors": false,
+    "viewport": {
+      "name": "1280x720",
+      "width": 1280,
+      "height": 720
+    },
+    "scrollport": {
+      "x": 0,
+      "y": 60,
+      "left": 0,
+      "top": 60,
+      "bottom": 720,
+      "right": 1280,
+      "width": 1280,
+      "height": 660
+    },
+    "toolbar": {
+      "x": 192,
+      "y": 88,
+      "left": 192,
+      "top": 88,
+      "bottom": 138,
+      "right": 480,
+      "width": 288,
+      "height": 50
+    },
+    "toolbarBand": {
+      "x": 192,
+      "y": 88,
+      "left": 192,
+      "top": 88,
+      "bottom": 138,
+      "right": 480,
+      "width": 288,
+      "height": 50
+    },
+    "toolbarInsideScrollport": true,
+    "top": {
+      "overlap": {
+        "coveredLines": [],
+        "maxCoveredFraction": 0
+      },
+      "title": {
+        "x": 192,
+        "y": 88,
+        "left": 192,
+        "top": 88,
+        "bottom": 122,
+        "right": 1088,
+        "width": 896,
+        "height": 34
+      },
+      "firstLine": {
+        "top": 209,
+        "bottom": 230,
+        "left": 192,
+        "right": 1054.92,
+        "text": "Paragraph 1: The quick brown fox jumps over the lazy dog while the app is being audited at several"
+      },
+      "bodyTop": 204
+    },
+    "scrolled": {
+      "scrollTop": 231,
+      "overlap": {
+        "coveredLines": [
+          {
+            "text": "Paragraph 2: The quick brown fox jumps over the lazy dog whi",
+            "line": {
+              "left": 192,
+              "top": 72.5,
+              "right": 1058.92,
+              "bottom": 93.5
+            },
+            "overlap": {
+              "x": 288,
+              "y": 5.5
+            },
+            "coveredFraction": 0.087
+          },
+          {
+            "text": "viewport sizes.",
+            "line": {
+              "left": 192,
+              "top": 104,
+              "right": 323.36,
+              "bottom": 125
+            },
+            "overlap": {
+              "x": 131.4,
+              "y": 21
+            },
+            "coveredFraction": 1
+          }
+        ],
+        "maxCoveredFraction": 1
+      },
+      "titleOverlap": null,
+      "visibleLines": 14,
+      "hiddenLineCount": 2
+    },
+    "worstOverlap": {
+      "scrollTop": 144,
+      "maxCoveredFraction": 1,
+      "coveredLines": [
+        {
+          "text": "viewport sizes.",
+          "line": {
+            "left": 192,
+            "top": 96.5,
+            "right": 323.36,
+            "bottom": 117.5
+          },
+          "overlap": {
+            "x": 131.4,
+            "y": 21
+          },
+          "coveredFraction": 1
+        }
+      ]
+    },
+    "end": {
+      "scrollTop": 1069,
+      "maxScrollTop": 1069,
+      "lastLine": {
+        "top": 589,
+        "bottom": 610,
+        "left": 192,
+        "right": 323.36,
+        "text": "viewport sizes."
+      },
+      "bottomBar": {
+        "x": 0,
+        "y": 655,
+        "left": 0,
+        "top": 655,
+        "bottom": 720,
+        "right": 1280,
+        "width": 1280,
+        "height": 65
+      },
+      "lastLineClearOfBottomBar": true,
+      "toolbarOverlap": {
+        "coveredLines": [
+          {
+            "text": "Paragraph 11: The quick brown fox jumps over the lazy dog wh",
+            "line": {
+              "left": 192,
+              "top": 85,
+              "right": 1062,
+              "bottom": 106
+            },
+            "overlap": {
+              "x": 288,
+              "y": 18
+            },
+            "coveredFraction": 0.284
+          },
+          {
+            "text": "viewport sizes.",
+            "line": {
+              "left": 192,
+              "top": 116.5,
+              "right": 323.36,
+              "bottom": 137.5
+            },
+            "overlap": {
+              "x": 131.4,
+              "y": 21
+            },
+            "coveredFraction": 1
+          }
+        ],
+        "maxCoveredFraction": 1
+      },
+      "caret": {
+        "top": 603,
+        "bottom": 624,
+        "left": 323.34375,
+        "right": 323.34375
+      },
+      "caretObscured": false
+    },
+    "formatting": {
+      "selectedWord": {
+        "paragraphTop": 151.5,
+        "word": "quick"
+      },
+      "beforeOverlap": {
+        "coveredLines": [
+          {
+            "text": "viewport sizes.",
+            "line": {
+              "left": 192,
+              "top": 93.5,
+              "right": 323.36,
+              "bottom": 114.5
+            },
+            "overlap": {
+              "x": 131.4,
+              "y": 21
+            },
+            "coveredFraction": 1
+          }
+        ],
+        "maxCoveredFraction": 1
+      },
+      "boldBox": {
+        "x": 197,
+        "y": 93,
+        "width": 40,
+        "height": 40
+      },
+      "afterFormat": {
+        "strongText": "quick",
+        "selectionText": "quick",
+        "boldPressed": "true",
+        "activeLabel": "Note body",
+        "bodyContainsFocus": true,
+        "bodyTextStillHasQuick": true
+      },
+      "afterOverlap": {
+        "coveredLines": [
+          {
+            "text": "Paragraph 3: The quick brown fox jumps over the lazy dog whi",
+            "line": {
+              "left": 192,
+              "top": 93,
+              "right": 1058.92,
+              "bottom": 114
+            },
+            "overlap": {
+              "x": 288,
+              "y": 21
+            },
+            "coveredFraction": 0.332
+          },
+          {
+            "text": "viewport sizes.",
+            "line": {
+              "left": 192,
+              "top": 124.5,
+              "right": 323.36,
+              "bottom": 145.5
+            },
+            "overlap": {
+              "x": 131.4,
+              "y": 13.5
+            },
+            "coveredFraction": 0.643
+          }
+        ],
+        "maxCoveredFraction": 0.643
+      },
+      "undoState": {
+        "strongCount": 0,
+        "hasQuick": true
+      },
+      "boldPressedAfterUndo": "false"
+    },
+    "reach": {
+      "toolbar": {
+        "x": 192,
+        "y": 88,
+        "right": 480,
+        "bottom": 138,
+        "width": 288,
+        "height": 50
+      },
+      "buttons": [
+        {
+          "name": "Bold",
+          "x": 197,
+          "y": 93,
+          "right": 237,
+          "bottom": 133,
+          "inViewport": true,
+          "visible": true
+        },
+        {
+          "name": "Italic",
+          "x": 241,
+          "y": 93,
+          "right": 281,
+          "bottom": 133,
+          "inViewport": true,
+          "visible": true
+        },
+        {
+          "name": "Link",
+          "x": 285,
+          "y": 93,
+          "right": 325,
+          "bottom": 133,
+          "inViewport": true,
+          "visible": true
+        },
+        {
+          "name": "Bullet list",
+          "x": 338,
+          "y": 93,
+          "right": 378,
+          "bottom": 133,
+          "inViewport": true,
+          "visible": true
+        },
+        {
+          "name": "Checklist",
+          "x": 382,
+          "y": 93,
+          "right": 422,
+          "bottom": 133,
+          "inViewport": true,
+          "visible": true
+        },
+        {
+          "name": "Add image",
+          "x": 435,
+          "y": 93,
+          "right": 475,
+          "bottom": 133,
+          "inViewport": true,
+          "visible": true
+        }
+      ],
+      "allInViewport": true,
+      "horizontalOverflow": 0
+    },
+    "consoleErrors": []
+  },
+  {
+    "label": "before",
+    "theme": "light",
+    "forcedColors": false,
+    "viewport": {
+      "name": "1440x900",
+      "width": 1440,
+      "height": 900
+    },
+    "scrollport": {
+      "x": 0,
+      "y": 60,
+      "left": 0,
+      "top": 60,
+      "bottom": 900,
+      "right": 1440,
+      "width": 1440,
+      "height": 840
+    },
+    "toolbar": {
+      "x": 272,
+      "y": 88,
+      "left": 272,
+      "top": 88,
+      "bottom": 138,
+      "right": 560,
+      "width": 288,
+      "height": 50
+    },
+    "toolbarBand": {
+      "x": 272,
+      "y": 88,
+      "left": 272,
+      "top": 88,
+      "bottom": 138,
+      "right": 560,
+      "width": 288,
+      "height": 50
+    },
+    "toolbarInsideScrollport": true,
+    "top": {
+      "overlap": {
+        "coveredLines": [],
+        "maxCoveredFraction": 0
+      },
+      "title": {
+        "x": 272,
+        "y": 88,
+        "left": 272,
+        "top": 88,
+        "bottom": 122,
+        "right": 1168,
+        "width": 896,
+        "height": 34
+      },
+      "firstLine": {
+        "top": 209,
+        "bottom": 230,
+        "left": 272,
+        "right": 1134.92,
+        "text": "Paragraph 1: The quick brown fox jumps over the lazy dog while the app is being audited at several"
+      },
+      "bodyTop": 204
+    },
+    "scrolled": {
+      "scrollTop": 231,
+      "overlap": {
+        "coveredLines": [
+          {
+            "text": "Paragraph 2: The quick brown fox jumps over the lazy dog whi",
+            "line": {
+              "left": 272,
+              "top": 72.5,
+              "right": 1138.92,
+              "bottom": 93.5
+            },
+            "overlap": {
+              "x": 288,
+              "y": 5.5
+            },
+            "coveredFraction": 0.087
+          },
+          {
+            "text": "viewport sizes.",
+            "line": {
+              "left": 272,
+              "top": 104,
+              "right": 403.36,
+              "bottom": 125
+            },
+            "overlap": {
+              "x": 131.4,
+              "y": 21
+            },
+            "coveredFraction": 1
+          }
+        ],
+        "maxCoveredFraction": 1
+      },
+      "titleOverlap": null,
+      "visibleLines": 18,
+      "hiddenLineCount": 2
+    },
+    "worstOverlap": {
+      "scrollTop": 144,
+      "maxCoveredFraction": 1,
+      "coveredLines": [
+        {
+          "text": "viewport sizes.",
+          "line": {
+            "left": 272,
+            "top": 96.5,
+            "right": 403.36,
+            "bottom": 117.5
+          },
+          "overlap": {
+            "x": 131.4,
+            "y": 21
+          },
+          "coveredFraction": 1
+        }
+      ]
+    },
+    "end": {
+      "scrollTop": 889,
+      "maxScrollTop": 889,
+      "lastLine": {
+        "top": 769,
+        "bottom": 790,
+        "left": 272,
+        "right": 403.36,
+        "text": "viewport sizes."
+      },
+      "bottomBar": {
+        "x": 0,
+        "y": 835,
+        "left": 0,
+        "top": 835,
+        "bottom": 900,
+        "right": 1440,
+        "width": 1440,
+        "height": 65
+      },
+      "lastLineClearOfBottomBar": true,
+      "toolbarOverlap": {
+        "coveredLines": [
+          {
+            "text": "Paragraph 9: The quick brown fox jumps over the lazy dog whi",
+            "line": {
+              "left": 272,
+              "top": 76,
+              "right": 1138.92,
+              "bottom": 97
+            },
+            "overlap": {
+              "x": 288,
+              "y": 9
+            },
+            "coveredFraction": 0.142
+          },
+          {
+            "text": "viewport sizes.",
+            "line": {
+              "left": 272,
+              "top": 107.5,
+              "right": 403.36,
+              "bottom": 128.5
+            },
+            "overlap": {
+              "x": 131.4,
+              "y": 21
+            },
+            "coveredFraction": 1
+          }
+        ],
+        "maxCoveredFraction": 1
+      },
+      "caret": {
+        "top": 783,
+        "bottom": 804,
+        "left": 403.34375,
+        "right": 403.34375
+      },
+      "caretObscured": false
+    },
+    "formatting": {
+      "selectedWord": {
+        "paragraphTop": 151.5,
+        "word": "quick"
+      },
+      "beforeOverlap": {
+        "coveredLines": [
+          {
+            "text": "viewport sizes.",
+            "line": {
+              "left": 272,
+              "top": 93.5,
+              "right": 403.36,
+              "bottom": 114.5
+            },
+            "overlap": {
+              "x": 131.4,
+              "y": 21
+            },
+            "coveredFraction": 1
+          }
+        ],
+        "maxCoveredFraction": 1
+      },
+      "boldBox": {
+        "x": 277,
+        "y": 93,
+        "width": 40,
+        "height": 40
+      },
+      "afterFormat": {
+        "strongText": "quick",
+        "selectionText": "quick",
+        "boldPressed": "true",
+        "activeLabel": "Note body",
+        "bodyContainsFocus": true,
+        "bodyTextStillHasQuick": true
+      },
+      "afterOverlap": {
+        "coveredLines": [
+          {
+            "text": "Paragraph 3: The quick brown fox jumps over the lazy dog whi",
+            "line": {
+              "left": 272,
+              "top": 93,
+              "right": 1138.92,
+              "bottom": 114
+            },
+            "overlap": {
+              "x": 288,
+              "y": 21
+            },
+            "coveredFraction": 0.332
+          },
+          {
+            "text": "viewport sizes.",
+            "line": {
+              "left": 272,
+              "top": 124.5,
+              "right": 403.36,
+              "bottom": 145.5
+            },
+            "overlap": {
+              "x": 131.4,
+              "y": 13.5
+            },
+            "coveredFraction": 0.643
+          }
+        ],
+        "maxCoveredFraction": 0.643
+      },
+      "undoState": {
+        "strongCount": 0,
+        "hasQuick": true
+      },
+      "boldPressedAfterUndo": "false"
+    },
+    "reach": {
+      "toolbar": {
+        "x": 272,
+        "y": 88,
+        "right": 560,
+        "bottom": 138,
+        "width": 288,
+        "height": 50
+      },
+      "buttons": [
+        {
+          "name": "Bold",
+          "x": 277,
+          "y": 93,
+          "right": 317,
+          "bottom": 133,
+          "inViewport": true,
+          "visible": true
+        },
+        {
+          "name": "Italic",
+          "x": 321,
+          "y": 93,
+          "right": 361,
+          "bottom": 133,
+          "inViewport": true,
+          "visible": true
+        },
+        {
+          "name": "Link",
+          "x": 365,
+          "y": 93,
+          "right": 405,
+          "bottom": 133,
+          "inViewport": true,
+          "visible": true
+        },
+        {
+          "name": "Bullet list",
+          "x": 418,
+          "y": 93,
+          "right": 458,
+          "bottom": 133,
+          "inViewport": true,
+          "visible": true
+        },
+        {
+          "name": "Checklist",
+          "x": 462,
+          "y": 93,
+          "right": 502,
+          "bottom": 133,
+          "inViewport": true,
+          "visible": true
+        },
+        {
+          "name": "Add image",
+          "x": 515,
+          "y": 93,
+          "right": 555,
+          "bottom": 133,
+          "inViewport": true,
+          "visible": true
+        }
+      ],
+      "allInViewport": true,
+      "horizontalOverflow": 0
+    },
+    "consoleErrors": []
+  }
+]

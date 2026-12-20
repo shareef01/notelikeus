@@ -1,0 +1,5 @@
+=== Android final state 2026-12-20T20:45:18+01:00 ===
+adb_devices: emulator-5554	offline  
+users=3 notes=4 attachments=0
+p4a-qa accounts: p4a-qa2@example.com,p4a-qa1@example.com
+A notes: QA guest note

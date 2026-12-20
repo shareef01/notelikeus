@@ -184,10 +184,21 @@ tasks.withType<Test>().configureEach {
  */
 val appVersionName: String = providers.gradleProperty("notelikeus.versionName").get()
 
+/**
+ * The Android channel version, which may carry a SemVer prerelease suffix for a beta
+ * (`notelikeus.androidVersionName`, e.g. `2.10.2-beta.1`). Other targets and the MSI keep the
+ * numeric release-line [appVersionName].
+ */
+val androidVersionName: String = providers.gradleProperty("notelikeus.androidVersionName")
+    .orElse(providers.gradleProperty("notelikeus.versionName"))
+    .get()
+
 val generateAppVersion by tasks.registering {
     val outputDir = layout.buildDirectory.dir("generated/appVersion/kotlin")
     val version = appVersionName
+    val androidVersion = androidVersionName
     inputs.property("versionName", version)
+    inputs.property("androidVersionName", androidVersion)
     outputs.dir(outputDir)
     doLast {
         val file = outputDir.get().asFile.resolve("com/aus/notelikeus/util/GeneratedAppVersion.kt")
@@ -198,6 +209,7 @@ val generateAppVersion by tasks.registering {
             package com.aus.notelikeus.util
 
             internal const val GENERATED_APP_VERSION_NAME: String = "$version"
+            internal const val GENERATED_ANDROID_VERSION_NAME: String = "$androidVersion"
 
             """.trimIndent()
         )
@@ -406,6 +418,8 @@ compose.desktop {
             // not work. Restore those formats alongside a Keychain/libsecret backend.
             targetFormats(TargetFormat.Msi)
             packageName = "Notelikeus"
+            // MSI package versions are strictly MAJOR.MINOR.BUILD; appVersionName is always the
+            // numeric release line. An Android beta suffix lives in androidVersionName only.
             packageVersion = appVersionName
             description = "Minimal, cross-platform notes — synced across devices."
             copyright = "© 2026 Aus"
@@ -477,8 +491,10 @@ dependencies {
  * `UnsatisfiedLinkError(RenderNodeContext_nMake)`). This is the check those entries ran by hand.
  *
  * Material3, adaptive, components and the icons ship on their own version trains and are not
- * compared. When this fails, the fix is to move `compose-multiplatform` up to the version the
- * offending library needs, or to hold that library back; never to exclude a module here.
+ * compared. That is why the CMP 1.13.0 / Material3 1.12.0-alpha03 pairing gap (ARCH-05) is not
+ * caught here; see gradle/libs.versions.toml for the observed resolution and the pending move.
+ * When this fails, the fix is to move `compose-multiplatform` up to the version the offending
+ * library needs, or to hold that library back; never to exclude a module here.
  */
 val verifyComposeLine by tasks.registering {
     group = "verification"

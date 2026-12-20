@@ -19,10 +19,13 @@ import com.aus.notelikeus.data.local.warmUp
 import com.aus.notelikeus.data.remote.CloudSessionManager
 import com.aus.notelikeus.data.remote.NotificationChannels
 import com.aus.notelikeus.data.remote.ReconciliationSyncWorker
+import com.aus.notelikeus.data.ReminderAlarmReconciler
 import com.aus.notelikeus.data.sync.DatasetEpochAuthority
-import com.aus.notelikeus.data.sync.LocalAccountIsolator
+import com.aus.notelikeus.data.guest.GuestAdoptionController
+import com.aus.notelikeus.data.guest.GuestAdoptionBlocking
 import com.aus.notelikeus.ui.navigation.InternalNavigationToken
 import com.aus.notelikeus.di.initKoin
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -119,6 +122,9 @@ class NotelikeusApp : Application(), Configuration.Provider, AppFunctionConfigur
         initKoin {
             androidContext(this@NotelikeusApp)
         }
+        // Any receiver/widget process runs Application.onCreate first; fail closed on the adoption
+        // gate until the coordinator installs its check and startup recovery settles the owner.
+        GuestAdoptionBlocking.requireInstall()
 
         // Creating the database singleton runs the key-manager decrypt (Keystore + file IO)
         // and, on the first launch after the encryption rollout, a full sqlcipher_export
@@ -157,9 +163,30 @@ class NotelikeusApp : Application(), Configuration.Provider, AppFunctionConfigur
                 return@launch
             }
             koin.get<DatasetEpochAuthority>().awaitAuthority()
-            koin.get<LocalAccountIsolator>().recoverIncompleteIsolationIfAny(
-                currentUserId = koin.get<CloudSessionManager>().getCurrentAccount().userId,
-            )
+            // Guest-adoption and legacy-isolation recovery must finish before any note is read:
+            // it settles pending park/restore intents, restores or parks guest rows, restores a
+            // returning account's sealed work, and only then exposes the live library.
+            try {
+                koin.get<GuestAdoptionController>().recoverOnStartup(
+                    currentUid = koin.get<CloudSessionManager>().getCurrentAccount().userId,
+                )
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (error: Exception) {
+                // Fail closed: the coordinator keeps its gate shut, so no old account or guest
+                // rows are shown, committed, uploaded or reminded about until recovery succeeds.
+                Log.e("NotelikeusApp", "Guest library recovery failed closed", error)
+            }
+            // A reminder syncs as a note field, but AlarmManager does not sync and forgets alarms
+            // when the app is force-stopped. Re-arm future reminders from the stored notes at every
+            // launch; a reminder whose time already passed while the app was stopped is not replayed
+            // here (delivery-state semantics remain open, AND-R2/AND-R3). A failure here must not hold the
+            // UI back or fail startup.
+            runCatching { koin.get<ReminderAlarmReconciler>().scheduleActiveReminders() }
+                .onFailure { error ->
+                    if (error is CancellationException) throw error
+                    Log.w("NotelikeusApp", "Could not restore reminder alarms", error)
+                }
             AppStartup.markReady()
             NotificationChannels.createReminderChannel(this@NotelikeusApp)
             scheduleReconciliationSync()

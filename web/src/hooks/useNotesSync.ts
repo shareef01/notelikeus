@@ -3,17 +3,25 @@ import { clearLocalUserDataForAccountSwitch } from '@/lib/bootstrap';
 import { NotesDatabaseOutdatedError } from '@/lib/local/idb';
 import { hydrateIndexedDbFromRemote, loadLocalNotesIntoStore } from '@/lib/local/hydrateFromRemote';
 import { getGuestAdoptionOffer } from '@/lib/local/guestAdoptionOffer';
+import { isAccountDeletedError } from '@/lib/supabase/deleteAccount';
 import { useGuestAdoptionStore } from '@/store/guestAdoptionStore';
 import { migrateLegacyLocalNotes } from '@/lib/notes/legacyLocalMigration';
+import { isDeletedAccountCleanupPending } from '@/lib/notes/deletedAccountCleanup';
+import { resolveOwnerId } from '@/lib/local/ownerNamespace';
 import {
   loadLastMergedUserId,
   saveLastMergedUserId,
 } from '@/lib/notes/lastMergedUser';
 import { restorePendingDeletions } from '@/lib/notes/pendingDeletionStash';
 import { formatUnknownError } from '@/lib/errors/formatUnknownError';
-import { startNotesRealtimeSync, stopNotesRealtimeSync } from '@/lib/notes/notesSyncService';
+import {
+  endSessionOfDeletedAccount,
+  startNotesRealtimeSync,
+  stopNotesRealtimeSync,
+} from '@/lib/notes/notesSyncService';
 import { useAuthStore, selectUserId } from '@/store/authStore';
 import { useNotesStore } from '@/store/notesStore';
+import { rememberSignedIn } from '@/lib/auth/sessionHint';
 
 /**
  * Signed-in notes sync: IndexedDB is the durable local store; remote is Supabase.
@@ -38,10 +46,31 @@ export function useNotesSync(enabled: boolean) {
     let cancelled = false;
 
     const bootstrap = async () => {
+      // A reload after an unfinished deleted-account cleanup must fail closed: finish removing the
+      // deleted account's copy instead of hydrating or loading its notes back into the library.
+      if (isDeletedAccountCleanupPending(userId)) {
+        useNotesStore.getState().setStatus('loading');
+        await endSessionOfDeletedAccount(userId);
+        if (cancelled) return;
+        const state = useNotesStore.getState();
+        const currentOwner = resolveOwnerId();
+        if (
+          state.status === 'loading' &&
+          state.error == null &&
+          (currentOwner === null || currentOwner === userId)
+        ) {
+          state.setStatus('ready');
+        }
+        return;
+      }
       if (bootstrappedRef.current !== userId) {
         const lastMerged = loadLastMergedUserId();
         if (lastMerged != null && lastMerged !== userId) {
           await clearLocalUserDataForAccountSwitch(lastMerged);
+          // The account-switch wipe clears the session hint as part of clearLocalUserData, but
+          // this account is signed in right now. Without restoring it the next reload skips
+          // Supabase auth startup and shows the sign-in gate over a valid stored session (QA3-01).
+          if (useAuthStore.getState().user?.uid === userId) rememberSignedIn();
         } else {
           useNotesStore.getState().setNotes([]);
         }
@@ -67,6 +96,24 @@ export function useNotesSync(enabled: boolean) {
           bootstrappedRef.current = userId;
         } catch (error: unknown) {
           if (cancelled) return;
+          // The account was deleted on another device. A reload is a sync too: end this device's
+          // session and drop its copy now, rather than showing the deleted account's notes until
+          // a later focus/online trigger happens to reconcile (the deletion contract promises the
+          // other devices clear "the next time they sync").
+          if (isAccountDeletedError(error)) {
+            await endSessionOfDeletedAccount(userId);
+            if (cancelled) return;
+            const state = useNotesStore.getState();
+            const currentOwner = resolveOwnerId();
+            if (
+              state.status === 'loading' &&
+              state.error == null &&
+              (currentOwner === null || currentOwner === userId)
+            ) {
+              state.setStatus('ready');
+            }
+            return;
+          }
           console.warn('[Notelikeus] Remote notes hydration failed:', error);
           useNotesStore
             .getState()

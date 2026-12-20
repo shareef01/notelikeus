@@ -53,7 +53,7 @@ interface NoteStaggeredGridProps {
 export const CARD_MIN_PX: Record<2 | 3, number> = {
   /** Comfortable Keep-style cards */
   2: 320,
-  /** Compact multi-column board */
+  /** Compact denser board */
   3: 260,
 };
 

@@ -67,7 +67,6 @@ interface MainDialogsProps {
   onShowDiagnostics: () => void;
   onImportBackup: () => void;
   onSignIn: () => void;
-  onSignUp: () => void;
   onSignOut: (deleteCloudData: boolean) => void;
   onDeleteAccount: () => Promise<void>;
   /** The action waiting for "confirm it's you", or null (AUD-005). */
@@ -118,7 +117,6 @@ export function MainDialogs({
   onShowDiagnostics,
   onImportBackup,
   onSignIn,
-  onSignUp,
   onSignOut,
   onDeleteAccount,
   identityCheck,
@@ -153,7 +151,6 @@ export function MainDialogs({
         onImportBackup={onImportBackup}
         onPrivacyPolicy={() => onOpenChange({ privacyPolicy: true })}
         onSignIn={onSignIn}
-        onSignUp={onSignUp}
         onSignOut={() => onOpenChange({ signOutConfirm: true })}
         onDeleteAccount={() => onOpenChange({ deleteAccountConfirm: true })}
       />

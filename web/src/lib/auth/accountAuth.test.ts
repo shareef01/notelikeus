@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const calls: string[] = [];
 const deleteAllSupabaseCloudData = vi.fn(async () => {
@@ -42,7 +42,15 @@ vi.mock('@/lib/local/pendingAttachmentRepository', () => ({
 }));
 
 import { clearDeletedAccount, deleteAccount, signOutAccount } from '@/lib/auth/accountAuth';
+import {
+  DELETED_ACCOUNT_CLEANUP_FAILED_MESSAGE,
+  isDeletedAccountCleanupError,
+  isDeletedAccountCleanupPending,
+  resetDeletedAccountCleanupStateForTests,
+} from '@/lib/notes/deletedAccountCleanup';
 import { useAuthStore } from '@/store/authStore';
+import { useNotesStore } from '@/store/notesStore';
+import { createEmptyNote } from '@/types/note';
 
 /**
  * "Delete cloud data and sign out" must remove this browser's copy of the account too. Leaving it
@@ -112,5 +120,106 @@ describe('deleteAccount', () => {
     await clearDeletedAccount('user-a');
 
     expect(calls).toEqual(['clear-notes:user-a', 'clear-attachments:user-a', 'end-session']);
+  });
+});
+
+describe('clearDeletedAccount failure handling and owner scope (F11)', () => {
+  const noteA = createEmptyNote({ id: 'a-note', localId: 1, title: 'A only' });
+  const noteB = createEmptyNote({ id: 'b-note', localId: 2, title: 'B only' });
+
+  beforeEach(() => {
+    calls.length = 0;
+    vi.clearAllMocks();
+    resetDeletedAccountCleanupStateForTests();
+    useNotesStore.getState().reset();
+    useAuthStore.getState().setUser({ uid: 'user-a', email: null, displayName: null });
+  });
+
+  afterEach(() => {
+    resetDeletedAccountCleanupStateForTests();
+  });
+
+  it('fails closed and keeps a failed local clear retryable, without signing the account in or out', async () => {
+    useNotesStore.getState().setNotes([noteA]);
+    clearOwner.mockRejectedValueOnce(new Error('IndexedDB transaction aborted'));
+
+    const failure = await clearDeletedAccount('user-a').catch((error: unknown) => error);
+
+    expect(isDeletedAccountCleanupError(failure)).toBe(true);
+    expect((failure as Error).message).toBe(DELETED_ACCOUNT_CLEANUP_FAILED_MESSAGE);
+    expect((failure as Error).message).not.toContain('IndexedDB');
+    // The notes clear failed, but the staged attachments clear was still attempted.
+    expect(calls).toEqual(['clear-attachments:user-a']);
+    expect(calls).not.toContain('end-session');
+    // Deleted data is hidden immediately, the failure is visible and the screen is not loading.
+    expect(useNotesStore.getState().notes).toEqual([]);
+    expect(useNotesStore.getState().status).toBe('error');
+    expect(useNotesStore.getState().error).toBe(DELETED_ACCOUNT_CLEANUP_FAILED_MESSAGE);
+    expect(isDeletedAccountCleanupPending('user-a')).toBe(true);
+    expect(useAuthStore.getState().user?.uid).toBe('user-a');
+
+    // Retry succeeds and finishes the removal exactly once.
+    await clearDeletedAccount('user-a');
+
+    expect(calls).toEqual(['clear-attachments:user-a', 'clear-notes:user-a', 'clear-attachments:user-a', 'end-session']);
+    expect(isDeletedAccountCleanupPending('user-a')).toBe(false);
+    expect(useNotesStore.getState().error).toBeNull();
+  });
+
+  it('retries only the pending-attachment clear after the notes were already removed', async () => {
+    useNotesStore.getState().setNotes([noteA]);
+    clearPendingAttachmentsForOwner.mockRejectedValueOnce(new Error('staged image store busy'));
+
+    await expect(clearDeletedAccount('user-a')).rejects.toBeInstanceOf(Error);
+
+    expect(calls).toEqual(['clear-notes:user-a']);
+    expect(calls).not.toContain('end-session');
+    expect(isDeletedAccountCleanupPending('user-a')).toBe(true);
+    expect(useNotesStore.getState().status).toBe('error');
+
+    await clearDeletedAccount('user-a');
+
+    expect(calls).toEqual(['clear-notes:user-a', 'clear-notes:user-a', 'clear-attachments:user-a', 'end-session']);
+    expect(isDeletedAccountCleanupPending('user-a')).toBe(false);
+  });
+
+  it('does not hide B, sign B out or end B’s session when B takes over during cleanup', async () => {
+    useNotesStore.getState().setNotes([noteA]);
+    let release!: () => void;
+    clearOwner.mockImplementationOnce((ownerId: string) => {
+      calls.push(`clear-notes:${ownerId}`);
+      return new Promise<void>((resolve) => {
+        release = resolve;
+      });
+    });
+
+    const clearing = clearDeletedAccount('user-a');
+    // The user switches to B while A's local clear is awaiting IndexedDB.
+    useAuthStore.getState().setUser({ uid: 'user-b', email: null, displayName: null });
+    useNotesStore.getState().setNotes([noteB]);
+    release();
+    await clearing;
+
+    expect(calls).toEqual(['clear-notes:user-a', 'clear-attachments:user-a']);
+    expect(calls).not.toContain('end-session');
+    expect(useAuthStore.getState().user?.uid).toBe('user-b');
+    expect(useNotesStore.getState().notes).toEqual([noteB]);
+    expect(useNotesStore.getState().error).toBeNull();
+    expect(useNotesStore.getState().status).toBe('ready');
+    expect(isDeletedAccountCleanupPending('user-a')).toBe(false);
+  });
+
+  it('removes only the deleted owner’s rows when invoked while another account is active', async () => {
+    useAuthStore.getState().setUser({ uid: 'user-b', email: null, displayName: null });
+    useNotesStore.getState().setNotes([noteB]);
+
+    await clearDeletedAccount('user-a');
+
+    expect(calls).toEqual(['clear-notes:user-a', 'clear-attachments:user-a']);
+    expect(calls).not.toContain('end-session');
+    expect(useAuthStore.getState().user?.uid).toBe('user-b');
+    expect(useNotesStore.getState().notes).toEqual([noteB]);
+    expect(useNotesStore.getState().error).toBeNull();
+    expect(isDeletedAccountCleanupPending('user-a')).toBe(false);
   });
 });

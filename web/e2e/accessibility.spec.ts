@@ -144,3 +144,99 @@ test('the editor dialog traps focus and Escape returns to the grid', async ({ pa
     timeout: 20_000,
   });
 });
+
+test('the labels manager has no WCAG violations', async ({ page }) => {
+  await enterGuestMode(page);
+  const menu = page.getByRole('button', { name: 'Open menu' });
+  if (await menu.isVisible().catch(() => false)) await menu.click();
+  await page.getByRole('button', { name: 'Edit labels' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Edit labels' });
+  await expect(dialog).toBeVisible();
+
+  // Each row's accessible name has to include its visible note count (WCAG 2.5.3 Label in Name);
+  // the old aria-label was the name alone, truncated from the visible "Work No notes".
+  await dialog.getByLabel('Create new label').fill('Work');
+  await dialog.getByRole('button', { name: 'Create', exact: true }).click();
+  await expect(dialog.getByRole('button', { name: /^Work No notes$/ }).first()).toBeVisible();
+
+  expect((await scan(page)).violations).toEqual([]);
+});
+
+test('the sync diagnostics report is reachable by keyboard and has no WCAG violations', async ({
+  page,
+}) => {
+  await enterGuestMode(page);
+  await page.getByRole('button', { name: 'Account and settings', exact: true }).first().click();
+  await expect(page.getByRole('main', { name: 'Settings' })).toBeVisible();
+  await page.getByRole('button', { name: /Sync diagnostics/ }).click();
+
+  const dialog = page.getByRole('dialog', { name: 'Sync diagnostics' });
+  await expect(dialog).toBeVisible();
+  const report = dialog.getByRole('region', { name: 'Sync diagnostics report' });
+  await expect(report).toBeVisible();
+  await expect(report).not.toHaveAttribute('aria-busy', 'true', { timeout: 15_000 });
+  // The report scrolls inside its own box; without a focus stop a keyboard user cannot read the
+  // lines below the fold.
+  await report.focus();
+  await expect(report).toBeFocused();
+
+  expect((await scan(page)).violations).toEqual([]);
+});
+
+test('forced colors keep selected controls and note-colour swatches distinguishable', async (
+  { page, browserName },
+  testInfo,
+) => {
+  test.skip(
+    browserName !== 'chromium' || testInfo.project.name !== 'chromium',
+    'Chromium desktop is the forced-colors emulation runner',
+  );
+  await page.emulateMedia({ forcedColors: 'active' });
+  await enterGuestMode(page);
+  await createNoteWithTitle(page, 'Forced colours');
+
+  // Selected and unselected view modes must not compute to the same paint once the OS palette
+  // replaces the app's backgrounds.
+  await expect(page.getByRole('radio', { name: 'Grid — comfortable cards' })).toHaveAttribute(
+    'aria-checked',
+    'true',
+  );
+  const viewModes = await page.evaluate(() => {
+    const selected = document.querySelector('[role="radio"][aria-checked="true"]');
+    const other = document.querySelector('[role="radio"][aria-checked="false"]');
+    return {
+      selected: selected ? getComputedStyle(selected).backgroundColor : null,
+      other: other ? getComputedStyle(other).backgroundColor : null,
+    };
+  });
+  expect(viewModes.selected).not.toBeNull();
+  expect(viewModes.selected).not.toBe(viewModes.other);
+
+  await page.getByRole('button', { name: /^Open filters/ }).click();
+  const dialog = page.getByRole('dialog', { name: 'Filters' });
+  await expect(dialog).toBeVisible();
+  const notes = dialog.getByRole('button', { name: 'Notes', exact: true });
+  const archive = dialog.getByRole('button', { name: 'Archive', exact: true });
+  await expect(notes).toHaveAttribute('aria-pressed', 'true');
+  const chips = await page.evaluate(() => {
+    const pressed = document.querySelector('[aria-pressed="true"].filter-chip-active');
+    const idle = document.querySelector('[aria-pressed="false"].filter-chip-inactive');
+    return {
+      pressed: pressed ? getComputedStyle(pressed).backgroundColor : null,
+      idle: idle ? getComputedStyle(idle).backgroundColor : null,
+    };
+  });
+  expect(chips.pressed).not.toBeNull();
+  expect(chips.idle).not.toBeNull();
+  expect(chips.pressed).not.toBe(chips.idle);
+
+  // A colour picker that turns every hue into the same white circle cannot be used in high
+  // contrast; the swatch keeps its hue and takes a system-colour edge instead.
+  const swatchColours = await page.evaluate(() =>
+    [...document.querySelectorAll('[data-note-color-swatch]')].map(
+      (swatch) => getComputedStyle(swatch).backgroundColor,
+    ),
+  );
+  expect(new Set(swatchColours).size).toBeGreaterThan(2);
+  await expect(archive).toBeVisible();
+});

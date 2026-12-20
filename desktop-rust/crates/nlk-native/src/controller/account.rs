@@ -548,7 +548,11 @@ impl Controller {
             model(
                 lines
                     .iter()
-                    .map(|(text, changed)| ReviewRow { text: text.as_str().into(), changed: *changed })
+                    .map(|(text, changed)| ReviewRow {
+                        text: text.as_str().into(),
+                        changed: *changed,
+                        rtl: crate::view::text_is_rtl(text),
+                    })
                     .collect(),
             )
         };
@@ -558,10 +562,12 @@ impl Controller {
                 .map_or(SharedString::new(), |t| format!("Edited {}", t.format("%-d %b %Y, %-I:%M %p")).into())
         };
         ui.set_review_has_original(review.original.is_some());
+        ui.set_review_copy_title_rtl(crate::view::text_is_rtl(&review.copy.title));
         ui.set_review_copy_title(review.copy.title.as_str().into());
         ui.set_review_copy_edited(edited(review.copy.timestamp));
         ui.set_review_copy_lines(rows(&review.copy_lines));
         if let Some(original) = &review.original {
+            ui.set_review_original_title_rtl(crate::view::text_is_rtl(&original.title));
             ui.set_review_original_title(original.title.as_str().into());
             ui.set_review_original_edited(edited(original.timestamp));
             ui.set_review_original_lines(rows(&review.original_lines));

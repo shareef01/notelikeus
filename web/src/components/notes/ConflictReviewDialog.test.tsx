@@ -112,10 +112,22 @@ describe('ConflictReviewDialog', () => {
     const view = renderDialog([copy], '2');
     expect(view.text()).toContain("couldn't be identified");
     expect(view.text()).not.toContain('Keep conflicted copy');
+    // There is no second live version here, so the primary action keeps this copy, not "both".
+    expect(view.text()).not.toContain('Keep both');
 
     await view.click('Move copy to Trash');
 
     expect(trashNoteById).toHaveBeenCalledWith('2');
+    view.unmount();
+  });
+
+  it('keeps an unpaired copy as an ordinary note instead of promising to keep both', async () => {
+    const view = renderDialog([copy], '2');
+
+    await view.click('Keep this copy');
+
+    expect(trashNoteById).not.toHaveBeenCalled();
+    expect(saveNote.mock.calls[0]?.[0]).toMatchObject({ id: '2', title: 'Groceries', content: copy.content });
     view.unmount();
   });
 

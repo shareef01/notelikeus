@@ -1,0 +1,37 @@
+baseline index sha256=f890cae6c6b39c9234fb04693f2c55f7071b62eb8262258b95fdfcfcf7eb779b
+final    index sha256=24fb8a2524400b15f9b3cef971c0f28d7809c2df0bc78bd4d4e20056b3c3e0c8
+served baseline=f890cae6c6b39c9234fb04693f2c55f7071b62eb8262258b95fdfcfcf7eb779b final=24fb8a2524400b15f9b3cef971c0f28d7809c2df0bc78bd4d4e20056b3c3e0c8
+[perf:baseline-bcc491e2-r1] cold start 0 notes: runs 48/402/54 ms, median 54 ms; cards 0, heap 13 MB; seed write 7 ms
+[perf:baseline-bcc491e2-r1] cold start 10 notes: runs 84/81/98 ms, median 84 ms; cards 10, heap 14 MB; seed write 35 ms
+[perf:baseline-bcc491e2-r1] cold start 100 notes: runs 115/87/85 ms, median 87 ms; cards 78, heap 20 MB; seed write 67 ms
+[perf:baseline-bcc491e2-r1] cold start 1000 notes: runs 174/136/152 ms, median 152 ms; cards 78, heap 26 MB; seed write 149 ms
+[perf:baseline-bcc491e2-r1] cold start 10000 notes: runs 734/667/709 ms, median 709 ms; cards 78, heap 65 MB; seed write 999 ms
+[perf:baseline-bcc491e2-r1] editor open: short 329 ms, 2,000-line 59 ms; typing long: input→paint p50 24 / p95 32 ms, handler p50 8.7 / p95 15.2 ms (43 keys)
+[perf:baseline-bcc491e2-r1] toolbar: {"toolbar":{"top":68,"bottom":118,"left":192,"right":480},"scrollport":{"top":127,"bottom":800},"hasToolbarBand":true,"visibleTextBlocks":23,"textBlocksUnderToolbar":0,"position":"static","toolbarInsideScrollport":false,"boldClickToPaintMs":23,"boldPressedAfterClick":"true"}
+[perf:baseline-bcc491e2-r1] persistence: autosave after last key 1058 ms; marker after reload true; reopen long note 347 ms
+[perf:baseline-bcc491e2-r1] scroll 1,000: {"frames":108,"p50":16.7,"p95":16.8,"max":33,"framesOver50":0,"scrollY":35255,"cards":498,"domNodes":14543,"heapMb":22}
+[perf:baseline-bcc491e2-r1] search 1,000: 1-result median 97 ms (172/95/97), 0-result median 40 ms (41/36/40); keystroke p50 24 / p95 32 ms
+[perf:baseline-bcc491e2-r1] scroll 10,000: {"frames":108,"p50":16.7,"p95":33.3,"max":33,"framesOver50":0,"scrollY":35527,"cards":80,"domNodes":2511,"heapMb":12}
+[perf:baseline-bcc491e2-r1] search 10,000: 1-result median 56 ms (101/56/50), 0-result median 85 ms (98/85/78); keystroke p50 40 / p95 48 ms
+[perf:baseline-bcc491e2-r1] wrote /tmp/notelikeus-phase3-qa/perf/perf-baseline-bcc491e2-r1.json; ok=true
+baseline r1 exit=0
+[perf:final-0ad1445e-r1] cold start 0 notes: runs 44/80/34 ms, median 44 ms; cards 0, heap 13 MB; seed write 8 ms
+[perf:final-0ad1445e-r1] cold start 10 notes: runs 84/81/81 ms, median 81 ms; cards 10, heap 15 MB; seed write 35 ms
+[perf:final-0ad1445e-r1] cold start 100 notes: runs 99/102/89 ms, median 99 ms; cards 78, heap 20 MB; seed write 51 ms
+[perf:final-0ad1445e-r1] cold start 1000 notes: runs 159/140/141 ms, median 141 ms; cards 78, heap 26 MB; seed write 136 ms
+[perf:final-0ad1445e-r1] cold start 10000 notes: runs 654/630/636 ms, median 636 ms; cards 78, heap 61 MB; seed write 867 ms
+[perf:final-0ad1445e-r1] editor open: short 324 ms, 2,000-line 55 ms; typing long: input→paint p50 40 / p95 48 ms, handler p50 8.1 / p95 15.4 ms (46 keys)
+[perf:final-0ad1445e-r1] toolbar: {"toolbar":{"top":68,"bottom":118,"left":192,"right":480},"scrollport":{"top":127,"bottom":800},"hasToolbarBand":true,"visibleTextBlocks":23,"textBlocksUnderToolbar":0,"position":"static","toolbarInsideScrollport":false,"boldClickToPaintMs":22,"boldPressedAfterClick":"true"}
+[perf:final-0ad1445e-r1] persistence: autosave after last key 1063 ms; marker after reload true; reopen long note 346 ms
+[perf:final-0ad1445e-r1] scroll 1,000: {"frames":107,"p50":16.7,"p95":16.8,"max":33,"framesOver50":0,"scrollY":35255,"cards":498,"domNodes":14543,"heapMb":22}
+[perf:final-0ad1445e-r1] search 1,000: 1-result median 108 ms (171/108/97), 0-result median 38 ms (45/38/38); keystroke p50 24 / p95 32 ms
+[perf:final-0ad1445e-r1] scroll 10,000: {"frames":108,"p50":16.7,"p95":33.3,"max":33,"framesOver50":0,"scrollY":35527,"cards":80,"domNodes":2511,"heapMb":30}
+[perf:final-0ad1445e-r1] search 10,000: 1-result median 96 ms (96/96/46), 0-result median 75 ms (84/72/75); keystroke p50 24 / p95 32 ms
+[perf:final-0ad1445e-r1] wrote /tmp/notelikeus-phase3-qa/perf/perf-final-0ad1445e-r1.json; ok=true
+final r1 exit=0
+PERF_DONE 2026-12-20T17:46:00+01:00
+total 16
+drwxrwxr-x  2 shareef01 shareef01   80 Dec 20 17:46 .
+drwxrwxr-x 12 shareef01 shareef01  440 Dec 20 17:32 ..
+-rw-rw-r--  1 shareef01 shareef01 4880 Dec 20 17:45 perf-baseline-bcc491e2-r1.json
+-rw-rw-r--  1 shareef01 shareef01 4877 Dec 20 17:46 perf-final-0ad1445e-r1.json

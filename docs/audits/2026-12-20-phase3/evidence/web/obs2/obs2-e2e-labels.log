@@ -1,0 +1,14 @@
+
+Running 3 tests using 1 worker
+
+(node:632643) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 [chromium] › e2e/accessibility.spec.ts:148:1 › the labels manager has no WCAG violations (3.2s)
+(node:632923) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  2 [firefox] › e2e/accessibility.spec.ts:148:1 › the labels manager has no WCAG violations (3.1s)
+(node:633361) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  3 [mobile-firefox] › e2e/accessibility.spec.ts:148:1 › the labels manager has no WCAG violations (2.9s)
+
+  3 passed (16.9s)

@@ -1,0 +1,154 @@
+=== cargo test --workspace --all-features --locked --offline ===
+   Compiling notelikeus-app v2.10.1 (/home/shareef01/Development/Projects/Active/Notelikeus/desktop-rust/crates/notelikeus-app)
+   Compiling nlk-native v2.10.1 (/home/shareef01/Development/Projects/Active/Notelikeus/desktop-rust/crates/nlk-native)
+   Compiling notelikeus-core v2.10.1 (/home/shareef01/Development/Projects/Active/Notelikeus/desktop-rust/crates/notelikeus-core)
+   Compiling nlk-cli v2.10.1 (/home/shareef01/Development/Projects/Active/Notelikeus/desktop-rust/crates/nlk-cli)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3m 56s
+     Running unittests src/main.rs (/mnt/dev-data/cargo-target/debug/build/nlk-cli/61fe15c4d9a49b92/out/nlk_rust-61fe15c4d9a49b92)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (/mnt/dev-data/cargo-target/debug/build/nlk-native/1e917a5d6f1795c7/out/nlk_native-1e917a5d6f1795c7)
+
+running 44 tests
+test backup::tests::the_integrity_check_catches_a_damaged_archive ... ok
+test contrast::tests::darkness_follows_luminance_of_the_contrast_themes ... ok
+test controller::account::tests::email_addresses_are_checked_before_anything_is_sent ... ok
+test document::tests::indented_code_preserves_relative_indent ... ok
+test document::tests::each_preview_block_takes_its_alignment_from_its_first_strong_character ... ok
+test document::tests::code_inside_lists_keeps_the_list_and_inline_formatting ... ok
+test document::tests::picture_positions_do_not_split_code_fences_or_list_items ... ok
+test controller::account::tests::the_status_line_says_what_matters_most ... ok
+test document::tests::renders_headings_and_task_lists_without_changing_source ... ok
+test document::tests::nested_quotes_keep_code_tasks_and_neighboring_prose_in_order ... ok
+test backup::tests::the_offline_backup_says_it_left_cloud_pictures_out ... ok
+test backup::tests::a_v4_bundle_with_optional_placement_restores_the_note_and_picture ... ok
+test document::tests::quote_keeps_inline_formatting_and_does_not_consume_later_task_markers ... ok
+test backup::tests::v4_duplicate_entry_bundle_fixture_is_rejected ... ok
+test document::tests::unsupported_html_falls_back_only_for_its_own_block ... ok
+test backup::tests::a_complete_backup_fetches_cloud_pictures_reports_progress_and_round_trips ... ok
+test contrast::tests::colorrefs_are_bgr ... ok
+test backup::tests::a_cancelled_backup_writes_nothing ... ok
+test document::tests::code_and_dividers_do_not_remove_formatting_from_prose ... ok
+test settings::tests::the_window_geometry_survives_a_restart ... ok
+test view::tests::a_card_shows_rtl_text_in_its_preview_and_checklist ... ok
+test view::tests::card_times_read_like_the_web_app ... ok
+test text_scale::tests::the_current_setting_is_a_valid_factor ... ok
+test view::tests::card_titles_are_trimmed_and_capped ... ok
+test text_scale::tests::percentages_become_factors_within_the_slider_range ... ok
+test settings::tests::a_settings_file_without_geometry_or_with_a_broken_one_opens_at_the_default_size ... ok
+test view::tests::safe_href_matches_kotlin_and_web_rules ... ok
+test images::tests::exif_orientation_6_rotates_image_upright ... ok
+test view::tests::strip_markdown_removes_inline_syntax_and_keeps_text ... ok
+test view::tests::chips_wrap_into_rows_that_fit_and_none_is_lost ... ok
+test view::tests::checklists_and_labels_make_a_card_taller ... ok
+test view::tests::task_syntax_shows_as_a_box_or_a_tick ... ok
+test view::tests::formatting_helpers_handle_selections_and_collapsed_carets ... ok
+test view::tests::masonry_keeps_columns_balanced_and_reading_order_across_the_top ... ok
+test view::tests::note_stats_count_words_or_ticked_items ... ok
+test view::tests::note_text_takes_its_direction_from_its_first_strong_character ... ok
+test view::tests::previews_are_trimmed_and_cut_with_an_ellipsis ... ok
+test view::tests::reminder_copy_says_reminders_need_the_app_running ... ok
+test instance::tests::second_instance_yields_and_signals_activation ... ok
+test tests::colorref_packs_rgb_as_bgr ... ok
+test backup::tests::an_unreachable_cloud_picture_makes_the_backup_explicitly_incomplete ... ok
+test backup::tests::v4_kotlin_and_web_bundles_import_and_round_trip ... ok
+test images::tests::pictures_are_shrunk_to_fit_and_bad_files_say_so ... ok
+test backup::tests::zip_bombs_and_malformed_v4_manifests_are_refused ... ok
+
+test result: ok. 44 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 13.27s
+
+     Running unittests src/main.rs (/mnt/dev-data/cargo-target/debug/build/nlk-native/5c5ca3b94d1fe5e9/out/notelikeus-5c5ca3b94d1fe5e9)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/editor_screens.rs (/mnt/dev-data/cargo-target/debug/build/nlk-native/d89c7b6a670a3075/out/editor_screens-d89c7b6a670a3075)
+
+running 1 test
+test the_editor_renders_at_every_reviewed_size_and_theme ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.07s
+
+     Running tests/field_contrast.rs (/mnt/dev-data/cargo-target/debug/build/nlk-native/2f1e482bbd80e618/out/field_contrast-2f1e482bbd80e618)
+
+running 1 test
+test a_resting_field_border_clears_3_to_1_in_every_theme ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
+
+     Running tests/focus_screens.rs (/mnt/dev-data/cargo-target/debug/build/nlk-native/ed1dcafca467213e/out/focus_screens-ed1dcafca467213e)
+
+running 1 test
+test the_focus_stays_where_the_user_is ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.91s
+
+     Running tests/library_screens.rs (/mnt/dev-data/cargo-target/debug/build/nlk-native/6ed1254336cb3f7d/out/library_screens-6ed1254336cb3f7d)
+
+running 1 test
+test library_dialogs_from_the_keyboard ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 22.08s
+
+     Running tests/live.rs (/mnt/dev-data/cargo-target/debug/build/nlk-native/b089b8fcd4b3999b/out/live-b089b8fcd4b3999b)
+
+running 2 tests
+test signing_in_syncing_and_reviewing_a_conflict_through_the_window ... ok
+test a_large_web_image_syncs_and_restores_on_windows ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.51s
+
+     Running tests/perf.rs (/mnt/dev-data/cargo-target/debug/build/nlk-native/0230a5d3baf4c903/out/perf-0230a5d3baf4c903)
+
+running 2 tests
+test first_and_incremental_sync ... ignored, performance measurement; run explicitly in release
+test window_measurements ... ignored, performance measurement; run explicitly in release
+
+test result: ok. 0 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/rtl.rs (/mnt/dev-data/cargo-target/debug/build/nlk-native/5eb0867105fa0c2e/out/rtl-5eb0867105fa0c2e)
+
+running 1 test
+test rtl_note_text_aligns_from_its_content ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 10.87s
+
+     Running tests/screens.rs (/mnt/dev-data/cargo-target/debug/build/nlk-native/cf736c59123afefd/out/screens-cf736c59123afefd)
+
+running 1 test
+test the_window_renders_at_every_reviewed_size_scale_and_theme ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.74s
+
+     Running tests/text_scale_screens.rs (/mnt/dev-data/cargo-target/debug/build/nlk-native/5f7202cb6af0c950/out/text_scale_screens-5f7202cb6af0c950)
+
+running 1 test
+test text_size_scales_the_type_and_the_essential_controls_stay_inside_the_window ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 27.74s
+
+     Running tests/ui.rs (/mnt/dev-data/cargo-target/debug/build/nlk-native/82051fdf4922f109/out/ui-82051fdf4922f109)
+
+running 1 test
+test the_native_window_end_to_end ... FAILED
+
+failures:
+
+---- the_native_window_end_to_end stdout ----
+
+thread 'the_native_window_end_to_end' (520850) panicked at crates/nlk-native/tests/ui.rs:874:34:
+called `Result::unwrap()` on an `Err` value: Os { code: 39, kind: DirectoryNotEmpty, message: "Directory not empty" }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    the_native_window_end_to_end
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.78s
+
+error: test failed, to rerun pass `-p nlk-native --test ui`
+TEST_EXIT=101

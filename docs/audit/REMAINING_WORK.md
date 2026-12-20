@@ -1,5 +1,12 @@
 # Notelikeus — Remaining Work After the Audit
 
+> **Historical snapshot — do not read as current status.** The table below reflects 2026-11-17
+> (with rows appended through the 2026-12-09 audit). Releases, deploys, checks and open items have
+> moved on: v2.10.1 is the latest release, the Rust client replaced the Kotlin MSI, Tauri was removed,
+> and the 2026-12-20 audit has its own deliverables. See
+> [`docs/audits/2026-12-20/RELEASE_READINESS.md`](../audits/2026-12-20/RELEASE_READINESS.md) and
+> [`CHANGELOG.md`](../../CHANGELOG.md).
+
 State as of 2026-11-17 (deploy, release, alert and required-check rows re-checked against GitHub that day; the F-/FU- rows as of 2026-11-02). Findings F-/FU- are defined in `AUDIT_REPORT.md`; the later audits have their own reports under [`docs/audits/`](../audits/). Items are ordered by what blocks users first.
 
 ## Where things stand

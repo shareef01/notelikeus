@@ -1,0 +1,138 @@
+{
+  "ok": true,
+  "steps": [
+    {
+      "at": "2026-12-20T16:28:22.412Z",
+      "name": "returning-visit page ready on build A"
+    },
+    {
+      "at": "2026-12-20T16:28:26.124Z",
+      "name": "saved note created on build A"
+    },
+    {
+      "at": "2026-12-20T16:28:27.338Z",
+      "name": "typed unsaved marker inside the 1 s autosave window",
+      "detail": "UNSAVED-1797784106986-marker"
+    },
+    {
+      "at": "2026-12-20T16:28:29.455Z",
+      "name": "page reloaded onto build B",
+      "detail": "{\"ok\":true,\"updateReturnedMs\":11}"
+    },
+    {
+      "at": "2026-12-20T16:28:33.944Z",
+      "name": "first-visit page claimed by the first worker (registerSW ran uncontrolled)",
+      "detail": "controlled now=true"
+    },
+    {
+      "at": "2026-12-20T16:28:35.104Z",
+      "name": "first-visit tab after update check",
+      "detail": "{\"updateInfo\":{\"ok\":true,\"ms\":12},\"reloaded\":true,\"state\":{\"meta\":\"b\",\"active\":\"activated\",\"waiting\":null,\"installing\":null},\"ms\":1139,\"navigationsBeforeUpdate\":1,\"navigations\":2}"
+    }
+  ],
+  "checks": [
+    {
+      "name": "builds differ (sw.js hash)",
+      "passed": true,
+      "detail": "949adc290969 vs 89b3bc653e81"
+    },
+    {
+      "name": "returning-visit page starts controlled on build A",
+      "passed": true,
+      "detail": "controlled=true, meta=a"
+    },
+    {
+      "name": "the page is now running build B",
+      "passed": true,
+      "detail": "meta=b"
+    },
+    {
+      "name": "the new service worker controls the page",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "the unsaved marker typed just before the update survived the reload",
+      "passed": true,
+      "detail": "body=\"first line UNSAVED-1797784106986-marker\""
+    },
+    {
+      "name": "the previously saved text is still present",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "reload waited for the pending autosave instead of racing it",
+      "passed": true,
+      "detail": "2117 ms from last key; 2111 ms from update call"
+    },
+    {
+      "name": "the marker is durable after a further reload on build B",
+      "passed": true,
+      "detail": "body=\"first line UNSAVED-1797784106986-marker\""
+    },
+    {
+      "name": "still on build B after the follow-up reload",
+      "passed": true,
+      "detail": "meta=b"
+    },
+    {
+      "name": "first-visit tab: new worker activated",
+      "passed": true,
+      "detail": "{\"meta\":\"b\",\"active\":\"activated\",\"waiting\":null,\"installing\":null}"
+    },
+    {
+      "name": "OBS-1 first-visit tab: page reloads automatically onto build B when the update activates",
+      "passed": true,
+      "detail": "reloaded=true meta=b ms=1139"
+    },
+    {
+      "name": "OBS-1 first-visit tab: exactly one automatic reload happened (no reload loop)",
+      "passed": true,
+      "detail": "reload navigations=1"
+    },
+    {
+      "name": "OBS-1 first-visit tab: settled on build B after the automatic reload (no loop)",
+      "passed": true,
+      "detail": "{\"meta\":\"b\",\"controlled\":true,\"booted\":true}"
+    },
+    {
+      "name": "first-visit tab: manual reload still serves build B",
+      "passed": true,
+      "detail": "meta=b"
+    }
+  ],
+  "timings": {
+    "msFromTypingEndToBuildB": 2117,
+    "msFromUpdateCallToBuildB": 2111,
+    "reloadDetectedAfterMs": 2111
+  },
+  "hashes": {
+    "swA": "949adc290969dba42aed972604d23aa78ccdf2984c051d45d97982f88ee9d768",
+    "swB": "89b3bc653e81126a06a43a98b05cee7abde55dc28fa4852cae0e2240d00b7a30"
+  },
+  "scenario2": {
+    "updateInfo": {
+      "ok": true,
+      "ms": 12
+    },
+    "reloaded": true,
+    "state": {
+      "meta": "b",
+      "active": "activated",
+      "waiting": null,
+      "installing": null
+    },
+    "ms": 1139,
+    "navigationsBeforeUpdate": 1,
+    "navigations": 2,
+    "navigationsAfterSettle": 2,
+    "afterSettle": {
+      "meta": "b",
+      "controlled": true,
+      "booted": true
+    },
+    "reloadedAutomatically": true,
+    "afterManualReload": "b"
+  }
+}

@@ -1,0 +1,83 @@
+# SBOM / dependency inventory — 2026-12-20T15:27:53Z
+Worktree: HEAD 426f4e73ff6d9223535b8f156674a9f58f347631 + uncommitted Phase 3 changes
+
+=== Current SBOM/provenance assets by release channel ===
+- Rust Windows package: desktop-rust/packaging/native/package.ps1 writes CycloneDX 1.5 sbom.cdx.json from Cargo metadata; copied beside the zip as NotelikeusRust-*.zip.cdx.json; desktop-rust.yml uploads/attaches zip, .sha256 and .cdx.json; attestation subject-path currently only *.zip.
+- Android APK/AAB: no SBOM generated or attached; android.yml attests dist/*.apk and dist/*.aab; dependency-submission job submits the resolved Gradle graph to the repository dependency graph.
+- Web: no release SBOM; built from web/package-lock.json.
+- GitHub dependency graph / Dependabot: npm (root/web/worker), Cargo (desktop-rust), Gradle (root), github-actions; no Docker/Python/Go manifests in tree.
+
+=== Dependency counts available to an offline/aggregate generator ===
+package-lock.json: lockfileVersion=3 packages=15
+web/package-lock.json: lockfileVersion=3 packages=594
+workers/attachments/package-lock.json: lockfileVersion=3 packages=188
+desktop-rust/Cargo.lock: packages=620 external=616 workspace/local=4
+gradle/verification-metadata.xml: components=1908 artifacts=3377 verify-metadata=true verify-signatures=false
+
+=== Rust SBOM generator excerpt (desktop-rust/packaging/native/package.ps1:175-200) ===
+    # CycloneDX SBOM of the compiled crate graph (NLK-A04), from the same metadata as the notices.
+    $components = foreach ($id in $dependencyIds) {
+        $dep = $packagesById[$id]
+        if ($null -eq $dep -or $null -eq $dep.source) { continue }
+        $component = [ordered]@{
+            type    = 'library'
+            name    = $dep.name
+            version = $dep.version
+            purl    = "pkg:cargo/$($dep.name)@$($dep.version)"
+        }
+        if ($dep.license) { $component.licenses = @(@{ expression = $dep.license }) }
+        $component
+    }
+    $sbom = [ordered]@{
+        bomFormat    = 'CycloneDX'
+        specVersion  = '1.5'
+        version      = 1
+        metadata     = [ordered]@{
+            component = [ordered]@{ type = 'application'; name = 'notelikeus'; version = $package.version; purl = "pkg:cargo/nlk-native@$($package.version)" }
+        }
+        components   = @($components)
+    }
+    $sbomJson = $sbom | ConvertTo-Json -Depth 8
+    # Without a byte-order mark under Windows PowerShell 5 too, so JSON tools read it.
+    [IO.File]::WriteAllText((Join-Path $stagingPath 'sbom.cdx.json'), $sbomJson, [Text.UTF8Encoding]::new($false))
+
+
+=== Android release attestation step excerpt (android.yml:489-514) ===
+      # Signed SLSA build provenance tying the APK/AAB to this workflow run and commit. Verify a
+      # download with:
+      #   gh attestation verify <file>.apk --repo shareef01/notelikeus
+      # Prerequisites are repository settings this workflow cannot set: GitHub artifact attestations
+      # must be available for the repository. If the attestation fails, the release does not publish.
+      #
+      # No per-release SBOM yet (ARCH-03): unlike the Rust package, the Android build has no
+      # CycloneDX generator. The dependency-submission job submits the resolved Gradle graph to
+      # GitHub's dependency graph, but that is repository-level, not a release asset. See the
+      # Phase 2 audit report for the prerequisites of adding one.
+      - name: Attest the release artifacts' build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            dist/*.apk
+            dist/*.aab
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            -R "$GITHUB_REPOSITORY" \
+            --title "$GITHUB_REF_NAME" \
+            --generate-notes \
+            dist/*
+
+=== Minimal offline generator feasibility (design only; not implemented) ===
+A stdlib-only Node script could parse:
+  - root/web/workers package-lock.json (name, version, integrity -> CycloneDX hashes)
+  - desktop-rust/Cargo.lock (name, version, checksum -> hashes; skip local workspace crates)
+  - gradle/verification-metadata.xml (group/name/version + sha256 -> components)
+and emit deterministic CycloneDX 1.5 JSON with a metadata.component for the repository/commit.
+Limits: npm lockfiles are per-package, Cargo.lock has only crate checksums, and verification metadata
+is a superset of resolved build/test/plugin artifacts (not the Android release runtime graph), so an
+aggregate file is NOT an authoritative Android release SBOM. An authoritative Android SBOM needs the
+resolved release graph from Gradle (CycloneDX Gradle plugin or a task-injected generator) and network
+once to fetch the plugin/artifacts and regenerate verification metadata.

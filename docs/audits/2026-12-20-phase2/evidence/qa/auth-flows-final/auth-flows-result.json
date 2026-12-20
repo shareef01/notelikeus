@@ -1,0 +1,176 @@
+{
+  "ok": false,
+  "startedAt": "2026-12-20T14:18:59.895Z",
+  "base": "http://127.0.0.1:4173",
+  "emailA": "qa2-flow-a-1797776339895@example.com",
+  "emailB": "qa2-flow-b-1797776339895@example.com",
+  "image": {
+    "path": "/home/shareef01/Development/Projects/Active/Notelikeus/web/public/icons/icon-192.png",
+    "sha256": "fa7b677102839b46cfe9a70f71c0d8cab538c8fbdf9a25c530e6156042bcea82"
+  },
+  "checks": [
+    {
+      "name": "account A created on the isolated stack",
+      "passed": true,
+      "detail": "1b53f877-2615-4a49-a089-6e041e394d49"
+    },
+    {
+      "name": "device 1 note reached the cloud",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "device 2 signs in to A and pulls the first note",
+      "passed": true,
+      "detail": "Device one note 1797776339895"
+    },
+    {
+      "name": "device 2 note reached the cloud",
+      "passed": true,
+      "detail": "notes=2"
+    },
+    {
+      "name": "device 1 sees the device 2 note without a reload (realtime/pull)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "account B created on the isolated stack",
+      "passed": true,
+      "detail": "b47794cc-7b69-46b9-a58c-9fe8b92a594f"
+    },
+    {
+      "name": "account B starts empty and cannot see A notes",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "database: B owns no rows of A (notes/attachments/tombstones)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "B note stored under B only",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "device 2 (A) does not show B note",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "signed-in attachment uploaded through the local Worker",
+      "passed": true,
+      "detail": "PUT 200"
+    },
+    {
+      "name": "database: account A has one attachment row on the note",
+      "passed": true,
+      "detail": "[{\"attachment_id\":\"63d06a79-6b70-4e29-ba94-9a00b42aa03c\",\"note_id\":\"1797776341336076\",\"deleted_at\":null,\"mime_type\":\"image/png\",\"size_bytes\":498}]"
+    },
+    {
+      "name": "device 2 downloads and renders the same image bytes",
+      "passed": true,
+      "detail": "width=192 sha=fa7b67710283"
+    },
+    {
+      "name": "signed-in complete backup downloaded as a zip bundle",
+      "passed": true,
+      "detail": "2203 bytes"
+    },
+    {
+      "name": "backup restores the signed-in note into a fresh guest session",
+      "passed": true,
+      "detail": "Import 2 notes as new notes?They're added alongside what's already here, so importing this file again will create anothe"
+    },
+    {
+      "name": "restored backup image bytes match the uploaded picture",
+      "passed": true,
+      "detail": "fa7b67710283"
+    },
+    {
+      "name": "delete button arms only after typing DELETE",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deletion: auth user A is gone",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deletion: no rows remain for A in notes/tombstones/attachments/sync_meta/account_sync_state",
+      "passed": true,
+      "detail": "before attachments=1; after={\"notes\":0,\"note_tombstones\":0,\"note_attachments\":0,\"sync_meta\":0,\"account_sync_state\":0}"
+    },
+    {
+      "name": "deletion: bystander account B still exists",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deletion: bystander B notes/attachments unchanged",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deletion: bystander device still shows B note",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deletion: device 2 holding the old session is signed out on sync and no longer shows A notes",
+      "passed": false,
+      "detail": "signedOut=false, A-notes=1"
+    },
+    {
+      "name": "deletion: a visibility change makes the stale device sign out and clear A notes",
+      "passed": true,
+      "detail": "healed=true, A-notes=0"
+    }
+  ],
+  "observations": [
+    {
+      "name": "deleted-account reopen gap",
+      "detail": "after reload the stale device stayed signed in with A's notes and syncError=\"account_deleted: this Notelikeus account was deleted.\"; no focus/online trigger yet"
+    },
+    {
+      "name": "deleted-account self-heal",
+      "detail": "after a synthetic visibilitychange: auth form visible=true, A notes still shown=0"
+    }
+  ],
+  "steps": [
+    {
+      "at": "2026-12-20T14:19:02.273Z",
+      "name": "device 1: account A + first note synced",
+      "detail": ""
+    },
+    {
+      "at": "2026-12-20T14:19:04.394Z",
+      "name": "cross-device sync checked",
+      "detail": "live"
+    },
+    {
+      "at": "2026-12-20T14:19:07.349Z",
+      "name": "account isolation checked",
+      "detail": ""
+    },
+    {
+      "at": "2026-12-20T14:19:11.249Z",
+      "name": "signed-in attachment checked",
+      "detail": ""
+    },
+    {
+      "at": "2026-12-20T14:19:13.278Z",
+      "name": "signed-in backup/restore checked",
+      "detail": ""
+    },
+    {
+      "at": "2026-12-20T14:19:45.981Z",
+      "name": "account deletion UI flow checked",
+      "detail": ""
+    }
+  ],
+  "finishedAt": "2026-12-20T14:19:46.029Z"
+}

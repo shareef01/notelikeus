@@ -1,0 +1,45 @@
+# security-p4 FINAL post-commit verification at a44e1ece8f40f999266cf4cab60dc7c4cb6d1455 2026-12-20T19:16:55+01:00
+
+## git log 6ea1073e..HEAD
+a44e1ece desktop: keep the New note FAB clear of card details at narrow widths
+3dca6918 android: dedupe sanitized diagnostics by throwable identity
+81871b40 ci: pin Wrangler and Rust toolchain and close release gates
+870ed898 android: close departing-alarm sweep, sanitize F12 logs and scope debug cleartext config
+cd94c160 web: show deleted-account cleanup status and Retry on the sign-in gate
+
+## diff stat
+ .../notes/notesSyncService.deletedAccount.test.ts  |   56 +
+ web/src/lib/notes/notesSyncService.ts              |   42 +-
+ .../AuthScreen.deletedAccountCleanup.test.tsx      |  114 +
+ web/src/screens/AuthScreen.tsx                     |   52 +-
+ 31 files changed, 4224 insertions(+), 210 deletions(-)
+
+## attribution (all commits)
+cd94c160 | author=shareef01 <shareef.q13@gmail.com> | committer=shareef01 <shareef.q13@gmail.com> | web: show deleted-account cleanup status and Retry on the sign-in gate
+870ed898 | author=shareef01 <shareef.q13@gmail.com> | committer=shareef01 <shareef.q13@gmail.com> | android: close departing-alarm sweep, sanitize F12 logs and scope debug cleartext config
+81871b40 | author=shareef01 <shareef.q13@gmail.com> | committer=shareef01 <shareef.q13@gmail.com> | ci: pin Wrangler and Rust toolchain and close release gates
+3dca6918 | author=shareef01 <shareef.q13@gmail.com> | committer=shareef01 <shareef.q13@gmail.com> | android: dedupe sanitized diagnostics by throwable identity
+a44e1ece | author=shareef01 <shareef.q13@gmail.com> | committer=shareef01 <shareef.q13@gmail.com> | desktop: keep the New note FAB clear of card details at narrow widths
+
+## git diff --check 6ea1073e..HEAD
+exit=0
+
+## scope boundaries
+phase1-3 docs touched: 0
+migrations/worker-src touched: 0
+non-audit docs touched: 0
+androidApp/src/main or build.gradle.kts touched: 0
+
+## invariants
+ℹ tests 28
+ℹ pass 28
+ℹ fail 0
+## migration guard
+ok: --allow cannot acknowledge a non-Worker-first migration
+## worker deploy cfg
+ℹ tests 8
+ℹ pass 8
+ℹ fail 0
+
+## uncommitted product files (excluding docs/audits, .audit)
+ M composeApp/src/androidUnitTest/kotlin/com/aus/notelikeus/ui/main/CloudSyncControllerFailureLogTest.kt

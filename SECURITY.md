@@ -2,8 +2,9 @@
 
 ## Supported Versions
 
-Fixes ship in the next release on the latest minor line. Android, Windows (both the Rust and the
-legacy Kotlin app) and the web app share one version number; the web app is always the latest build.
+Fixes ship in the next release on the latest minor line. Android, the native Rust Windows app and
+the web app share one version number; the web app is always the latest build. The legacy Kotlin
+Windows desktop app (Compose MSI) was last released in 2.9.0 and is no longer supported.
 
 | Version | Supported          |
 | ------- | ------------------ |

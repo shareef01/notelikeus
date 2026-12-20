@@ -50,12 +50,12 @@ select public.apply_note_change(
   'Stays live', 'body', 100::bigint, 0, false, false, false, 0, null::bigint,
   '[]'::jsonb, '[]'::jsonb
 );
-select public.finalize_note_attachment_put(
+select tests.finalize_note_attachment_put(
   '300', 'att300',
   public.expected_attachment_object_key(auth.uid(), '300', 'att300'),
   'image/png', 1024
 );
-select public.finalize_note_attachment_put(
+select tests.finalize_note_attachment_put(
   '301', 'att301',
   public.expected_attachment_object_key(auth.uid(), '301', 'att301'),
   'image/png', 1024

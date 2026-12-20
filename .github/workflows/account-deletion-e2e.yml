@@ -11,6 +11,11 @@ on:
       - 'supabase/**'
       - 'workers/**'
       - 'scripts/ops/account-deletion-e2e.mjs'
+      # ARCH-07: the job also runs these helpers and `npm ci` at the repo root; changing them must
+      # re-run the end-to-end test that depends on them.
+      - 'scripts/ops/retry-supabase-start.sh'
+      - 'package.json'
+      - 'package-lock.json'
       - '.github/workflows/account-deletion-e2e.yml'
   # No path filter here: see the `changes` job.
   pull_request:
@@ -52,7 +57,7 @@ jobs:
             exit 0
           fi
           git diff --name-only "$BASE_SHA...$HEAD_SHA" > changed.txt
-          if grep -qE '^(supabase/|workers/|scripts/ops/account-deletion-e2e\.mjs$|\.github/workflows/account-deletion-e2e\.yml$)' changed.txt; then
+          if grep -qE '^(supabase/|workers/|scripts/ops/account-deletion-e2e\.mjs$|scripts/ops/retry-supabase-start\.sh$|package\.json$|package-lock\.json$|\.github/workflows/account-deletion-e2e\.yml$)' changed.txt; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "run=false" >> "$GITHUB_OUTPUT"
@@ -111,7 +116,9 @@ jobs:
         run: |
           cp wrangler.toml.example wrangler.toml
           printf 'SUPABASE_ANON_KEY=%s\nSUPABASE_SERVICE_ROLE_KEY=%s\n' "$ANON_KEY" "$SERVICE_ROLE_KEY" > .dev.vars
-          nohup npx wrangler dev --local --ip 127.0.0.1 --port 8787 --test-scheduled > /tmp/worker.log 2>&1 &
+          # --no-install uses the exact Wrangler pinned in the root package.json/lockfile (CI-P3-03);
+          # the job ran `npm ci` at the root above, so this fails closed instead of fetching latest.
+          nohup npx --no-install wrangler dev --local --ip 127.0.0.1 --port 8787 --test-scheduled > /tmp/worker.log 2>&1 &
 
       - name: Run the deletion end to end
         run: node scripts/ops/account-deletion-e2e.mjs

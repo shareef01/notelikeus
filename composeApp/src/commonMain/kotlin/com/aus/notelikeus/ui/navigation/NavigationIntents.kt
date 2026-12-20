@@ -13,6 +13,13 @@ expect object InternalNavigationToken {
 /** Opaque token extra — do not treat a public boolean as proof of same-app origin. */
 const val EXTRA_INTERNAL_NAV_TOKEN = "com.aus.notelikeus.INTERNAL_NAV_TOKEN"
 
+/**
+ * Owner key (account uid or `"guest"`) captured when a reminder/widget intent was built. Only
+ * meaningful together with the internal token: a stale notification must not open another owner's
+ * note that reused the same id.
+ */
+const val EXTRA_OWNER_BINDING = "com.aus.notelikeus.OWNER_BINDING"
+
 /** @deprecated Prefer [EXTRA_INTERNAL_NAV_TOKEN]; kept only so old code paths compile. */
 @Deprecated("Use EXTRA_INTERNAL_NAV_TOKEN")
 const val EXTRA_INTERNAL_NAV = "com.aus.notelikeus.INTERNAL_NAV"

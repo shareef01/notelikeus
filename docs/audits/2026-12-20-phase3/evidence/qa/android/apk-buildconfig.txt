@@ -1,0 +1,31 @@
+candidate_sha=ed5d4d96efb023f279725840978f999e377c2808
+built_at=2026-12-20T16:56:39+01:00
+apk=/mnt/dev-data/archive/notelikeus-p3qa/apk/qa-candidate-ed5d4d96.apk
+version_metadata={
+  "version": 3,
+  "artifactType": {
+    "type": "APK",
+    "kind": "Directory"
+  },
+  "applicationId": "com.aus.notelikeus",
+  "variantName": "debug",
+  "elements": [
+    {
+      "type": "SINGLE",
+      "filters": [],
+      "attributes": [],
+      "versionCode": 25,
+      "versionName": "2.10.1",
+      "outputFile": "androidApp-debug.apk"
+    }
+  ],
+  "elementType": "File",
+  "minSdkVersionForDexing": 26
+}
+--- generated BuildConfig (composeApp debug) ---
+## /mnt/dev-data/archive/notelikeus-p3qa/candidate-worktree/composeApp/build/generated/source/buildConfig/debug/com/aus/notelikeus/shared/BuildConfig.java
+  public static final String BUILD_TYPE = "debug";
+  public static final String NOTELIKEUS_ATTACHMENTS_WORKER_URL = "http://10.0.2.2:8788";
+  public static final String NOTELIKEUS_CAPTCHA_PAGE_URL = "";
+  public static final String NOTELIKEUS_SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6ImFub24iLCJleHAiOjE5ODM4MTI5OTZ9.CRXP1A7WOeoJeXxjNni43kdQwgnWNReilDMblYTn_I0";
+  public static final String NOTELIKEUS_SUPABASE_URL = "http://10.0.2.2:56326";

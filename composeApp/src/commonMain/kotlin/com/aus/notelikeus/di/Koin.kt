@@ -1,5 +1,6 @@
 package com.aus.notelikeus.di
 
+import com.aus.notelikeus.data.guest.GuestAdoptionController
 import com.aus.notelikeus.data.sync.NoteSyncStateStore
 import com.aus.notelikeus.data.sync.SessionLocalCommitTokenProvider
 import com.aus.notelikeus.domain.repository.LocalCommitTokenProvider
@@ -49,6 +50,12 @@ val sharedModule = module {
             diagnostics = get(),
             bundleOperations = get(),
             networkMonitor = getOrNull(),
+            // Resolve the concrete platform registration, not the supertype: Koin indexes a
+            // definition by its declared type unless it is bound as a secondary type, and
+            // PlatformModule declares `single<GuestAdoptionController>`. Asking for
+            // GuestAdoptionManager here silently produced null on Android, so MainViewModel never
+            // observed the adoption offer (no prompt; guest notes parked and sync blocked).
+            guestAdoption = getOrNull<GuestAdoptionController>(),
         )
     }
     viewModel { params -> 

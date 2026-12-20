@@ -334,7 +334,19 @@ export async function countPendingAttachmentsForOwner(ownerId: string): Promise<
   });
 }
 
+let failNextPendingAttachmentsClear: Error | null = null;
+
+/** Test-only: make the next {@link clearPendingAttachmentsForOwner} reject. */
+export function failNextPendingAttachmentsClearForTests(error?: Error): void {
+  failNextPendingAttachmentsClear = error ?? new Error('The staged image store is busy.');
+}
+
 export async function clearPendingAttachmentsForOwner(ownerId: string): Promise<void> {
+  if (failNextPendingAttachmentsClear) {
+    const failure = failNextPendingAttachmentsClear;
+    failNextPendingAttachmentsClear = null;
+    throw failure;
+  }
   const db = await getNotesDatabase();
   return new Promise<void>((resolve, reject) => {
     const tx = db.transaction(PENDING_ATTACHMENTS_STORE, 'readwrite');

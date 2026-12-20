@@ -1,0 +1,9 @@
+captured_utc=2026-12-20T18:22:50Z
+migrations=47 max=20261220020000
+users=10
+notes=13
+attachments=2
+queue=0
+trusted_rpc=1
+legacy7_auth=false
+note: users/notes/attachments are synthetic rows from Rust live lanes; Perf DB-explained benchmark rolled back (bench UUIDs absent); stack volumes are removed by teardown below.

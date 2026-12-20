@@ -1,15 +1,18 @@
 # Features by platform
 
-Moved out of the root README on 2026-11-18 and re-verified against the code on 2026-12-01 (method and
-evidence: [audits/FEATURE_MATRIX.md](audits/FEATURE_MATRIX.md)). The clients share one data model
-(see [`contracts/`](../contracts/) and [BACKEND_ARCHITECTURE.md](BACKEND_ARCHITECTURE.md)); this page
-is what each one offers on top.
+Moved out of the root README on 2026-11-18 and re-verified against the code on 2026-12-20 (earlier
+matrix: [audits/FEATURE_MATRIX.md](audits/FEATURE_MATRIX.md); 2026-12-20 evidence:
+[audits/2026-12-20/](audits/2026-12-20/)). The clients share one data model (see
+[`contracts/`](../contracts/) and [BACKEND_ARCHITECTURE.md](BACKEND_ARCHITECTURE.md)); this page is
+what each one offers on top.
 
 **There are two Windows apps.** The native Rust/Slint client (`desktop-rust`, `nlk-native`) is the
 Windows client. From v2.9.0 it is attached to each GitHub release as
 `NotelikeusRust-<version>-x86_64-pc-windows-msvc.zip`, with a per-user `install.ps1`. Releases up to
 v2.9.0 also carry `Notelikeus-<version>.msi`, the Kotlin/Compose desktop build (`composeApp`); v2.9.0 is
-the last release with it (NLK-13). Both are listed below.
+the last release with it (NLK-13). Since v2.10.0 only the Rust client is released; the Kotlin desktop
+app is legacy, unsupported, and v2.10.0 recorded that it cannot open an existing library after the
+upgrade. Both are listed below for comparison.
 
 ✓ available · — not available · *text* how it differs
 
@@ -63,7 +66,7 @@ Android's notification never shows the note's text.
 | Sync (Supabase, revision-checked) | Optional | Optional | Optional | Optional |
 | When it syncs | After edits, on opening and reconnecting, and in the background (WorkManager) | After edits, at start and every 2 minutes | After edits (retried with backoff) and at start | After edits, on reconnecting, and live through Supabase Realtime |
 | Conflict copies with side-by-side review | ✓ | ✓ | ✓ | ✓ |
-| Guest notes move into the account at the first sign-in | ✓ | ✓ | ✓ | ✓ |
+| Guest notes at sign-in | *Asks: Import / Keep separate / Not now* | *Asks: Import / Keep separate / Not now* | *Moves into the account automatically (legacy; frozen)* | *Asks: Import / Keep separate / Not now* |
 | Bot protection on sign-in codes (Turnstile) | In-app page | Browser handshake | Browser handshake | Turnstile widget |
 | Sign out (this device only) | ✓ | ✓ | ✓ | ✓ |
 | Delete cloud data, then re-upload or start fresh | ✓ | ✓ | ✓ | ✓ |

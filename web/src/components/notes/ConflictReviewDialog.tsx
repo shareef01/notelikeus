@@ -166,9 +166,14 @@ export function ConflictReviewDialog() {
           type="button"
           className={dialogPrimaryButtonClass}
           disabled={busy}
-          onClick={() => void run(() => keepBoth(copy), 'Kept both versions.')}
+          onClick={() =>
+            void run(
+              () => keepBoth(copy),
+              original ? 'Kept both versions.' : 'Kept this copy.',
+            )
+          }
         >
-          Keep both
+          {original ? 'Keep both' : 'Keep this copy'}
         </button>
       </div>
     </ModalDialog>

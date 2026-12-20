@@ -1,0 +1,47 @@
+BEGIN
+         create_supabase_user         
+--------------------------------------
+ 1a8f60c6-d974-48a6-845b-b805eaa077bf
+(1 row)
+
+ authenticate_as 
+-----------------
+ 
+(1 row)
+
+                              apply_note_change                               
+------------------------------------------------------------------------------
+ {"status": "applied", "revision": 30011, "server_updated_at": 1797780526631}
+(1 row)
+
+                              apply_note_change                               
+------------------------------------------------------------------------------
+ {"status": "applied", "revision": 30012, "server_updated_at": 1797780526631}
+(1 row)
+
+                              apply_note_change                               
+------------------------------------------------------------------------------
+ {"status": "applied", "revision": 30013, "server_updated_at": 1797780526631}
+(1 row)
+
+Pager usage is off.
+ p_limit | returned | has_more | wipe_generation 
+---------+----------+----------+-----------------
+         |        3 | false    | 0
+      -5 |        1 | true     | 0
+       0 |        1 | true     | 0
+       1 |        1 | true     | 0
+       2 |        2 | true     | 0
+       3 |        3 | false    | 0
+     100 |        3 | false    | 0
+    1000 |        3 | false    | 0
+    1001 |        3 | false    | 0
+ 2000000 |        3 | false    | 0
+(10 rows)
+
+ null_limit_returned | null_limit_has_more 
+---------------------+---------------------
+                   3 | false
+(1 row)
+
+ROLLBACK

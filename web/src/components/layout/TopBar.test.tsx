@@ -193,6 +193,19 @@ describe('TopBar - UX-E Search Header Stability', () => {
     expect(container.querySelector('input[type="search"]')).toBeTruthy();
     cleanup();
   });
+
+  it('names a non-default phone scope next to the search (D-11)', () => {
+    for (const [filter, label] of [['archived', 'Viewing Archive'], ['trashed', 'Viewing Trash']] as const) {
+      const { container, cleanup } = renderTopBar({ currentFilter: filter });
+      const scope = container.querySelector(`[data-mobile-scope="${filter}"]`);
+      expect(scope?.textContent).toContain(label);
+      expect(scope?.querySelector('[role="status"]')?.textContent).toContain(label);
+      cleanup();
+    }
+    const active = renderTopBar({ currentFilter: 'active' });
+    expect(active.container.querySelector('[data-mobile-scope]')).toBeNull();
+    active.cleanup();
+  });
 });
 
 /**

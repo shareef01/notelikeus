@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.aus.notelikeus.ui.main.CloudSyncControllerFailureTextTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-12-20T18:20:36.425Z" hostname="shareef01-Lenovo-Legion-5-15ARH05H" time="0.032">
+  <properties/>
+  <testcase name="raw storage exception on code sign-in is replaced by localized local-failure text" classname="com.aus.notelikeus.ui.main.CloudSyncControllerFailureTextTest" time="0.003"/>
+  <testcase name="raw request-code exception is replaced by localized local-failure text" classname="com.aus.notelikeus.ui.main.CloudSyncControllerFailureTextTest" time="0.004"/>
+  <testcase name="guest adoption dialog errors map failures to localized actionable text" classname="com.aus.notelikeus.ui.main.CloudSyncControllerFailureTextTest" time="0.005"/>
+  <testcase name="authored email-code failure keeps its user-safe actionable message" classname="com.aus.notelikeus.ui.main.CloudSyncControllerFailureTextTest" time="0.003"/>
+  <testcase name="sign-out failure never surfaces raw exception text" classname="com.aus.notelikeus.ui.main.CloudSyncControllerFailureTextTest" time="0.005"/>
+  <testcase name="debug password sign-in raw failure maps to localized auth failure" classname="com.aus.notelikeus.ui.main.CloudSyncControllerFailureTextTest" time="0.003"/>
+  <testcase name="resume uploads failure maps to localized message" classname="com.aus.notelikeus.ui.main.CloudSyncControllerFailureTextTest" time="0.003"/>
+  <testcase name="guest adoption failures during sign-in map to localized actionable messages" classname="com.aus.notelikeus.ui.main.CloudSyncControllerFailureTextTest" time="0.004"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[Dec 20, 2026 7:20:36 PM com.aus.notelikeus.util.AppLog warn
+WARNING: Sign-in failed (IllegalStateException); showing localized message
+Dec 20, 2026 7:20:36 PM com.aus.notelikeus.util.AppLog warn
+WARNING: Sign-in failed (IllegalStateException); showing localized message
+Dec 20, 2026 7:20:36 PM com.aus.notelikeus.util.AppLog warn
+WARNING: Guest adoption action failed (IllegalStateException); showing localized message
+Dec 20, 2026 7:20:36 PM com.aus.notelikeus.util.AppLog warn
+WARNING: Guest adoption action failed (IllegalStateException); showing localized message
+Dec 20, 2026 7:20:36 PM com.aus.notelikeus.util.AppLog warn
+WARNING: Sign-out failed (IllegalStateException); showing localized message
+Dec 20, 2026 7:20:36 PM com.aus.notelikeus.util.AppLog warn
+WARNING: Sign-out failed (IllegalStateException); showing localized message
+Dec 20, 2026 7:20:36 PM com.aus.notelikeus.util.AppLog warn
+WARNING: Password sign-in failed (IllegalStateException); showing localized message
+Dec 20, 2026 7:20:36 PM com.aus.notelikeus.util.AppLog warn
+WARNING: Resuming uploads failed (IllegalStateException)
+Dec 20, 2026 7:20:36 PM com.aus.notelikeus.util.AppLog warn
+WARNING: Sign-in blocked by guest-library state: NOT_READY
+Dec 20, 2026 7:20:36 PM com.aus.notelikeus.util.AppLog warn
+WARNING: Sign-in blocked by guest-library state: OFFER_CHANGED
+Dec 20, 2026 7:20:36 PM com.aus.notelikeus.util.AppLog warn
+WARNING: Sign-in failed (IllegalStateException); showing localized message
+]]></system-err>
+</testsuite>

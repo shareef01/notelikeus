@@ -19,6 +19,7 @@ import { useSyncQueue } from '@/hooks/useSyncQueue';
 import { EditorOptionsSheet } from '@/components/editor/EditorOptionsSheet';
 import { LinkDialog } from '@/components/editor/LinkDialog';
 import { EditorContent } from '@tiptap/react';
+import { Selection } from '@tiptap/pm/state';
 import { useRichNoteEditor } from '@/hooks/useRichNoteEditor';
 import { useInlineAttachmentWidgets } from '@/hooks/useInlineAttachmentWidgets';
 import { recordEditorHistoryNoteId, registerEditorBackHandler } from '@/hooks/useEditorHistory';
@@ -53,7 +54,7 @@ import { draftAsText } from '@/lib/notes/outdatedDraft';
 import { saveNote } from '@/lib/notes/noteActions';
 import { showUndoToast } from '@/lib/notes/showUndoToast';
 import { MAX_NOTE_TITLE_CHARS } from '@/lib/backup/constants';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 
 const EDITOR_LAYOUTS: {
   id: EditorLayout;
@@ -212,13 +213,49 @@ export function EditorScreen({ route }: EditorScreenProps) {
   const [showLinkDialog, setShowLinkDialog] = useState(false);
   const [linkTarget, setLinkTarget] = useState<{from: number; to: number; href: string; doc: unknown} | null>(null);
   const [showReminderPicker, setShowReminderPicker] = useState(false);
+  // Set when the checklist editor unmounts and the rich body comes back: the body takes focus in
+  // that commit, so typing right after "Convert to text" or removing the last item is not lost.
+  const focusBodyWhenText = useRef(false);
+  // Set when the body is swapped for a checklist: the first item takes focus in the same commit.
+  const focusChecklistOnModeChange = useRef(false);
   const rich = useRichNoteEditor(state.content, (text, edit) => {
-    if (/(?:^|\n)\[(?: )?\] $/.test(text)) {
-      const result = editor.setContentSmart(text, text.length, text.length);
-      if (result.structureChanged) editor.convertContentToChecklist();
-    } else editor.setContent(text, edit);
+    // `[] ` starts a checklist only when the note holds nothing else, as on Android
+    // (`EditorViewModel`). In a note with words it stays ordinary text: converting every line
+    // would be lossy, and the explicit Checklist / "+ Add checklist" controls are still there.
+    const shortcut = /(?:^|\n)\[(?: )?\] $/.test(text);
+    if (shortcut && (text.trim() === '[]' || text.trim() === '[ ]')) {
+      // Clear the trigger first so "[]" itself does not become the first item, as Android does.
+      editor.setContent('');
+      focusChecklistOnModeChange.current = true;
+      editor.convertContentToChecklist();
+      return;
+    }
+    editor.setContent(text, edit);
   }, {undo: () => editor.undoConversion(), redo: () => editor.redoConversion()});
   const hasChecklist = state.checklist.length > 0;
+
+  /**
+   * Focus the rich body in this commit. TipTap's `focus()` command defers the DOM focus to
+   * requestAnimationFrame, so text typed right after Enter in the title (or after a checklist
+   * becomes text) could still land in the control that is leaving. `view.focus()` focuses and
+   * restores the caret synchronously; the command only adds the scroll.
+   */
+  const focusBody = (where: 'current' | 'end' = 'current') => {
+    const writing = rich.editor;
+    if (!writing) return;
+    if (where === 'end') {
+      writing.view.dispatch(writing.state.tr.setSelection(Selection.atEnd(writing.state.doc)));
+    }
+    writing.view.focus();
+    writing.commands.scrollIntoView();
+  };
+
+  /** Swaps the body for a checklist and focuses its first item once it is in the DOM. */
+  const enterChecklist = (plainText?: string) => {
+    if (hasChecklist) return;
+    focusChecklistOnModeChange.current = true;
+    editor.convertContentToChecklist(plainText);
+  };
   const canPlaceImages = !hasChecklist && Boolean(rich.editor);
   const inlineSlots = useInlineAttachmentWidgets(rich.editor, state.content, state.attachments, canPlaceImages);
 
@@ -279,16 +316,24 @@ export function EditorScreen({ route }: EditorScreenProps) {
     return () => cancelAnimationFrame(id);
   }, [noteId, hasChecklist, rich.editor]);
 
-  // Set when Backspace removes a checklist's last item; the body editor takes the focus once shown.
-  const focusBodyWhenText = useRef(false);
-  useEffect(() => {
+  // Entering checklist mode: focus the first item before paint, so a key pressed straight after
+  // choosing "+ Add checklist" or typing the `[] ` shortcut reaches the item, not <body>.
+  useLayoutEffect(() => {
+    if (!hasChecklist || !focusChecklistOnModeChange.current) return;
+    focusChecklistOnModeChange.current = false;
+    document.querySelector<HTMLTextAreaElement>('[data-checklist-item]')?.focus();
+  }, [hasChecklist]);
+
+  // Leaving checklist mode (last item removed, or "Convert to text"): the body takes focus at the
+  // end of the note, in the commit that brings the rich editor back.
+  useLayoutEffect(() => {
     if (hasChecklist || !focusBodyWhenText.current || !rich.editor) return;
     focusBodyWhenText.current = false;
-    rich.editor.commands.focus('end');
+    focusBody('end');
   }, [hasChecklist, rich.editor]);
 
   const focusContentField = () => {
-    if (!hasChecklist) rich.editor?.commands.focus();
+    if (!hasChecklist) focusBody();
   };
 
   useEffect(() => {
@@ -477,7 +522,7 @@ export function EditorScreen({ route }: EditorScreenProps) {
         aria-label={`Editor layout: ${currentLayout.label}. Change layout`}
         title="Editor layout"
         onClick={(event) => setLayoutAnchor(layoutAnchor ? null : event.currentTarget)}
-        className={`flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-full border border-brand-outline/45 bg-true-surface-variant/55 px-3 text-xs font-semibold text-brand-secondary transition-colors duration-150 hover:bg-brand-primary/5 ${CHROME_FOCUS}`}
+        className={`tap-target flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-full border border-brand-outline/45 bg-true-surface-variant/55 px-3 text-xs font-semibold text-brand-secondary transition-colors duration-150 hover:bg-brand-primary/5 ${CHROME_FOCUS}`}
       >
         <CurrentLayoutIcon size={18} />
         <span className="hidden min-[1200px]:inline">{currentLayout.short}</span>
@@ -592,7 +637,7 @@ export function EditorScreen({ route }: EditorScreenProps) {
             <button
               type="button"
               onClick={() => setShowReminderPicker(true)}
-              className={`flex size-10 items-center justify-center rounded-xl hover:bg-brand-primary/5 ${CHROME_FOCUS}`}
+              className={`tap-target flex size-10 items-center justify-center rounded-xl hover:bg-brand-primary/5 ${CHROME_FOCUS}`}
               aria-label="Set reminder"
               title="Set reminder"
             >
@@ -605,7 +650,7 @@ export function EditorScreen({ route }: EditorScreenProps) {
             <button
               type="button"
               onClick={editor.togglePin}
-              className={`flex size-10 items-center justify-center rounded-full transition-colors ${CHROME_FOCUS} ${state.isPinned ? 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200' : 'hover:bg-brand-primary/10'}`}
+              className={`tap-target flex size-10 items-center justify-center rounded-full transition-colors ${CHROME_FOCUS} ${state.isPinned ? 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200' : 'hover:bg-brand-primary/10'}`}
               aria-pressed={state.isPinned}
               aria-label="Pin"
               title={state.isPinned ? 'Unpin note' : 'Pin note'}
@@ -615,7 +660,7 @@ export function EditorScreen({ route }: EditorScreenProps) {
             <button
               type="button"
               onClick={editor.toggleArchive}
-              className={`flex size-10 items-center justify-center rounded-xl hover:bg-brand-primary/5 ${CHROME_FOCUS}`}
+              className={`tap-target flex size-10 items-center justify-center rounded-xl hover:bg-brand-primary/5 ${CHROME_FOCUS}`}
               aria-pressed={state.isArchived}
               aria-label="Archive"
               title={state.isArchived ? 'Unarchive note' : 'Archive note'}
@@ -626,8 +671,57 @@ export function EditorScreen({ route }: EditorScreenProps) {
         </div>
       </div>
 
+      {/* The formatting toolbar sits in its own non-scrolling band above the writing scrollport.
+          It used to be sticky inside the scrollport, where the opaque pill painted over whatever
+          line scrolled beneath it (a whole line at 390, the start of a line at 1280). As a real
+          row of the editor column it occupies layout space and the scrollport clips at its lower
+          edge, so no line can pass under the controls. */}
+      {!hasChecklist ? (
+        <div
+          data-editor-toolbar-band
+          className={`shrink-0 border-b border-brand-outline/40 bg-true-surface ${editorGutterClass}`}
+        >
+          <div className={`flex w-full py-2 ${writingColumnClass}`}>
+            <RichTextToolbar
+              contentColor={contentColor}
+              backgroundColor="rgb(var(--surface-variant-rgb))"
+              active={rich.active ?? undefined}
+              onBold={() => rich.editor?.chain().focus().toggleBold().run()}
+              onItalic={() => rich.editor?.chain().focus().toggleItalic().run()}
+              onBullet={() => rich.editor?.chain().focus().toggleBulletList().run()}
+              onChecklist={() => enterChecklist(rich.editor?.getText({ blockSeparator: '\n' }))}
+              onLink={() => {
+                if (!rich.editor) return;
+                const {from, to} = rich.editor.state.selection;
+                setLinkTarget({from, to, href: rich.editor.isActive('link') ? rich.editor.getAttributes('link').href : '', doc: rich.editor.state.doc});
+                setShowLinkDialog(true);
+              }}
+              onAddImage={
+                attachmentsEnabled
+                  ? () => {
+                      fileInputRef.current?.click();
+                    }
+                  : undefined
+              }
+            />
+          </div>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              event.target.value = '';
+              if (file) void editor.addAttachment(file);
+            }}
+          />
+        </div>
+      ) : null}
+
       <div
-        className={`flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain pt-5 sm:pt-7 ${editorGutterClass}`}
+        data-editor-scrollport
+        className={`flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain pt-4 sm:pt-5 ${editorGutterClass}`}
         style={{
           // Shrink the scrollport above the keyboard. Padding alone extends the
           // content but leaves the caret's visibility boundary behind the keyboard.
@@ -747,49 +841,20 @@ export function EditorScreen({ route }: EditorScreenProps) {
               onUpdate={editor.updateChecklistItem}
               onAdd={editor.addChecklistItem}
               onRemove={editor.removeChecklistItem}
-              onConvertToText={editor.convertChecklistToContent}
+              onConvertToText={() => {
+                focusBodyWhenText.current = true;
+                editor.convertChecklistToContent();
+              }}
               onEmptied={() => { focusBodyWhenText.current = true; }}
             />
           ) : (
             <>
-              <RichTextToolbar
-                contentColor={contentColor}
-                backgroundColor="rgb(var(--surface-variant-rgb))"
-                active={rich.active ?? undefined}
-                onBold={() => rich.editor?.chain().focus().toggleBold().run()}
-                onItalic={() => rich.editor?.chain().focus().toggleItalic().run()}
-                onBullet={() => rich.editor?.chain().focus().toggleBulletList().run()}
-                onChecklist={() => editor.convertContentToChecklist(rich.editor?.getText({ blockSeparator: '\n' }))}
-                onLink={() => {
-                  if (!rich.editor) return;
-                  const {from, to} = rich.editor.state.selection;
-                  setLinkTarget({from, to, href: rich.editor.isActive('link') ? rich.editor.getAttributes('link').href : '', doc: rich.editor.state.doc});
-                  setShowLinkDialog(true);
-                }}
-                onAddImage={
-                  attachmentsEnabled
-                    ? () => {
-                        fileInputRef.current?.click();
-                      }
-                    : undefined
-                }
-              />
-
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/*"
-                className="hidden"
-                onChange={(event) => {
-                  const file = event.target.files?.[0];
-                  event.target.value = '';
-                  if (file) void editor.addAttachment(file);
-                }}
-              />
-
+              {/* An empty note keeps the body at its 7rem writing floor instead of stretching to
+                  the footer, so the "+ Add checklist" cue sits just under "Start writing…"
+                  (D-14). The whole scrollport still focuses the body on click. */}
               <EditorContent
                 editor={rich.editor}
-                className={`mt-4 flex flex-col ${state.attachments.length ? 'has-note-attachments' : 'flex-1'}`}
+                className={`mt-4 flex flex-col ${state.attachments.length ? 'has-note-attachments' : state.content.trim() ? 'flex-1' : ''}`}
                 style={{ color: contentColor }}
               />
 
@@ -799,8 +864,8 @@ export function EditorScreen({ route }: EditorScreenProps) {
               {!state.content.trim() ? (
                 <button
                   type="button"
-                  onClick={() => editor.convertContentToChecklist()}
-                  className={`tap-target mt-4 self-start text-left text-sm font-medium opacity-80 transition-opacity hover:opacity-100 ${CHROME_FOCUS}`}
+                  onClick={() => enterChecklist()}
+                  className={`tap-target mt-3 self-start text-left text-sm font-medium opacity-80 transition-opacity hover:opacity-100 ${CHROME_FOCUS}`}
                   style={{ color: contentColor }}
                 >
                   + Add checklist

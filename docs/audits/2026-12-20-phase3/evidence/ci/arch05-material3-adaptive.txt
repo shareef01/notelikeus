@@ -1,0 +1,114 @@
+# ARCH-05 Material3 / adaptive pairing evaluation — 2026-12-20T15:27:38Z
+Worktree: HEAD 426f4e73ff6d9223535b8f156674a9f58f347631 + uncommitted Phase 3 changes
+
+=== Current catalog values ===
+50:compose-multiplatform = "1.13.0"
+66:composeMaterial3 = "1.12.0-alpha03"
+74:composeAdaptive = "1.3.0"
+75:composeNavigation = "2.10.0"
+79:composeLifecycle = "2.11.0"
+153:compose-multiplatform = { id = "org.jetbrains.compose", version.ref = "compose-multiplatform" }
+
+=== Offline Gradle cache: org.jetbrains.compose.material3 versions ===
+material3: 1.12.0-alpha03 1.9.0 
+material3-android: 1.12.0-alpha03 
+material3-desktop: 1.12.0-alpha03 1.9.0 
+material3-uikitarm64: 1.9.0 
+material3-uikitsimarm64: 1.9.0 
+material3-window-size-class: 1.12.0-alpha03 
+material3-window-size-class-android: 1.12.0-alpha03 
+material3-window-size-class-desktop: 1.12.0-alpha03 
+
+=== Offline Gradle cache: org.jetbrains.compose.material3.adaptive versions ===
+adaptive: 1.3.0 
+adaptive-android: 1.3.0 
+adaptive-desktop: 1.3.0 
+adaptive-layout: 1.3.0 
+adaptive-layout-android: 1.3.0 
+adaptive-layout-desktop: 1.3.0 
+adaptive-navigation: 1.3.0 
+adaptive-navigation-android: 1.3.0 
+adaptive-navigation-desktop: 1.3.0 
+
+=== Target artifacts in the offline cache? (direct ls; expected: no such directory) ===
+absent  /home/shareef01/.gradle/caches/modules-2/files-2.1/org.jetbrains.compose.material3/material3/1.13.0
+absent  /home/shareef01/.gradle/caches/modules-2/files-2.1/org.jetbrains.compose.material3/material3-window-size-class/1.13.0
+absent  /home/shareef01/.gradle/caches/modules-2/files-2.1/org.jetbrains.compose.material3.adaptive/adaptive/1.4.0-alpha01
+absent  /home/shareef01/.gradle/caches/modules-2/files-2.1/org.jetbrains.compose.material3.adaptive/adaptive-layout/1.4.0-alpha01
+absent  /home/shareef01/.gradle/caches/modules-2/files-2.1/org.jetbrains.compose.material3.adaptive/adaptive-navigation/1.4.0-alpha01
+absent  /home/shareef01/.m2/repository/org/jetbrains/compose/material3/material3/1.13.0
+
+=== gradle/verification-metadata.xml configuration and current pins ===
+4:      <verify-metadata>true</verify-metadata>
+5:      <verify-signatures>false</verify-signatures>
+components total: 1908
+artifacts total: 3377
+JetBrains material3 versions in verification metadata:
+material3:1.12.0-alpha03
+material3:1.8.2
+material3:1.9.0
+material3-android:1.12.0-alpha03
+material3-desktop:1.12.0-alpha03
+material3-desktop:1.8.2
+material3-desktop:1.9.0
+material3-window-size-class:1.12.0-alpha03
+material3-window-size-class:1.8.2
+material3-window-size-class-android:1.12.0-alpha03
+material3-window-size-class-desktop:1.12.0-alpha03
+material3-window-size-class-desktop:1.8.2
+JetBrains adaptive versions in verification metadata:
+adaptive:1.1.2
+adaptive:1.3.0
+adaptive-android:1.3.0
+adaptive-desktop:1.1.2
+adaptive-desktop:1.3.0
+adaptive-layout:1.1.2
+adaptive-layout:1.3.0
+adaptive-layout-android:1.3.0
+adaptive-layout-desktop:1.1.2
+adaptive-layout-desktop:1.3.0
+adaptive-navigation:1.1.2
+adaptive-navigation:1.3.0
+adaptive-navigation-android:1.3.0
+adaptive-navigation-desktop:1.1.2
+adaptive-navigation-desktop:1.3.0
+target pins present? (expected 0 / 0)
+material3 1.13.0 entries: 0
+adaptive 1.4.0-alpha01 entries: 0
+
+=== Maven Central availability probes (offline cache absent; network reachable) ===
+200 https://repo1.maven.org/maven2/org/jetbrains/compose/material3/material3/1.13.0/material3-1.13.0.pom
+200 https://repo1.maven.org/maven2/org/jetbrains/compose/material3/material3/1.13.0/material3-1.13.0.module
+200 https://repo1.maven.org/maven2/org/jetbrains/compose/material3/material3-window-size-class/1.13.0/material3-window-size-class-1.13.0.pom
+200 https://repo1.maven.org/maven2/org/jetbrains/compose/material3/adaptive/adaptive/1.4.0-alpha01/adaptive-1.4.0-alpha01.pom
+200 https://repo1.maven.org/maven2/org/jetbrains/compose/material3/adaptive/adaptive/1.4.0-alpha01/adaptive-1.4.0-alpha01.module
+200 https://repo1.maven.org/maven2/org/jetbrains/compose/material3/adaptive/adaptive-layout/1.4.0-alpha01/adaptive-layout-1.4.0-alpha01.pom
+200 https://repo1.maven.org/maven2/org/jetbrains/compose/material3/adaptive/adaptive-navigation/1.4.0-alpha01/adaptive-navigation-1.4.0-alpha01.pom
+
+=== Target POM dependency changes vs current pins (POMs fetched to /tmp/arch05 on 2026-12-20) ===
+material3 old 1.12.0-alpha03: sha256=e474a74a400758f16976ec9418ba86ea9c017c9b173b9e71685d9d5a98f81c30
+material3 new 1.13.0: sha256=93337038f7399f8593b976fe0b61e1cb546e2a0cc8ab710c64d4b5eadf3f2fc8
+adaptive old 1.3.0: sha256=450ab1b64db2e583307d887c76bfc63af2a87ce04a3be69168e801d25de5c206
+adaptive new 1.4.0-alpha01: sha256=c69f4f21f83a8b90abf94622580087651427173468ecc624656de2996b68367e
+window-size-class old 1.12.0-alpha03: sha256=f8e851eca0c690bb8ecadf65b83a44c1c1867028ef85c24a0ae4b2095b551073
+window-size-class new 1.13.0: sha256=c2157f4df3d87a90b31f98c83a74b43963b555515ddd126c5ad54fcb8cd4d15e
+-- material3: added/changed dependencies --
+  org.jetbrains.compose.animation:animation-core: 1.12.0-beta01 -> 1.13.0
+  org.jetbrains.compose.foundation:foundation: 1.12.0-beta01 -> 1.13.0
+  org.jetbrains.compose.foundation:foundation-layout: 1.12.0-beta01 -> 1.13.0
+  org.jetbrains.compose.material3:material3-ripple: None -> 1.13.0
+  org.jetbrains.compose.material:material-ripple: 1.12.0-beta01 -> 1.13.0
+  org.jetbrains.compose.runtime:runtime: 1.12.0-beta01 -> 1.13.0
+  org.jetbrains.compose.ui:ui: 1.12.0-beta01 -> 1.13.0
+  org.jetbrains.compose.ui:ui-backhandler: 1.12.0-beta01 -> 1.13.0
+  org.jetbrains.compose.ui:ui-text: 1.12.0-beta01 -> 1.13.0
+  org.jetbrains.compose.ui:ui-util: 1.12.0-beta01 -> 1.13.0
+-- adaptive: added/changed dependencies --
+  (none)
+-- window-size-class: added/changed dependencies --
+  androidx.lifecycle:lifecycle-runtime: None -> 2.10.0
+
+=== Conclusion ===
+Target 1.13.0/1.4.0-alpha01 artifacts are NOT in the offline cache and have NO checksums in gradle/verification-metadata.xml.
+Maven Central serves the target POM/module files, so the bump requires network and verification-metadata regeneration.
+No catalog or checksum change was made in Phase 3; see CI_SUPPLY_CHAIN_REVIEW.md for the exact proposal and rollback.

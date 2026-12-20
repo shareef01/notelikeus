@@ -1,0 +1,24 @@
+date_utc=2026-12-20T18:18:52Z
+code_head=d34fda76672c346d1832341488017e0582e0cbbb branch=audit/2026-12-20-phase4
+note=disposable local p4bt stack for Phase 4 live lanes; keys never recorded
+env_file=/mnt/dev-data/archive/notelikeus-p4bt/stack.env (mode 600)
+API_URL=http://127.0.0.1:58326
+DB_URL=postgresql://<redacted>@127.0.0.1:58325/postgres
+STUDIO_URL=http://127.0.0.1:58328
+INBUCKET_URL=http://127.0.0.1:58324
+WORKER_URL=http://127.0.0.1:8787
+MAILPIT_URL=http://127.0.0.1:58324 (status.json; inbucket container mapped 8025)
+backend-proven state (reported by backend-p4): migrations=47 max=20261220020000 queue=0 users=0 trusted_rpc=1 legacy7_auth=false pgTAP 47/614 PASS; new Worker live on 8787
+containers:
+supabase_analytics_notelikeus-p4bt	0.0.0.0:58327->4000/tcp, [::]:58327->4000/tcp
+supabase_auth_notelikeus-p4bt	9999/tcp
+supabase_db_notelikeus-p4bt	0.0.0.0:58325->5432/tcp, [::]:58325->5432/tcp
+supabase_edge_runtime_notelikeus-p4bt	
+supabase_inbucket_notelikeus-p4bt	1025/tcp, 1110/tcp, 0.0.0.0:58324->8025/tcp, [::]:58324->8025/tcp
+supabase_kong_notelikeus-p4bt	8001/tcp, 8088/tcp, 8443-8444/tcp, 0.0.0.0:58326->8000/tcp, [::]:58326->8000/tcp
+supabase_pg_meta_notelikeus-p4bt	8080/tcp
+supabase_realtime_notelikeus-p4bt	4000/tcp
+supabase_rest_notelikeus-p4bt	3000/tcp
+supabase_storage_notelikeus-p4bt	5000/tcp
+supabase_studio_notelikeus-p4bt	0.0.0.0:58328->3000/tcp, [::]:58328->3000/tcp
+supabase_vector_notelikeus-p4bt	

@@ -1,0 +1,20 @@
+   Compiling nlk-native v2.10.1 (/home/shareef01/Development/Projects/Active/Notelikeus/desktop-rust/crates/nlk-native)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 6m 56s
+     Running tests/fab_geometry.rs (/mnt/dev-data/cargo-target/debug/build/nlk-native/baec5f7ee1c4a5b7/out/fab_geometry-baec5f7ee1c4a5b7)
+
+running 1 test
+
+thread 'the_fab_never_covers_a_note_card_at_any_reviewed_size_or_scroll_position' (889057) panicked at crates/nlk-native/tests/fab_geometry.rs:196:9:
+D-12: "Weekend groceries" at x 264.0..616.0 reaches under the FAB at x 556.0..612.0 (grid 640x480 top); the card's timestamp/top-right row would be covered
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test the_fab_never_covers_a_note_card_at_any_reviewed_size_or_scroll_position ... FAILED
+
+failures:
+
+failures:
+    the_fab_never_covers_a_note_card_at_any_reviewed_size_or_scroll_position
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.82s
+
+error: test failed, to rerun pass `-p nlk-native --test fab_geometry`
+EXIT=101

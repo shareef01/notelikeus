@@ -1,7 +1,13 @@
 import { resolveOwnerId } from '@/lib/local/ownerNamespace';
 import { hydrateIndexedDbFromRemote, loadLocalNotesIntoStore } from '@/lib/local/hydrateFromRemote';
 import { formatUnknownError } from '@/lib/errors/formatUnknownError';
-import { startNotesRealtimeSync, stopNotesRealtimeSync } from '@/lib/notes/notesSyncService';
+import { isDeletedAccountCleanupPending } from '@/lib/notes/deletedAccountCleanup';
+import {
+  endSessionOfDeletedAccount,
+  startNotesRealtimeSync,
+  stopNotesRealtimeSync,
+} from '@/lib/notes/notesSyncService';
+import { isAccountDeletedError } from '@/lib/supabase/deleteAccount';
 import { useAuthStore } from '@/store/authStore';
 import { useNotesStore } from '@/store/notesStore';
 
@@ -25,6 +31,23 @@ export async function retryNotesLoad(): Promise<void> {
   const ownerId = resolveOwnerId();
   const signedIn = Boolean(useAuthStore.getState().user);
 
+  // Another device deleted this account and a previous cleanup did not finish. Fail closed:
+  // never load its notes back from this device or the cloud. Retry finishes removing them, and
+  // the cleanup itself either signs out or leaves the blocking error visible and recoverable.
+  if (ownerId && signedIn && isDeletedAccountCleanupPending(ownerId)) {
+    await endSessionOfDeletedAccount(ownerId);
+    const state = useNotesStore.getState();
+    const currentOwner = resolveOwnerId();
+    if (
+      state.status === 'loading' &&
+      state.error == null &&
+      (currentOwner === null || currentOwner === ownerId)
+    ) {
+      state.setStatus('ready');
+    }
+    return;
+  }
+
   try {
     if (!ownerId) {
       store.setStatus('ready');
@@ -46,6 +69,19 @@ export async function retryNotesLoad(): Promise<void> {
       await hydrateIndexedDbFromRemote(ownerId);
       startNotesRealtimeSync(ownerId);
     } catch (error: unknown) {
+      if (isAccountDeletedError(error)) {
+        await endSessionOfDeletedAccount(ownerId);
+        const state = useNotesStore.getState();
+        const currentOwner = resolveOwnerId();
+        if (
+          state.status === 'loading' &&
+          state.error == null &&
+          (currentOwner === null || currentOwner === ownerId)
+        ) {
+          state.setStatus('ready');
+        }
+        return;
+      }
       console.warn('[Notelikeus] Notes cloud sync retry failed:', error);
       useNotesStore
         .getState()
@@ -56,7 +92,7 @@ export async function retryNotesLoad(): Promise<void> {
     }
   }
 
-  if (useNotesStore.getState().status === 'loading') {
+  if (useNotesStore.getState().status === 'loading' && resolveOwnerId() === ownerId) {
     useNotesStore.getState().setStatus('ready');
   }
 }

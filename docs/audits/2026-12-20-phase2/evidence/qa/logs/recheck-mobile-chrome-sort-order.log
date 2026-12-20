@@ -1,0 +1,11 @@
+
+Running 4 tests using 1 worker
+
+(node:427524) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 [mobile-chrome] › e2e/sort-order.spec.ts:30:1 › the sort chip offers every destination instead of cycling through them (1.8s)
+  ✓  2 [mobile-chrome] › e2e/sort-order.spec.ts:44:1 › choosing a destination applies it and closes the chooser (2.0s)
+  ✓  3 [mobile-chrome] › e2e/sort-order.spec.ts:58:1 › the order of the notes themselves follows the choice (4.1s)
+  ✓  4 [mobile-chrome] › e2e/sort-order.spec.ts:89:1 › the settings group and the toolbar chip are one state, not two (1.5s)
+
+  4 passed (10.1s)

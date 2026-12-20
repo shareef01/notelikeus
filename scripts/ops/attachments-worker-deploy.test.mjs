@@ -117,13 +117,13 @@ test('rejects a rate-limit period Cloudflare does not accept', () => {
   assert.match(workflow, /\$RATE_LIMIT_PERIOD" != "10" \] && \[ "\$RATE_LIMIT_PERIOD" != "60"/);
 });
 
-test('uploads the service-role key only when the repository has one', () => {
-  // The `secrets:` list is uploaded unconditionally, so naming an unset secret there would store
-  // an empty value — and an empty service-role key is not the same as no key.
-  assert.match(workflow, /id: sweep/);
-  assert.match(workflow, /if: steps\.sweep\.outputs\.configured == 'true'/);
-  assert.match(workflow, /the cron stays a deliberate no-op/);
-
+test('requires and uploads the service-role key as a Worker secret', () => {
+  // DB-02 made the service-role key required (trusted finalization, account deletion and the
+  // orphan sweep). The deploy guard must check it and the deploy step must upload it alongside the
+  // anon key; neither value may be printed or written into wrangler.toml.
+  assert.match(workflow, /for name in[^]*?SUPABASE_SERVICE_ROLE_KEY/, 'the dispatch guard must require the service-role key');
+  assert.match(workflow, /secrets:\s*\|\s*\n\s*SUPABASE_ANON_KEY\s*\n\s*SUPABASE_SERVICE_ROLE_KEY/);
+  assert.doesNotMatch(workflow, /id: sweep/, 'the old optional/no-op sweep branch must be gone');
   const echoedValue = /echo[^\n]*\$SUPABASE_SERVICE_ROLE_KEY(?!")/.test(workflow);
   assert.equal(echoedValue, false, 'the service-role key value must never be echoed');
 });

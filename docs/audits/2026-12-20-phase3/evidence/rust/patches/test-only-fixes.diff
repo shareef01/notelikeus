@@ -1,0 +1,79 @@
+diff --git a/desktop-rust/crates/nlk-native/tests/ui.rs b/desktop-rust/crates/nlk-native/tests/ui.rs
+index 38b53b16..6f55eff7 100644
+--- a/desktop-rust/crates/nlk-native/tests/ui.rs
++++ b/desktop-rust/crates/nlk-native/tests/ui.rs
+@@ -438,7 +438,7 @@ hat"
+     assert!(!ui.get_editor_open());
+     assert_eq!(ui.get_toast_text(), "That note was deleted on another device.");
+     assert_eq!(controller.with_service_for_tests(|s| s.list().len()), 1, "nothing resurrected");
+-    std::fs::remove_dir_all(dir).unwrap();
++    remove_test_dir(dir);
+ }
+ 
+ fn reviewing_a_conflicted_copy() {
+@@ -871,7 +871,7 @@ fn edits_while_a_sync_holds_the_notes() {
+     ui.invoke_autosave_due();
+     let stored = controller.with_service_for_tests(|s| s.list()[0].checklist[0].text.clone());
+     assert_eq!(stored, "passport and visa");
+-    std::fs::remove_dir_all(dir).unwrap();
++    remove_test_dir(dir);
+ }
+ 
+ /// A code being checked can't be called back, so Escape and Cancel must not pretend to cancel it: the
+@@ -889,7 +889,7 @@ fn escape_does_not_cancel_a_code_being_checked() {
+     ui.set_signin_busy(false);
+     send_escape(&ui);
+     assert!(!ui.get_signin_open(), "otherwise Escape cancels");
+-    std::fs::remove_dir_all(dir).unwrap();
++    remove_test_dir(dir);
+ }
+ 
+ fn png(width: u32, height: u32) -> Vec<u8> {
+diff --git a/desktop-rust/crates/notelikeus-app/src/service.rs b/desktop-rust/crates/notelikeus-app/src/service.rs
+index 61792be1..949c808d 100644
+--- a/desktop-rust/crates/notelikeus-app/src/service.rs
++++ b/desktop-rust/crates/notelikeus-app/src/service.rs
+@@ -2235,21 +2235,39 @@ mod tests {
+         laptop.create("written as a guest", "").unwrap();
+         laptop.sign_in_with_password(&email, "a-long-test-password-1").unwrap();
+         assert!(laptop.list().is_empty(), "guest notes are not merged into the account without Import");
++        assert_eq!(laptop.account().waiting, 0, "signing in queues no guest notes for upload");
++        assert_eq!(
++            laptop.guest_notes_offer().unwrap(),
++            Some(GuestNotesOffer { notes: 1, pictures: 0 }),
++            "the guest note stays in guest mode until the user chooses Import",
++        );
+         laptop.create("Groceries", "milk").unwrap();
+-        assert_eq!(laptop.account().waiting, 2);
++        assert_eq!(laptop.account().waiting, 1);
+         let summary = laptop.sync_now().unwrap();
+-        assert_eq!(summary.uploaded, 2);
++        assert_eq!(summary.uploaded, 1);
+         assert_eq!(laptop.account().waiting, 0);
+ 
+-        // Another install signs in to the same account and gets the note.
++        // Another install signs in to the same account and gets only the account's note, not the
++        // guest note, until Import is chosen explicitly.
+         let mut desktop = open_with(&dir_b, Some(config.clone()), Box::new(TestIds(9_000_000)));
+         desktop.sign_in_with_password(&email, "a-long-test-password-1").unwrap();
+         desktop.sync_now().unwrap();
+         let mut titles: Vec<String> = desktop.list().into_iter().map(|n| n.title).collect();
+         titles.sort();
++        assert_eq!(titles, ["Groceries"]);
++
++        // Import is the explicit choice that copies guest notes into the account and uploads them.
++        let report = laptop.import_guest_notes().unwrap();
++        assert_eq!(report.notes_imported, 1);
++        let summary = laptop.sync_now().unwrap();
++        assert_eq!(summary.uploaded, 1);
++        desktop.sync_now().unwrap();
++        let mut titles: Vec<String> = desktop.list().into_iter().map(|n| n.title).collect();
++        titles.sort();
+         assert_eq!(titles, ["Groceries", "written as a guest"]);
+ 
+-        // The sign-in survives a restart; signing out brings the guest notes back.
++        // The sign-in survives a restart; Import cleared the guest store, so signing out shows no
++        // duplicate.
+         drop(laptop);
+         let mut laptop = open_with(&dir_a, Some(config), Box::new(TestIds(2_000_000)));
+         assert!(laptop.account().signed_in);

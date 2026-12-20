@@ -3,7 +3,7 @@
 **A local-first notes app for the web, Android and Windows: it works fully offline without an
 account, and syncs across devices when you sign in without ever silently overwriting an edit.**
 
-[**Open the web app**](https://notelikeus.pages.dev) · [Download for Android and Windows](https://github.com/shareef01/notelikeus/releases/latest) · [Architecture](docs/BACKEND_ARCHITECTURE.md) · [Design decisions](docs/DECISIONS.md)
+[**Open the web app**](https://notelikeus.pages.dev) · [Download for Android and Windows](https://github.com/shareef01/notelikeus/releases/latest) (beta Android builds are published as pre-releases under [Releases](https://github.com/shareef01/notelikeus/releases)) · [Architecture](docs/BACKEND_ARCHITECTURE.md) · [Design decisions](docs/DECISIONS.md)
 
 | Web, desktop | Web, phone | Editor |
 |---|---|---|
@@ -18,7 +18,7 @@ account, and syncs across devices when you sign in without ever silently overwri
 - **Notes, checklists and labels** with pinning, colours, archive and trash, plus search with operators (`label:`, `is:pinned`, `before:`) and saved filters.
 - **Rich text** (bold, italic, links, lists) and **images**, stored on the device first and uploaded later.
 - **Reminders** through system alarms on Android, the tray on Windows and the service worker on the web.
-- **Offline without an account.** "Continue without an account" keeps everything in the browser or on the device. Signing in later adds sync.
+- **Offline without an account.** "Continue without an account" keeps everything in the browser or on the device. Signing in later adds sync; on web, Android and native Windows you choose whether notes written offline come with you (see [guest adoption](docs/GUEST_ADOPTION.md)).
 - **Encrypted storage on the device**: AES-256-GCM sealed storage wrapped with Windows DPAPI on the native Rust Windows client (`%APPDATA%\NotelikeusRust`), SQLCipher (key in the Android Keystore or Windows DPAPI) on Kotlin clients, and WebCrypto AES-GCM in IndexedDB on the web.
 - **Backups** you can move between platforms: a `.nlkbak` archive with images, or plain JSON.
 - **Account deletion** from every client, which also removes the account's images from storage.
@@ -39,7 +39,7 @@ A device's clock never overrides a revision the server has confirmed: the revisi
 ## Architecture
 
 ```
- Web PWA (React, IndexedDB)    Android (Compose, Room)    Windows (Rust/Slint or Compose Desktop)
+ Web PWA (React, IndexedDB)    Android (Compose, Room)    Windows (Rust/Slint; legacy Compose Desktop)
             │                          │                             │
             └──────────── revision-checked RPCs over HTTPS ──────────┘
                                        │
@@ -60,7 +60,7 @@ More detail: [backend architecture](docs/BACKEND_ARCHITECTURE.md), [local encryp
 |---|---|
 | Web | React 19, TypeScript, TipTap 3, Zustand 5, Tailwind CSS 4, Vite, Workbox |
 | Windows (native Rust) | Rust 2024, Slint 1.19 (Direct2D / FemtoVG / Skia), `aes-gcm` + Windows DPAPI (`CryptProtectData`), `ureq` + Schannel (`native-tls`) |
-| Android and Windows (Kotlin) | Kotlin 2.4 Multiplatform, Compose Multiplatform 1.12, Room 2.8 with SQLCipher, Koin, Glance widget |
+| Android and legacy Windows (Kotlin) | Kotlin 2.4 Multiplatform, Compose Multiplatform 1.13, Room 2.8 with SQLCipher, Koin, Glance widget |
 | Backend | Supabase (Postgres, PostgREST, Auth, Realtime), pgTAP tests |
 | Storage | Cloudflare Workers and R2 |
 | Quality | Cargo test + headless Slint UI tests, Vitest, Playwright with axe accessibility checks, Detekt, GitHub Actions |
@@ -87,10 +87,14 @@ npm run supabase:reset
 Desktop and Android:
 
 ```bash
-cd desktop-rust && cargo run --release --locked -p nlk-native   # Native Windows desktop (Rust + Slint)
-./gradlew :composeApp:run                                       # Kotlin/Compose Windows desktop
+cd desktop-rust && cargo run --release --locked -p nlk-native   # Windows desktop (Rust + Slint)
 npm run kotlin:staging-properties && ./gradlew :androidApp:assembleDebug
 ```
+
+The Kotlin/Compose Windows desktop app (`./gradlew :composeApp:run`) is a legacy source build: its
+last release was v2.9.0, and v2.10.0 recorded that it cannot open an existing library after the
+Android/Kotlin database upgrade. Back up and migrate before using it; the native Rust client is the
+supported Windows download.
 
 ## Tests and builds
 
@@ -106,7 +110,17 @@ npm run kotlin:staging-properties && ./gradlew :androidApp:assembleDebug
 | Kotlin unit tests | `./gradlew :composeApp:desktopTest :composeApp:testDebugUnitTest :androidApp:testDebugUnitTest` |
 | Kotlin static analysis | `./gradlew detekt` |
 
-CI runs all of these. Twelve of them are required checks on `main`.
+CI runs a required subset of these: Rust gates, web lint/typecheck/unit/coverage/build, the
+workflow-invariant tests (`node --test scripts/ops/ci-workflow-invariants.test.mjs` in the Web
+build), Worker tests, Playwright end-to-end tests against a local Supabase, and Android/Kotlin
+gates. `npm run test:audit-ui` (the full light/dark/reflow accessibility matrix) is **not** run by
+any workflow — run it locally when changing UI; see `docs/audits/2026-12-20-phase4/CI_SUPPLY_CHAIN_REVIEW.md`.
+Required checks on `main` gate merges. **Tooling pins (Phase 4):** run `npm ci` at the repository
+root before any `npx --no-install wrangler` deploy/staging command (Wrangler is pinned to `4.173.1`
+in `package.json`/lock and `wranglerVersion`); Rust commands use the `1.100.0` toolchain from
+`rust-toolchain.toml`. The Rust `release` job now requires its `test`/`audit` jobs and checks out
+the release tag; Rust and Android tag releases attest their checksums/SBOM subjects (see
+`docs/DEPLOYMENT_RUNBOOK.md` and `docs/SECURITY_AUTOMATION.md`).
 
 ## Security and privacy: what it does and does not do
 

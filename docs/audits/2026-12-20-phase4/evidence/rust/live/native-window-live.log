@@ -1,0 +1,18 @@
+=== 2026-12-20T18:20:46Z ===
+branch=audit/2026-12-20-phase4 head=d34fda76672c346d1832341488017e0582e0cbbb
+d12-working-tree-diff=
+NLK_TEST_SUPABASE_URL=http://127.0.0.1:58326
+NLK_TEST_MAILPIT_URL=http://127.0.0.1:58324
+NLK_TEST_ATTACHMENTS_URL=http://127.0.0.1:8787
+NLK_REQUIRE_LIVE=1
+command=(cargo test -p nlk-native --all-features --locked --offline --test live signing_in_syncing_and_reviewing_a_conflict_through_the_window -- --test-threads=1 --nocapture)
+   Compiling nlk-native v2.10.1 (/home/shareef01/Development/Projects/Active/Notelikeus/desktop-rust/crates/nlk-native)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 26s
+     Running tests/live.rs (/mnt/dev-data/cargo-target/debug/build/nlk-native/b089b8fcd4b3999b/out/live-b089b8fcd4b3999b)
+
+running 1 test
+test signing_in_syncing_and_reviewing_a_conflict_through_the_window ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 2.63s
+
+EXIT=0

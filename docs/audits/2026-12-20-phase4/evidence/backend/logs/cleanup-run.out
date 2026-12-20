@@ -1,0 +1,35 @@
+=== stopping local Workers ===
+stopped
+=== supabase stop ===
+supabase-stop EXIT=0
+Stopped supabase local development setup.
+A new version of Supabase CLI is available: v3.7.0 (currently installed v3.4.0)
+We recommend updating regularly for new features and bug fixes: https://supabase.com/docs/guides/cli/getting-started#updating-the-supabase-cli
+=== removing disposable secrets/keys from archive ===
+=== p4bt cleanup verification 2026-12-20T18:23:18Z
+--- p4bt containers (expect none) ---
+none
+--- p4bt volumes (expect none) ---
+none
+--- p4bt networks (expect none) ---
+none
+--- listening ports 5832x/5833x/8787-8791 (expect none) ---
+none
+--- owner DB container state (must be untouched/stopped) ---
+supabase_db_notelikeus	Exited (0) 6 hours ago
+--- owner DB port 54325 listener (expect none) ---
+none
+--- wrangler/workerd processes for p4bt (expect none) ---
+none
+--- remaining p4bt archive dirs ---
+/mnt/dev-data/archive/notelikeus-p4bt/evidence
+/mnt/dev-data/archive/notelikeus-p4bt/logs
+/mnt/dev-data/archive/notelikeus-p4bt/old-worker-extract
+/mnt/dev-data/archive/notelikeus-p4bt/scripts
+/mnt/dev-data/archive/notelikeus-p4bt/workdir
+/mnt/dev-data/archive/notelikeus-p4bt/worker
+--- secrets removed? (expect missing) ---
+removed /mnt/dev-data/archive/notelikeus-p4bt/stack.env
+removed /mnt/dev-data/archive/notelikeus-p4bt/status.json
+removed /mnt/dev-data/archive/notelikeus-p4bt/worker/.dev.vars
+removed /mnt/dev-data/archive/notelikeus-p4bt/old-worker-extract/workers/attachments/.dev.vars

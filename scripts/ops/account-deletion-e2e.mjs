@@ -119,7 +119,9 @@ const objectKey = (user, name = 'image-1') => `owners/${user.id}/notes/1/${name}
 // it and reset (ECONNRESET on slower machines).
 function wrangler(...args) {
   return new Promise((resolve, reject) => {
-    const child = spawn('npx', ['wrangler', 'r2', 'object', ...args, '--local'], {
+    // --no-install resolves the exact Wrangler pinned in the root package.json/lockfile (CI-P3-03),
+    // which the job installs with `npm ci`; it fails instead of fetching the latest release.
+    const child = spawn('npx', ['--no-install', 'wrangler', 'r2', 'object', ...args, '--local'], {
       cwd: WORKER_DIR,
       // npx is npx.cmd on Windows, which Node starts only through a shell. The arguments are fixed
       // strings, user ids and a temp path.

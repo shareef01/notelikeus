@@ -95,7 +95,7 @@ export async function handleAttachmentRequest(
 
     switch (request.method) {
       case 'PUT':
-        return await putAttachment(request, env, objectKey, parsed);
+        return await putAttachment(request, env, objectKey, parsed, userId);
       case 'GET':
         return await getAttachment(request, env, objectKey, parsed);
       default:
@@ -158,6 +158,20 @@ const TERMINALLY_DELETED = 'terminally_deleted';
 const SCHEMA_OUT_OF_DATE = 'Upstream database schema out of date';
 
 /**
+ * The trusted finalization RPC is absent only on a database that predates its migration. When the
+ * Worker has no service-role key, or is talking to such a database, it falls back to the legacy
+ * user-token finalize; once the migration has revoked that path, a permission-denied answer is
+ * reported as this configuration failure instead of as a refusal of the caller's request.
+ */
+const FINALIZE_KEY_REQUIRED =
+  'Attachment finalization requires the Worker service-role key; configure SUPABASE_SERVICE_ROLE_KEY';
+
+/** Whether a PostgREST error body says the caller lacks EXECUTE on the RPC (SQLSTATE 42501). */
+function isPermissionDenied(raw: string): boolean {
+  return raw.includes('42501') || /permission denied/i.test(raw);
+}
+
+/**
  * An attachment id is an immutable identity, and deleting it retires that identity for good.
  * Replacement content uses a new id, so this asks the client to do that rather than pretending
  * the upload succeeded.
@@ -179,6 +193,7 @@ async function authorizeAttachment(
   env: WorkerEnv,
   rpcName: string,
   body: Record<string, unknown>,
+  options: { permissionDeniedIsConfigError?: boolean } = {},
 ): Promise<AttachmentAuthz | null> {
   const authorization = request.headers.get('Authorization') ?? '';
   let response: Response;
@@ -219,7 +234,12 @@ async function authorizeAttachment(
   if (response.status === 404 && raw.includes('PGRST202')) {
     throw new UpstreamServiceError(SCHEMA_OUT_OF_DATE, 503);
   }
-  if (!response.ok) return { allowed: false };
+  if (!response.ok) {
+    if (options.permissionDeniedIsConfigError && isPermissionDenied(raw)) {
+      throw new UpstreamServiceError(FINALIZE_KEY_REQUIRED, 503);
+    }
+    return { allowed: false };
+  }
 
   let parsed: unknown;
   try {
@@ -234,6 +254,89 @@ async function authorizeAttachment(
     throw new UpstreamServiceError('Upstream database response malformed', 502);
   }
   return authz;
+}
+
+type TrustedFinalize =
+  | { status: 'ok'; authz: AttachmentAuthz }
+  | { status: 'refused' }
+  | { status: 'missing' }
+  | { status: 'no-key' };
+
+let trustedFinalizeFallbackReported = false;
+
+/**
+ * Finalizes an upload through the Worker-only RPC (`finalize_note_attachment_put_worker`).
+ *
+ * The Worker is the only party that knows the bytes it stored: it verified the bearer, derived the
+ * owner and object key, read the body under the cap, and sends the real byte count and normalised
+ * Content-Type. That RPC is granted to the service role only, so the authoritative size and type
+ * cannot be supplied by a signed-in client calling PostgREST directly.
+ *
+ * A `missing` result means the database predates the RPC, and the caller falls back to the legacy
+ * user-token finalize so the Worker can still be deployed before the migration. Once the migration
+ * is applied, the legacy RPC is no longer executable by users and the fallback fails closed with a
+ * clear configuration error.
+ */
+async function finalizeTrusted(
+  env: WorkerEnv,
+  userId: string,
+  body: Record<string, unknown>,
+): Promise<TrustedFinalize> {
+  const headers = serviceRoleHeaders(env);
+  if (!headers) return { status: 'no-key' };
+
+  let response: Response;
+  try {
+    response = await fetch(
+      `${env.SUPABASE_URL.replace(/\/$/, '')}/rest/v1/rpc/finalize_note_attachment_put_worker`,
+      {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ p_owner_id: userId, ...body }),
+        signal: AbortSignal.timeout(10_000),
+      },
+    );
+  } catch {
+    throw new UpstreamServiceError('Upstream database unreachable', 503);
+  }
+
+  let raw: string;
+  try {
+    raw = await response.text();
+  } catch {
+    throw new UpstreamServiceError('Upstream database unreachable', 503);
+  }
+
+  // PostgREST answers 404/PGRST202 for an RPC it cannot find: a database that predates the
+  // migration, not a decision about this upload.
+  if (response.status === 404) return { status: 'missing' };
+  if (response.status === 401 || response.status === 403) {
+    // The trusted call uses the Worker's own service credential, not the user's token. A rejection
+    // here means the deployment is misconfigured (or the key is not the service role); never fall
+    // back to the user-token path on a migrated database.
+    throw new UpstreamServiceError(FINALIZE_KEY_REQUIRED, 503);
+  }
+  if (response.status >= 500) {
+    throw new UpstreamServiceError('Upstream database error', 502);
+  }
+  if (!response.ok) {
+    if (isPermissionDenied(raw)) {
+      throw new UpstreamServiceError(FINALIZE_KEY_REQUIRED, 503);
+    }
+    return { status: 'refused' };
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new UpstreamServiceError('Upstream database response malformed', 502);
+  }
+  const authz = parseAttachmentAuthz(parsed);
+  if (!authz) {
+    throw new UpstreamServiceError('Upstream database response malformed', 502);
+  }
+  return { status: 'ok', authz };
 }
 
 const AUTHZ_BOOLEAN_FIELDS = ['allowed', 'already_live', 'confirmed'] as const;
@@ -287,6 +390,7 @@ async function putAttachment(
   env: WorkerEnv,
   objectKey: string,
   parsed: { noteId: string; attachmentId: string; deferred: boolean },
+  userId: string,
 ): Promise<Response> {
   const mimeType = normalizeMimeType(request.headers.get('Content-Type'));
   const declared = declaredContentLength(request.headers.get('Content-Length'));
@@ -430,29 +534,50 @@ async function putAttachment(
   // only when the note that references it commits (see `apply_note_change`'s attachment-id argument).
   // The v1 payload is byte-identical to what every deployed client and Worker already send, so an
   // older client's upload keeps committing its row at upload time.
-  const finalized = await authorizeAttachment(
-    request,
-    env,
-    'finalize_note_attachment_put',
-    parsed.deferred
-      ? {
-          p_note_id: parsed.noteId,
-          p_attachment_id: parsed.attachmentId,
-          p_object_key: objectKey,
-          p_mime_type: mimeType,
-          p_size_bytes: body.byteLength,
-          p_provisional: true,
-          p_attachment_type: 'image',
-        }
-      : {
-          p_note_id: parsed.noteId,
-          p_attachment_id: parsed.attachmentId,
-          p_object_key: objectKey,
-          p_mime_type: mimeType,
-          p_size_bytes: body.byteLength,
-          p_attachment_type: 'image',
-        },
-  );
+  const trustedBody = {
+    p_note_id: parsed.noteId,
+    p_attachment_id: parsed.attachmentId,
+    p_object_key: objectKey,
+    p_mime_type: mimeType,
+    p_size_bytes: body.byteLength,
+    p_provisional: parsed.deferred,
+    p_attachment_type: 'image',
+  };
+  const legacyBody = parsed.deferred
+    ? trustedBody
+    : {
+        p_note_id: parsed.noteId,
+        p_attachment_id: parsed.attachmentId,
+        p_object_key: objectKey,
+        p_mime_type: mimeType,
+        p_size_bytes: body.byteLength,
+        p_attachment_type: 'image',
+      };
+
+  let finalized: AttachmentAuthz | null;
+  const trusted = await finalizeTrusted(env, userId, trustedBody);
+  if (trusted.status === 'ok') {
+    finalized = trusted.authz;
+  } else if (trusted.status === 'refused') {
+    finalized = { allowed: false };
+  } else {
+    if (trusted.status === 'missing' && !trustedFinalizeFallbackReported) {
+      trustedFinalizeFallbackReported = true;
+      console.warn(
+        '[Worker] Trusted attachment finalization RPC unavailable; using the legacy user-token finalize',
+      );
+    }
+    // The database predates the trusted RPC, or this deployment has no service-role key yet. On a
+    // migrated database without the key the legacy call is denied (42501), which authorizeAttachment
+    // maps to a clear retryable configuration error instead of a refusal.
+    finalized = await authorizeAttachment(
+      request,
+      env,
+      'finalize_note_attachment_put',
+      legacyBody,
+      { permissionDeniedIsConfigError: true },
+    );
+  }
 
   // A terminal identity cannot be revived by a retry, so no concurrent commit can need its bytes.
   if (finalized?.reason === TERMINALLY_DELETED) {

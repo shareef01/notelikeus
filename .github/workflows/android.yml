@@ -78,6 +78,16 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # ARCH-03: `versionName` comes from `notelikeus.versionName` in gradle.properties (see
+      # androidApp/build.gradle.kts), so a tag that names another version would publish an APK/AAB
+      # whose metadata and About screen carry the wrong number. Refuse before anything is signed or
+      # built. The `release` job runs the same guard again before publishing.
+      - name: Require the tag to match the Android version
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: node scripts/ops/require-release-version.mjs
+
       # The daemon JVM is pinned to 21 by gradle/gradle-daemon-jvm.properties; without a local 21
       # Gradle downloads one from Foojay, and an outage there fails every Gradle call in the job.
       - name: Set up JDK 21 for the Gradle daemon
@@ -132,6 +142,9 @@ jobs:
 
       - name: Test Kotlin staging properties writer
         run: node --test scripts/ops/write-kotlin-staging-properties.test.mjs
+
+      - name: Test the release version guard
+        run: node --test scripts/ops/require-release-version.test.mjs
 
       # Whole-project reachability, which a linter does not give us: detekt's unused-declaration
       # rules cover private members only, and the two bugs this guards against were both public
@@ -408,6 +421,10 @@ jobs:
   # key pinned by vars.ANDROID_SIGNING_CERT_SHA256 (see signing.properties.example, and the signing
   # steps in `build`); a tag without signing secrets fails instead of publishing unsigned artifacts,
   # as v2.0.0 did. They also carry the hosted backend (verifyReleaseBackendConfig).
+  #
+  # A tag push still starts the release without an approval gate (unlike the `production` environment
+  # deploys). Adding `environment: production` here would put it behind the existing required
+  # reviewer, but that is a release-process decision and the runbook would need updating with it.
   release:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [build, instrumented]
@@ -417,6 +434,10 @@ jobs:
     permissions:
       contents: write
       actions: read
+      # Build-provenance attestation of the published APK/AAB. Only this tag-only job gets these,
+      # matching the Rust release job; the `build` job that runs on pull requests stays read-only.
+      id-token: write
+      attestations: write
 
     steps:
       # The tag's own commit: its migrations are the ones this release depends on.
@@ -432,6 +453,13 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: package-lock.json
+
+      # Defence in depth for ARCH-03: `build` already ran this guard, but the release job is what
+      # publishes, so it refuses on its own unless the tag still matches the checked-out version.
+      - name: Require the tag to match the Android version
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: node scripts/ops/require-release-version.mjs
 
       - name: Require every migration to be applied to the hosted database
         shell: bash
@@ -458,14 +486,60 @@ jobs:
           gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n release-apk -D dist
           gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n release-aab -D dist
 
+      # Checksum parity with the Rust package, which ships a .sha256 beside its zip: a consumer can
+      # verify a download even without `gh attestation verify`. Computed from the exact downloaded
+      # files before they are attested and attached, so the sidecar and the asset cannot disagree.
+      - name: Generate SHA-256 checksums for the release artifacts
+        run: |
+          cd dist
+          for file in *.apk *.aab; do
+            sha256sum -- "$file" > "$file.sha256"
+          done
+          cat -- *.sha256
+
+      # Signed SLSA build provenance tying the APK/AAB and their SHA-256 checksums to this workflow
+      # run and commit. Verify a download with:
+      #   gh attestation verify <file>.apk --repo shareef01/notelikeus
+      # Prerequisites are repository settings this workflow cannot set: GitHub artifact attestations
+      # must be available for the repository. If the attestation fails, the release does not publish.
+      #
+      # No per-release SBOM yet (ARCH-03): unlike the Rust package, the Android build has no
+      # CycloneDX generator. The dependency-submission job submits the resolved Gradle graph to
+      # GitHub's dependency graph, but that is repository-level, not a release asset. See the
+      # Phase 2 audit report for the prerequisites of adding one.
+      - name: Attest the release artifacts' build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            dist/*.apk
+            dist/*.aab
+            dist/*.sha256
+
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # A prerelease tag (e.g. v2.10.2-beta.1) must never publish as the stable "Latest"
+          # release. Mark any tag with a SemVer suffix as a GitHub prerelease; stable vX.Y.Z tags
+          # keep the normal release behaviour.
+          prerelease=()
+          notes_args=(--generate-notes)
+          title="$GITHUB_REF_NAME"
+          case "$GITHUB_REF_NAME" in
+            *-*)
+              prerelease=(--prerelease)
+              title="Notelikeus ${GITHUB_REF_NAME#v} (prerelease)"
+              notes_file="docs/releases/${GITHUB_REF_NAME#v}.md"
+              if [ -f "$notes_file" ]; then
+                notes_args=(--notes-file "$notes_file")
+              fi
+              ;;
+          esac
           gh release create "$GITHUB_REF_NAME" \
             -R "$GITHUB_REPOSITORY" \
-            --title "$GITHUB_REF_NAME" \
-            --generate-notes \
+            --title "$title" \
+            "${prerelease[@]}" \
+            "${notes_args[@]}" \
             dist/*
 
   # FU-7. Gradle dependencies were invisible to GitHub's dependency graph: the graph understood

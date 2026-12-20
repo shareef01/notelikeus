@@ -1,0 +1,16 @@
+✔ binds ATTACHMENT_RATE_LIMITER with the operator-chosen values (2.557534ms)
+✔ defaults to 600 requests per 60 seconds (0.78523ms)
+✔ the bucket has no default, so a dispatch must name the production bucket (0.490149ms)
+✔ omits the binding entirely when throttling is set to 0 (0.523254ms)
+✔ keeps the binding above [triggers] so the cron stays its own table (0.491616ms)
+✔ writes no secret into wrangler.toml (0.485749ms)
+✔ rejects a rate-limit period Cloudflare does not accept (0.406618ms)
+✔ requires and uploads the service-role key as a Worker secret (0.633045ms)
+ℹ tests 8
+ℹ suites 0
+ℹ pass 8
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 85.529857

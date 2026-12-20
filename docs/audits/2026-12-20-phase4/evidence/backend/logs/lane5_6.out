@@ -1,0 +1,125 @@
+=== LANE 5: legacy old Worker (4f4b2e6f) on migrated DB (47) ===
+start-old EXIT=0
+old-worker-migrated-smoke EXIT=127
+/mnt/dev-data/archive/notelikeus-p4bt/scripts/lane5_6.sh: line 9: EXPECT=denied: command not found
+--- old Worker log (last 15 lines) ---
+env.SUPABASE_ANON_KEY ("(hidden)")                              Secret                    local
+env.SUPABASE_SERVICE_ROLE_KEY ("(hidden)")                      Secret                    local
+
+⎔ Starting local server...
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1mScheduled Workers are not automatically triggered during local development.[0m
+
+  To manually trigger a scheduled event, run:
+    curl "http://127.0.0.1:8787/cdn-cgi/local/scheduled"
+  For more details, see [4mhttps://developers.cloudflare.com/workers/configuration/cron-triggers/#test-cron-triggers-locally[0m
+
+
+[wrangler:info] Ready on http://127.0.0.1:8787
+[wrangler:info] GET /v1/account 405 Method Not Allowed (3000ms)
+[wrangler:info] GET /v1/account 405 Method Not Allowed (1637ms)
+[wrangler:info] GET /v1/account 405 Method Not Allowed (262ms)
+--- DB live rows on migrated DB after refusal (expect 0) ---
+live_rows=0
+all_rows=0
+queue=12
+
+=== LANE 6: controlled reversal ===
+reversal-apply EXIT=0
+BEGIN
+GRANT
+GRANT
+REVOKE
+REVOKE
+DROP FUNCTION
+DROP FUNCTION
+COMMIT
+reversal-verify EXIT=0
+Pager usage is off.
+== after temporary reversal: trusted RPC/core absent?
+ worker_rpc_count 
+------------------
+                0
+(1 row)
+
+ core_count 
+------------
+          0
+(1 row)
+
+== legacy finalizer ACLs after reversal (authenticated restored, service_role revoked)
+           proname            |                                                                     args                                                                      |                      acl                       | auth_exec | svc_exec | anon_exec 
+------------------------------+-----------------------------------------------------------------------------------------------------------------------------------------------+------------------------------------------------+-----------+----------+-----------
+ finalize_note_attachment_put | p_note_id text, p_attachment_id text, p_object_key text, p_mime_type text, p_size_bytes bigint, p_attachment_type text                        | {postgres=X/postgres,authenticated=X/postgres} | t         | f        | f
+ finalize_note_attachment_put | p_note_id text, p_attachment_id text, p_object_key text, p_mime_type text, p_size_bytes bigint, p_provisional boolean, p_attachment_type text | {postgres=X/postgres,authenticated=X/postgres} | t         | f        | f
+(2 rows)
+
+reopened-trust EXIT=0
+BEGIN
+INSERT 0 1
+SET
+                              set_config                               
+-----------------------------------------------------------------------
+ {"sub":"abababab-abab-4bab-8bab-abababababab","role":"authenticated"}
+(1 row)
+
+                              apply_note_change                               
+------------------------------------------------------------------------------
+ {"status": "applied", "revision": 30011, "server_updated_at": 1797790021749}
+(1 row)
+
+Pager usage is off.
+                call                 |                                                              answer                                                               
+-------------------------------------+-----------------------------------------------------------------------------------------------------------------------------------
+ 7-arg authenticated direct finalize | {"note_id": "1", "object_key": "owners/abababab-abab-4bab-8bab-abababababab/notes/1/att-legacy7", "attachment_id": "att-legacy7"}
+(1 row)
+
+                call                 |                                                              answer                                                               
+-------------------------------------+-----------------------------------------------------------------------------------------------------------------------------------
+ 6-arg authenticated direct finalize | {"note_id": "1", "object_key": "owners/abababab-abab-4bab-8bab-abababababab/notes/1/att-legacy6", "attachment_id": "att-legacy6"}
+(1 row)
+
+ attachment_id | size_bytes | mime_type 
+---------------+------------+-----------
+ att-legacy6   |          1 | image/png
+ att-legacy7   |          1 | image/png
+(2 rows)
+
+ROLLBACK
+migrations=47 max=20261220020000
+--- new Worker on reversed DB (fallback expected) ---
+start-new EXIT=0
+new-worker-reversed EXIT=127
+/mnt/dev-data/archive/notelikeus-p4bt/scripts/lane5_6.sh: line 9: EXPECT=full: command not found
+--- fallback warning in new Worker log ---
+NO FALLBACK WARNING
+--- old Worker on reversed DB (rollback completes) ---
+start-old EXIT=0
+old-worker-reversed EXIT=127
+/mnt/dev-data/archive/notelikeus-p4bt/scripts/lane5_6.sh: line 9: EXPECT=full: command not found
+
+=== LANE 6 RECOVERY: clean reset back to migrated state ===
+recovery-reset EXIT=0
+Applying migration 20261220020000_pull_changes_effective_limit.sql...
+Seeding data from supabase/seed.sql...
+Restarting containers...
+Finished supabase db reset.
+A new version of Supabase CLI is available: v3.7.0 (currently installed v3.4.0)
+We recommend updating regularly for new features and bug fixes: https://supabase.com/docs/guides/cli/getting-started#updating-the-supabase-cli
+migrations=47 max=20261220020000
+queue=0
+users=0
+trusted_rpc=1
+core=1
+legacy7_auth=false
+legacy7_svc=true
+legacy7_anon=false
+legacy6_auth=false
+worker_rpc_svc=true
+worker_rpc_auth=false
+--- migration list (expect no pending) ---
+   `20261215000000` | `20261215000000` | `2026-12-15 00:00:00` 
+   `20261220000000` | `20261220000000` | `2026-12-20 00:00:00` 
+   `20261220010000` | `20261220010000` | `2026-12-20 01:00:00` 
+   `20261220020000` | `20261220020000` | `2026-12-20 02:00:00` 
+
+--- final clean pgTAP ---

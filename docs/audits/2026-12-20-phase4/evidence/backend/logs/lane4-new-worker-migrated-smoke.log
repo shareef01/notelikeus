@@ -1,0 +1,18 @@
+[new-worker-migrated-after-migration-up] PUT -> HTTP 200 {"objectKey":"owners/ab723f34-ab4e-4a22-8eb1-da586ba0eddb/notes/7/smoke-att","sizeBytes":100,"mimeType":"image/png"}
+[new-worker-migrated-after-migration-up] DB row count=1 meta=100|image/png|ab723f34-ab4e-4a22-8eb1-da586ba0eddb
+[new-worker-migrated-after-migration-up] R2 object present=true
+ok   new-worker-migrated-after-migration-up: upload accepted 200
+ok   new-worker-migrated-after-migration-up: response carries real size and normalized MIME
+ok   new-worker-migrated-after-migration-up: DB row has real bytes, MIME and owner
+ok   new-worker-migrated-after-migration-up: GET returns 200 with identical bytes
+ok   new-worker-migrated-after-migration-up: identical retry is 200 alreadyUploaded
+ok   new-worker-migrated-after-migration-up: different bytes under same id is 409
+ok   new-worker-migrated-after-migration-up: cross-owner GET is 404
+ok   new-worker-migrated-after-migration-up: cross-owner DELETE is 404
+ok   new-worker-migrated-after-migration-up: DELETE accepted 200 confirmed
+ok   new-worker-migrated-after-migration-up: GET after delete is 404
+ok   new-worker-migrated-after-migration-up: re-upload of retired id is 409
+[new-worker-migrated-after-migration-up] cleanup owner: DELETE /v1/account -> 200
+[new-worker-migrated-after-migration-up] cleanup other: DELETE /v1/account -> 200
+
+[new-worker-migrated-after-migration-up] Worker smoke: 11/11 passed, 0 failure(s)

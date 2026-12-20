@@ -35,15 +35,15 @@ select public.apply_note_change(
     '43', 43, null, 'Other note', 'Other', 8999, 0, false, false, false, 0, null, '[]', '[]', '[]', 0
 );
 
-select public.finalize_note_attachment_put(
+select tests.finalize_note_attachment_put(
     '42', 'att-in-note', 'owners/' || (select owner_id from placement_fixtures) || '/notes/42/att-in-note',
     'image/png', 3, true, 'image'
 );
-select public.finalize_note_attachment_put(
+select tests.finalize_note_attachment_put(
     '42', 'att-provisional', 'owners/' || (select owner_id from placement_fixtures) || '/notes/42/att-provisional',
     'image/png', 3, true, 'image'
 );
-select public.finalize_note_attachment_put(
+select tests.finalize_note_attachment_put(
     '43', 'att-other-note', 'owners/' || (select owner_id from placement_fixtures) || '/notes/43/att-other-note',
     'image/png', 3, true, 'image'
 );

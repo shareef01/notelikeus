@@ -1,0 +1,25 @@
+MATRIX_DONE 2026-12-20T17:42:24+01:00
+== chromium ==
+  ✓  161 [chromium] › e2e/save-failure.spec.ts:44:1 › a failed local save keeps the editor open with the text intact (1.2s)
+  ✓  164 [chromium] › e2e/save-failure.spec.ts:139:1 › discarding after a failed save is explicit and closes without claiming success (1.5s)
+  3 skipped
+  260 passed (12.1m)
+PROJECT chromium exit=0
+== mobile-chrome ==
+  ✓  161 [mobile-chrome] › e2e/save-failure.spec.ts:44:1 › a failed local save keeps the editor open with the text intact (1.9s)
+  ✓  164 [mobile-chrome] › e2e/save-failure.spec.ts:139:1 › discarding after a failed save is explicit and closes without claiming success (2.1s)
+  36 skipped
+  227 passed (10.8m)
+PROJECT mobile-chrome exit=0
+== firefox ==
+  ✓  161 [firefox] › e2e/save-failure.spec.ts:44:1 › a failed local save keeps the editor open with the text intact (2.4s)
+  ✓  164 [firefox] › e2e/save-failure.spec.ts:139:1 › discarding after a failed save is explicit and closes without claiming success (2.3s)
+  37 skipped
+  226 passed (13.1m)
+PROJECT firefox exit=0
+== mobile-firefox ==
+  ✓  161 [mobile-firefox] › e2e/save-failure.spec.ts:44:1 › a failed local save keeps the editor open with the text intact (2.4s)
+  ✓  164 [mobile-firefox] › e2e/save-failure.spec.ts:139:1 › discarding after a failed save is explicit and closes without claiming success (2.3s)
+  46 skipped
+  217 passed (12.7m)
+PROJECT mobile-firefox exit=0

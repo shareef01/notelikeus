@@ -355,7 +355,7 @@ export function FiltersSheet({
         ) : null}
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 border-t border-brand-outline/25 px-5 pb-safe-action pt-3 sm:px-6">
+      <div className="sticky bottom-0 z-10 flex flex-wrap items-center gap-2 border-t border-brand-outline/25 bg-true-surface px-5 pb-safe-action pt-3 sm:px-6">
         <Button
           variant="ghost"
           size="sm"

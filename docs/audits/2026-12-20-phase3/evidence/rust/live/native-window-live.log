@@ -1,0 +1,16 @@
+=== 2026-12-20T15:32:12Z ===
+branch=audit/2026-12-20-phase3 head=a40cb5099187a44f1bfadab274ce450871cf9529
+NLK_TEST_SUPABASE_URL=http://127.0.0.1:57326
+NLK_TEST_MAILPIT_URL=http://127.0.0.1:57324
+NLK_TEST_ATTACHMENTS_URL=<unset>
+NLK_REQUIRE_LIVE=1
+command=(cd desktop-rust && cargo test -p nlk-native --all-features --locked --offline --test live signing_in_syncing_and_reviewing_a_conflict_through_the_window -- --test-threads=1 --nocapture)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 16s
+     Running tests/live.rs (/mnt/dev-data/cargo-target/debug/build/nlk-native/b089b8fcd4b3999b/out/live-b089b8fcd4b3999b)
+
+running 1 test
+test signing_in_syncing_and_reviewing_a_conflict_through_the_window ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 2.49s
+
+EXIT=0

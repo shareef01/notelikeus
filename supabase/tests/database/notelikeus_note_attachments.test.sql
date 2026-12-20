@@ -11,7 +11,7 @@ select public.apply_note_change(
   '[]'::jsonb, '[]'::jsonb
 );
 select results_eq(
-  $$ select (public.finalize_note_attachment_put(
+  $$ select (tests.finalize_note_attachment_put(
         '1',
         'att-1',
         public.expected_attachment_object_key(
@@ -29,7 +29,7 @@ select results_eq(
 
 select tests.authenticate_as('attach_b@notelikeus.test');
 select throws_ok(
-  $$ select public.finalize_note_attachment_put(
+  $$ select tests.finalize_note_attachment_put(
         '1',
         'att-1',
         public.expected_attachment_object_key(

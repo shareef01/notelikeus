@@ -3,6 +3,7 @@ package com.aus.notelikeus.ui.navigation
 import android.content.Context
 import android.content.Intent
 import com.aus.notelikeus.data.backup.NoteBackupImporter
+import com.aus.notelikeus.data.guest.GuestAdoptionBlocking
 import java.util.UUID
 
 actual object InternalNavigationToken {
@@ -43,7 +44,13 @@ actual object InternalNavigationToken {
 actual fun extractEditorNoteId(intent: Any?): Long? {
     val i = intent as? Intent ?: return null
     if (!InternalNavigationToken.matches(i)) return null
-    
+
+    val noteId = extractRawEditorNoteId(i) ?: return null
+    if (!ownerBindingAllowsNavigation(i)) return null
+    return noteId
+}
+
+private fun extractRawEditorNoteId(i: Intent): Long? {
     // Check extra first
     val idFromExtra = i.getLongExtra("noteId", -1L).takeIf { it != -1L }
     if (idFromExtra != null) return idFromExtra
@@ -54,6 +61,30 @@ actual fun extractEditorNoteId(intent: Any?): Long? {
         return data.lastPathSegment?.toLongOrNull()
     }
     return null
+}
+
+/**
+ * Once the adoption owner binding is active, an internal note intent may only open a note when it
+ * carries the owner that is currently live. A stale reminder notification or widget from a departed
+ * owner, or an unbound intent written before owner binding existed, is rejected instead of opening
+ * whichever note currently owns that id.
+ */
+private fun ownerBindingAllowsNavigation(i: Intent): Boolean {
+    if (!GuestAdoptionBlocking.ownerBindingActive()) return true
+    val boundOwner = i.getStringExtra(EXTRA_OWNER_BINDING)?.takeIf { it.isNotBlank() } ?: return false
+    val currentOwner = GuestAdoptionBlocking.currentOwnerKey() ?: return false
+    return boundOwner == currentOwner
+}
+
+/**
+ * True for an internally marked intent that targets an existing note, regardless of whether its
+ * owner binding can be validated yet. [MainActivity] uses this to defer a reminder/widget tap until
+ * startup recovery has established the live owner.
+ */
+fun isInternalEditorNoteIntent(intent: Any?): Boolean {
+    val i = intent as? Intent ?: return false
+    if (!InternalNavigationToken.matches(i)) return false
+    return extractRawEditorNoteId(i) != null
 }
 
 actual fun intentRequestsNewNote(intent: Any?): Boolean {
@@ -164,23 +195,39 @@ fun Intent.markInternalNavigation(): Intent =
  * Without [Intent.FLAG_ACTIVITY_NEW_TASK] a Glance [actionStartActivity] can no-op on the
  * launcher. A per-note `notelikeus://editor/{id}` data URI keeps PendingIntents distinct and
  * lets [extractEditorNoteId] still work if extras are dropped.
+ *
+ * [ownerBinding] is the owner key the caller's note id belongs to. When omitted and owner binding
+ * is active, the current settled owner is captured. A create-note intent creates a note in the
+ * current library and needs no owner binding.
  */
 fun widgetMainActivityIntent(
     context: Context,
     noteId: Long? = null,
     createNote: Boolean = false,
-): Intent = Intent().apply {
-    setClassName(context, "com.aus.notelikeus.MainActivity")
-    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+    ownerBinding: String? = null,
+): Intent {
+    // Build the explicit intent without `apply`: CodeQL's implicit-PendingIntent query does not
+    // follow the receiver through a Kotlin `apply` lambda, so it treated this explicit intent as
+    // implicit and reported the notification PendingIntent as a high-severity finding.
+    val intent = Intent()
+    intent.setClassName(context, "com.aus.notelikeus.MainActivity")
+    intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
     when {
         noteId != null -> {
-            data = android.net.Uri.parse("notelikeus://editor/$noteId")
-            putExtra("noteId", noteId)
+            intent.data = android.net.Uri.parse("notelikeus://editor/$noteId")
+            intent.putExtra("noteId", noteId)
+            val binding = ownerBinding ?: if (GuestAdoptionBlocking.ownerBindingActive()) {
+                GuestAdoptionBlocking.currentOwnerKey()
+            } else {
+                null
+            }
+            if (binding != null) intent.putExtra(EXTRA_OWNER_BINDING, binding)
         }
         createNote -> {
-            data = android.net.Uri.parse("notelikeus://editor/new")
-            putExtra("createNote", true)
+            intent.data = android.net.Uri.parse("notelikeus://editor/new")
+            intent.putExtra("createNote", true)
         }
     }
-    markInternalNavigation()
+    intent.markInternalNavigation()
+    return intent
 }

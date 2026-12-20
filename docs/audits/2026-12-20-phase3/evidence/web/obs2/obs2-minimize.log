@@ -1,0 +1,14 @@
+CRASH baseline => {"crashed":true,"error":"page.evaluate: Page crashed"}
+ROW HTML: 
+OK    strip aria-labelledby => {"ok":true,"violations":[]}
+OK    strip all id attrs => {"ok":true,"violations":[]}
+OK    strip aria-labelledby + ids => {"ok":true,"violations":[]}
+CRASH remove rename/delete icon buttons => {"crashed":true,"error":"page.evaluate: Page crashed"}
+CRASH remove create form => {"crashed":true,"error":"page.evaluate: Page crashed"}
+CRASH remove svg icons => {"crashed":true,"error":"page.evaluate: Page crashed"}
+CRASH remove dialog class attr => {"crashed":true,"error":"page.evaluate: Page crashed"}
+CRASH strip class attrs inside dialog => {"crashed":true,"error":"page.evaluate: Page crashed"}
+CRASH strip class attrs whole document => {"crashed":true,"error":"page.evaluate: Page crashed"}
+CRASH strip style tags => {"crashed":true,"error":"page.evaluate: Page crashed"}
+OK    replace label button content with plain text => {"ok":true,"violations":[]}
+OK    remove label row container (control -> no rows) => {"ok":true,"violations":[]}

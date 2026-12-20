@@ -1,0 +1,8 @@
+Phase 3 archive verification (Phase 4 Stage 0, re-run 2026-12-20T20:20:59+01:00)
+2d8bd633096ddba385e8a3a08963cc07c889d0e7d79f319fa16f8c35a34ff4d2  /home/shareef01/Development/Projects/Active/notelikeus-audit-reports-2026-12-20-phase3.zip
+2d8bd633096ddba385e8a3a08963cc07c889d0e7d79f319fa16f8c35a34ff4d2  /home/shareef01/Development/Projects/Active/notelikeus-audit-reports-2026-12-20-phase3.zip
+--- sha256sum -c ---
+/home/shareef01/Development/Projects/Active/notelikeus-audit-reports-2026-12-20-phase3.zip: OK
+--- unzip -t ---
+    testing: notelikeus-audit-reports-2026-12-20-phase3/docs/audits/2026-12-20-phase3/evidence/qa/web/static-final/audit-ui.log   OK
+No errors detected in compressed data of /home/shareef01/Development/Projects/Active/notelikeus-audit-reports-2026-12-20-phase3.zip.

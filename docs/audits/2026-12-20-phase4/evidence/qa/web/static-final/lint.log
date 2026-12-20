@@ -1,0 +1,550 @@
+
+> notelikeus-web@2.10.1 lint
+> oxlint
+
+
+  ! unicorn(no-array-reverse): Use `Array#toReversed()` instead of `Array#reverse()`.
+     ,-[scripts/benchNotesContentKey.mjs:113:34]
+ 112 |   const clone = notes.slice();
+ 113 |   const shuffled = notes.slice().reverse();
+     :                                  ^^^^^^^
+ 114 |   lines.push(time(`OLD notesContentKey n=${count} (2KB bodies)`, 10, () => oldNotesContentKey(notes)));
+     `----
+  help: `Array#reverse()` mutates the original array. Use `Array#toReversed()` to return a new reversed array without modifying the original.
+
+  ! eslint(no-shadow): 'step' is already declared in the upper scope.
+    ,-[e2e/visual-refinements.spec.ts:80:18]
+ 79 |   // One scroll event per frame, as a slow finger makes them.
+ 80 |   const creep = (step: number, times: number) =>
+    :                  ^^|^
+    :                    `-- shadowed declaration is here
+ 81 |     page.evaluate(async ({ step, times }) => {
+    :                            ^^|^
+    :                              `-- 'step' is declared here
+ 82 |       for (let i = 0; i < times; i += 1) {
+    `----
+  help: Consider renaming 'step' to avoid shadowing the variable from the outer scope.
+
+  ! eslint(no-shadow): 'times' is already declared in the upper scope.
+    ,-[e2e/visual-refinements.spec.ts:80:32]
+ 79 |   // One scroll event per frame, as a slow finger makes them.
+ 80 |   const creep = (step: number, times: number) =>
+    :                                ^^|^^
+    :                                  `-- shadowed declaration is here
+ 81 |     page.evaluate(async ({ step, times }) => {
+    :                                  ^^|^^
+    :                                    `-- 'times' is declared here
+ 82 |       for (let i = 0; i < times; i += 1) {
+    `----
+  help: Consider renaming 'times' to avoid shadowing the variable from the outer scope.
+
+  ! oxc(no-map-spread): Spreading to modify object properties in `map` calls is inefficient
+     ,-[e2e/visual-refinements.spec.ts:121:34]
+ 120 |       const store = (window as any).__NOTELIKEUS_NOTES_STORE__.getState();
+ 121 |       store.setNotes(store.notes.map((note: any, i: number) => (i === 1 ? { ...note, [key]: true } : note)));
+     :                                  ^|^                                        ^^^|^^^
+     :                                   |                                            `-- This spread allocates a new value on each iteration
+     :                                   `-- This map call spreads an object
+ 122 |     }, view === 'Archive' ? 'isArchived' : 'isTrashed');
+     `----
+  help: If in-place mutation is acceptable, use `Object.assign` or direct property assignment instead of spreading
+  note: `Object.assign` mutates the first argument. Disable this rule if copy-on-write behavior is required.
+
+  ! oxc(no-map-spread): Spreading to modify object properties in `map` calls is inefficient
+    ,-[src/lib/contract/syncScenarios.contract.test.ts:71:64]
+ 70 |       ...[...rows.values()].filter((r) => (r.revision ?? 0) > after),
+ 71 |       ...[...tombstones].filter(([, t]) => t.revision > after).map(([note_id, t]) => ({ type: 'tombstone', note_id, ...t })),
+    :                                                                ^|^                                                  ^^|^
+    :                                                                 |                                                     `-- This spread allocates a new value on each iteration
+    :                                                                 `-- This map call spreads an object
+ 72 |     ].sort((a, b) => (a.revision ?? 0) - (b.revision ?? 0));
+    `----
+  help: If in-place mutation is acceptable, use `Object.assign` or direct property assignment instead of spreading
+  note: `Object.assign` mutates the first argument. Disable this rule if copy-on-write behavior is required.
+
+  ! oxc(no-map-spread): Spreading to modify object properties in `map` calls is inefficient
+    ,-[src/lib/contract/syncScenarios.contract.test.ts:78:35]
+ 77 |       notes: [...rows.values()],
+ 78 |       tombstones: [...tombstones].map(([note_id, t]) => ({ type: 'tombstone', note_id, ...t })),
+    :                                   ^|^                                                  ^^|^
+    :                                    |                                                     `-- This spread allocates a new value on each iteration
+    :                                    `-- This map call spreads an object
+ 79 |       note_count: rows.size,
+    `----
+  help: If in-place mutation is acceptable, use `Object.assign` or direct property assignment instead of spreading
+  note: `Object.assign` mutates the first argument. Disable this rule if copy-on-write behavior is required.
+
+  ! oxc(no-map-spread): Spreading to modify object properties in `map` calls is inefficient
+     ,-[src/lib/contract/syncScenarios.contract.test.ts:197:41]
+ 196 |       labels: (spec.labels ?? []).map((name) => labelFromName(name)),
+ 197 |       checklist: (spec.checklist ?? []).map((item, position) => ({ id: `${id}-${position}`, position, ...item })),
+     :                                         ^|^                                                           ^^^|^^^
+     :                                          |                                                               `-- This spread allocates a new value on each iteration
+     :                                          `-- This map call spreads an object
+ 198 |       timestamp: 50,
+     `----
+  help: If in-place mutation is acceptable, use `Object.assign` or direct property assignment instead of spreading
+  note: `Object.assign` mutates the first argument. Disable this rule if copy-on-write behavior is required.
+
+  ! oxc(no-map-spread): Spreading to modify object properties in `map` calls is inefficient
+     ,-[src/lib/contract/syncScenarios.contract.test.ts:258:28]
+ 257 |       labels: spec.labels ? spec.labels.map((name) => ({ name })) : row.labels,
+ 258 |       checklist: checklist.map((item) => (item.text === spec.check ? { ...item, isChecked: true } : item)),
+     :                            ^|^                                         ^^^|^^^
+     :                             |                                             `-- This spread allocates a new value on each iteration
+     :                             `-- This map call spreads an object
+ 259 |       is_pinned: spec.pin ?? row.is_pinned,
+     `----
+  help: If in-place mutation is acceptable, use `Object.assign` or direct property assignment instead of spreading
+  note: `Object.assign` mutates the first argument. Disable this rule if copy-on-write behavior is required.
+
+  ! oxc(no-map-spread): Spreading to modify object properties in `map` calls is inefficient
+     ,-[src/lib/contract/crossClientContract.test.ts:133:11]
+ 132 |           entry.checklist as Array<{ text: string; isChecked: boolean; position: number }>
+ 133 |         ).map((item, itemIndex) => ({ id: `chk-${index}-${itemIndex}`, ...item })),
+     :           ^|^                                                          ^^^|^^^
+     :            |                                                              `-- This spread allocates a new value on each iteration
+     :            `-- This map call spreads an object
+ 134 |       }),
+     `----
+  help: If in-place mutation is acceptable, use `Object.assign` or direct property assignment instead of spreading
+  note: `Object.assign` mutates the first argument. Disable this rule if copy-on-write behavior is required.
+
+  ! eslint(no-shadow): 'base' is already declared in the upper scope.
+   ,-[e2e/editor-design.spec.ts:4:12]
+ 3 | 
+ 4 | for (const base of ['light', 'dark'] as const) {
+   :            ^^|^
+   :              `-- shadowed declaration is here
+ 5 |   for (const width of [320, 1280]) {
+ 6 |     test(`editor remains readable and accessible: ${base} at ${width}px`, async ({ page }, info) => {
+ 7 |       await page.setViewportSize({ width, height: 844 });
+ 8 |       await page.addInitScript(base => localStorage.setItem('notelikeus-settings', JSON.stringify({ state: { theme: { base, accent: 'neutral', amoled: false } }, version: 1 })), base);
+   :                                ^^|^
+   :                                  `-- 'base' is declared here
+ 9 |       await page.goto('/');
+   `----
+  help: Consider renaming 'base' to avoid shadowing the variable from the outer scope.
+
+  ! eslint(no-shadow): 'base' is already declared in the upper scope.
+    ,-[e2e/editor-workspace.spec.ts:6:12]
+  5 | 
+  6 | for (const base of ['dark', 'light'] as const) {
+    :            ^^|^
+    :              `-- shadowed declaration is here
+  7 |   for (const width of [768, 1280, 1920]) {
+  8 |     test(`neutral editor workspace in ${base} at ${width}px`, async ({ page }, testInfo) => {
+  9 |       await page.setViewportSize({ width, height: 960 });
+ 10 |       await page.addInitScript(base => localStorage.setItem('notelikeus-settings', JSON.stringify({ state: { theme: { base, accent: 'neutral', amoled: false } }, version: 1 })), base);
+    :                                ^^|^
+    :                                  `-- 'base' is declared here
+ 11 |       await page.goto('/');
+    `----
+  help: Consider renaming 'base' to avoid shadowing the variable from the outer scope.
+
+  ! eslint(no-shadow): 'notes' is already declared in the upper scope.
+    ,-[e2e/editor-workspace.spec.ts:14:13]
+ 13 |       await expect(page.getByRole('button', { name: 'New note' }).first()).toBeVisible();
+ 14 |       const notes: Note[] = ['A quieter place for your ideas', 'Things to come back to', 'Small moments worth keeping'].map((title, i) => ({
+    :             ^^|^^
+    :               `-- shadowed declaration is here
+ 15 |         id: `workspace-${i}`, localId: i + 1, title,
+ 16 |         content: i === 0 ? 'Make room for **clear thinking**.\n\nA comfortable space to write, collect ideas, and find your next thought.\n\n• Keep the important things close\n• Let the rest breathe' : 'A few thoughts, ready when you are.',
+ 17 |         timestamp: 1700000000000, serverUpdatedAt: null, position: i,
+ 18 |         color: i === 0 ? 0xfffff59d | 0 : i === 1 ? 0xffc8e6c9 | 0 : 0,
+ 19 |         isPinned: i === 0, isArchived: false, isTrashed: false, reminderTimestamp: null,
+ 20 |         labels: [], attachments: [], checklist: [],
+ 21 |       }));
+ 22 |       await page.evaluate(async notes => {
+    :                                 ^^|^^
+    :                                   `-- 'notes' is declared here
+ 23 |         const canvas = document.createElement('canvas');
+    `----
+  help: Consider renaming 'notes' to avoid shadowing the variable from the outer scope.
+
+  ! unicorn(require-post-message-target-origin): Missing the `targetOrigin` argument.
+    ,-[src/lib/local/crossTabNotes.test.ts:48:49]
+ 47 |     await putNote(ownerId, note('written in another tab'));
+ 48 |     otherTab.postMessage({ ownerId, ids: ['1'] });
+    :                                                 ^
+ 49 | 
+    `----
+  help: Insert `, otherTab.location.origin`
+  note: https://developer.mozilla.org/en-US/docs/Web/API/Window/postMessage
+
+  ! unicorn(require-post-message-target-origin): Missing the `targetOrigin` argument.
+    ,-[src/lib/local/crossTabNotes.test.ts:60:49]
+ 59 |     await deleteNote(ownerId, '1');
+ 60 |     otherTab.postMessage({ ownerId, ids: ['1'] });
+    :                                                 ^
+ 61 | 
+    `----
+  help: Insert `, otherTab.location.origin`
+  note: https://developer.mozilla.org/en-US/docs/Web/API/Window/postMessage
+
+  ! unicorn(require-post-message-target-origin): Missing the `targetOrigin` argument.
+    ,-[src/lib/local/crossTabNotes.test.ts:70:59]
+ 69 |     for (const id of ids) await putNote(ownerId, { ...note(`stored ${id}`), id });
+ 70 |     otherTab.postMessage({ ownerId, ids: [...ids, '999'] });
+    :                                                           ^
+ 71 | 
+    `----
+  help: Insert `, otherTab.location.origin`
+  note: https://developer.mozilla.org/en-US/docs/Web/API/Window/postMessage
+
+  ! unicorn(no-array-reverse): Use `Array#toReversed()` instead of `Array#reverse()`.
+    ,-[src/components/notes/NoteStaggeredGrid.test.tsx:40:52]
+ 39 | 
+ 40 | const lastPropsFor = (id: string) => [...rendered].reverse().find((props) => props.note.id === id)!;
+    :                                                    ^^^^^^^
+ 41 | 
+    `----
+  help: `Array#reverse()` mutates the original array. Use `Array#toReversed()` to return a new reversed array without modifying the original.
+
+  ! oxc(no-map-spread): Spreading to modify object properties in `map` calls is inefficient
+     ,-[src/components/notes/NoteStaggeredGrid.test.tsx:158:38]
+ 157 |       rendered.length = 0;
+ 158 |       const updatedNotes = manyNotes.map((n, idx) =>
+     :                                      ^|^
+     :                                       `-- This map call spreads an object
+ 159 |         idx === 10 ? { ...n, title: 'Updated Note 10' } : n,
+     :                        ^^|^
+     :                          `-- This spread allocates a new value on each iteration
+ 160 |       );
+     `----
+  help: If in-place mutation is acceptable, use `Object.assign` or direct property assignment instead of spreading
+  note: `Object.assign` mutates the first argument. Disable this rule if copy-on-write behavior is required.
+
+  ! eslint(no-shadow): 'pinned' is already declared in the upper scope.
+    ,-[e2e/helpers/visualFixture.ts:24:11]
+ 23 | export async function seedVisualBoard(page: Page, options: VisualBoardOptions = {}): Promise<void> {
+ 24 |   const { pinned = true, filler = 14, colours = true } = options;
+    :           ^^^|^^
+    :              `-- shadowed declaration is here
+ 25 |   await page.evaluate(
+ 26 |     async ({ pinned, filler, colours }) => {
+    :              ^^^|^^
+    :                 `-- 'pinned' is declared here
+ 27 |       const w = window as any;
+    `----
+  help: Consider renaming 'pinned' to avoid shadowing the variable from the outer scope.
+
+  ! eslint(no-shadow): 'filler' is already declared in the upper scope.
+    ,-[e2e/helpers/visualFixture.ts:24:26]
+ 23 | export async function seedVisualBoard(page: Page, options: VisualBoardOptions = {}): Promise<void> {
+ 24 |   const { pinned = true, filler = 14, colours = true } = options;
+    :                          ^^^|^^
+    :                             `-- shadowed declaration is here
+ 25 |   await page.evaluate(
+ 26 |     async ({ pinned, filler, colours }) => {
+    :                      ^^^|^^
+    :                         `-- 'filler' is declared here
+ 27 |       const w = window as any;
+    `----
+  help: Consider renaming 'filler' to avoid shadowing the variable from the outer scope.
+
+  ! eslint(no-shadow): 'colours' is already declared in the upper scope.
+    ,-[e2e/helpers/visualFixture.ts:24:39]
+ 23 | export async function seedVisualBoard(page: Page, options: VisualBoardOptions = {}): Promise<void> {
+ 24 |   const { pinned = true, filler = 14, colours = true } = options;
+    :                                       ^^^|^^^
+    :                                          `-- shadowed declaration is here
+ 25 |   await page.evaluate(
+ 26 |     async ({ pinned, filler, colours }) => {
+    :                              ^^^|^^^
+    :                                 `-- 'colours' is declared here
+ 27 |       const w = window as any;
+    `----
+  help: Consider renaming 'colours' to avoid shadowing the variable from the outer scope.
+
+  ! eslint(no-shadow): 'notes' is already declared in the upper scope.
+    ,-[e2e/mobile-scroll.spec.ts:31:9]
+ 30 |   }
+ 31 |   const notes: Note[] = Array.from({ length: 60 }, (_, i) => ({
+    :         ^^|^^
+    :           `-- shadowed declaration is here
+ 32 |     id: `scroll-${i}`, localId: i + 1, title: `Scroll note ${i}`, content: 'A note card for native mobile touch scrolling.\nMore words to fill the card.',
+ 33 |     timestamp: 1700000000000 + i, serverUpdatedAt: null, position: i, color: 0,
+ 34 |     isPinned: false, isArchived: false, isTrashed: false, reminderTimestamp: null,
+ 35 |     labels: [], attachments: [], checklist: [],
+ 36 |   }));
+ 37 |   await page.evaluate(notes => {
+    :                       ^^|^^
+    :                         `-- 'notes' is declared here
+ 38 |     (window as unknown as { __NOTELIKEUS_NOTES_STORE__: { getState(): { setNotes(notes: Note[]): void } } }).__NOTELIKEUS_NOTES_STORE__.getState().setNotes(notes);
+    `----
+  help: Consider renaming 'notes' to avoid shadowing the variable from the outer scope.
+
+  ! oxc(no-map-spread): Spreading to modify object properties in `map` calls is inefficient
+     ,-[src/lib/backup/importBackup.ts:125:8]
+ 124 |       .slice(0, MAX_NOTE_CHECKLIST_ITEMS)
+ 125 |       .map((item) => ({ ...item, text: item.text.slice(0, MAX_NOTE_TITLE_CHARS) })),
+     :        ^|^              ^^^|^^^
+     :         |                  `-- This spread allocates a new value on each iteration
+     :         `-- This map call spreads an object
+ 126 |     attachments: [],
+     `----
+  help: If in-place mutation is acceptable, use `Object.assign` or direct property assignment instead of spreading
+  note: `Object.assign` mutates the first argument. Disable this rule if copy-on-write behavior is required.
+
+  ! oxc(no-map-spread): Spreading to modify object properties in `map` calls is inefficient
+    ,-[src/lib/attachments/attachmentSyncService.ts:54:50]
+ 53 |       : null;
+ 54 |     const remote = (byNoteId.get(note.id) ?? []).map((row) => {
+    :                                                  ^|^
+    :                                                   `-- This map call spreads an object
+ 55 |       const hydrated = attachmentFromMetadata(note, row);
+ 56 |       if (!localById) return hydrated;
+ 57 |       const local = localById.get(row.attachmentId);
+ 58 |       if (!local) return hydrated;
+ 59 |       const { placement: _remotePlacement, ...rest } = hydrated;
+ 60 |       return local.placement ? { ...rest, placement: local.placement } : rest;
+    :                                  ^^^|^^^
+    :                                     `-- This spread allocates a new value on each iteration
+ 61 |     });
+    `----
+  help: If in-place mutation is acceptable, use `Object.assign` or direct property assignment instead of spreading
+  note: `Object.assign` mutates the first argument. Disable this rule if copy-on-write behavior is required.
+
+  ! oxc(no-map-spread): Spreading to modify object properties in `map` calls is inefficient
+     ,-[e2e/grid-scroll-stability.spec.ts:278:31]
+ 277 |       const current = store.getState().notes;
+ 278 |       const updated = current.map((n: any, idx: number) =>
+     :                               ^|^
+     :                                `-- This map call spreads an object
+ 279 |         idx === 10 ? { ...n, title: 'Sync Updated Note 10' } : n,
+     :                        ^^|^
+     :                          `-- This spread allocates a new value on each iteration
+ 280 |       );
+     `----
+  help: If in-place mutation is acceptable, use `Object.assign` or direct property assignment instead of spreading
+  note: `Object.assign` mutates the first argument. Disable this rule if copy-on-write behavior is required.
+
+  ! oxc(no-map-spread): Spreading to modify object properties in `map` calls is inefficient
+     ,-[e2e/grid-scroll-stability.spec.ts:304:31]
+ 303 |       const current = store.getState().notes;
+ 304 |       const updated = current.map((n: any, idx: number) =>
+     :                               ^|^
+     :                                `-- This map call spreads an object
+ 305 |         idx === 25 ? { ...n, content: 'User edited content directly' } : n,
+     :                        ^^|^
+     :                          `-- This spread allocates a new value on each iteration
+ 306 |       );
+     `----
+  help: If in-place mutation is acceptable, use `Object.assign` or direct property assignment instead of spreading
+  note: `Object.assign` mutates the first argument. Disable this rule if copy-on-write behavior is required.
+
+  ! oxc(no-map-spread): Spreading to modify object properties in `map` calls is inefficient
+     ,-[e2e/grid-scroll-stability.spec.ts:321:31]
+ 320 |       const current = store.getState().notes;
+ 321 |       const updated = current.map((n: any, idx: number) =>
+     :                               ^|^
+     :                                `-- This map call spreads an object
+ 322 |         idx === 50 && n.checklist.length > 0
+ 323 |           ? {
+ 324 |               ...n,
+     :               ^^|^
+     :                 `-- This spread allocates a new value on each iteration
+ 325 |               checklist: n.checklist.map((c: any, cIdx: number) =>
+     `----
+  help: If in-place mutation is acceptable, use `Object.assign` or direct property assignment instead of spreading
+  note: `Object.assign` mutates the first argument. Disable this rule if copy-on-write behavior is required.
+
+  ! oxc(no-map-spread): Spreading to modify object properties in `map` calls is inefficient
+     ,-[e2e/grid-scroll-stability.spec.ts:345:31]
+ 344 |       const current = store.getState().notes;
+ 345 |       const updated = current.map((n: any, idx: number) =>
+     :                               ^|^
+     :                                `-- This map call spreads an object
+ 346 |         idx === 1 ? { ...n, isPinned: true } : n,
+     :                       ^^|^
+     :                         `-- This spread allocates a new value on each iteration
+ 347 |       );
+     `----
+  help: If in-place mutation is acceptable, use `Object.assign` or direct property assignment instead of spreading
+  note: `Object.assign` mutates the first argument. Disable this rule if copy-on-write behavior is required.
+
+  ! oxc(no-map-spread): Spreading to modify object properties in `map` calls is inefficient
+     ,-[e2e/grid-scroll-stability.spec.ts:447:31]
+ 446 |       const current = store.getState().notes;
+ 447 |       const updated = current.map((n: any, idx: number) =>
+     :                               ^|^
+     :                                `-- This map call spreads an object
+ 448 |         idx === 10 ? { ...n, isArchived: true } : n,
+     :                        ^^|^
+     :                          `-- This spread allocates a new value on each iteration
+ 449 |       );
+     `----
+  help: If in-place mutation is acceptable, use `Object.assign` or direct property assignment instead of spreading
+  note: `Object.assign` mutates the first argument. Disable this rule if copy-on-write behavior is required.
+
+  ! oxc(no-map-spread): Spreading to modify object properties in `map` calls is inefficient
+     ,-[e2e/grid-scroll-stability.spec.ts:467:31]
+ 466 |       const current = store.getState().notes;
+ 467 |       const updated = current.map((n: any, idx: number) =>
+     :                               ^|^
+     :                                `-- This map call spreads an object
+ 468 |         idx === 8 ? { ...n, isPinned: true } : n,
+     :                       ^^|^
+     :                         `-- This spread allocates a new value on each iteration
+ 469 |       );
+     `----
+  help: If in-place mutation is acceptable, use `Object.assign` or direct property assignment instead of spreading
+  note: `Object.assign` mutates the first argument. Disable this rule if copy-on-write behavior is required.
+
+  ! eslint(no-shadow): 'theme' is already declared in the upper scope.
+    ,-[e2e/web-density.spec.ts:5:12]
+  4 | 
+  5 | for (const theme of ['light', 'dark']) {
+    :            ^^|^^
+    :              `-- shadowed declaration is here
+  6 |   for (const width of [320, 390, 768, 1280, 1920, 2560]) {
+  7 |     test(`readable board spacing in ${theme} at ${width}px`, async ({page}, testInfo) => {
+  8 |       await page.setViewportSize({width, height:960});
+  9 |       await page.addInitScript(theme => {
+    :                                ^^|^^
+    :                                  `-- 'theme' is declared here
+ 10 |         localStorage.setItem('notelikeus-ui', JSON.stringify({state:{viewColumns:3, sidebarCollapsed:true},version:0}));
+    `----
+  help: Consider renaming 'theme' to avoid shadowing the variable from the outer scope.
+
+  ! eslint(no-shadow): 'notes' is already declared in the upper scope.
+    ,-[e2e/web-density.spec.ts:18:13]
+ 17 |       const now = Date.now();
+ 18 |       const notes = ['Ideas for a quieter workspace', 'A screenshot worth keeping', 'Weekend plans', 'Things to come back to', 'Small moments worth keeping', 'Read this later'].map((title, index) => createEmptyNote({
+    :             ^^|^^
+    :               `-- shadowed declaration is here
+ 19 |         id:`density-${index}`, localId:index + 1, title,
+ 20 |         content: 'A little room for clear thoughts. Keep the details readable and easy to find.',
+ 21 |         timestamp: now - (index === 1 ? 2 : 1) * 86400000,
+ 22 |         position:index,
+ 23 |         color:[0xfffff59d | 0,0xffb2dfdb | 0,0,0xffef9a9a | 0,0,0][index],
+ 24 |       }));
+ 25 |       await page.evaluate(notes => {
+    :                           ^^|^^
+    :                             `-- 'notes' is declared here
+ 26 |         const store = (window as any).__NOTELIKEUS_NOTES_STORE__.getState();
+    `----
+  help: Consider renaming 'notes' to avoid shadowing the variable from the outer scope.
+
+  ! eslint(no-shadow): 'notes' is already declared in the upper scope.
+     ,-[e2e/web-density.spec.ts:98:9]
+  97 |   await page.waitForFunction(() => (window as any).__NOTELIKEUS_NOTES_STORE__?.getState().status === 'ready');
+  98 |   const notes = [createEmptyNote({id:'wide',localId:1,title:'Landscape screenshot'}),createEmptyNote({id:'tall',localId:2,title:'Portrait screenshot'})];
+     :         ^^|^^
+     :           `-- shadowed declaration is here
+  99 |   await page.evaluate(async notes => {
+     :                             ^^|^^
+     :                               `-- 'notes' is declared here
+ 100 |     const metrics = (window as any).__NOTELIKEUS_THUMBNAIL_METRICS__;
+     `----
+  help: Consider renaming 'notes' to avoid shadowing the variable from the outer scope.
+
+  ! oxc(no-map-spread): Spreading to modify object properties in `map` calls is inefficient
+     ,-[src/lib/reminders/swReminderManager.ts:305:48]
+ 304 |   public getRemindersSnapshot(): SwReminder[] {
+ 305 |     return Array.from(this.reminders.values()).map((r) => ({ ...r }));
+     :                                                ^|^           ^^|^
+     :                                                 |              `-- This spread allocates a new value on each iteration
+     :                                                 `-- This map call spreads an object
+ 306 |   }
+     `----
+  help: If in-place mutation is acceptable, use `Object.assign` or direct property assignment instead of spreading
+  note: `Object.assign` mutates the first argument. Disable this rule if copy-on-write behavior is required.
+
+  ! oxc(no-map-spread): Spreading to modify object properties in `map` calls is inefficient
+     ,-[src/screens/main/useNoteActions.ts:185:73]
+ 184 |         closeEmptyTrashConfirm();
+ 185 |         const trashedSnapshots = notes.filter((note) => note.isTrashed).map((note) => ({ ...note }));
+     :                                                                         ^|^              ^^^|^^^
+     :                                                                          |                  `-- This spread allocates a new value on each iteration
+     :                                                                          `-- This map call spreads an object
+ 186 |         const result = await emptyTrash({ deferAttachmentGc: true });
+     `----
+  help: If in-place mutation is acceptable, use `Object.assign` or direct property assignment instead of spreading
+  note: `Object.assign` mutates the first argument. Disable this rule if copy-on-write behavior is required.
+
+  ! oxc(no-map-spread): Spreading to modify object properties in `map` calls is inefficient
+     ,-[src/screens/main/useNoteActions.ts:326:21]
+ 325 |       store.setNotes(
+ 326 |         store.notes.map((note) =>
+     :                     ^|^
+     :                      `-- This map call spreads an object
+ 327 |           failedIds.has(note.id) ? { ...note, position: originals.get(note.id) ?? note.position } : note,
+     :                                      ^^^|^^^
+     :                                         `-- This spread allocates a new value on each iteration
+ 328 |         ),
+     `----
+  help: If in-place mutation is acceptable, use `Object.assign` or direct property assignment instead of spreading
+  note: `Object.assign` mutates the first argument. Disable this rule if copy-on-write behavior is required.
+
+  ! eslint(no-shadow): 'state' is already declared in the upper scope.
+     ,-[src/lib/notes/notesSyncService.ts:455:60]
+ 454 |       if (realtimeApplyPaused) return;
+ 455 |       const applyPromise = loadRevisionState(userId).then((state) => {
+     :                                                            ^^|^^
+     :                                                              `-- shadowed declaration is here
+ 456 |         if (realtimeUserId !== userId) return;
+ 457 |         const { live, staleIds } = partitionTombstoned(remoteNotes, state);
+ 458 |         purgeStaleCloudDocs(userId, staleIds);
+ 459 | 
+ ... : 
+ 477 |           }
+ 478 |         }
+ 479 |         // Persist only actual cloud IDs (snapshot/reconcile/incremental apply). Emitting
+ 480 |         // local-only notes kept across an empty first snapshot must not mark them remote.
+ 481 |         void loadRevisionState(userId).then((state) => {
+     :                                              ^^|^^
+     :                                                `-- 'state' is declared here
+ 482 |           if (realtimeUserId !== userId) return;
+     `----
+  help: Consider renaming 'state' to avoid shadowing the variable from the outer scope.
+
+  ! eslint(no-shadow): 'note' is already declared in the upper scope.
+    ,-[src/lib/notes/concurrentWrites.test.ts:36:49]
+ 35 |     ...actual,
+ 36 |     sealNoteForStorage: async (ownerId: string, note: Note) => {
+    :                                                 ^^|^
+    :                                                   `-- 'note' is declared here
+ 37 |       const sealed = await actual.sealNoteForStorage(ownerId, note);
+ 38 |       await gate.arrive();
+ 39 |       return sealed;
+ 40 |     },
+... : 
+ 46 |   const offline = () => Promise.reject(new TypeError('offline'));
+ 47 |   return { getRemoteNotesDataSource: () => ({ upsertNote: offline, deleteNote: offline }) };
+ 48 | });
+ 49 | 
+ 50 | function note(patch: Partial<Note> = {}): Note {
+    :          ^^|^
+    :            `-- shadowed declaration is here
+ 51 |   return {
+    `----
+  help: Consider renaming 'note' to avoid shadowing the variable from the outer scope.
+
+  ! oxc(no-map-spread): Spreading to modify object properties in `map` calls is inefficient
+     ,-[src/screens/MainScreen.tsx:293:8]
+ 292 |       .filter((note): note is Note => note != null)
+ 293 |       .map((note) => ({ ...note }));
+     :        ^|^              ^^^|^^^
+     :         |                  `-- This spread allocates a new value on each iteration
+     :         `-- This map call spreads an object
+ 294 | 
+     `----
+  help: If in-place mutation is acceptable, use `Object.assign` or direct property assignment instead of spreading
+  note: `Object.assign` mutates the first argument. Disable this rule if copy-on-write behavior is required.
+
+  ! oxc(no-map-spread): Spreading to modify object properties in `map` calls is inefficient
+     ,-[src/hooks/useNoteEditor.ts:591:40]
+ 590 |         items.splice(index < 0 ? items.length : index + 1, 0, item);
+ 591 |         return {...s, checklist: items.map((row, position) => ({...row, position}))};
+     :                                        ^|^                      ^^^|^^
+     :                                         |                          `-- This spread allocates a new value on each iteration
+     :                                         `-- This map call spreads an object
+ 592 |       });
+     `----
+  help: If in-place mutation is acceptable, use `Object.assign` or direct property assignment instead of spreading
+  note: `Object.assign` mutates the first argument. Disable this rule if copy-on-write behavior is required.
+
+Found 39 warnings and 0 errors.
+Finished in 1.4s on 570 files with 130 rules using 16 threads.

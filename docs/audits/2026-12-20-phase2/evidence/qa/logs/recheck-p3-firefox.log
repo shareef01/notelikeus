@@ -1,0 +1,19 @@
+
+Running 10 tests using 1 worker
+
+(node:434334) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   1 [firefox] › e2e/ux-polish-p3.spec.ts:83:3 › D-08 card previews collapse blank lines › a blank line no longer consumes the clamp, so no lone ellipsis is left behind (4.4s)
+  ✓   2 [firefox] › e2e/ux-polish-p3.spec.ts:140:3 › D-09 Compact wording matches the measured columns › at 1280 with the sidebar open, Compact is three columns like Grid — the label says denser cards (1.9s)
+  ✓   3 [firefox] › e2e/ux-polish-p3.spec.ts:174:3 › D-11 phone scope label › Archive and Trash are named next to the pinned search on a phone (2.5s)
+  ✓   4 [firefox] › e2e/ux-polish-p3.spec.ts:229:3 › D-14 checklist discovery near the writing prompt › "+ Add checklist" sits just under "Start writing…", stays reachable and keeps focus behavior (4.9s)
+  ✓   5 [firefox] › e2e/ux-polish-p3.spec.ts:308:3 › D-07 hit areas for controls that were under 44px › editor header, formatting controls, checklist remove and label actions gain 44px targets without visual growth (2.2s)
+(node:435474) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   6 [mobile-firefox] › e2e/ux-polish-p3.spec.ts:83:3 › D-08 card previews collapse blank lines › a blank line no longer consumes the clamp, so no lone ellipsis is left behind (4.3s)
+  ✓   7 [mobile-firefox] › e2e/ux-polish-p3.spec.ts:140:3 › D-09 Compact wording matches the measured columns › at 1280 with the sidebar open, Compact is three columns like Grid — the label says denser cards (1.9s)
+  ✓   8 [mobile-firefox] › e2e/ux-polish-p3.spec.ts:174:3 › D-11 phone scope label › Archive and Trash are named next to the pinned search on a phone (2.4s)
+  ✓   9 [mobile-firefox] › e2e/ux-polish-p3.spec.ts:229:3 › D-14 checklist discovery near the writing prompt › "+ Add checklist" sits just under "Start writing…", stays reachable and keeps focus behavior (4.8s)
+  ✓  10 [mobile-firefox] › e2e/ux-polish-p3.spec.ts:308:3 › D-07 hit areas for controls that were under 44px › editor header, formatting controls, checklist remove and label actions gain 44px targets without visual growth (2.3s)
+
+  10 passed (34.5s)

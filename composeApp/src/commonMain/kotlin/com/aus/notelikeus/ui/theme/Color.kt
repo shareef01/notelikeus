@@ -1,6 +1,7 @@
 package com.aus.notelikeus.ui.theme
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 
@@ -134,6 +135,18 @@ fun Color.getContentColor(fallback: Color = Color.White): Color {
     val whiteContrast = contrastRatio(background, 1f)
     val darkContrast = contrastRatio(background, NoteContentDark.luminance())
     return if (whiteContrast >= darkContrast) Color.White else NoteContentDark
+}
+
+/**
+ * [getContentColor] for a container that may be translucent, measured against what it is actually
+ * drawn on. A stored colour is a bare ARGB int, so an imported note can carry alpha 0 with RGB set
+ * (`0x00000001`): the card shows the surface behind it, yet the foreground was chosen from the
+ * near-black RGB and came out white, white on white (NAT-04). Opaque colours, the palette, and the
+ * zero sentinel behave exactly as [getContentColor] does; the stored value is never touched.
+ */
+fun Color.getContentColorOver(surface: Color, fallback: Color = Color.White): Color {
+    if (this == Color.Transparent || alpha >= 1f) return getContentColor(fallback)
+    return compositeOver(surface).getContentColor(fallback)
 }
 
 data class NoteColorOption(val light: Color, val dark: Color)

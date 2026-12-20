@@ -1,5 +1,6 @@
 package com.aus.notelikeus.ui.main
 
+import com.aus.notelikeus.data.guest.GuestAdoptionOffer
 import com.aus.notelikeus.domain.model.Label
 import com.aus.notelikeus.domain.repository.UnsyncedWork
 import com.aus.notelikeus.domain.model.Note
@@ -10,6 +11,7 @@ import com.aus.notelikeus.domain.model.NoteViewMode
 import com.aus.notelikeus.domain.model.ThemePreference
 import com.aus.notelikeus.domain.model.SmartView
 import com.aus.notelikeus.domain.model.SavedFilter
+import org.jetbrains.compose.resources.StringResource
 
 enum class NoteFilter {
     ACTIVE, ARCHIVED, TRASHED;
@@ -159,6 +161,16 @@ data class MainState(
     val hasChosenOffline: Boolean = false,
     /** The conflicted copy being reviewed (ConflictReviewDialog), or null. */
     val conflictReview: ConflictReviewState? = null,
+    /**
+     * Undecided guest notes offered to the signed-in account (docs/GUEST_ADOPTION.md), or null when
+     * there is nothing to ask. Never cleared by "Not now" until the dialog is dismissed; the next
+     * sign-in or process start re-offers.
+     */
+    val guestAdoptionOffer: GuestAdoptionOffer? = null,
+    /** True while Import/Keep separate is running; all dialog actions are disabled. */
+    val isGuestAdoptionBusy: Boolean = false,
+    /** Why the last choice did not complete, shown inside the dialog, or null. */
+    val guestAdoptionError: StringResource? = null,
 ) {
     // The five fields the query replaced, kept as read-only views onto it.
     //

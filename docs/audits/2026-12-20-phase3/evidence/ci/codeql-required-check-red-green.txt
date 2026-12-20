@@ -1,0 +1,4 @@
+# CodeQL required-check fail-open gap: red/green evidence
+Before (bcc491e2 codeql.yml): {"gate":false,"skip":false,"passes":false}
+After  (worktree codeql.yml): {"gate":true,"skip":true,"passes":true}
+Why it matters: GitHub treats a skipped job as satisfying a required check (AUD-G04, docs/audits/2026-11-17/REPORT.md). Before the fix, a failed `changes` job skipped `analyze`, so `Analyze (java-kotlin)` would pass without any CodeQL analysis. After the fix, the job runs when not cancelled and the java-kotlin steps skip only when `changes` succeeded with run=false.

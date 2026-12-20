@@ -1,0 +1,96 @@
+{
+  "ok": false,
+  "browser": "chromium",
+  "label": "chromium",
+  "base": "http://127.0.0.1:4197",
+  "checks": [
+    {
+      "name": "resume: gate renders while the pending cleanup is consumed",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "resume: success notice is visible on the sign-in gate",
+      "passed": true,
+      "detail": "polite=\"This account was deleted. Its notes were removed from this browser.\""
+    },
+    {
+      "name": "resume: success notice is in a live status region",
+      "passed": true,
+      "detail": "This account was deleted. Its notes were removed from this browser."
+    },
+    {
+      "name": "resume: pending marker cleared",
+      "passed": true,
+      "detail": "null"
+    },
+    {
+      "name": "resume: deleted owner rows removed",
+      "passed": true,
+      "detail": "{\"notes\":0,\"pending\":0}"
+    },
+    {
+      "name": "resume: no failure alert or inline notice remains",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "resume: no Retry offered and no raw account_deleted error",
+      "passed": true,
+      "detail": "retry=0 raw=false"
+    },
+    {
+      "name": "failure: gate shows the cleanup failure inline as an alert",
+      "passed": true,
+      "detail": "alert=\"This account was deleted, but its saved copy could not be removed from this browser. Retry to finish removing \""
+    },
+    {
+      "name": "failure: alert carries the full Retry message",
+      "passed": false,
+      "detail": "This account was deleted, but its saved copy could not be removed from this browser. Retry to finish removing it.Retry"
+    },
+    {
+      "name": "failure: Retry control is present, enabled and inside the gate notice",
+      "passed": true,
+      "detail": "retry=1 disabled=false"
+    },
+    {
+      "name": "failure: marker and deleted rows are retained (recoverable, nothing lost)",
+      "passed": true,
+      "detail": "marker=true counts={\"notes\":1,\"pending\":0}"
+    },
+    {
+      "name": "failure: no success notice or raw account_deleted error",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "failure: failure message is shown once (inline alert, no duplicate error toast)",
+      "passed": true,
+      "detail": "occurrences=1"
+    },
+    {
+      "name": "retry: completes the cleanup and clears the marker",
+      "passed": true,
+      "detail": "marker=false counts={\"notes\":0,\"pending\":0}"
+    },
+    {
+      "name": "retry: success notice visible once on the gate",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "retry: alert + notice gone, gate still shown, no raw error",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "retry: success message appears exactly once (no duplicate toast)",
+      "passed": true,
+      "detail": "occurrences=1"
+    }
+  ],
+  "startedAt": "2026-12-20T18:00:23.268Z",
+  "browserVersion": "159.0.8154.6",
+  "finishedAt": "2026-12-20T18:00:37.404Z"
+}

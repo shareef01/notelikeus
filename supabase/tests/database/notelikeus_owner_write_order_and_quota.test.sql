@@ -52,13 +52,13 @@ select is(
 -- ---------------------------------------------------------------------------
 -- Quota counts stored bytes: 20 attachments of 10 MB fill note 1 and the quota
 -- ---------------------------------------------------------------------------
-select count(public.finalize_note_attachment_put(
+select count(tests.finalize_note_attachment_put(
   '1', 'fill' || i, public.expected_attachment_object_key(auth.uid(), '1', 'fill' || i),
   'image/png', 10485760::bigint, 'image'
 )) from generate_series(1, 20) as i;
 
 select throws_ok(
-  $$ select public.finalize_note_attachment_put(
+  $$ select tests.finalize_note_attachment_put(
        '2', 'over', public.expected_attachment_object_key(auth.uid(), '2', 'over'),
        'image/png', 10485760::bigint, 'image') $$,
   '22023',
@@ -99,7 +99,7 @@ select is(
 -- An unclaimed soft-deleted row on a live note still holds its bytes, so it counts (AUD-003):
 -- deleting a note, clearing its tombstone and re-creating the id made one at will
 -- ---------------------------------------------------------------------------
-select public.finalize_note_attachment_put(
+select tests.finalize_note_attachment_put(
   '2', 'legacy', public.expected_attachment_object_key(auth.uid(), '2', 'legacy'),
   'image/png', 1000::bigint, 'image'
 );

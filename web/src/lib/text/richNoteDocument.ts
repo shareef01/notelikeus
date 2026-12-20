@@ -8,14 +8,19 @@ function inline(text: string, marks: Mark[] = [], depth = 0): JSONContent[] {
   const nodes: JSONContent[] = [];
   // Deliberately match the native note format, including marks around whitespace.
   // A general Markdown parser changes literal syntax and rejects legacy spans.
-  const pattern = /\*\*(.+?)\*\*|_(.+?)_|\[(.+?)\]\(([^)]+)\)/g;
+  // `__bold__` is accepted because Android's RichTextParser and the Windows preview strip
+  // both read it as bold; without it the single-underscore italic rule ate the outer pair
+  // and corrupted the formatting of the text that followed.
+  const pattern = /\*\*(.+?)\*\*|__(.+?)__|_(.+?)_|\[(.+?)\]\(([^)]+)\)/g;
   let offset = 0;
   for (const match of text.matchAll(pattern)) {
     if (match.index > offset) nodes.push({ type: 'text', text: text.slice(offset, match.index), marks });
     if (match[1] || match[2]) {
-      nodes.push(...inline(match[1] ?? match[2], [...marks, { type: match[1] ? 'bold' : 'italic' }], depth + 1));
-    } else if (toSafeHref(match[4]) !== '#') {
-      nodes.push(...inline(match[3], [...marks, { type: 'link', attrs: { href: toSafeHref(match[4]) } }], depth + 1));
+      nodes.push(...inline(match[1] ?? match[2], [...marks, { type: 'bold' }], depth + 1));
+    } else if (match[3]) {
+      nodes.push(...inline(match[3], [...marks, { type: 'italic' }], depth + 1));
+    } else if (toSafeHref(match[5]) !== '#') {
+      nodes.push(...inline(match[4], [...marks, { type: 'link', attrs: { href: toSafeHref(match[5]) } }], depth + 1));
     } else nodes.push({ type: 'text', text: match[0], marks });
     offset = match.index + match[0].length;
   }

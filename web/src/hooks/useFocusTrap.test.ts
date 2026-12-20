@@ -263,4 +263,69 @@ describe('useFocusTrap', () => {
     expect(document.activeElement).toBe(toolbar);
     toolbar.remove();
   });
+
+  /**
+   * Note options toggles closeOnEscape while its Delete confirmation is up. Re-running the setup
+   * effect for that change restored focus to the opener, then remembered a control that unmounts
+   * with the sheet, so the Escape that closed the sheet dropped focus on <body>.
+   */
+  it('keeps its opener and focus when closeOnEscape changes while open', () => {
+    const trigger = document.createElement('button');
+    trigger.textContent = 'More options';
+    document.body.appendChild(trigger);
+    trigger.focus();
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const onClose = vi.fn();
+    let setCloseOnEscape: ((value: boolean) => void) | undefined;
+
+    function Host() {
+      const [closeOnEscape, set] = useState(true);
+      setCloseOnEscape = set;
+      const panelRef = useFocusTrap<HTMLDivElement>(true, onClose, { closeOnEscape });
+      return createElement(
+        'div',
+        { ref: panelRef },
+        createElement('button', { type: 'button', id: 'done' }, 'Done'),
+        createElement('button', { type: 'button', id: 'delete' }, 'Delete note'),
+      );
+    }
+
+    const root = createRoot(container);
+    act(() => {
+      root.render(createElement(Host));
+    });
+    const del = container.querySelector('#delete') as HTMLButtonElement;
+    act(() => {
+      del.focus();
+    });
+
+    // The confirmation opens: the sheet is not torn down and focus stays where it was.
+    act(() => {
+      setCloseOnEscape?.(false);
+    });
+    expect(document.activeElement).toBe(del);
+    act(() => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    expect(onClose).not.toHaveBeenCalled();
+
+    // The confirmation closes: Escape belongs to the sheet again, and the sheet still remembers
+    // the trigger that opened it.
+    act(() => {
+      setCloseOnEscape?.(true);
+    });
+    expect(document.activeElement).toBe(del);
+    act(() => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      root.unmount();
+    });
+    container.remove();
+    expect(document.activeElement).toBe(trigger);
+    trigger.remove();
+  });
 });

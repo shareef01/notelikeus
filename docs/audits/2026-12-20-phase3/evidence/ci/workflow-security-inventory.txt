@@ -1,0 +1,174 @@
+# Workflow security inventory — 2026-12-20T15:25:42Z
+Worktree: HEAD 84477c5cb57d433fa79e10c4a2cb3b69a9b627fd + uncommitted Phase 3 changes (see git-diff-stat.txt)
+
+=== Action pins (unique; all full 40-hex commit SHAs) ===
+actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
+actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec
+actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0
+github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934
+github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934
+gradle/actions/dependency-submission@8da46b539cd8fe6ab27ca75128919a18d757604c
+gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c
+reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+
+=== Unpinned action refs (expected: none) ===
+none
+
+=== Triggers, permissions and secret-bearing jobs (secret names only; no values) ===
+
+## .github/workflows/account-deletion-e2e.yml
+triggers: workflow_dispatch, push, pull_request
+top-level permissions: {"contents": "read"}
+concurrency: {"group": "account-deletion-e2e-${{ github.ref }}", "cancel-in-progress": true}
+- job changes: if=None environment=None permissions=None
+- job e2e: if="needs.changes.outputs.run == 'true'" environment=None permissions=None
+- job e2e-gate: if='always()' environment=None permissions=None
+
+## .github/workflows/android.yml
+triggers: push, pull_request
+top-level permissions: {"contents": "read"}
+concurrency: {"group": "android-ci-${{ github.ref }}", "cancel-in-progress": true}
+- job changes: if=None environment=None permissions=None
+- job build: if="needs.changes.outputs.run == 'true'" environment=None permissions=None
+    secrets: ANDROID_SIGNING_KEYSTORE_BASE64, ANDROID_SIGNING_KEY_ALIAS, ANDROID_SIGNING_KEY_PASSWORD, ANDROID_SIGNING_STORE_PASSWORD, NOTELIKEUS_CAPTCHA_PAGE_URL, VITE_ATTACHMENTS_WORKER_URL, VITE_SUPABASE_ANON_KEY, VITE_SUPABASE_URL
+    step 'Materialize release signing credentials': if="startsWith(github.ref, 'refs/tags/v')" secrets=ANDROID_SIGNING_KEYSTORE_BASE64, ANDROID_SIGNING_KEY_ALIAS, ANDROID_SIGNING_KEY_PASSWORD, ANDROID_SIGNING_STORE_PASSWORD
+    step 'Build release APK and AAB with the hosted backend': if="startsWith(github.ref, 'refs/tags/v')" secrets=NOTELIKEUS_CAPTCHA_PAGE_URL, VITE_ATTACHMENTS_WORKER_URL, VITE_SUPABASE_ANON_KEY, VITE_SUPABASE_URL
+- job instrumented: if="needs.changes.outputs.run == 'true'" environment=None permissions=None
+- job release: if="startsWith(github.ref, 'refs/tags/v')" environment=None permissions={'contents': 'write', 'actions': 'read', 'id-token': 'write', 'attestations': 'write'}
+    secrets: SUPABASE_ACCESS_TOKEN, SUPABASE_DB_PASSWORD, SUPABASE_PROJECT_REF
+    step 'Require every migration to be applied to the hosted database': if=None secrets=SUPABASE_ACCESS_TOKEN, SUPABASE_DB_PASSWORD, SUPABASE_PROJECT_REF
+- job dependency-submission: if="needs.changes.outputs.run == 'true'" environment=None permissions={'contents': 'write'}
+- job required-checks: if='always()' environment=None permissions=None
+
+## .github/workflows/attachments-worker.yml
+triggers: workflow_dispatch, push, pull_request
+top-level permissions: {"contents": "read"}
+concurrency: {"group": "attachments-worker-ci-${{ github.ref }}-${{ github.event_name }}", "cancel-in-progress": "${{ github.event_name != 'workflow_dispatch' }}"}
+- job changes: if=None environment=None permissions=None
+- job verify: if="needs.changes.outputs.run == 'true'" environment=None permissions=None
+- job deploy: if="github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'" environment='production' permissions=None
+    secrets: CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_API_TOKEN, SUPABASE_ACCESS_TOKEN, SUPABASE_DB_PASSWORD, SUPABASE_PROJECT_REF, SUPABASE_SERVICE_ROLE_KEY, VITE_SUPABASE_ANON_KEY, VITE_SUPABASE_URL
+    step 'Require Cloudflare secrets and a matching confirmation': if=None secrets=SUPABASE_ACCESS_TOKEN, SUPABASE_DB_PASSWORD, SUPABASE_PROJECT_REF, SUPABASE_SERVICE_ROLE_KEY
+    step 'Require every migration to be applied to the hosted database': if=None secrets=SUPABASE_ACCESS_TOKEN, SUPABASE_DB_PASSWORD, SUPABASE_PROJECT_REF
+    step 'Deploy Worker': if=None secrets=CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_API_TOKEN
+    step 'Upload Worker secret and redeploy with it': if=None secrets=CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_API_TOKEN, SUPABASE_SERVICE_ROLE_KEY, VITE_SUPABASE_ANON_KEY
+- job verify-gate: if='always()' environment=None permissions=None
+
+## .github/workflows/cloudflare-pages.yml
+triggers: workflow_dispatch, workflow_run, push, pull_request
+top-level permissions: {"contents": "read"}
+concurrency: {"group": "cloudflare-pages-ci-${{ github.ref }}-${{ github.event_name }}", "cancel-in-progress": true}
+- job verify: if="github.event_name != 'workflow_run'" environment=None permissions=None
+- job deploy-preview: if="github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'" environment=None permissions={'contents': 'read', 'deployments': 'write'}
+    secrets: CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_API_TOKEN, STAGING_VITE_ATTACHMENTS_WORKER_URL, STAGING_VITE_SUPABASE_ANON_KEY, STAGING_VITE_SUPABASE_URL, VITE_ATTACHMENTS_WORKER_URL, VITE_SUPABASE_ANON_KEY, VITE_SUPABASE_URL, VITE_TURNSTILE_SITE_KEY
+    step 'Require Pages secrets': if=None secrets=STAGING_VITE_ATTACHMENTS_WORKER_URL, STAGING_VITE_SUPABASE_ANON_KEY, STAGING_VITE_SUPABASE_URL, VITE_ATTACHMENTS_WORKER_URL, VITE_SUPABASE_ANON_KEY, VITE_SUPABASE_URL
+    step 'Build static bundle': if=None secrets=STAGING_VITE_ATTACHMENTS_WORKER_URL, STAGING_VITE_SUPABASE_ANON_KEY, STAGING_VITE_SUPABASE_URL, VITE_ATTACHMENTS_WORKER_URL, VITE_SUPABASE_ANON_KEY, VITE_SUPABASE_URL, VITE_TURNSTILE_SITE_KEY
+    step 'Deploy to Cloudflare Pages (staging project)': if=None secrets=CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_API_TOKEN
+- job deploy: if="github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main'" environment='production' permissions={'contents': 'read', 'deployments': 'write'}
+    secrets: CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_API_TOKEN, SUPABASE_ACCESS_TOKEN, SUPABASE_DB_PASSWORD, SUPABASE_PROJECT_REF, VITE_ATTACHMENTS_WORKER_URL, VITE_SUPABASE_ANON_KEY, VITE_SUPABASE_URL, VITE_TURNSTILE_SITE_KEY
+    step 'Require Pages and Supabase secrets': if="steps.tip.outputs.current == 'true'" secrets=SUPABASE_ACCESS_TOKEN, SUPABASE_DB_PASSWORD, SUPABASE_PROJECT_REF, VITE_ATTACHMENTS_WORKER_URL, VITE_SUPABASE_ANON_KEY, VITE_SUPABASE_URL
+    step 'Require every migration to be applied to the hosted database': if="steps.tip.outputs.current == 'true'" secrets=SUPABASE_ACCESS_TOKEN, SUPABASE_DB_PASSWORD, SUPABASE_PROJECT_REF
+    step 'Build static bundle': if="steps.tip.outputs.current == 'true'" secrets=VITE_ATTACHMENTS_WORKER_URL, VITE_SUPABASE_ANON_KEY, VITE_SUPABASE_URL, VITE_TURNSTILE_SITE_KEY
+    step 'Deploy to Cloudflare Pages (production)': if="steps.tip.outputs.current == 'true'" secrets=CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_API_TOKEN
+
+## .github/workflows/codeql.yml
+triggers: push, pull_request, schedule
+top-level permissions: {"contents": "read"}
+concurrency: {"group": "codeql-${{ github.ref }}", "cancel-in-progress": true}
+- job changes: if=None environment=None permissions=None
+- job analyze: if='${{ !cancelled() }}' environment=None permissions={'contents': 'read', 'security-events': 'write', 'actions': 'read'}
+
+## .github/workflows/dependency-review.yml
+triggers: pull_request
+top-level permissions: {"contents": "read"}
+concurrency: {"group": "dependency-review-${{ github.ref }}", "cancel-in-progress": true}
+- job dependency-review: if=None environment=None permissions={'contents': 'read', 'pull-requests': 'write'}
+
+## .github/workflows/desktop-rust.yml
+triggers: push, pull_request, workflow_dispatch
+top-level permissions: {"contents": "read"}
+concurrency: {"group": "desktop-rust-${{ github.ref }}-${{ inputs.release_tag || 'ci' }}", "cancel-in-progress": "${{ github.event_name != 'workflow_dispatch' }}"}
+- job changes: if=None environment=None permissions=None
+- job test: if="needs.changes.outputs.rust == 'true'" environment=None permissions=None
+- job audit: if="needs.changes.outputs.rust == 'true'" environment=None permissions=None
+- job live: if="needs.changes.outputs.rust == 'true'" environment=None permissions=None
+- job native-live: if="needs.changes.outputs.native == 'true'" environment=None permissions=None
+- job release: if="github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.release_tag != ''" environment=None permissions={'contents': 'write', 'id-token': 'write', 'attestations': 'write'}
+    secrets: NOTELIKEUS_CAPTCHA_PAGE_URL, SUPABASE_ACCESS_TOKEN, SUPABASE_DB_PASSWORD, SUPABASE_PROJECT_REF, VITE_ATTACHMENTS_WORKER_URL, VITE_SUPABASE_ANON_KEY, VITE_SUPABASE_URL, WINDOWS_SIGNING_PFX_BASE64, WINDOWS_SIGNING_PFX_PASSWORD
+    step 'Require every migration to be applied to the hosted database': if=None secrets=SUPABASE_ACCESS_TOKEN, SUPABASE_DB_PASSWORD, SUPABASE_PROJECT_REF
+    step 'Build the package': if=None secrets=NOTELIKEUS_CAPTCHA_PAGE_URL, VITE_ATTACHMENTS_WORKER_URL, VITE_SUPABASE_ANON_KEY, VITE_SUPABASE_URL, WINDOWS_SIGNING_PFX_BASE64, WINDOWS_SIGNING_PFX_PASSWORD
+
+## .github/workflows/desktop.yml
+triggers: push, pull_request
+top-level permissions: {"contents": "read"}
+concurrency: {"group": "desktop-ci-${{ github.ref }}", "cancel-in-progress": true}
+- job changes: if=None environment=None permissions=None
+- job build: if="needs.changes.outputs.run == 'true'" environment=None permissions=None
+- job windows-crypto: if="needs.changes.outputs.run == 'true'" environment=None permissions=None
+- job package: if="needs.changes.outputs.run == 'true'" environment=None permissions=None
+- job required-checks: if='always()' environment=None permissions=None
+
+## .github/workflows/supabase-auth.yml
+triggers: workflow_dispatch
+top-level permissions: {"contents": "read"}
+concurrency: {"group": "supabase-auth-config", "cancel-in-progress": false}
+- job apply: if="github.ref == 'refs/heads/main'" environment='production' permissions=None
+    secrets: SMTP_HOST, SMTP_PASS, SMTP_PORT, SMTP_SENDER_EMAIL, SMTP_USER, SUPABASE_ACCESS_TOKEN, SUPABASE_PROJECT_REF, TURNSTILE_SECRET_KEY
+
+## .github/workflows/supabase.yml
+triggers: workflow_dispatch, push, pull_request
+top-level permissions: {"contents": "read"}
+concurrency: {"group": "supabase-ci-${{ github.ref }}-${{ github.event_name }}", "cancel-in-progress": "${{ github.event_name != 'workflow_dispatch' }}"}
+- job changes: if=None environment=None permissions=None
+- job preflight: if="needs.changes.outputs.run == 'true'" environment=None permissions=None
+    secrets: STAGING_SUPABASE_DB_PASSWORD, STAGING_SUPABASE_PROJECT_REF, SUPABASE_ACCESS_TOKEN, SUPABASE_DB_PASSWORD, SUPABASE_PROJECT_REF
+    step 'Require Supabase secrets and a matching confirmation': if="github.event_name == 'workflow_dispatch'" secrets=STAGING_SUPABASE_DB_PASSWORD, STAGING_SUPABASE_PROJECT_REF, SUPABASE_ACCESS_TOKEN, SUPABASE_DB_PASSWORD, SUPABASE_PROJECT_REF
+    step 'Prove the password authenticates': if="github.event_name == 'workflow_dispatch'" secrets=STAGING_SUPABASE_DB_PASSWORD, STAGING_SUPABASE_PROJECT_REF, SUPABASE_ACCESS_TOKEN, SUPABASE_DB_PASSWORD, SUPABASE_PROJECT_REF
+- job database-tests: if=None environment=None permissions=None
+- job deploy: if="github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'" environment="${{ inputs.target == 'staging' && 'staging' || 'production' }}" permissions=None
+    secrets: STAGING_SUPABASE_DB_PASSWORD, STAGING_SUPABASE_PROJECT_REF, SUPABASE_ACCESS_TOKEN, SUPABASE_DB_PASSWORD, SUPABASE_PROJECT_REF
+- job database-tests-gate: if='always()' environment=None permissions=None
+
+## .github/workflows/web.yml
+triggers: push, pull_request, workflow_dispatch
+top-level permissions: {"contents": "read"}
+concurrency: {"group": "web-ci-${{ github.ref }}", "cancel-in-progress": true}
+- job build: if=None environment=None permissions=None
+- job e2e_projects: if=None environment=None permissions=None
+- job e2e: if='always()' environment=None permissions=None
+
+=== Dependabot coverage ===
+ecosystems configured:
+  - package-ecosystem: "npm"
+    directory: "/"
+  - package-ecosystem: "npm"
+    directory: "/web"
+  - package-ecosystem: "npm"
+    directory: "/workers/attachments"
+  - package-ecosystem: "cargo"
+    directory: "/desktop-rust"
+  - package-ecosystem: "github-actions"
+    directory: "/"
+  - package-ecosystem: "gradle"
+    directory: "/"
+manifests present:
+desktop-rust/Cargo.lock
+desktop-rust/Cargo.toml
+desktop-rust/crates/nlk-cli/Cargo.toml
+desktop-rust/crates/nlk-native/Cargo.toml
+desktop-rust/crates/notelikeus-app/Cargo.toml
+desktop-rust/crates/notelikeus-core/Cargo.toml
+gradle/libs.versions.toml
+gradle/verification-metadata.xml
+package.json
+package-lock.json
+web/package.json
+web/package-lock.json
+workers/attachments/package.json
+workers/attachments/package-lock.json

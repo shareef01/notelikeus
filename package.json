@@ -16,6 +16,8 @@
     "setup:staging": "bash scripts/ops/setup-staging.sh",
     "kotlin:staging-properties": "node scripts/ops/write-kotlin-staging-properties.mjs",
     "test:kotlin-staging-properties": "node --test scripts/ops/write-kotlin-staging-properties.test.mjs",
+    "test:release-version": "node --test scripts/ops/require-release-version.test.mjs",
+    "test:ci-workflow-invariants": "node --test scripts/ops/ci-workflow-invariants.test.mjs",
     "deploy:staging-pages": "node scripts/ops/deploy-staging-pages.mjs",
     "test:retry-on-connect": "bash scripts/ops/retry-on-connect.test.sh",
     "test:retry-supabase-start": "bash scripts/ops/retry-supabase-start.test.sh",
@@ -27,6 +29,7 @@
     "test:pages-bundle-secrets": "node --test web/scripts/bundleSecrets.test.mjs"
   },
   "devDependencies": {
-    "supabase": "^3.5.0"
+    "supabase": "^3.5.0",
+    "wrangler": "4.173.1"
   }
 }

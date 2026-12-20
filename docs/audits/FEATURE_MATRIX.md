@@ -1,5 +1,11 @@
 # Cross-platform feature matrix audit
 
+> **Historical snapshot (2026-12-01).** This matrix predates v2.10, when the Kotlin Compose MSI
+> was retired and the Rust client became the only Windows release; the "Still shipped" note below
+> and the guest-adoption row are no longer current. See
+> [`docs/PLATFORM_FEATURES.md`](../../PLATFORM_FEATURES.md) (re-verified 2026-12-20) and
+> [`docs/audits/2026-12-20/`](../2026-12-20/).
+
 Follows `PRODUCT_POLISH_AUDIT.md` §7, item 6. This pass checked every row of
 [`docs/PLATFORM_FEATURES.md`](../PLATFORM_FEATURES.md) against the code of each shipped client, added
 the features that exist but were not listed, and corrected the claims that were wrong. The clients:

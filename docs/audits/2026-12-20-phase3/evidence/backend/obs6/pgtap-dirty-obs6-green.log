@@ -1,0 +1,13 @@
+WARN: auth.email.enable_signup is deprecated and will be removed in v4, use auth.email.enabled instead.
+WARN: auth.sms.enable_signup is deprecated and will be removed in v4, use auth.sms.enabled instead.
+Target: local stack (127.0.0.1:57325)
+psql:/tmp/notelikeus-p3bt/workdir/supabase/tests/database/000-setup-test-helpers.sql:4: NOTICE:  extension "pgtap" already exists, skipping
+psql:/tmp/notelikeus-p3bt/workdir/supabase/tests/database/000-setup-test-helpers.sql:6: NOTICE:  schema "tests" already exists, skipping
+psql:/tmp/notelikeus-p3bt/workdir/supabase/tests/database/000-setup-test-helpers.sql:7: NOTICE:  schema "test_overrides" already exists, skipping
+/tmp/notelikeus-p3bt/workdir/supabase/tests/database/000-setup-test-helpers.sql ............ ok
+/tmp/notelikeus-p3bt/workdir/supabase/tests/database/notelikeus_account_deletion.test.sql .. ok
+All tests successful.
+Files=2, Tests=33,  3 wallclock secs ( 0.02 usr  0.02 sys +  0.01 cusr  0.01 csys =  0.06 CPU)
+Result: PASS
+A new version of Supabase CLI is available: v3.7.0 (currently installed v3.4.0)
+We recommend updating regularly for new features and bug fixes: https://supabase.com/docs/guides/cli/getting-started#updating-the-supabase-cli

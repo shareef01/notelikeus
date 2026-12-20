@@ -22,10 +22,10 @@ select public.apply_note_change(
   '[]'::jsonb, '[]'::jsonb
 );
 -- A live row, and a deleted one: both reference their keys.
-select public.finalize_note_attachment_put(
+select tests.finalize_note_attachment_put(
   '1', 'live', public.expected_attachment_object_key(auth.uid(), '1', 'live'), 'image/png', 10, 'image'
 );
-select public.finalize_note_attachment_put(
+select tests.finalize_note_attachment_put(
   '1', 'gone', public.expected_attachment_object_key(auth.uid(), '1', 'gone'), 'image/png', 10, 'image'
 );
 select public.begin_note_attachment_delete('1', 'gone');

@@ -1,0 +1,21 @@
+=== lint ===
+
+Found 39 warnings and 0 errors.
+Finished in 60ms on 568 files with 130 rules using 16 threads.
+=== typecheck ===
+> notelikeus-web@2.10.1 typecheck
+> tsc -b --noEmit
+
+=== build ===
+    at file:///home/shareef01/Development/Projects/Active/Notelikeus/web/node_modules/rolldown/dist/shared/create-bundler-option-BsAwgu1u.mjs:2403:21
+    at plugin.<computed> (file:///home/shareef01/Development/Projects/Active/Notelikeus/web/node_modules/rolldown/dist/shared/create-bundler-option-BsAwgu1u.mjs:2606:21) {
+  code: 'PLUGIN_ERROR',
+  plugin: 'notelikeus-pin-connect-src-csp',
+  hook: 'closeBundle'
+}
+=== verify:pages ===
+
+> notelikeus-web@2.10.1 verify:pages
+> node scripts/verifyPagesArtifacts.mjs
+
+web/dist/_headers must pin a Supabase connect-src host from VITE_SUPABASE_URL

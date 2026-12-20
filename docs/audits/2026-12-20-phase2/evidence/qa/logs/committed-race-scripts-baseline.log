@@ -1,0 +1,11 @@
+=== wipe-lock-race 2026-12-20T14:09:26+01:00 ===
+ok: the in-flight note did not outlive the wipe
+ok: the wipe waited for the writer (2s)
+WIPE_EXIT=0
+=== note-write-race 2026-12-20T14:09:30+01:00 ===
+ok: both sessions committed (A exit 0, B exit 0)
+ok: session A applied (status 'applied', revision 10020 after base 10019)
+ok: session B got the revision conflict (status 'conflict', waited 3126 ms)
+ok: the conflict carried A's version (revision 10020, title 'From A')
+ok: the stored note is A's write at A's revision (revision 10020, title 'From A')
+NOTEWRITE_EXIT=0

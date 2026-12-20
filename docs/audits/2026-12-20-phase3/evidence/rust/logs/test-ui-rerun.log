@@ -1,0 +1,10 @@
+=== isolated rerun ui.rs 2026-12-20T15:26:50Z head=426f4e73ff6d9223535b8f156674a9f58f347631 ===
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 20s
+     Running tests/ui.rs (/mnt/dev-data/cargo-target/debug/build/nlk-native/82051fdf4922f109/out/ui-82051fdf4922f109)
+
+running 1 test
+test the_native_window_end_to_end ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 13.34s
+
+UI_RERUN_EXIT=0

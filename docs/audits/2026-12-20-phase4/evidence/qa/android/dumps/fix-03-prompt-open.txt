@@ -1,0 +1,8 @@
+--- TextView       [183,870][765,934] 'Notes from guest mode'
+--- TextView       [183,966][897,1276] 'This device has 1 guest note written without an account. Import it into this account (it will sync to your other devices), or keep it separate on this device (shown again after you sign out). Nothing is uploaded unless you import.'
+C-- View           [183,1330][401,1456] ''
+--- TextView       [215,1366][369,1419] 'Not now'
+C-- View           [567,1330][897,1456] ''
+--- TextView       [599,1366][865,1419] 'Keep separate'
+C-- View           [183,1476][897,1602] ''
+--- TextView       [364,1513][716,1566] 'Import guest notes'

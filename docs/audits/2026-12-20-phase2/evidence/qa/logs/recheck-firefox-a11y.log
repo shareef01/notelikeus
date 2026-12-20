@@ -1,0 +1,90 @@
+
+Running 22 tests using 1 worker
+
+(node:427538) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   1 [firefox] › e2e/accessibility.spec.ts:31:1 › the entry screen has no WCAG violations (2.7s)
+  ✓   2 [firefox] › e2e/accessibility.spec.ts:38:1 › the notes grid has no WCAG violations (3.0s)
+  ✓   3 [firefox] › e2e/accessibility.spec.ts:45:1 › the editor has no WCAG violations (2.3s)
+  ✓   4 [firefox] › e2e/accessibility.spec.ts:52:1 › the checklist editor has no WCAG violations (2.6s)
+  ✓   5 [firefox] › e2e/accessibility.spec.ts:60:1 › the editor options sheet has no WCAG violations (2.8s)
+  ✓   6 [firefox] › e2e/accessibility.spec.ts:69:1 › the note title and body expose accessible names, not just placeholders (1.4s)
+  -   7 [firefox] › e2e/accessibility.spec.ts:81:1 › the editor layout menu follows the keyboard contract its roles promise
+  ✓   8 [firefox] › e2e/accessibility.spec.ts:135:1 › the editor dialog traps focus and Escape returns to the grid (1.4s)
+  ✘   9 [firefox] › e2e/accessibility.spec.ts:148:1 › the labels manager has no WCAG violations (1.8s)
+(node:428840) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  10 [firefox] › e2e/accessibility.spec.ts:165:1 › the sync diagnostics report is reachable by keyboard and has no WCAG violations (3.8s)
+  -  11 [firefox] › e2e/accessibility.spec.ts:186:1 › forced colors keep selected controls and note-colour swatches distinguishable
+(node:429242) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  12 [mobile-firefox] › e2e/accessibility.spec.ts:31:1 › the entry screen has no WCAG violations (2.4s)
+  ✓  13 [mobile-firefox] › e2e/accessibility.spec.ts:38:1 › the notes grid has no WCAG violations (2.4s)
+  ✓  14 [mobile-firefox] › e2e/accessibility.spec.ts:45:1 › the editor has no WCAG violations (1.8s)
+  ✓  15 [mobile-firefox] › e2e/accessibility.spec.ts:52:1 › the checklist editor has no WCAG violations (2.2s)
+  ✓  16 [mobile-firefox] › e2e/accessibility.spec.ts:60:1 › the editor options sheet has no WCAG violations (2.5s)
+  ✓  17 [mobile-firefox] › e2e/accessibility.spec.ts:69:1 › the note title and body expose accessible names, not just placeholders (1.4s)
+  -  18 [mobile-firefox] › e2e/accessibility.spec.ts:81:1 › the editor layout menu follows the keyboard contract its roles promise
+  ✓  19 [mobile-firefox] › e2e/accessibility.spec.ts:135:1 › the editor dialog traps focus and Escape returns to the grid (1.4s)
+  ✘  20 [mobile-firefox] › e2e/accessibility.spec.ts:148:1 › the labels manager has no WCAG violations (1.8s)
+(node:430163) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  21 [mobile-firefox] › e2e/accessibility.spec.ts:165:1 › the sync diagnostics report is reachable by keyboard and has no WCAG violations (3.5s)
+  -  22 [mobile-firefox] › e2e/accessibility.spec.ts:186:1 › forced colors keep selected controls and note-colour swatches distinguishable
+
+
+  1) [firefox] › e2e/accessibility.spec.ts:148:1 › the labels manager has no WCAG violations ───────
+
+    Error: frame.evaluate: Page crashed
+
+      160 |   await expect(dialog.getByRole('button', { name: /^Work No notes$/ }).first()).toBeVisible();
+      161 |
+    > 162 |   expect((await scan(page)).violations).toEqual([]);
+          |           ^
+      163 | });
+      164 |
+      165 | test('the sync diagnostics report is reachable by keyboard and has no WCAG violations', async ({
+        at AxeBuilder.runPartialRecursive (/home/shareef01/Development/Projects/Active/Notelikeus/web/node_modules/@axe-core/playwright/dist/index.mjs:303:34)
+        at AxeBuilder.analyze (/home/shareef01/Development/Projects/Active/Notelikeus/web/node_modules/@axe-core/playwright/dist/index.mjs:228:28)
+        at /home/shareef01/Development/Projects/Active/Notelikeus/web/e2e/accessibility.spec.ts:162:11
+
+    Error Context: ../../../../../../../tmp/notelikeus-phase2-qa/test-results-final/recheck-ff-a11y/accessibility-the-labels-manager-has-no-WCAG-violations-firefox/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../../../../../../../tmp/notelikeus-phase2-qa/test-results-final/recheck-ff-a11y/accessibility-the-labels-manager-has-no-WCAG-violations-firefox/trace.zip
+    Usage:
+
+        npx playwright show-trace ../../../../../../../tmp/notelikeus-phase2-qa/test-results-final/recheck-ff-a11y/accessibility-the-labels-manager-has-no-WCAG-violations-firefox/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2) [mobile-firefox] › e2e/accessibility.spec.ts:148:1 › the labels manager has no WCAG violations 
+
+    Error: frame.evaluate: Page crashed
+
+      160 |   await expect(dialog.getByRole('button', { name: /^Work No notes$/ }).first()).toBeVisible();
+      161 |
+    > 162 |   expect((await scan(page)).violations).toEqual([]);
+          |           ^
+      163 | });
+      164 |
+      165 | test('the sync diagnostics report is reachable by keyboard and has no WCAG violations', async ({
+        at AxeBuilder.runPartialRecursive (/home/shareef01/Development/Projects/Active/Notelikeus/web/node_modules/@axe-core/playwright/dist/index.mjs:303:34)
+        at AxeBuilder.analyze (/home/shareef01/Development/Projects/Active/Notelikeus/web/node_modules/@axe-core/playwright/dist/index.mjs:228:28)
+        at /home/shareef01/Development/Projects/Active/Notelikeus/web/e2e/accessibility.spec.ts:162:11
+
+    Error Context: ../../../../../../../tmp/notelikeus-phase2-qa/test-results-final/recheck-ff-a11y/accessibility-the-labels-manager-has-no-WCAG-violations-mobile-firefox/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../../../../../../../tmp/notelikeus-phase2-qa/test-results-final/recheck-ff-a11y/accessibility-the-labels-manager-has-no-WCAG-violations-mobile-firefox/trace.zip
+    Usage:
+
+        npx playwright show-trace ../../../../../../../tmp/notelikeus-phase2-qa/test-results-final/recheck-ff-a11y/accessibility-the-labels-manager-has-no-WCAG-violations-mobile-firefox/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2 failed
+    [firefox] › e2e/accessibility.spec.ts:148:1 › the labels manager has no WCAG violations ────────
+    [mobile-firefox] › e2e/accessibility.spec.ts:148:1 › the labels manager has no WCAG violations ─
+  4 skipped
+  16 passed (48.4s)

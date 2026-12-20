@@ -1,0 +1,10 @@
+=== web static gate on candidate 0ad1445e453a8171ca02e559c5db320ba8d6bca9 2026-12-20T17:46:16+01:00 ===
+lint exit=0
+typecheck exit=0
+unit exit=0
+audit-ui exit=0
+prod-build exit=0
+verify-pages exit=0
+bundle-secrets exit=0
+headers-parity exit=0
+STATIC_DONE 2026-12-20T17:50:34+01:00

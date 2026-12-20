@@ -1,0 +1,23 @@
+# security-p4 independent focused web test run 2026-12-20T19:04:45+01:00
+# commit: cd94c1609b0bb8442ef079f244e45b1df4448bbd (web gate commit cd94c160 + any later)
+# command: npx vitest run src/App.deletedAccountGate.test.tsx src/screens/AuthScreen.deletedAccountCleanup.test.tsx src/hooks/usePendingDeletedAccountCleanup.test.tsx src/lib/notes/notesSyncService.deletedAccount.test.ts
+[Notelikeus] Clearing a deleted account failed: DeletedAccountCleanupError: This account was deleted, but its saved copy could not be removed from this browser. Retry to finish removing it.
+      at /home/shareef01/Development/Projects/Active/Notelikeus/web/src/App.deletedAccountGate.test.tsx:197:32
+      at async file:///home/shareef01/Development/Projects/Active/Notelikeus/web/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:2864:20
+
+ ✓ src/App.deletedAccountGate.test.tsx (4 tests) 308ms
+[Notelikeus] Clearing a deleted account failed: DeletedAccountCleanupError: This account was deleted, but its saved copy could not be removed from this browser. Retry to finish removing it.
+      at /home/shareef01/Development/Projects/Active/Notelikeus/web/src/lib/notes/notesSyncService.deletedAccount.test.ts:396:32
+      at async file:///home/shareef01/Development/Projects/Active/Notelikeus/web/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:2864:20
+
+[Notelikeus] Clearing a deleted account failed: DeletedAccountCleanupError: This account was deleted, but its saved copy could not be removed from this browser. Retry to finish removing it.
+      at /home/shareef01/Development/Projects/Active/Notelikeus/web/src/lib/notes/notesSyncService.deletedAccount.test.ts:441:32
+      at async file:///home/shareef01/Development/Projects/Active/Notelikeus/web/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:2864:20
+
+ ✓ src/lib/notes/notesSyncService.deletedAccount.test.ts (12 tests) 350ms
+
+ Test Files  4 passed (4)
+      Tests  26 passed (26)
+   Start at  19:04:46
+   Duration  1.26s (environment 44%, tests 23%, import 17%, transform 11%, setup 4%, worker 1%)
+

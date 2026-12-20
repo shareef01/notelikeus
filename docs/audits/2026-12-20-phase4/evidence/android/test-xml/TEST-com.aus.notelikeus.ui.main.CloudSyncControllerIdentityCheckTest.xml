@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.aus.notelikeus.ui.main.CloudSyncControllerIdentityCheckTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-20T18:20:36.460Z" hostname="shareef01-Lenovo-Legion-5-15ARH05H" time="0.031">
+  <properties/>
+  <testcase name="a stale session asks to confirm instead of reporting a failed deletion" classname="com.aus.notelikeus.ui.main.CloudSyncControllerIdentityCheckTest" time="0.008"/>
+  <testcase name="the code goes to the signed-in address, and the deletion is retried once it is accepted" classname="com.aus.notelikeus.ui.main.CloudSyncControllerIdentityCheckTest" time="0.007"/>
+  <testcase name="a stale wipe asks to confirm, then wipes and signs out with the fresh session" classname="com.aus.notelikeus.ui.main.CloudSyncControllerIdentityCheckTest" time="0.005"/>
+  <testcase name="only a whole numeric code can be sent for checking" classname="com.aus.notelikeus.ui.main.CloudSyncControllerIdentityCheckTest" time="0.002"/>
+  <testcase name="a wrong code retries nothing and keeps the dialog" classname="com.aus.notelikeus.ui.main.CloudSyncControllerIdentityCheckTest" time="0.004"/>
+  <testcase name="any other failure is still reported as a failure" classname="com.aus.notelikeus.ui.main.CloudSyncControllerIdentityCheckTest" time="0.002"/>
+  <testcase name="cancelling leaves the action undone" classname="com.aus.notelikeus.ui.main.CloudSyncControllerIdentityCheckTest" time="0.003"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[Dec 20, 2026 7:20:36 PM com.aus.notelikeus.util.AppLog warn
+WARNING: Sign-in failed (IllegalStateException); showing localized message
+]]></system-err>
+</testsuite>

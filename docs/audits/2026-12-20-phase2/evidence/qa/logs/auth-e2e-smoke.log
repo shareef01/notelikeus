@@ -1,0 +1,20 @@
+=== auth e2e smoke 2026-12-20T14:10:36+01:00 HEAD=4f4b2e6f5595f48810fe7f87f614258a8e1ee306 ===
+
+Running 11 tests using 1 worker
+
+(node:215623) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   1 [chromium] › e2e/account-switch.spec.ts:79:1 › switching accounts does not leak the previous account notes (7.8s)
+  ✓   2 [chromium] › e2e/account-switch.spec.ts:101:1 › guest notes stay local until explicitly imported (12.2s)
+  ✓   3 [chromium] › e2e/note-lifecycle.spec.ts:53:1 › a note survives create, reload and edit (2.5s)
+  ✓   4 [chromium] › e2e/note-lifecycle.spec.ts:89:1 › a title typed the moment a new note opens stays the title (2.9s)
+  ✓   5 [chromium] › e2e/note-lifecycle.spec.ts:119:1 › an offline edit syncs on reconnect and its backup restores into a fresh account (5.3s)
+  ✓   6 [chromium] › e2e/save-failure.spec.ts:44:1 › a failed local save keeps the editor open with the text intact (1.4s)
+  ✓   7 [chromium] › e2e/save-failure.spec.ts:74:1 › retrying after the failure clears the error and keeps the editor open with text intact (2.2s)
+  ✓   8 [chromium] › e2e/save-failure.spec.ts:109:1 › explicit back closes the editor after successful save flush (2.1s)
+  ✓   9 [chromium] › e2e/save-failure.spec.ts:139:1 › discarding after a failed save is explicit and closes without claiming success (2.0s)
+  ✓  10 [chromium] › e2e/sync-status.spec.ts:31:1 › the status line and banner follow an edit offline and back (3.8s)
+  ✓  11 [chromium] › e2e/sync-status.spec.ts:49:1 › a large image survives an interrupted upload and an incomplete backup can be retried (12.9s)
+
+  11 passed (56.4s)
+AUTH_E2E_EXIT=0

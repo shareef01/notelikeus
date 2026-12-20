@@ -1,0 +1,8 @@
+WARN: auth.email.enable_signup is deprecated and will be removed in v4, use auth.email.enabled instead.
+WARN: auth.sms.enable_signup is deprecated and will be removed in v4, use auth.sms.enabled instead.
+Target: local stack (127.0.0.1:58325)
+Applying migration 20261220010000_attachment_worker_finalize_trust.sql...
+Applying migration 20261220020000_pull_changes_effective_limit.sql...
+Local database is up to date.
+A new version of Supabase CLI is available: v3.7.0 (currently installed v3.4.0)
+We recommend updating regularly for new features and bug fixes: https://supabase.com/docs/guides/cli/getting-started#updating-the-supabase-cli

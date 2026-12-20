@@ -56,12 +56,17 @@ jobs:
           fi
 
   # The java-kotlin leg is a required check, so it always runs and reports under its own name; when
-  # `changes` says no Kotlin input moved, its steps are skipped and it passes having analysed nothing.
-  # If `changes` fails, both legs are skipped and the required check stays pending, never passing.
-  # javascript-typescript always runs.
+  # `changes` succeeds and says no Kotlin input moved, its steps are skipped and it passes having
+  # analysed nothing. javascript-typescript always runs.
+  #
+  # The job must not depend on `changes` succeeding: a skipped job satisfies a required check
+  # (AUD-G04), so a failed `changes` job would otherwise skip both legs and leave
+  # `Analyze (java-kotlin)` green without analysing anything. `!cancelled()` runs the analysis
+  # after a failed filter, and the java-kotlin steps skip only when the filter itself succeeded.
   analyze:
     name: Analyze (${{ matrix.language }})
     needs: changes
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -79,7 +84,7 @@ jobs:
             build-mode: manual
 
     env:
-      SKIP: ${{ matrix.language == 'java-kotlin' && needs.changes.outputs.run != 'true' }}
+      SKIP: ${{ matrix.language == 'java-kotlin' && needs.changes.result == 'success' && needs.changes.outputs.run != 'true' }}
 
     steps:
       - name: Checkout
@@ -94,6 +99,12 @@ jobs:
           build-mode: ${{ matrix.build-mode }}
           # Stay on security-extended: enough signal without the noisier security-and-quality pack.
           queries: security-extended
+          # Audit evidence (QA/perf harness scripts under docs/audits) is not shipped code. It is
+          # kept in the repository as immutable evidence, but scanning its throwaway test helpers
+          # produced 21 high/medium alerts that drowned the production findings.
+          config: |
+            paths-ignore:
+              - docs/audits/**
 
       - name: Set up JDK (Kotlin / Java)
         if: matrix.language == 'java-kotlin' && env.SKIP != 'true'

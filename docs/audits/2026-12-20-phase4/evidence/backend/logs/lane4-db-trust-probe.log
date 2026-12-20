@@ -1,0 +1,223 @@
+BEGIN
+CREATE FUNCTION
+Pager usage is off.
+== fixtures (synthetic users and notes through the real user RPC)
+INSERT 0 5
+SET
+                              set_config                               
+-----------------------------------------------------------------------
+ {"sub":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","role":"authenticated"}
+(1 row)
+
+                              apply_note_change                               
+------------------------------------------------------------------------------
+ {"status": "applied", "revision": 10040, "server_updated_at": 1797789441546}
+(1 row)
+
+                              apply_note_change                               
+------------------------------------------------------------------------------
+ {"status": "applied", "revision": 10041, "server_updated_at": 1797789441546}
+(1 row)
+
+RESET
+SET
+                              set_config                               
+-----------------------------------------------------------------------
+ {"sub":"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb","role":"authenticated"}
+(1 row)
+
+                              apply_note_change                               
+------------------------------------------------------------------------------
+ {"status": "applied", "revision": 10042, "server_updated_at": 1797789441546}
+(1 row)
+
+RESET
+SET
+                              set_config                               
+-----------------------------------------------------------------------
+ {"sub":"cccccccc-cccc-4ccc-8ccc-cccccccccccc","role":"authenticated"}
+(1 row)
+
+                              apply_note_change                               
+------------------------------------------------------------------------------
+ {"status": "applied", "revision": 10043, "server_updated_at": 1797789441546}
+(1 row)
+
+RESET
+SET
+                              set_config                               
+-----------------------------------------------------------------------
+ {"sub":"dddddddd-dddd-4ddd-8ddd-dddddddddddd","role":"authenticated"}
+(1 row)
+
+                              apply_note_change                               
+------------------------------------------------------------------------------
+ {"status": "applied", "revision": 10044, "server_updated_at": 1797789441546}
+(1 row)
+
+RESET
+SET
+                              set_config                               
+-----------------------------------------------------------------------
+ {"sub":"eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee","role":"authenticated"}
+(1 row)
+
+                              apply_note_change                               
+------------------------------------------------------------------------------
+ {"status": "applied", "revision": 10045, "server_updated_at": 1797789441546}
+(1 row)
+
+RESET
+ set_config 
+------------
+ 
+(1 row)
+
+== 1. quota: 20 max-size rows on one note accepted (exact 209715200 boundary)
+ accepted_rows 
+---------------
+            20
+(1 row)
+
+ rows_on_note | stored_bytes 
+--------------+--------------
+           20 |    209715200
+(1 row)
+
+== 2. same note, 21st attachment -> per-note 20 limit (count checked before quota)
+               err_note_limit                
+---------------------------------------------
+ 22023|too many attachments on note (max 20)
+(1 row)
+
+== 3. another note, 1 byte over the 209715200 user quota -> quota exceeded
+              err_quota               
+--------------------------------------
+ 22023|user attachment quota exceeded
+(1 row)
+
+== 4. isolated per-note 20 limit on a low-quota user (20 x 100 bytes accepted, 21st refused)
+ d_accepted 
+------------
+         20
+(1 row)
+
+              err_d_note_limit               
+---------------------------------------------
+ 22023|too many attachments on note (max 20)
+(1 row)
+
+ d_rows | d_bytes 
+--------+---------
+     20 |    2000
+(1 row)
+
+== 5. size / MIME / type / id / key / note validation (user A note 2 has room, quota is full)
+                  err_size_zero                  
+-------------------------------------------------
+ 22023|size_bytes must be between 1 and 10485760
+(1 row)
+
+                  err_size_null                  
+-------------------------------------------------
+ 22023|size_bytes must be between 1 and 10485760
+(1 row)
+
+                err_size_too_big                 
+-------------------------------------------------
+ 22023|size_bytes must be between 1 and 10485760
+(1 row)
+
+        err_bad_mime         
+-----------------------------
+ 22023|mime type not allowed
+(1 row)
+
+           err_bad_type            
+-----------------------------------
+ 22023|attachment_type not allowed
+(1 row)
+
+             err_bad_id              
+-------------------------------------
+ 22023|invalid attachment or note id
+(1 row)
+
+                   err_bad_key                   
+-------------------------------------------------
+ 22023|object_key does not match owner namespace
+(1 row)
+
+   err_missing_note   
+----------------------
+ 22023|note not found
+(1 row)
+
+== 6. normalized MIME stored lower-case without parameters
+ mime_row_created 
+------------------
+ mime-1
+(1 row)
+
+ mime_type | size_bytes |               owner_id               
+-----------+------------+--------------------------------------
+ image/png |          5 | eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee
+(1 row)
+
+== 7. terminal gate: delete claim then finalize refuses as a value, not an exception
+ del1_created 
+--------------
+ del-1
+(1 row)
+
+SET
+                              set_config                               
+-----------------------------------------------------------------------
+ {"sub":"cccccccc-cccc-4ccc-8ccc-cccccccccccc","role":"authenticated"}
+(1 row)
+
+                                                                  begin_delete                                                                   
+-------------------------------------------------------------------------------------------------------------------------------------------------
+ {"allowed": true, "object_key": "owners/cccccccc-cccc-4ccc-8ccc-cccccccccccc/notes/1/del-1", "object_deleted": false, "already_claimed": false}
+(1 row)
+
+RESET
+ set_config 
+------------
+ 
+(1 row)
+
+                                                     terminal_gate_answer                                                      
+-------------------------------------------------------------------------------------------------------------------------------
+ {"reason": "terminally_deleted", "allowed": false, "object_key": "owners/cccccccc-cccc-4ccc-8ccc-cccccccccccc/notes/1/del-1"}
+(1 row)
+
+ deleted | claimed | size_bytes 
+---------+---------+------------
+ t       | t       |         10
+(1 row)
+
+== 8. note tombstone gate (after apply_note_delete)
+SET
+                              set_config                               
+-----------------------------------------------------------------------
+ {"sub":"dddddddd-dddd-4ddd-8ddd-dddddddddddd","role":"authenticated"}
+(1 row)
+
+                           tombstone_applied                           
+-----------------------------------------------------------------------
+ {"status": "applied", "revision": 10046, "deleted_at": 1797789441546}
+(1 row)
+
+RESET
+ set_config 
+------------
+ 
+(1 row)
+
+      err_tombstoned      
+--------------------------
+ 22023|note is tombstoned
+(1 row)
+
+ROLLBACK

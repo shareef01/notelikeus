@@ -180,6 +180,20 @@ export async function createEmailPasswordAccountSupabase(
  */
 export async function endDeletedAccountSessionSupabase(ownerId = useAuthStore.getState().user?.uid): Promise<void> {
   if (!ownerId || useAuthStore.getState().user?.uid !== ownerId) return;
+  // Owner/epoch capture: a stale cleanup for A must never sign out a different account that took
+  // over the browser while the deleted-account flow was in flight.
+  const scope = captureOwnerScope();
+  if (scope.ownerId !== ownerId || !scope.isActive()) return;
+  // The Supabase session is shared by every tab, while this tab's store can lag behind another
+  // tab signing out and signing in as B. Verify what the shared session actually belongs to
+  // before `signOut({ scope: 'local' })`, which would otherwise clear B's session from storage
+  // and land B on the sign-in gate at the next reload. Another account's session, or an already
+  // empty one, is left exactly as it is.
+  const { data, error } = await getSupabaseClient().auth.getSession();
+  if (error) throw error;
+  if ((data.session?.user?.id ?? null) !== ownerId) return;
+  // The account can change while the session is read; re-check before acting on the shared state.
+  if (!scope.isActive()) return;
   clearGuestAdoptionIntent();
   await getSupabaseClient().auth.signOut({ scope: 'local' });
   if (useAuthStore.getState().user && useAuthStore.getState().user?.uid !== ownerId) return;

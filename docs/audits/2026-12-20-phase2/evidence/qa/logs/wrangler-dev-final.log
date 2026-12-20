@@ -1,0 +1,110 @@
+
+ ⛅️ wrangler 4.173.1 (update available 4.176.0)
+───────────────────────────────────────────────
+Using secrets defined in .dev.vars
+Your Worker has access to the following bindings:
+Binding                                                         Resource                  Mode
+env.ATTACHMENTS_BUCKET (notelikeus-attachments-dev)             R2 Bucket                 local
+env.SUPABASE_URL ("http://127.0.0.1:55326")                     Environment Variable      local
+env.SUPABASE_ANON_KEY ("(hidden)")                              Secret                    local
+env.SUPABASE_SERVICE_ROLE_KEY ("(hidden)")                      Secret                    local
+
+⎔ Starting local server...
+[wrangler:info] Ready on http://127.0.0.1:8787
+[wrangler:info] GET /v1/account 405 Method Not Allowed (34ms)
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1m[Worker] Rate limiting is off: no ATTACHMENT_RATE_LIMITER binding is configured[0m
+
+
+[wrangler:info] PUT /v2/attachments/1/att-5 200 OK (181ms)
+[wrangler:info] GET /v1/account 405 Method Not Allowed (4ms)
+[wrangler:info] PUT /v1/attachments/1/image-1 200 OK (82ms)
+[wrangler:info] PUT /v1/attachments/1/image-1 200 OK (83ms)
+[wrangler:info] PUT /v1/attachments/1/image-1 200 OK (83ms)
+[wrangler:info] DELETE /v1/account 200 OK (115ms)
+[wrangler:info] PUT /v1/attachments/1/image-1 401 Unauthorized (5ms)
+[wrangler:info] DELETE /v1/account 401 Unauthorized (8ms)
+[Sweep] Unreferenced attachment objects {
+  scanned: 6,
+  unreferenced: 0,
+  unreferencedBytes: 0,
+  truncated: false,
+  startAfter: 'owners/d9'
+}
+[wrangler:info] GET /__scheduled 200 OK (10ms)
+[wrangler:info] GET /v1/attachments/1/image-1 200 OK (13ms)
+[wrangler:info] OPTIONS /v2/attachments/1797773920132728/dc8ce4c6-d869-47fb-b474-82c8e000ffb6 204 No Content (4ms)
+[wrangler:info] PUT /v2/attachments/1797773920132728/dc8ce4c6-d869-47fb-b474-82c8e000ffb6 200 OK (186ms)
+[wrangler:info] OPTIONS /v1/attachments/1797773920132728/dc8ce4c6-d869-47fb-b474-82c8e000ffb6 204 No Content (3ms)
+[wrangler:info] GET /v1/attachments/1797773920132728/dc8ce4c6-d869-47fb-b474-82c8e000ffb6 200 OK (11ms)
+[wrangler:info] OPTIONS /v1/attachments/1797773920132728/dc8ce4c6-d869-47fb-b474-82c8e000ffb6 204 No Content (3ms)
+[wrangler:info] GET /v1/attachments/1797773920132728/dc8ce4c6-d869-47fb-b474-82c8e000ffb6 200 OK (9ms)
+[wrangler:info] GET /v1/attachments/1797773920132728/dc8ce4c6-d869-47fb-b474-82c8e000ffb6 200 OK (16ms)
+[wrangler:info] GET /v1/attachments/1797773920132728/dc8ce4c6-d869-47fb-b474-82c8e000ffb6 200 OK (12ms)
+[wrangler:info] GET /v1/attachments/1797773920132728/dc8ce4c6-d869-47fb-b474-82c8e000ffb6 200 OK (16ms)
+[wrangler:info] OPTIONS /v1/account 204 No Content (3ms)
+[wrangler:info] DELETE /v1/account 200 OK (242ms)
+[wrangler:info] OPTIONS /v1/attachments/1797773920132728/dc8ce4c6-d869-47fb-b474-82c8e000ffb6 204 No Content (4ms)
+[wrangler:info] GET /v1/attachments/1797773920132728/dc8ce4c6-d869-47fb-b474-82c8e000ffb6 401 Unauthorized (5ms)
+[wrangler:info] OPTIONS /v1/account 204 No Content (3ms)
+[wrangler:info] DELETE /v1/account 200 OK (188ms)
+fatal error: all goroutines are asleep - deadlock!
+
+goroutine 1 [chan receive]:
+github.com/evanw/esbuild/internal/helpers.(*ThreadSafeWaitGroup).Wait(...)
+	github.com/evanw/esbuild/internal/helpers/waitgroup.go:36
+main.runService.func2()
+	github.com/evanw/esbuild/cmd/esbuild/service.go:114 +0x53
+main.runService(0x1)
+	github.com/evanw/esbuild/cmd/esbuild/service.go:160 +0x637
+main.main()
+	github.com/evanw/esbuild/cmd/esbuild/main.go:252 +0xb16
+
+goroutine 2 [chan receive]:
+main.runService.func1()
+	github.com/evanw/esbuild/cmd/esbuild/service.go:98 +0x45
+created by main.runService in goroutine 1
+	github.com/evanw/esbuild/cmd/esbuild/service.go:97 +0x1ce
+
+goroutine 3 [chan receive]:
+main.(*serviceType).sendRequest(0x2fda61b84810, {0xa13ca0, 0x2fda62010000})
+	github.com/evanw/esbuild/cmd/esbuild/service.go:192 +0x12b
+main.runService.func3()
+	github.com/evanw/esbuild/cmd/esbuild/service.go:125 +0x3e
+created by main.runService in goroutine 1
+	github.com/evanw/esbuild/cmd/esbuild/service.go:122 +0x2c7
+
+goroutine 995 [chan receive]:
+main.(*serviceType).sendRequest(0x2fda61b84810, {0xa13ca0, 0x2fda62010030})
+	github.com/evanw/esbuild/cmd/esbuild/service.go:192 +0x12b
+main.(*serviceType).convertPlugins.func2.2()
+	github.com/evanw/esbuild/cmd/esbuild/service.go:968 +0x117
+github.com/evanw/esbuild/pkg/api.(*pluginImpl).onStart-fm.(*pluginImpl).onStart.func1()
+	github.com/evanw/esbuild/pkg/api/api_impl.go:1888 +0x36
+github.com/evanw/esbuild/internal/bundler.ScanBundle.func1({{0xaa0413, 0x12}, {0x2fda61d10828, 0x1, 0x1}, {0x2fda6201f260, 0x1, 0x1}, {0x2fda6201f2c0, 0x1, ...}}, ...)
+	github.com/evanw/esbuild/internal/bundler/bundler.go:1395 +0x5e
+created by github.com/evanw/esbuild/internal/bundler.ScanBundle in goroutine 84
+	github.com/evanw/esbuild/internal/bundler/bundler.go:1394 +0x519
+
+goroutine 84 [sync.WaitGroup.Wait]:
+sync.runtime_SemacquireWaitGroup(0x2fda625080f0?, 0xa0?)
+	runtime/sema.go:114 +0x2e
+sync.(*WaitGroup).Wait(0x2fda620f17c0)
+	sync/waitgroup.go:206 +0x85
+github.com/evanw/esbuild/internal/bundler.ScanBundle(_, {_, _, _, _, _, _}, {_, _}, 0x2fda61d2a3c0, ...)
+	github.com/evanw/esbuild/internal/bundler/bundler.go:1489 +0xccc
+github.com/evanw/esbuild/pkg/api.rebuildImpl({0x2fda61d2a3c0, {0x2fda61d108a0, 0x1, 0x1}, {0x0, 0x0, 0x0}, {0x0, 0x1, 0x0, ...}, ...}, ...)
+	github.com/evanw/esbuild/pkg/api/api_impl.go:1512 +0x338
+github.com/evanw/esbuild/pkg/api.(*internalContext).rebuild(_)
+	github.com/evanw/esbuild/pkg/api/api_impl.go:1026 +0x2fe
+github.com/evanw/esbuild/pkg/api.(*internalContext).Watch.func1()
+	github.com/evanw/esbuild/pkg/api/api_impl.go:1111 +0x25
+github.com/evanw/esbuild/pkg/api.(*watcher).start.func1()
+	github.com/evanw/esbuild/pkg/api/watcher.go:123 +0xc3
+created by github.com/evanw/esbuild/pkg/api.(*watcher).start in goroutine 24
+	github.com/evanw/esbuild/pkg/api/watcher.go:98 +0x65
+
+goroutine 997 [chan send]:
+github.com/evanw/esbuild/internal/bundler.ScanBundle.func2()
+	github.com/evanw/esbuild/internal/bundler/bundler.go:1429 +0x4c5
+created by github.com/evanw/esbuild/internal/bundler.ScanBundle in goroutine 84
+	github.com/evanw/esbuild/internal/bundler/bundler.go:1427 +0xc8b

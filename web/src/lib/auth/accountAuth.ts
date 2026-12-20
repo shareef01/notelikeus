@@ -8,7 +8,16 @@ import { clearOwner } from '@/lib/local/notesLocalRepository';
 import { clearPendingAttachmentsForOwner } from '@/lib/local/pendingAttachmentRepository';
 import { deleteAllSupabaseCloudData } from '@/lib/supabase/deleteAllUserCloudData';
 import { requestAccountDeletion } from '@/lib/supabase/deleteAccount';
+import { stopNotesRealtimeSync } from '@/lib/notes/notesSyncService';
+import { hideDeletedAccountLocally } from '@/lib/notes/deletedAccountVisibility';
+import {
+  DELETED_ACCOUNT_CLEANUP_FAILED_MESSAGE,
+  DeletedAccountCleanupError,
+  clearDeletedAccountCleanupPending,
+  markDeletedAccountCleanupPending,
+} from '@/lib/notes/deletedAccountCleanup';
 import { useAuthStore } from '@/store/authStore';
+import { useNotesStore } from '@/store/notesStore';
 import { captureOwnerScope } from '@/lib/local/ownerScope';
 
 /**
@@ -58,15 +67,53 @@ export async function signOutAccount(options: { deleteCloudData?: boolean; owner
  *
  * Only ever called on a definite answer from the server. Pending edits go with the notes: they are
  * what the next sign-in would otherwise try to push, and the account they belong to is gone.
+ *
+ * Owner/epoch scoped and idempotent. The account's rows are always cleared under its own owner id,
+ * so a cleanup that finishes after the user has switched to another account cannot remove that
+ * account's data, sign it out, or replace its screen. Session-wide effects run only while the
+ * deleted owner is still the active one. A failure leaves the durable pending marker in place and
+ * throws a [DeletedAccountCleanupError] — the session is not ended over an uncleaned browser, and
+ * Retry runs this same function again.
  */
 export async function clearDeletedAccount(ownerId: string | undefined): Promise<void> {
-  if (ownerId) {
+  if (!ownerId) return;
+  const scope = captureOwnerScope();
+  const ownerIsActive = () => scope.ownerId === ownerId && scope.isActive();
+  markDeletedAccountCleanupPending(ownerId);
+  if (ownerIsActive()) hideDeletedAccountLocally(ownerId, stopNotesRealtimeSync);
+
+  // Attempt both clears even if the first fails, so Retry resumes from progress instead of
+  // starting over. Both are scoped to this owner id only.
+  const failures: unknown[] = [];
+  try {
     await clearOwner(ownerId);
+  } catch (error) {
+    failures.push(error);
+  }
+  try {
     await clearPendingAttachmentsForOwner(ownerId);
+  } catch (error) {
+    failures.push(error);
   }
-  if (ownerId && useAuthStore.getState().user?.uid === ownerId) {
-    await endDeletedAccountSessionSupabase(ownerId);
+  if (failures.length > 0) {
+    if (ownerIsActive()) {
+      useNotesStore.getState().setError(DELETED_ACCOUNT_CLEANUP_FAILED_MESSAGE);
+    }
+    throw new DeletedAccountCleanupError(failures[0]);
   }
+
+  if (ownerIsActive()) {
+    try {
+      await endDeletedAccountSessionSupabase(ownerId);
+    } catch (error) {
+      if (ownerIsActive()) {
+        useNotesStore.getState().setError(DELETED_ACCOUNT_CLEANUP_FAILED_MESSAGE);
+      }
+      throw new DeletedAccountCleanupError(error);
+    }
+  }
+  // Only a complete cleanup forgets that this browser owes the owner a removal.
+  clearDeletedAccountCleanupPending(ownerId);
 }
 
 /**

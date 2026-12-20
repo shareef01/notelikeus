@@ -1,0 +1,12 @@
+=== DB-01 two-session race 2026-12-20T14:09:13+01:00 ===
+control (no note write lock): finalize output: {"sub":"b6a2d663-47b5-4958-abfa-a44729401a6d","role":"authenticated"} finalize|{"note_id": "92", "object_key": "owners/b6a2d663-47b5-4958-abfa-a44729401a6d/notes/92/att-control", "attachment_id": "att
+ok: negative control reproduced the bug (finalize committed a live attachment on a tombstoned note: notes|tombstone|all|live = 0|1|1|1)
+control: restored the deployed finalize function
+forward: delete waited 2179 ms for the in-flight finalize
+ok: forward delete blocked behind the finalize for the note write lock (2179 ms)
+ok: forward: notes=0 tombstone=1 attachments=1 and 0 live after both commit (0|1|1|0)
+reverse: finalize returned after 2134 ms: {"sub":"b6a2d663-47b5-4958-abfa-a44729401a6d","role":"authenticated"} ERROR:  note is tombstoned CONTEXT:  PL/pgSQL function assert_live_owned_note(text) line 15 at RAISE SQL statement "SELECT public.assert_live_owned_note(v_note_id)" PL/pg
+ok: reverse finalize blocked on the delete's lock and then refused (note is tombstoned, 2134 ms)
+ok: reverse: notes=0 tombstone=1 attachments=0 (no live row on a tombstoned note) (0|1|0|0)
+DB-01 race: 0 failure(s)
+DB01_EXIT=0

@@ -1,0 +1,56 @@
+# Workflow syntax/lint evidence — 2026-12-20T15:31:56Z
+Worktree HEAD: a40cb5099187a44f1bfadab274ce450871cf9529 (narrow CI fixes committed in a40cb509; docs/evidence uncommitted)
+actionlint: 1.7.12
+shellcheck: version: 0.11.0
+node: v24.22.3
+python: Python 3.14.4; PyYAML: 6.0.4
+
+=== actionlint -shellcheck= .github/workflows/*.yml ===
+exit=0
+
+=== actionlint .github/workflows/*.yml (default; shellcheck enabled) ===
+.github/workflows/android.yml:267:9: shellcheck reported issue in this script: SC2012:info:4:13: Use find instead of ls to better handle non-alphanumeric filenames [shellcheck]
+    |
+267 |         run: |
+    |         ^~~~
+.github/workflows/attachments-worker.yml:278:9: shellcheck reported issue in this script: SC2016:info:3:29: Expressions don't expand in single quotes, use double quotes for that [shellcheck]
+    |
+278 |         run: |
+    |         ^~~~
+exit=1
+
+=== PyYAML parse of .github/**/*.yml ===
+OK  .github/dependabot.yml
+OK  .github/workflows/account-deletion-e2e.yml
+OK  .github/workflows/android.yml
+OK  .github/workflows/attachments-worker.yml
+OK  .github/workflows/cloudflare-pages.yml
+OK  .github/workflows/codeql.yml
+OK  .github/workflows/dependency-review.yml
+OK  .github/workflows/desktop-rust.yml
+OK  .github/workflows/desktop.yml
+OK  .github/workflows/supabase-auth.yml
+OK  .github/workflows/supabase.yml
+OK  .github/workflows/web.yml
+Parsed 12/12 YAML files
+
+=== JSON validity: package.json / workers/attachments/package*.json ===
+valid JSON: package.json
+valid JSON: workers/attachments/package.json
+valid JSON: workers/attachments/package-lock.json
+
+=== node --check scripts/ops/*.mjs ===
+node --check done
+
+=== bash -n scripts/ops/*.sh (committed blobs, LF) ===
+bash -n done
+
+=== shellcheck -S warning on committed scripts/ops/*.sh ===
+
+In /tmp/tmp.rAZoERwfeA/note-write-race.test.sh line 148:
+IFS='|' read -r final_rev final_title final_content < <(psql_db -c \
+                                      ^-----------^ SC2034 (warning): final_content appears unused. Verify use (or export if used externally).
+
+For more information:
+  https://www.shellcheck.net/wiki/SC2034 -- final_content appears unused. Ver...
+exit=1

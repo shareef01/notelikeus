@@ -1,0 +1,13 @@
+[perf:baseline-ae327d80] cold start 0 notes: runs 90/81/53 ms, median 81 ms; cards 0, heap 13 MB; seed write 7 ms
+[perf:baseline-ae327d80] cold start 10 notes: runs 93/82/81 ms, median 82 ms; cards 10, heap 14 MB; seed write 42 ms
+[perf:baseline-ae327d80] cold start 100 notes: runs 130/109/97 ms, median 109 ms; cards 78, heap 20 MB; seed write 66 ms
+[perf:baseline-ae327d80] cold start 1000 notes: runs 175/160/186 ms, median 175 ms; cards 78, heap 26 MB; seed write 149 ms
+[perf:baseline-ae327d80] cold start 10000 notes: runs 827/820/789 ms, median 820 ms; cards 78, heap 65 MB; seed write 1139 ms
+[perf:baseline-ae327d80] editor open: short 331 ms, 2,000-line 71 ms; typing long: input→paint p50 40 / p95 48 ms, handler p50 9.7 / p95 17.7 ms (46 keys)
+[perf:baseline-ae327d80] toolbar: {"toolbar":{"top":88,"bottom":138,"left":192,"right":480},"scrollport":{"top":60,"bottom":800},"hasToolbarBand":false,"visibleTextBlocks":25,"textBlocksUnderToolbar":3,"position":"sticky","toolbarInsideScrollport":true,"boldClickToPaintMs":21,"boldPressedAfterClick":"true"}
+[perf:baseline-ae327d80] persistence: autosave after last key 1071 ms; marker after reload true; reopen long note 354 ms
+[perf:baseline-ae327d80] scroll 1,000: {"frames":106,"p50":16.7,"p95":33.3,"max":50,"framesOver50":0,"scrollY":35255,"cards":498,"domNodes":14544,"heapMb":22}
+[perf:baseline-ae327d80] search 1,000: 1-result median 105 ms (192/105/104), 0-result median 53 ms (53/53/47); keystroke p50 24 / p95 32 ms
+[perf:baseline-ae327d80] scroll 10,000: {"frames":107,"p50":16.7,"p95":49.9,"max":50,"framesOver50":0,"scrollY":35527,"cards":80,"domNodes":2512,"heapMb":12}
+[perf:baseline-ae327d80] search 10,000: 1-result median 101 ms (155/101/98), 0-result median 90 ms (96/83/90); keystroke p50 24 / p95 32 ms
+[perf:baseline-ae327d80] wrote /tmp/notelikeus-phase2-qa/perf/perf-baseline-ae327d80.json; ok=true

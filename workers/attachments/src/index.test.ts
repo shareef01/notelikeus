@@ -121,6 +121,7 @@ function noteIsWritable(userId: string, noteId: string, attachmentId: string): b
 interface RpcCallLog {
   url: string;
   body: Record<string, unknown>;
+  headers?: Record<string, string>;
 }
 
 let rpcLog: RpcCallLog[] = [];
@@ -150,13 +151,62 @@ function mockSupabaseAuth(
       const token = auth.replace('Bearer ', '');
       const id = validTokens[token];
       if (url.includes('/auth/v1/user')) authCalls += 1;
+      // The Worker's service-role calls carry no user token. Only the trusted finalization RPC is
+      // handled here; other service-role RPCs (account deletion) are answered by a test's
+      // customHandler.
+      const serviceKey = env?.SUPABASE_SERVICE_ROLE_KEY;
+      const isServiceCall =
+        serviceKey != null &&
+        (headers?.apikey === serviceKey || headers?.Authorization === `Bearer ${serviceKey}`);
+      if (isServiceCall) {
+        const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
+        const noteId = (body.p_note_id as string) ?? '';
+        const attachmentId = (body.p_attachment_id as string) ?? '';
+        if (url.includes('/rest/v1/rpc/finalize_note_attachment_put_worker')) {
+          const ownerId = String(body.p_owner_id ?? '');
+          const key = rowKey(ownerId, noteId, attachmentId);
+          const objectKey = `owners/${ownerId}/notes/${noteId}/${attachmentId}`;
+          rpcLog.push({ url, body, headers: headers ? { ...headers } : undefined });
+          rpcCalls.push({
+            name: 'finalize_note_attachment_put_worker',
+            body: body as Record<string, unknown>,
+          });
+          const row = attachmentRows.get(key);
+          if (row != null && (row.deleteClaimed || row.objectDeleted)) {
+            return Response.json({
+              allowed: false,
+              reason: 'terminally_deleted',
+              object_key: objectKey,
+            });
+          }
+          if (ownerId !== USER_A || noteId !== '1' || body.p_object_key !== objectKey) {
+            return new Response(JSON.stringify({ code: '22023', message: 'not authorized' }), {
+              status: 400,
+            });
+          }
+          attachmentRows.set(key, {
+            mimeType: (body.p_mime_type as string) ?? 'image/png',
+            sizeBytes: (body.p_size_bytes as number) ?? 0,
+            deleted: false,
+            deleteClaimed: false,
+            objectDeleted: false,
+            committed: body.p_provisional !== true,
+          });
+          return Response.json({
+            attachment_id: attachmentId,
+            note_id: noteId,
+            object_key: objectKey,
+          });
+        }
+        return new Response('unexpected service-role rpc', { status: 404 });
+      }
       if (!id) return new Response('unauthorized', { status: 401 });
       if (url.includes('/auth/v1/user')) {
         return new Response(JSON.stringify({ id }), { status: 200 });
       }
 
       const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
-      rpcLog.push({ url, body });
+      rpcLog.push({ url, body, headers: headers ? { ...headers } : undefined });
       const noteId = (body.p_note_id as string) ?? '';
       const attachmentId = (body.p_attachment_id as string) ?? '';
       const key = rowKey(id, noteId, attachmentId);
@@ -1822,5 +1872,233 @@ describe('attachment content identity', () => {
     expect((await upload('1', 'att1', USER_A, 'different', legacy)).status).toBe(409);
     expect((await upload('1', 'att1', USER_A, 'original', legacy)).status).toBe(200);
     warn.mockRestore();
+  });
+});
+
+/**
+ * DB-02: authoritative size and MIME type come from the bytes the Worker stored, sent through a
+ * service-role RPC that a signed-in client cannot call. The legacy user-token finalize remains only
+ * as a fallback for a database that predates the trusted RPC.
+ */
+describe('trusted Worker finalization (DB-02)', () => {
+  const SERVICE_KEY = 'service-role-key';
+  const KEY = `owners/${USER_A}/notes/1/att1`;
+  let serviceEnv: WorkerEnv;
+
+  beforeEach(() => {
+    // The mock decides whether a request is a service-role call from the bindings, so put the key
+    // on the shared test env too; `upload`'s default bindings then match the explicit ones.
+    env = { ...env, SUPABASE_SERVICE_ROLE_KEY: SERVICE_KEY };
+    serviceEnv = env;
+  });
+
+  /** Answers the trusted finalize route with a canned response; everything else runs normally. */
+  function trustedAnswer(answer: () => Response) {
+    mockSupabaseAuth({ [USER_A]: USER_A }, (url) =>
+      url.includes('finalize_note_attachment_put_worker') ? answer() : undefined,
+    );
+  }
+
+  it('finalizes through the service-role RPC with the bytes that actually arrived', async () => {
+    const body = new Uint8Array([1, 2, 3, 4, 5]);
+    const response = await upload('1', 'att1', USER_A, body, serviceEnv);
+
+    expect(response.status).toBe(200);
+    expect(rpcNames()).toEqual([
+      'precheck_note_attachment_put',
+      'authorize_note_attachment_put',
+      'claim_note_attachment_content',
+      'finalize_note_attachment_put_worker',
+    ]);
+    const call = rpcLog.find((entry) => entry.url.endsWith('/finalize_note_attachment_put_worker'))!;
+    expect(call.body).toMatchObject({
+      p_owner_id: USER_A,
+      p_note_id: '1',
+      p_attachment_id: 'att1',
+      p_object_key: KEY,
+      p_mime_type: 'image/png',
+      p_size_bytes: 5,
+      p_provisional: false,
+      p_attachment_type: 'image',
+    });
+    // The trusted call uses the Worker's own credential, never the user's bearer.
+    expect(call.headers?.apikey).toBe(SERVICE_KEY);
+    expect(call.headers?.Authorization ?? '').not.toContain(`Bearer ${USER_A}`);
+    expect(attachmentRows.get(rowKey(USER_A, '1', 'att1'))).toMatchObject({
+      sizeBytes: 5,
+      mimeType: 'image/png',
+      committed: true,
+    });
+  });
+
+  it('asks for a provisional row on the v2 route through the trusted RPC', async () => {
+    const response = await handleAttachmentRequest(
+      request('PUT', '/v2/attachments/1/att1', USER_A, {
+        body: new Uint8Array([1, 2, 3]),
+        headers: { 'Content-Type': 'image/png' },
+      }),
+      serviceEnv,
+    );
+
+    expect(response.status).toBe(200);
+    const call = rpcLog.find((entry) => entry.url.endsWith('/finalize_note_attachment_put_worker'))!;
+    expect(call.body.p_provisional).toBe(true);
+    expect(attachmentRows.get(rowKey(USER_A, '1', 'att1'))?.committed).toBe(false);
+  });
+
+  it('sends the normalised Content-Type and real byte count, not client headers', async () => {
+    const response = await handleAttachmentRequest(
+      request('PUT', '/v1/attachments/1/att1', USER_A, {
+        body: new Uint8Array([1, 2, 3, 4]),
+        headers: { 'Content-Type': 'IMAGE/PNG; charset=x', 'Content-Length': '1' },
+      }),
+      serviceEnv,
+    );
+
+    expect(response.status).toBe(200);
+    const call = rpcLog.find((entry) => entry.url.endsWith('/finalize_note_attachment_put_worker'))!;
+    expect(call.body.p_mime_type).toBe('image/png');
+    expect(call.body.p_size_bytes).toBe(4);
+    expect(attachmentRows.get(rowKey(USER_A, '1', 'att1'))).toMatchObject({
+      sizeBytes: 4,
+      mimeType: 'image/png',
+    });
+  });
+
+  it('keeps the bytes when the trusted RPC refuses the upload (quota or validation)', async () => {
+    trustedAnswer(
+      () =>
+        new Response(
+          JSON.stringify({ code: '22023', message: 'user attachment quota exceeded' }),
+          { status: 400 },
+        ),
+    );
+
+    const response = await upload('1', 'att1', USER_A, new Uint8Array([1, 2, 3]), serviceEnv);
+
+    expect(response.status).toBe(403);
+    expect(bucket.objects.has(KEY)).toBe(true);
+    // A definite refusal from the database is not retried through the user-token finalizer.
+    expect(rpcNames()).not.toContain('finalize_note_attachment_put');
+  });
+
+  it('removes bytes and answers 409 when the trusted RPC reports terminally_deleted', async () => {
+    trustedAnswer(() =>
+      Response.json({ allowed: false, reason: 'terminally_deleted', object_key: KEY }),
+    );
+
+    const response = await upload('1', 'att1', USER_A, new Uint8Array([1, 2, 3]), serviceEnv);
+
+    expect(response.status).toBe(409);
+    expect(bucket.objects.has(KEY)).toBe(false);
+    expect(rpcNames()).not.toContain('finalize_note_attachment_put');
+  });
+
+  it('never trusts a trusted-finalize object key that disagrees with the locally derived key', async () => {
+    trustedAnswer(() =>
+      Response.json({
+        attachment_id: 'att1',
+        object_key: `owners/${USER_B}/notes/1/att1`,
+      }),
+    );
+
+    const response = await upload('1', 'att1', USER_A, new Uint8Array([1, 2, 3]), serviceEnv);
+
+    expect(response.status).toBe(403);
+    expect(bucket.objects.has(KEY)).toBe(true);
+  });
+
+  it('treats a malformed trusted finalize answer as an upstream failure', async () => {
+    trustedAnswer(() => new Response('<html>gateway</html>', { status: 200 }));
+
+    const response = await upload('1', 'att1', USER_A, new Uint8Array([1, 2, 3]), serviceEnv);
+
+    expect(response.status).toBe(502);
+    expect(bucket.objects.has(KEY)).toBe(true);
+  });
+
+  it('does not fall back to the user-token finalize when the trusted call fails ambiguously', async () => {
+    trustedAnswer(() => new Response('gateway timeout', { status: 504 }));
+
+    const response = await upload('1', 'att1', USER_A, new Uint8Array([1, 2, 3]), serviceEnv);
+
+    expect(response.status).toBe(502);
+    expect(rpcNames()).not.toContain('finalize_note_attachment_put');
+    expect(bucket.objects.has(KEY)).toBe(true);
+  });
+
+  it('does not fall back when the trusted service credential is rejected', async () => {
+    trustedAnswer(
+      () => new Response(JSON.stringify({ code: '401', message: 'Invalid API key' }), { status: 401 }),
+    );
+
+    const response = await upload('1', 'att1', USER_A, new Uint8Array([1, 2, 3]), serviceEnv);
+
+    expect(response.status).toBe(503);
+    expect(await response.text()).toContain('SUPABASE_SERVICE_ROLE_KEY');
+    expect(rpcNames()).not.toContain('finalize_note_attachment_put');
+    expect(bucket.objects.has(KEY)).toBe(true);
+  });
+
+  it('falls back to the legacy finalize only when the trusted RPC is absent (old database)', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    trustedAnswer(
+      () =>
+        new Response(JSON.stringify({ code: 'PGRST202', message: 'Could not find the function' }), {
+          status: 404,
+        }),
+    );
+
+    const response = await upload('1', 'att1', USER_A, new Uint8Array([1, 2]), serviceEnv);
+
+    expect(response.status).toBe(200);
+    expect(rpcNames()).toEqual([
+      'precheck_note_attachment_put',
+      'authorize_note_attachment_put',
+      'claim_note_attachment_content',
+      'finalize_note_attachment_put',
+    ]);
+    const legacy = rpcLog.find((entry) => entry.url.endsWith('/finalize_note_attachment_put'))!;
+    expect(legacy.body).toMatchObject({ p_size_bytes: 2, p_mime_type: 'image/png' });
+    // The v1 payload stays byte-compatible with what old databases expect.
+    expect(legacy.body).not.toHaveProperty('p_provisional');
+    expect(attachmentRows.get(rowKey(USER_A, '1', 'att1'))).toMatchObject({ sizeBytes: 2 });
+    warn.mockRestore();
+  });
+
+  it('fails closed with a clear 503 on a migrated database without the service key', async () => {
+    // No SUPABASE_SERVICE_ROLE_KEY in the default env: the Worker only has the legacy path, and the
+    // migrated database refuses EXECUTE on it (PostgREST 403 / SQLSTATE 42501).
+    const envWithoutKey = { ...env };
+    delete envWithoutKey.SUPABASE_SERVICE_ROLE_KEY;
+    mockSupabaseAuth({ [USER_A]: USER_A }, (url) =>
+      url.includes('/finalize_note_attachment_put') && !url.includes('_worker')
+        ? new Response(
+            JSON.stringify({
+              code: '42501',
+              message: 'permission denied for function finalize_note_attachment_put',
+            }),
+            { status: 403 },
+          )
+        : undefined,
+    );
+
+    const response = await upload('1', 'att1', USER_A, new Uint8Array([1, 2, 3]), envWithoutKey);
+
+    expect(response.status).toBe(503);
+    expect(await response.text()).toContain('SUPABASE_SERVICE_ROLE_KEY');
+    // The bytes stay for the retry that follows after configuring the secret (F-08).
+    expect(bucket.objects.has(KEY)).toBe(true);
+  });
+
+  it('refuses a different-content retry before the trusted finalize is called', async () => {
+    expect((await upload('1', 'att1', USER_A, 'original', serviceEnv)).status).toBe(200);
+    rpcLog = [];
+
+    const response = await upload('1', 'att1', USER_A, 'different', serviceEnv);
+
+    expect(response.status).toBe(409);
+    expect(rpcNames()).not.toContain('finalize_note_attachment_put_worker');
+    expect(rpcNames()).not.toContain('finalize_note_attachment_put');
   });
 });

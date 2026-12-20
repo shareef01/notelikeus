@@ -1,0 +1,28 @@
+=== p4qa stack state 2026-12-20T20:19:46+01:00 ===
+candidate_worktree_sha=632f12ed34ab5e8f3a88ac1d212d2689b47d8f82
+candidate_worktree_status=
+supabase_analytics_notelikeus-p4qa public.ecr.aws/supabase/logflare:1.50.15 Up 56 seconds (healthy)
+supabase_auth_notelikeus-p4qa public.ecr.aws/supabase/gotrue:v2.198.0 Up 26 seconds (healthy)
+supabase_db_notelikeus-p4qa public.ecr.aws/supabase/postgres:17.12.0.002 Up 2 minutes (healthy)
+supabase_edge_runtime_notelikeus-p4qa public.ecr.aws/supabase/edge-runtime:v1.79.5 Up 7 minutes
+supabase_inbucket_notelikeus-p4qa public.ecr.aws/supabase/mailpit:v1.31.3 Up 7 minutes (healthy)
+supabase_kong_notelikeus-p4qa public.ecr.aws/supabase/kong:2.8.1 Up 7 minutes (healthy)
+supabase_pg_meta_notelikeus-p4qa public.ecr.aws/supabase/postgres-meta:v1.0.0 Up 7 minutes (healthy)
+supabase_realtime_notelikeus-p4qa public.ecr.aws/supabase/realtime:v2.177.1 Up 26 seconds (healthy)
+supabase_rest_notelikeus-p4qa public.ecr.aws/supabase/postgrest:v16.6 Up 22 seconds
+supabase_storage_notelikeus-p4qa public.ecr.aws/supabase/storage-api:v1.98.8 Up 26 seconds (healthy)
+supabase_studio_notelikeus-p4qa public.ecr.aws/supabase/studio:2026.11.23-sha-4a73166 Up 7 minutes (healthy)
+supabase_vector_notelikeus-p4qa public.ecr.aws/supabase/vector:0.58.0-alpine Up 7 minutes (healthy)
+--- db identity ---
+db=postgres migrations=47 public_tables=8 users=0 notes=0 attachments=0 queue=0
+--- trusted rpc ---
+worker_rpc=1
+--- worker ---
+worker GET /v1/account -> 405
+api /rest/v1 -> 200
+ ⛅️ wrangler 4.173.1
+env.SUPABASE_URL ("http://127.0.0.1:62326")                     Environment Variable      local
+[wrangler:info] Ready on http://0.0.0.0:8796
+worker_puts=0 worker_gets=0
+r2_blobs=0
+owner_db_state=exited

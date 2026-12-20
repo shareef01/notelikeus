@@ -20,9 +20,8 @@ side that reads it is enough to make drift a failing test rather than a support 
 | `backup/v4-positioned-image.nlkbak` | A v4 note and image with proposed optional `placement` metadata. Existing readers must still read the note and image. |
 | `backup/v4-duplicate-entry-bundle.nlkbak` | `v4-web-bundle.nlkbak` with its image entry repeated under the same name; both readers must refuse it |
 | `backup/import-limits.json` | Soft caps both importers must enforce (depth, notes, labels, field sizes) |
-| `cloud/note-rpc-args.json` | The `apply_note_change` argument object every client sends, `p_attachment_ids` included (`restore_note` takes the other 14) |
-| `cloud/note-row.json` | A note row as `pull_changes` / `fetch_full_snapshot` return it |
-| `cloud/note-row-expected.json` | The note both cloud mappers must produce from that row |
+| `cloud/note-rpc-args.json` | The `apply_note_change` argument object every client sends, `p_attachment_ids` and `p_wipe_generation` included; `restore_note` takes the 14 note fields plus `p_wipe_generation`, without `p_attachment_ids` |
+| `cloud/note-row.json` | A note row as `pull_changes` / `fetch_full_snapshot` return it, and the normal-form note both cloud mappers must produce from it (`row` and `expected` in one file) |
 | `cloud/tombstone-row.json` | A tombstone row and the deleted-at map it must produce |
 | `query/parser-vectors.json` | What each search-box operator string parses to (`label:` `color:` `is:` `has:` `before:` `after:` `in:`), under a pinned clock |
 | `design/theme-colors.json` | The chrome colours of every theme (background, surfaces, text roles, outline) and the light accent tints |

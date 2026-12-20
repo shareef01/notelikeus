@@ -1,0 +1,9 @@
+=== stop qa2 stack 2026-12-20T14:11:40+01:00 ===
+WARN: auth.email.enable_signup is deprecated and will be removed in v4, use auth.email.enabled instead.
+WARN: auth.sms.enable_signup is deprecated and will be removed in v4, use auth.sms.enabled instead.
+Stopping containers...
+Stopped supabase local development setup.
+A new version of Supabase CLI is available: v3.7.0 (currently installed v3.0.0)
+We recommend updating regularly for new features and bug fixes: https://supabase.com/docs/guides/cli/getting-started#updating-the-supabase-cli
+Local data are backed up to docker volume. Use docker to show them: docker volume ls --filter label=com.supabase.cli.project=notelikeus-qa2
+STOP_EXIT=0

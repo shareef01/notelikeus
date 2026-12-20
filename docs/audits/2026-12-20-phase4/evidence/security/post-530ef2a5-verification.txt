@@ -1,0 +1,50 @@
+# security-p4 post-review verification for P4-QA-001 commit 530ef2a5 — 2026-12-20T20:30:44+01:00
+HEAD=530ef2a5a6a898998f72f766e3b2bbdca386be5f (parent 632f12ed34ab5e8f3a88ac1d212d2689b47d8f82)
+
+## commits 6ea1073e..HEAD
+530ef2a5 android: resolve the guest adoption controller for MainViewModel
+632f12ed test(android): use an IOException cause in the diagnostic chain fixture
+d34fda76 test(android): build the diagnostic cause chain with constructors
+a44e1ece desktop: keep the New note FAB clear of card details at narrow widths
+3dca6918 android: dedupe sanitized diagnostics by throwable identity
+81871b40 ci: pin Wrangler and Rust toolchain and close release gates
+870ed898 android: close departing-alarm sweep, sanitize F12 logs and scope debug cleartext config
+cd94c160 web: show deleted-account cleanup status and Retry on the sign-in gate
+
+## 530ef2a5 files
+530ef2a5 shareef01 <shareef.q13@gmail.com> | shareef01 <shareef.q13@gmail.com> | android: resolve the guest adoption controller for MainViewModel
+
+M	composeApp/src/androidUnitTest/kotlin/com/aus/notelikeus/di/MainViewModelWiringTest.kt
+M	composeApp/src/commonMain/kotlin/com/aus/notelikeus/di/Koin.kt
+
+## 530ef2a5 diffstat
+
+ .../aus/notelikeus/di/MainViewModelWiringTest.kt   | 35 +++++++++++++++++++++-
+ .../kotlin/com/aus/notelikeus/di/Koin.kt           |  8 ++++-
+ 2 files changed, 41 insertions(+), 2 deletions(-)
+
+## attribution/trailers for 530ef2a5
+shareef01 <shareef.q13@gmail.com> | shareef01 <shareef.q13@gmail.com>
+(no AI/trailer text)
+
+## git diff --check 6ea1073e..HEAD
+exit=0
+
+## boundaries 6ea1073e..HEAD
+phase1-3 docs touched: 0
+non-audit docs touched: 0
+migrations/worker-src touched: 0
+androidApp/src/main or build.gradle.kts touched: 0
+
+## secret-like patterns in 530ef2a5 diff
+(none above = clean)
+
+## working tree non-doc product files
+(none)
+
+## wiring test evidence at capture
+-rw-rw-r-- 1 shareef01 shareef01 272 Dec 20 20:29 /mnt/dev-data/archive/notelikeus-p4a/logs/wiring-test.log
+Starting a Gradle Daemon (subsequent builds will be faster)
+Calculating task graph as no cached configuration is available for tasks: :composeApp:testDebugUnitTest --tests com.aus.notelikeus.di.MainViewModelWiringTest
+Type-safe project accessors is an incubating feature.
+(empty XML = still running at capture)

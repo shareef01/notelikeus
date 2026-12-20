@@ -13,7 +13,12 @@ import {
   getTotalActiveThumbnailRefCount,
 } from '@/lib/attachments/attachmentThumbnailCache';
 import { storePendingAttachment } from '@/lib/attachments/pendingAttachmentStore';
-import { putNotes } from '@/lib/local/notesLocalRepository';
+import {
+  delayNextOwnerClearForTests,
+  failNextOwnerClearForTests,
+  putNotes,
+} from '@/lib/local/notesLocalRepository';
+import { failNextPendingAttachmentsClearForTests } from '@/lib/local/pendingAttachmentRepository';
 
 if (import.meta.env.MODE === 'e2e' || import.meta.env.DEV) {
   (window as unknown as { __NOTELIKEUS_NOTES_STORE__?: typeof useNotesStore }).__NOTELIKEUS_NOTES_STORE__ = useNotesStore;
@@ -34,6 +39,25 @@ if (import.meta.env.MODE === 'e2e' || import.meta.env.DEV) {
   };
 }
 
+if (import.meta.env.MODE === 'e2e') {
+  // Strictly the e2e build: lets the Playwright deleted-account lanes fail or hold the owner
+  // clear so the real product path (fail-closed hide, blocking Retry, retry idempotency and an
+  // A→B switch during cleanup) is exercised instead of a test-only shortcut.
+  (
+    window as unknown as {
+      __NOTELIKEUS_TEST_FAULTS__?: {
+        failNextOwnerClear: () => void;
+        delayNextOwnerClear: (ms: number) => void;
+        failNextPendingAttachmentsClear: () => void;
+      };
+    }
+  ).__NOTELIKEUS_TEST_FAULTS__ = {
+    failNextOwnerClear: () => failNextOwnerClearForTests(),
+    delayNextOwnerClear: (ms: number) => delayNextOwnerClearForTests(ms),
+    failNextPendingAttachmentsClear: () => failNextPendingAttachmentsClearForTests(),
+  };
+}
+
 const root = document.getElementById('root')!;
 
 createRoot(root).render(
@@ -50,15 +74,32 @@ void (async () => {
     // a precached AuthScreen forever and never see new UI (e.g. test login).
     // The reload waits until no open editor holds an edit that has not reached IndexedDB: the
     // editor's own flush on pagehide is async, and a reload does not wait for it.
+    //
+    // A first visit starts uncontrolled: the first worker claims the page later, so Workbox's
+    // `controlling` event for a later update carries `isUpdate: false` and the plugin never reloads
+    // it. For those pages, reload once on the controller change that follows our skipWaiting
+    // request. A worker can only be waiting once another one is active, so the initial claim is
+    // already behind us; a reload loop is impossible because the reloaded page is controlled
+    // (`firstVisit` is false) and `reloadRequested` allows one reload per page load.
+    const firstVisit = navigator.serviceWorker?.controller == null;
+    let reloadRequested = false;
+    const reloadOnce = () => {
+      if (reloadRequested) return;
+      reloadRequested = true;
+      void whenEditorSavesSettled().then(() => window.location.reload());
+    };
     const updateSW = registerSW({
       immediate: true,
       onNeedRefresh() {
+        if (firstVisit) {
+          navigator.serviceWorker.addEventListener('controllerchange', reloadOnce, { once: true });
+        }
         void whenEditorSavesSettled().then(() => updateSW(true));
       },
       // Every open tab reloads when the new worker takes over, including tabs that did not ask for
       // it, so each waits for its own editor too.
       onNeedReload() {
-        void whenEditorSavesSettled().then(() => window.location.reload());
+        reloadOnce();
       },
       onOfflineReady() {
         console.info('[PWA] App ready to work offline.');

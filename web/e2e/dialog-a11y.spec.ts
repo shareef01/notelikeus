@@ -117,6 +117,13 @@ test('Escape on a nested confirm closes only the confirm, not the sheet under it
   // dismiss everything and lose the user's place.
   await expect(confirm).toHaveCount(0);
   await expect(page.getByRole('dialog', { name: 'Note options' })).toBeVisible();
+
+  // The sheet stayed open across the confirmation, so its trap must still remember the control
+  // that opened it. Toggling closeOnEscape while the confirm was up used to rebuild the trap and
+  // remember a button inside the sheet, so closing left focus on <body>.
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: 'Note options' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'More options' })).toBeFocused();
 });
 
 test('every editor dialog exposes an accessible name and no WCAG violations', async ({ page }) => {

@@ -1,0 +1,94 @@
+=== http-matrix
+http-matrix EXIT=0
+cleanup: synthetic auth users remaining = 0
+
+Worker/DB trust matrix: 67/67 checks passed, 0 failure(s)
+
+=== key-failclosed
+key-failclosed EXIT=0
+ok   cleanup: synthetic auth user removed
+
+Worker key fail-closed checks: 10/10 passed, 0 failure(s)
+
+=== db02-abuse
+db02-abuse EXIT=0
+DB row for att-5 (size_bytes|mime_type): 70|image/png
+ok: DB recorded the real uploaded size and MIME (size matches body bytes) (70|image/png)
+DB-02 abuse: 0 failure(s)
+
+=== db01-db02-race
+db01-db02-race EXIT=0
+ok: reverse finalize blocked on the delete's lock and then refused (note is tombstoned, 2392 ms)
+ok: reverse: notes=0 tombstone=1 attachments=0 (no live row on a tombstoned note) (0|1|0|0)
+DB-01/DB-02 race (worker): 0 failure(s)
+
+=== race-attachment
+race-attachment EXIT=0
+ok: the second finalization waited for the first and was refused over quota (waited 2892 ms)
+ok: stored bytes stayed at the 200 MB boundary (bytes=209715200)
+ok: only the winning row on the race note exists (rows=20, q-b=0)
+
+=== race-control-note-lock
+race-control-note-lock EXIT=0
+ok: only the winning row on the race note exists (rows=20, q-b=0)
+ok: control 'note-lock' was caught (4 check(s) failed, as they must)
+control: restored notelikeus_internal.finalize_note_attachment_put_core(uuid,text,text,text,text,bigint,boolean,text)
+
+=== race-control-finalize-locks
+race-control-finalize-locks EXIT=0
+FAIL: only the winning row on the race note exists (rows=21, q-b=1)
+ok: control 'finalize-locks' was caught (8 check(s) failed, as they must)
+control: restored notelikeus_internal.finalize_note_attachment_put_core(uuid,text,text,text,text,bigint,boolean,text)
+
+=== race-note-write
+race-note-write EXIT=0
+ok: session B got the revision conflict (status 'conflict', waited 3293 ms)
+ok: the conflict carried A's version (revision 10035, title 'From A')
+ok: the stored note is A's write at A's revision (revision 10035, title 'From A')
+
+=== race-wipe-lock
+race-wipe-lock EXIT=0
+ok: the in-flight note did not outlive the wipe
+ok: the wipe waited for the writer (2s)
+
+=== lifecycle-e2e
+lifecycle-e2e EXIT=0
+ok 15 - owner deletion leaves only the other account’s original bytes and listing intact
+ok 16 - both disposable Auth users removed (verified by local Auth readback)
+Attachment lifecycle: 16 checks passed (local Supabase + emulated R2).
+
+=== DB probes
+db-trust-probe EXIT=0
+0
+acl-audit EXIT=0
+=== acl-role-probe
+acl-role-probe EXIT=0
+ok: service_role trusted row stored with explicit owner and metadata
+ok: service_role worker RPC produced no unexpected error
+DB ACL/role probe: 0 failure(s)
+
+=== db04-boundary-probe
+db04-boundary-probe EXIT=0
+psql:/mnt/dev-data/archive/notelikeus-p4bt/scripts/db04_boundary_probe.sql:13: ERROR:  current transaction is aborted, commands ignored until end of transaction block
+psql:/mnt/dev-data/archive/notelikeus-p4bt/scripts/db04_boundary_probe.sql:16: ERROR:  current transaction is aborted, commands ignored until end of transaction block
+ROLLBACK
+
+=== pgtap-clean
+pgtap-clean EXIT=0
+Result: PASS
+A new version of Supabase CLI is available: v3.7.0 (currently installed v3.4.0)
+We recommend updating regularly for new features and bug fixes: https://supabase.com/docs/guides/cli/getting-started#updating-the-supabase-cli
+
+=== restarting Worker with --test-scheduled for account-deletion E2E
+worker-scheduled EXIT=0
+=== account-deletion-e2e
+account-deletion-e2e EXIT=1
+ok   bystander: attachment row kept
+ok   bystander: object still downloads intact
+1 check(s) failed
+
+=== DB state after E2E
+users=1
+queue=4
+migrations=47
+LANE4 DONE

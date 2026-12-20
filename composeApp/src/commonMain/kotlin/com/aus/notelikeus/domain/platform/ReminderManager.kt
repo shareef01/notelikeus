@@ -43,6 +43,31 @@ interface ReminderManager {
     fun cancelReminder(noteId: Long)
 
     /**
+     * Cancels the alarm for [noteId] that was armed for [ownerKey] specifically.
+     *
+     * Reminder alarms are owner-bound on Android, so a departing owner's alarm has a different
+     * identity from the current/returning owner's alarm for the same note id. Platforms without
+     * owner-bound alarms inherit the unbound default and need not override this.
+     */
+    fun cancelReminder(ownerKey: String?, noteId: Long) = cancelReminder(noteId)
+
+    /**
+     * Cancels a reminder notification already posted for [noteId], when the platform posts them.
+     *
+     * Defaulted to a no-op: a reminder alarm scheduled for a note that has just moved out of the
+     * live owner (parked guest, departing account) must not leave a tappable stale notification
+     * pointing at whatever note reuses that id next.
+     */
+    fun cancelReminderNotification(noteId: Long) {}
+
+    /**
+     * Cancels the reminder notification posted for [noteId] under [ownerKey] specifically, so
+     * sweeping a departing owner's notification cannot remove the current owner's notification for
+     * the same note id.
+     */
+    fun cancelReminderNotification(ownerKey: String?, noteId: Long) = cancelReminderNotification(noteId)
+
+    /**
      * How a reminder scheduled now would be delivered.
      *
      * Defaults to [ReminderDelivery.Exact] so a platform with no such distinction — and the test

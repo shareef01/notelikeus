@@ -1,0 +1,5 @@
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+after-A {"auth":false,"hint":"1","lastMerged":"3ab2454e-6a73-45f4-87d0-2f7099afb08c","token":true,"tokenSub":"3ab2454e-6a73-45f4-87d0-2f7099afb08c"}
+after-signout-A {"auth":true,"hint":null,"lastMerged":"3ab2454e-6a73-45f4-87d0-2f7099afb08c","token":false,"tokenSub":null,"body":"Welcome to Notelikeus"}
+after-create-B {"auth":false,"hint":null,"lastMerged":null,"token":true,"tokenSub":"65ed7afb-7d05-41c1-9494-11a8f2798fb8"}
+after-reload-B {"auth":false,"hint":"1","lastMerged":"65ed7afb-7d05-41c1-9494-11a8f2798fb8","token":true,"tokenSub":"65ed7afb-7d05-41c1-9494-11a8f2798fb8"}

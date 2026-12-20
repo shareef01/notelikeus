@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  QA-ONLY DEBUG OVERLAY (not part of the committed repository; added by qa-p3 for the isolated
+  local HTTP stack). Android 9+ blocks cleartext HTTP for the app, so a debug APK built from the
+  committed tree cannot talk to the local Supabase/Worker stack over http://10.0.2.2. This overlay
+  enables cleartext for the debug variant only; release builds are unaffected (HTTPS only).
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application android:usesCleartextTraffic="true" />
+</manifest>

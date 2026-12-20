@@ -1,0 +1,11 @@
+candidate_sha=0ad1445e453a8171ca02e559c5db320ba8d6bca9
+candidate_tree=08e5eba2ec15dca9f7da9a89dfdd860d18eec475
+branch=audit/2026-12-20-phase3
+android_commit=ed5d4d96efb023f279725840978f999e377c2808
+android_diff_ed5d4d96..final=0 lines
+backend_commit=426f4e73
+diff_426f4e73..final_supabase_worker=0 lines
+head_main_working_tree_tracked_changes:
+ M CHANGELOG.md
+ M README.md
+ M docs/DEPLOYMENT_RUNBOOK.md

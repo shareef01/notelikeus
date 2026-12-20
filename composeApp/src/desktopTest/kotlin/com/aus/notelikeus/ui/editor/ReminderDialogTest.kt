@@ -260,7 +260,7 @@ class ReminderDialogTest {
             }
         }
 
-        onNodeWithText("a few minutes late", substring = true).assertIsDisplayed()
+        onNodeWithText("may arrive late because Android controls delivery timing", substring = true).assertIsDisplayed()
     }
 
     @Test
@@ -277,6 +277,6 @@ class ReminderDialogTest {
         }
 
         onNodeWithText("Notifications are off", substring = true).assertDoesNotExist()
-        onNodeWithText("a few minutes late", substring = true).assertDoesNotExist()
+        onNodeWithText("may arrive late because Android controls delivery timing", substring = true).assertDoesNotExist()
     }
 }

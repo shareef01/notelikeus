@@ -50,7 +50,6 @@ describe('ProfileSheet layout', () => {
       onImportBackup: () => {},
       onPrivacyPolicy: () => {},
       onSignIn: () => {},
-      onSignUp: () => {},
       onSignOut: () => {},
       onDeleteAccount: () => {},
       ...overrides,
@@ -70,6 +69,23 @@ describe('ProfileSheet layout', () => {
 
     expect(document.body.textContent).toContain('Browsing as a guestNotes stay in this browser · 3 notes');
     expect(headings()).toEqual(['Account & Sync', 'Appearance', 'Layout', 'Data & Backup', 'About']);
+  });
+
+  it('offers one sign-in row for the one sign-in-or-create flow', async () => {
+    const onSignIn = vi.fn();
+    await render({ onSignIn });
+
+    const rows = [...container.querySelectorAll('main button')].map((b) => b.textContent ?? '');
+    expect(rows.filter((text) => text.includes('Sign in'))).toEqual([
+      'Sign in or create an accountSync notes across devices',
+    ]);
+    expect(rows.some((text) => text.includes('Create account'))).toBe(false);
+
+    const row = [...container.querySelectorAll('main button')].find((b) =>
+      b.textContent?.includes('Sign in or create an account'),
+    ) as HTMLButtonElement;
+    await act(async () => row.click());
+    expect(onSignIn).toHaveBeenCalledTimes(1);
   });
 
   it('keeps Sign out with the account and Delete account last and alone, only when signed in', async () => {

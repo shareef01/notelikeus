@@ -4,6 +4,196 @@ All notable changes to Notelikeus are documented here.
 
 ## [Unreleased]
 
+## [2.10.2] — 2026-12-20
+
+### Released
+
+- **Web production 2.10.2** and **Android beta 2.10.2-beta.1** (versionCode 26). The Android build
+  is published as a GitHub **pre-release**; it is not the stable Android release, and no Windows
+  release is made from this version. `v2.10.1` remains the latest stable release on GitHub until a
+  stable 2.10.2 tag is published.
+- Android beta release notes: signed release APK + AAB with SHA-256 sidecars and build-provenance
+  attestations; guest notes now prompt before adoption (Import / Keep separate / Not now); sign-out
+  sweeps departing alarms and notifications; cloud failure text is localized and logcat carries
+  only a bounded class chain; debug-only cleartext QA config never enters release builds.
+
+### Changed
+
+- **Android release hardening.**
+  - The guest-adoption prompt is now actually reachable after sign-in: `MainViewModel` resolved
+    `GuestAdoptionManager` through Koin while Android registers `GuestAdoptionController`, so the
+    offer was silently `null` (guest notes parked/hidden, sync blocked). It now resolves the
+    registered controller (P4-QA-001), with a wiring regression test.
+  - After sign-out, restored guest notes appear as soon as the guest-adoption gate opens instead of
+    waiting for another write or a relaunch (P4-QA-002).
+  - The two pre-existing detekt findings are resolved (`ReminderDeliveryGate` parameter list and
+    `GuestAdoptionCoordinator.resolveLegacyPending` length), so `:composeApp:detekt` is clean.
+  - Beta/prerelease tags (`vX.Y.Z-beta.N` / `-rc.N`) now publish as GitHub pre-releases instead of
+    the stable "Latest" release.
+- **Phase 4 release-gate closure and hardening.**
+  - The web sign-in gate now shows deleted-account cleanup status and an actionable **Retry**
+    (pending/running inline status; failure inline alert with exact copy; success shown once), and
+    mounts `ToastHost` on the gate so a resumed cleanup on reload is visible (QA3-03 / G-P3-03).
+  - Android: the departing account's pending alarm/notification cleanup is swept at the end of
+    every guest/account transition (`finishTransition`), `failureDiagnostic` logcat output is
+    limited to a bounded class chain with no raw throwable/message/path/token, and the debug-only
+    cleartext network security config is restricted to four local QA hosts (release/benchmark
+    manifests carry neither config nor `usesCleartextTraffic`) — closes QA3-02, G-P3-02, G-P3-05.
+  - Rust/Slint: the notes view reserves an 88 px FAB-safe right gutter (112 px combined inset in
+    column math, including list density; bottom padding 24 px in notes) so the New note FAB no
+    longer covers card timestamps/details at 640×480 and other reviewed sizes; covered by the new
+    headless `fab_geometry` regression test (D-12).
+  - CI: Wrangler is pinned exactly to `4.173.1` (root package/lock, `wranglerVersion` on all four
+    actions, `npx --no-install` everywhere); `rust-toolchain.toml` pins Rust `1.100.0`; the Rust
+    `release` job requires `test` + `audit` success, checks out the release tag, and attests the
+    zip + `.sha256` + `.cdx.json`; Android tag releases generate/attest `.sha256` sidecars; the two
+    app live tests run in `native-live` with a strict no-skip guard. Workflow invariants 28/28.
+  - Backend rollout gap closed by rehearsal: clean 45-migration old DB, old/new Worker on old DB
+    (11/11 each, one-time fallback warning), real Worker-first `migration up` to 47, old Worker
+    refused on migrated DB (403/no row/R2 orphan), reversal → new-Worker fallback 11/11 + old
+    Worker 11/11, recovery to 47/trusted, pgTAP 47/614 clean+dirty, OBS-6 negative controls.
+  - WebKit/mobile-Safari (Playwright WebKit 27.2) and real Edge 155/mobile-edge were run in user
+    space for accessibility labels + gate-notice runtime (each 18 passed/4 skipped and 17/17);
+    no real Safari/iOS, system Edge channel, physical device or screen reader was used.
+  - Windows runtime remains **NOT QUALIFIED/BLOCKED** (no Windows host); D-12 visual/DPI pass on
+    real Windows still required. Phase 4 reports live under `docs/audits/2026-12-20-phase4/` and
+    the release verdict remains **HOLD** pending owner decisions (Android release prerequisites,
+    detekt disposition, backend production rollout, Windows qualification, SBOM/approval/tag
+    protection, and two Low pre-existing residuals).
+
+### Changed (earlier Phase 3 entries)
+- **Android reminders and their notifications/deep links are bound to the owner that armed them.**
+  A departing account's alarm/notification can no longer open another owner's note that reuses the
+  same id; pending departures are recorded durably and swept before the library is exposed or on
+  the next start. Unbound reminders/widgets created before this upgrade fail closed once owner
+  binding is active (one-time caveat; active reminders re-arm at launch/boot; delivery/catch-up
+  semantics unchanged). Cloud failure messages are now localized actionable text instead of raw
+  exceptions/paths/tokens. See `docs/audits/2026-12-20-phase3/ANDROID_RUNTIME_QUALIFICATION.md`.
+- **CI workflow invariants are tested, and two release guards were closed.** The required CodeQL
+  `Analyze (java-kotlin)` check can no longer pass skipped when the change filter fails; Worker dev
+  types in the attachments lock resolve `@types/node` 24.19.5 on Node 24; a 24-test invariant suite
+  executes the workflows' own path filters/gates and is wired into the Web build. Open release
+  decisions (Wrangler pin, Rust release needs/toolchain, SBOM/attestation/approval) are recorded in
+  `docs/audits/2026-12-20-phase3/CI_SUPPLY_CHAIN_REVIEW.md`.
+- **Android asks what to do with guest notes at sign-in.** Signing in no longer uploads the device's
+  guest notes and staged pictures to whichever account signs in. The account opens with its own
+  notes while the guest library is parked locally, and a dialog offers **Import guest notes**,
+  **Keep separate** or **Not now** (the safe default for Back, Escape and dismissal). Import copies
+  notes, labels, checklists, reminders and pictures as new account notes in one local transaction;
+  Keep separate leaves them on the device only; Not now asks again next time. A decision is
+  remembered per account and guest set, and interrupted park/restore/switch transitions recover
+  from durable intent. See [GUEST_ADOPTION.md](docs/GUEST_ADOPTION.md).
+- **The web editor's formatting toolbar sits above the note instead of covering it.** The toolbar
+  is now its own row between the header and the scrolling writing area, so no line can scroll
+  behind it at 320, 390, 640, 1280 or 1440 px, in light, dark, AMOLED or forced-colors themes. The
+  six controls stay on one row at 320 px. Also on the web: the card preview collapses blank lines,
+  the Compact view is named for what it does, Archive/Trash are named on phones, empty notes no
+  longer stretch to push the checklist cue below the fold, and several small controls have 44 px
+  touch targets.
+- **The legacy Kotlin Windows desktop app is frozen and unsupported** (ARCH-01 recommendation;
+  owner approval still required for removing its target and CI checks). The Rust client remains the
+  supported Windows app. The current Compose 1.13.0 / Material3 1.12.0-alpha03 pairing is recorded
+  as a known mismatch in `gradle/libs.versions.toml` and `docs/DECISIONS.md`; no version was bumped
+  without cached artifacts and verification checksums.
+- **Arabic and other right-to-left notes align to their content on every client.** The Windows app
+  now aligns note titles, previews, checklist rows, the editor and conflict review from the text's
+  first strong character, like the web and Android. Android and the web already did; Android also
+  keeps per-line mixed direction, while Slint aligns each field or block as one unit.
+- **Android reminder alarms follow synced notes.** A future reminder set on another device is
+  armed after a download and at launch; an alarm for a note that was deleted, archived, trashed,
+  cleared or postponed no longer shows a reminder. A reminder whose time passed while the app was
+  stopped is not replayed by this path (delivery-state semantics remain open, AND-R2/AND-R3).
+- **The Windows black theme is called "Pure black"**, matching Android and the web.
+- **One sign-in row in web Settings.** "Sign in" and "Create account" opened the same email-code
+  flow and promised different things; the row now says "Sign in or create an account".
+- **Unpaired conflict copies say "Keep this copy"** on the web, instead of "Keep both" when only
+  one version can be identified.
+- **The Filters sheet keeps its Show / Save / Clear actions in view** at the smallest phone
+  viewport, and phone toasts use the width their message needs instead of half the screen.
+- **Creating a note from a search or filtered view clears that narrowing** so the new note is
+  visible when the editor closes, and a blocking local database error hides the create and filter
+  controls until Reload or Retry succeeds.
+- **Selected filters, settings choices, view modes and note-colour swatches remain distinguishable
+  in Windows high-contrast (forced-colors) mode.**
+
+### Fixed
+
+- **Web: a deleted account's saved copy is now removed fail-closed and retryably.** Cleanup is
+  owner/epoch scoped, hides the deleted library immediately, keeps a durable per-owner marker,
+  finishes from the startup sweep even if the deleted session was already revoked or another
+  account is active, and never signs out another tab's account. A failure shows a recoverable
+  Retry state instead of a spinner or raw `account_deleted` banner; a reload after a failed cleanup
+  resumes it.
+- **Web: switching accounts and reloading no longer shows the sign-in gate over a valid session.**
+  The account-switch wipe cleared the session hint and did not restore it; it is now restored for
+  the signed-in account.
+- **Web: a first-visit tab now picks up a newly activated service worker.** It reloads once on
+  controller change after its draft is saved (returning tabs, repeated updates, multi-tab, offline
+  and failed-update recovery covered; no reload loop).
+- **Web: the labels manager no longer crashes Firefox during an axe scan.** The row uses an
+  `aria-label` containing both visible texts (preserving Label in Name) instead of an
+  `aria-labelledby` pair on generated ids; Firefox/mobile-Firefox axe now completes with zero
+  violations and accessibility coverage is retained (no waiver).
+- **Android: reminder delivery and notification taps are owner-checked.** Stale/legacy unbound
+  reminders cannot open a current owner's same-id note, and current-owner reminders/widgets keep
+  working; departing alarms/notifications are cancelled by owner.
+- **A failed Android save no longer loses the Retry/Discard prompt.** The prompt was keyed on the
+  same flag that Retry/Discard cleared, so the Discard choice could disappear before it could be
+  answered and Back never left the editor. Prompt handling is now event-keyed, Discard has its own
+  one-time navigation guard, and a write landing from the bottom bar closes the prompt.
+- **A failed Android sign-out cleanup is reported instead of crashing.** If local isolation fails
+  after the session has ended, the screen still leaves the account, says cleanup is pending, hides
+  the old library, and finishes from the durable marker on the next start.
+- **A device that reloads after its account was deleted elsewhere now signs out and clears its
+  copy immediately**, instead of showing the deleted account's notes until a tab refocus or online
+  event. The raw `account_deleted:` server message is no longer shown as a sync error.
+- **Attachment metadata, size and MIME type are now written only by the Worker.** The database
+  finalizer rejects direct user-token calls; the Worker sends the real byte count and normalised
+  content type from a service-role-only RPC, preserving the note-write/quota lock order and all
+  provisional/commit/quota rules. Finalize-vs-delete and concurrent-quota races now run in CI, and
+  `pull_changes` normalises null/short page limits. Worker-first rollout, service-role precondition
+  and rollback order are in [DEPLOYMENT_RUNBOOK.md](docs/DEPLOYMENT_RUNBOOK.md).
+- **Enter in a note title no longer sends the first keystrokes of the body back into the title**
+  (web). Focus now moves to the body synchronously; before, the first key could land in the title
+  or split the text between the two fields.
+- **`[] ` starts a checklist only in an empty note** (web), matching Android: the trigger is cleared
+  so it does not become an item, and typing in a written note stays text. Choosing `+ Add
+  checklist`, the toolbar's Checklist button, `Convert to text`, or removing the last item now
+  leaves focus in the right field, so typing is not dropped.
+- **`__bold__` is read as bold on the web**, as it already was on Android and Windows; it no longer
+  leaves underscores in card previews or corrupts the italic text after it, and saving keeps the
+  formatting.
+- **Closing a nested confirmation in Note options returns focus to More options** (web), not
+  `<body>`.
+- **The labels manager's accessible names include each label's note count** (WCAG 2.5.3), and the
+  scrollable sync diagnostics report is reachable by keyboard.
+- **A save that had already started is no longer cancelled by the next keystroke, an explicit save
+  or Back** (Android), which could insert a new note twice. A pause still starts a pending save.
+- **Finalizing an attachment racing a note deletion can no longer leave a live attachment on a
+  deleted note** (database). `finalize_note_attachment_put` now takes the per-owner note write lock
+  before the quota lock, so deletion and finalization serialize; the stale row could previously
+  escape both the orphan sweep and quota cleanup.
+
+### Documentation
+
+- Android guest adoption is now implemented (JVM/Robolectric verified; device qualification and
+  exact evidence in [the Phase 2 audit](docs/audits/2026-12-20-phase2/)). The legacy Kotlin Windows
+  desktop app was last released in 2.9.0 and remains unsupported; the Rust client is the supported
+  Windows app; the Tauri experiment is gone. Historical audit and remediation documents now say
+  they are snapshots.
+
+### Android beta limitations (2.10.2-beta.1)
+
+- **Unbound reminders from builds before owner binding fail closed.** Once owner binding is active, a
+  reminder/notification/widget intent created by an older build without an owner key is rejected
+  until the reminder is re-armed at launch/boot or recreated. This is deliberate privacy behaviour;
+  delivery/catch-up semantics (AND-R2/R3) are unchanged.
+- **This beta is verified on an emulator and the JVM suite, not on a physical-device/OEM matrix.**
+  A clean signed release APK is built and signature-verified in CI; physical-device reminders/widgets
+  and an OEM matrix remain follow-ups, alongside the known web-reminder notification binding residual.
+- **Windows is not released in this version** (no Windows qualification run); the previous Windows
+  release remains available.
+
 ## [2.10.1] — 2026-12-15
 
 ### Changed

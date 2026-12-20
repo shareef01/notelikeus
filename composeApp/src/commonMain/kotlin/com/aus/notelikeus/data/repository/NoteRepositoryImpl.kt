@@ -2,6 +2,7 @@ package com.aus.notelikeus.data.repository
 
 import androidx.room.immediateTransaction
 import androidx.room.useWriterConnection
+import com.aus.notelikeus.data.guest.GuestAdoptionBlocking
 import com.aus.notelikeus.data.sync.ConflictResolution
 import com.aus.notelikeus.data.local.NoteIdAllocator
 import com.aus.notelikeus.data.local.NotelikeusDatabase
@@ -24,6 +25,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
@@ -85,24 +87,25 @@ class NoteRepositoryImpl(
     }
 
     override fun getActiveNotes(): Flow<List<Note>> {
-        return noteDao.getActiveNotes().map { entities ->
-            entities.map { it.toNote() }
+        return noteDao.getActiveNotes().combine(GuestAdoptionBlocking.stateVersion) { entities, _ ->
+            if (GuestAdoptionBlocking.isBlocking()) emptyList() else entities.map { it.toNote() }
         }
     }
 
     override fun getArchivedNotes(): Flow<List<Note>> {
-        return noteDao.getArchivedNotes().map { entities ->
-            entities.map { it.toNote() }
+        return noteDao.getArchivedNotes().combine(GuestAdoptionBlocking.stateVersion) { entities, _ ->
+            if (GuestAdoptionBlocking.isBlocking()) emptyList() else entities.map { it.toNote() }
         }
     }
 
     override fun getTrashedNotes(): Flow<List<Note>> {
-        return noteDao.getTrashedNotes().map { entities ->
-            entities.map { it.toNote() }
+        return noteDao.getTrashedNotes().combine(GuestAdoptionBlocking.stateVersion) { entities, _ ->
+            if (GuestAdoptionBlocking.isBlocking()) emptyList() else entities.map { it.toNote() }
         }
     }
 
     override suspend fun getNoteById(id: Long): Note? {
+        if (GuestAdoptionBlocking.isBlocking()) return null
         return noteDao.getNoteById(id)?.toNote()
     }
 
@@ -452,13 +455,17 @@ class NoteRepositoryImpl(
 
     override suspend fun getNextNotePosition(): Int = noteDao.getNextNotePosition()
 
-    override fun getActiveNoteCount(): Flow<Int> = noteDao.getActiveNoteCount()
+    override fun getActiveNoteCount(): Flow<Int> = noteDao.getActiveNoteCount().map { count ->
+        if (GuestAdoptionBlocking.isBlocking()) 0 else count
+    }
 
     override suspend fun getNotesWithActiveReminders(now: Long): List<Note> {
+        if (GuestAdoptionBlocking.isBlocking()) return emptyList()
         return noteDao.getNotesWithActiveReminders(now).map { it.toNote() }
     }
 
     override suspend fun getNotesWithMissedReminders(now: Long): List<Note> {
+        if (GuestAdoptionBlocking.isBlocking()) return emptyList()
         return noteDao.getNotesWithMissedReminders(now).map { it.toNote() }
     }
 
@@ -492,7 +499,7 @@ class NoteRepositoryImpl(
 
     override fun getLabels(): Flow<List<Label>> {
         return labelDao.getAllLabels().map { entities ->
-            entities.map { it.toLabel() }
+            if (GuestAdoptionBlocking.isBlocking()) emptyList() else entities.map { it.toLabel() }
         }
     }
 

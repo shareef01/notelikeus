@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.aus.notelikeus.MainActivityNoteIntentDeferralTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-20T18:18:33.280Z" hostname="shareef01-Lenovo-Legion-5-15ARH05H" time="0.004">
+  <properties/>
+  <testcase name="shares and create-note intents are never held behind startup" classname="com.aus.notelikeus.MainActivityNoteIntentDeferralTest" time="0.001"/>
+  <testcase name="legacy wiring without owner binding keeps previous immediate handling" classname="com.aus.notelikeus.MainActivityNoteIntentDeferralTest" time="0.0"/>
+  <testcase name="after startup ready the same tap is validated immediately" classname="com.aus.notelikeus.MainActivityNoteIntentDeferralTest" time="0.001"/>
+  <testcase name="current-owner reminder tap before startup ready is held, not dropped" classname="com.aus.notelikeus.MainActivityNoteIntentDeferralTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

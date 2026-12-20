@@ -1,0 +1,79 @@
+Pager usage is off.
+== migration count / version
+ migrations |  max_version   
+------------+----------------
+         47 | 20261220020000
+(1 row)
+
+== function ACL + properties (trust boundary functions)
+                                                                                                                                                                                  fn                                                                                                                                                                                   |  owner   | security_definer |      proconfig       |                                  acl                                   | anon_exec | auth_exec | svc_exec | postgres_exec 
+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+----------+------------------+----------------------+------------------------------------------------------------------------+-----------+-----------+----------+---------------
+ notelikeus_internal.begin_sync_mutation()                                                                                                                                                                                                                                                                                                                             | postgres | f                | {search_path=public} | {postgres=X/postgres,authenticated=X/postgres,service_role=X/postgres} | f         | t         | t        | t
+ notelikeus_internal.end_sync_mutation()                                                                                                                                                                                                                                                                                                                               | postgres | f                | {search_path=public} | {postgres=X/postgres,authenticated=X/postgres,service_role=X/postgres} | f         | t         | t        | t
+ notelikeus_internal.finalize_note_attachment_put_core(p_owner_id uuid, p_note_id text, p_attachment_id text, p_object_key text, p_mime_type text, p_size_bytes bigint, p_provisional boolean, p_attachment_type text)                                                                                                                                                 | postgres | f                | {search_path=public} | {postgres=X/postgres,service_role=X/postgres}                          | f         | f         | t        | t
+ public.apply_note_change(p_note_id text, p_local_id bigint, p_base_revision bigint, p_title text, p_content text, p_client_timestamp bigint, p_color integer, p_is_pinned boolean, p_is_archived boolean, p_is_trashed boolean, p_position integer, p_reminder_timestamp bigint, p_labels jsonb, p_checklist jsonb)                                                   | postgres | f                | {search_path=public} | {postgres=X/postgres,authenticated=X/postgres,service_role=X/postgres} | f         | t         | t        | t
+ public.apply_note_change(p_note_id text, p_local_id bigint, p_base_revision bigint, p_title text, p_content text, p_client_timestamp bigint, p_color integer, p_is_pinned boolean, p_is_archived boolean, p_is_trashed boolean, p_position integer, p_reminder_timestamp bigint, p_labels jsonb, p_checklist jsonb, p_attachment_ids jsonb)                           | postgres | f                | {search_path=public} | {postgres=X/postgres,authenticated=X/postgres,service_role=X/postgres} | f         | t         | t        | t
+ public.apply_note_change(p_note_id text, p_local_id bigint, p_base_revision bigint, p_title text, p_content text, p_client_timestamp bigint, p_color integer, p_is_pinned boolean, p_is_archived boolean, p_is_trashed boolean, p_position integer, p_reminder_timestamp bigint, p_labels jsonb, p_checklist jsonb, p_attachment_ids jsonb, p_wipe_generation bigint) | postgres | f                | {search_path=public} | {postgres=X/postgres,authenticated=X/postgres,service_role=X/postgres} | f         | t         | t        | t
+ public.apply_note_change(p_note_id text, p_local_id bigint, p_base_revision bigint, p_title text, p_content text, p_client_timestamp bigint, p_color integer, p_is_pinned boolean, p_is_archived boolean, p_is_trashed boolean, p_position integer, p_reminder_timestamp bigint, p_labels jsonb, p_checklist jsonb, p_wipe_generation bigint)                         | postgres | f                | {search_path=public} | {postgres=X/postgres,authenticated=X/postgres,service_role=X/postgres} | f         | t         | t        | t
+ public.claim_note_attachment_content(p_note_id text, p_attachment_id text, p_content_sha256 text)                                                                                                                                                                                                                                                                     | postgres | t                | {search_path=public} | {postgres=X/postgres,authenticated=X/postgres,service_role=X/postgres} | f         | t         | t        | t
+ public.complete_account_deletion(p_owner_id uuid)                                                                                                                                                                                                                                                                                                                     | postgres | f                | {search_path=public} | {postgres=X/postgres,service_role=X/postgres}                          | f         | f         | t        | t
+ public.finalize_note_attachment_delete(p_note_id text, p_attachment_id text)                                                                                                                                                                                                                                                                                          | postgres | f                | {search_path=public} | {postgres=X/postgres,authenticated=X/postgres,service_role=X/postgres} | f         | t         | t        | t
+ public.finalize_note_attachment_put(p_note_id text, p_attachment_id text, p_object_key text, p_mime_type text, p_size_bytes bigint, p_attachment_type text)                                                                                                                                                                                                           | postgres | f                | {search_path=public} | {postgres=X/postgres,service_role=X/postgres}                          | f         | f         | t        | t
+ public.finalize_note_attachment_put(p_note_id text, p_attachment_id text, p_object_key text, p_mime_type text, p_size_bytes bigint, p_provisional boolean, p_attachment_type text)                                                                                                                                                                                    | postgres | f                | {search_path=public} | {postgres=X/postgres,service_role=X/postgres}                          | f         | f         | t        | t
+ public.finalize_note_attachment_put_worker(p_owner_id uuid, p_note_id text, p_attachment_id text, p_object_key text, p_mime_type text, p_size_bytes bigint, p_provisional boolean, p_attachment_type text)                                                                                                                                                            | postgres | f                | {search_path=public} | {postgres=X/postgres,service_role=X/postgres}                          | f         | f         | t        | t
+ public.list_pending_account_deletions(p_limit integer)                                                                                                                                                                                                                                                                                                                | postgres | f                | {search_path=public} | {postgres=X/postgres,service_role=X/postgres}                          | f         | f         | t        | t
+ public.mark_account_auth_user_deleted(p_owner_id uuid)                                                                                                                                                                                                                                                                                                                | postgres | f                | {search_path=public} | {postgres=X/postgres,service_role=X/postgres}                          | f         | f         | t        | t
+ public.pull_changes(p_after_revision bigint, p_limit integer)                                                                                                                                                                                                                                                                                                         | postgres | f                | {search_path=public} | {postgres=X/postgres,authenticated=X/postgres,service_role=X/postgres} | f         | t         | t        | t
+ public.request_account_deletion()                                                                                                                                                                                                                                                                                                                                     | postgres | f                | {search_path=public} | {postgres=X/postgres,service_role=X/postgres}                          | f         | f         | t        | t
+ public.request_account_deletion_for(p_owner_id uuid, p_signed_in_at timestamp with time zone)                                                                                                                                                                                                                                                                         | postgres | f                | {search_path=public} | {postgres=X/postgres,service_role=X/postgres}                          | f         | f         | t        | t
+(18 rows)
+
+== PUBLIC EXECUTE on trust boundary functions via aclexplode (should be none)
+                          fn                           | grantee | grantee_name | privilege_type 
+-------------------------------------------------------+---------+--------------+----------------
+ notelikeus_internal.finalize_note_attachment_put_core |   16384 | postgres     | EXECUTE
+ notelikeus_internal.finalize_note_attachment_put_core |   16445 | service_role | EXECUTE
+ public.finalize_note_attachment_put                   |   16384 | postgres     | EXECUTE
+ public.finalize_note_attachment_put                   |   16384 | postgres     | EXECUTE
+ public.finalize_note_attachment_put                   |   16445 | service_role | EXECUTE
+ public.finalize_note_attachment_put                   |   16445 | service_role | EXECUTE
+ public.finalize_note_attachment_put_worker            |   16384 | postgres     | EXECUTE
+ public.finalize_note_attachment_put_worker            |   16445 | service_role | EXECUTE
+ public.list_pending_account_deletions                 |   16384 | postgres     | EXECUTE
+ public.list_pending_account_deletions                 |   16445 | service_role | EXECUTE
+ public.request_account_deletion                       |   16384 | postgres     | EXECUTE
+ public.request_account_deletion                       |   16445 | service_role | EXECUTE
+(12 rows)
+
+== schema exposure / usage
+       nspname       |                                                                                          acl                                                                                           
+---------------------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ notelikeus_internal | {postgres=UC/postgres,authenticated=U/postgres,service_role=U/postgres}
+ public              | {pg_database_owner=UC/pg_database_owner,=U/pg_database_owner,postgres=U/pg_database_owner,anon=U/pg_database_owner,authenticated=U/pg_database_owner,service_role=U/pg_database_owner}
+(2 rows)
+
+ anon_internal_usage | auth_internal_usage | svc_internal_usage 
+---------------------+---------------------+--------------------
+ f                   | t                   | t
+(1 row)
+
+== lock order in finalize bodies (first lock occurrence order)
+psql:/mnt/dev-data/archive/notelikeus-p4bt/scripts/acl_audit.sql:52: ERROR:  column "'service_role'" does not exist
+LINE 5:        position("'service_role'" in pg_get_functiondef(p.oid...
+                        ^
+== worker RPC gate text
+                                          gate                                           
+-----------------------------------------------------------------------------------------
+ IF current_user NOT IN ('service_role', 'postgres') THEN                               +
+         RAISE EXCEPTION 'only the attachments Worker service role may finalize uploads'+
+             USING ERRCODE = '42501';
+(1 row)
+
+== security definer helpers (info)
+                        fn                         | prosecdef |      proconfig       
+---------------------------------------------------+-----------+----------------------
+ notelikeus_internal.drop_attachment_content_claim | t         | {search_path=public}
+ notelikeus_internal.notes_account_usage           | t         | {search_path=public}
+ public.claim_note_attachment_content              | t         | {search_path=public}
+(3 rows)
+

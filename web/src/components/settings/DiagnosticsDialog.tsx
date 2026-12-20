@@ -72,7 +72,12 @@ export function DiagnosticsDialog({ open, appVersion, onClose }: DiagnosticsDial
         </p>
 
         <pre
-          className="mt-4 min-h-32 flex-1 overflow-auto rounded-note bg-black/30 p-3 text-xs leading-relaxed text-brand-primary"
+          // The report scrolls inside its own box; keyboard users need to be able to focus it to
+          // read past the visible lines (WCAG 2.1.1 / axe scrollable-region-focusable).
+          role="region"
+          aria-label="Sync diagnostics report"
+          tabIndex={0}
+          className={`mt-4 min-h-32 flex-1 overflow-auto rounded-note bg-black/30 p-3 text-xs leading-relaxed text-brand-primary ${CHROME_FOCUS}`}
           aria-live="polite"
           aria-busy={text == null && !failed}
         >

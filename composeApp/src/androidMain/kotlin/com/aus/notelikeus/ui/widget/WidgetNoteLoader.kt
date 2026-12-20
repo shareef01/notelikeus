@@ -7,6 +7,7 @@ import com.aus.notelikeus.data.local.APP_THEME_KEY
 import com.aus.notelikeus.data.local.model.NoteWithLabels
 import com.aus.notelikeus.data.local.settingsDataStore
 import com.aus.notelikeus.data.sync.NoteSyncStateStore
+import com.aus.notelikeus.data.guest.GuestAdoptionBlocking
 import com.aus.notelikeus.domain.model.AppTheme
 import kotlinx.coroutines.flow.first
 import org.koin.core.context.GlobalContext
@@ -32,6 +33,7 @@ object WidgetNoteLoader {
 
     suspend fun loadNotes(context: Context): List<WidgetNote> {
         if (isAppLockEnabled(context)) return emptyList()
+        if (GuestAdoptionBlocking.isBlocking()) return emptyList()
         val koin = GlobalContext.get()
         if (koin.get<NoteSyncStateStore>().isSignOutPending()) return emptyList()
         val noteDao = try {

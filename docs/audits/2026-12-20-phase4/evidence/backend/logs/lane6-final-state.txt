@@ -1,0 +1,11 @@
+migrations=47 max=20261220020000
+queue=0
+users=0
+trusted_rpc=1
+core=1
+legacy7_auth=false
+legacy7_svc=true
+legacy7_anon=false
+legacy6_auth=false
+worker_rpc_svc=true
+worker_rpc_auth=false

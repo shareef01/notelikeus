@@ -58,6 +58,12 @@ data class DiagnosticsReport(
         val pendingRestoreCount: Int,
         val lastReconciledAt: Long,
         val lastErrorCategory: SyncErrorCategory,
+        /**
+         * Notes from a legacy populated account library whose owner could not be proved; they are
+         * preserved under the reserved `legacy-unattributed` vault key, never shown or uploaded.
+         * The count is the diagnostic trail for that fail-closed archive.
+         */
+        val quarantinedLegacyNoteCount: Int = 0,
     )
 
     data class Attachments(
@@ -216,6 +222,7 @@ fun formatDiagnosticsReport(report: DiagnosticsReport): String {
         appendLine("sync.pendingRestoreCount: ${report.sync.pendingRestoreCount}")
         appendLine("sync.lastReconciledAt: ${report.sync.lastReconciledAt}")
         appendLine("sync.lastErrorCategory: ${report.sync.lastErrorCategory.name.lowercase()}")
+        appendLine("sync.quarantinedLegacyNoteCount: ${report.sync.quarantinedLegacyNoteCount}")
         appendLine("attachments.stagedCount: ${report.attachments.stagedCount}")
         appendLine("attachments.stagedBytes: ${report.attachments.stagedBytes}")
         appendLine("attachments.pendingUploadCount: ${report.attachments.pendingUploadCount}")

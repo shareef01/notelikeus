@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.aus.notelikeus.ui.main.CloudSyncControllerEmailCodeTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-20T18:20:36.404Z" hostname="shareef01-Lenovo-Legion-5-15ARH05H" time="0.018">
+  <properties/>
+  <testcase name="using a different email returns to the address step" classname="com.aus.notelikeus.ui.main.CloudSyncControllerEmailCodeTest" time="0.003"/>
+  <testcase name="a sent code moves the gate to the code step for the trimmed address" classname="com.aus.notelikeus.ui.main.CloudSyncControllerEmailCodeTest" time="0.003"/>
+  <testcase name="a correct code signs in, pulls notes and leaves the code step" classname="com.aus.notelikeus.ui.main.CloudSyncControllerEmailCodeTest" time="0.003"/>
+  <testcase name="a code that could not be sent stays on the email step and reports why" classname="com.aus.notelikeus.ui.main.CloudSyncControllerEmailCodeTest" time="0.003"/>
+  <testcase name="a sign-in requested from settings can be backed out of" classname="com.aus.notelikeus.ui.main.CloudSyncControllerEmailCodeTest" time="0.003"/>
+  <testcase name="a wrong code keeps the code step, pulls nothing and reports why" classname="com.aus.notelikeus.ui.main.CloudSyncControllerEmailCodeTest" time="0.003"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

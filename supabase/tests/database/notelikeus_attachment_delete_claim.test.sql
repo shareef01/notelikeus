@@ -75,7 +75,7 @@ select public.apply_note_change(
   'Owned', 'body', 100::bigint, 0, false, false, false, 0, null::bigint,
   '[]'::jsonb, '[]'::jsonb
 );
-select public.finalize_note_attachment_put(
+select tests.finalize_note_attachment_put(
   '400', 'att400',
   public.expected_attachment_object_key(auth.uid(), '400', 'att400'),
   'image/png', 1024
@@ -184,7 +184,7 @@ select results_eq(
 );
 
 -- 7. An attachment deleted only as a side effect of deleting its note still comes back.
-select public.finalize_note_attachment_put(
+select tests.finalize_note_attachment_put(
   '400', 'att-side',
   public.expected_attachment_object_key(auth.uid(), '400', 'att-side'),
   'image/png', 512
@@ -254,7 +254,7 @@ select public.apply_note_change(
   'Wiped', 'body', 100::bigint, 0, false, false, false, 0, null::bigint,
   '[]'::jsonb, '[]'::jsonb
 );
-select public.finalize_note_attachment_put(
+select tests.finalize_note_attachment_put(
   '600', 'att600',
   public.expected_attachment_object_key(auth.uid(), '600', 'att600'),
   'image/png', 1024

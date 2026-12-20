@@ -75,17 +75,15 @@ jobs:
   # Gates database-tests rather than running beside it, so a dispatch with a missing
   # secret or a mistyped ref fails in seconds instead of after a full Supabase stack
   # boot. On push and pull_request it is an empty job that just succeeds.
+  #
+  # ARCH-07: credentials are scoped to the two dispatch-gated steps below, never to job-level
+  # `env`. On pull_request/push this job only checks out and sets up Node before the checks skip;
+  # a job-level env block exposed the production credentials to those unrelated steps as well.
   preflight:
     needs: changes
     if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
-
-    env:
-      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-      # A staging dispatch reads the staging project's secrets; everything else is unchanged.
-      SUPABASE_DB_PASSWORD: ${{ inputs.target == 'staging' && secrets.STAGING_SUPABASE_DB_PASSWORD || secrets.SUPABASE_DB_PASSWORD }}
-      SUPABASE_PROJECT_REF: ${{ inputs.target == 'staging' && secrets.STAGING_SUPABASE_PROJECT_REF || secrets.SUPABASE_PROJECT_REF }}
 
     steps:
       - name: Checkout
@@ -104,6 +102,10 @@ jobs:
           # Through env, never interpolated into the script: this one is operator input.
           CONFIRM_PROJECT_REF: ${{ inputs.confirm_project_ref }}
           TARGET: ${{ inputs.target }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          # A staging dispatch reads the staging project's secrets; everything else is unchanged.
+          SUPABASE_DB_PASSWORD: ${{ inputs.target == 'staging' && secrets.STAGING_SUPABASE_DB_PASSWORD || secrets.SUPABASE_DB_PASSWORD }}
+          SUPABASE_PROJECT_REF: ${{ inputs.target == 'staging' && secrets.STAGING_SUPABASE_PROJECT_REF || secrets.SUPABASE_PROJECT_REF }}
           STAGING_SUPABASE_PROJECT_REF: ${{ secrets.STAGING_SUPABASE_PROJECT_REF }}
           STAGING_SUPABASE_DB_PASSWORD: ${{ secrets.STAGING_SUPABASE_DB_PASSWORD }}
           PRODUCTION_SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
@@ -150,6 +152,11 @@ jobs:
       # Do not print length, whitespace, or character-class metadata about the secret.
       - name: Prove the password authenticates
         if: github.event_name == 'workflow_dispatch'
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          # A staging dispatch reads the staging project's secrets; everything else is unchanged.
+          SUPABASE_DB_PASSWORD: ${{ inputs.target == 'staging' && secrets.STAGING_SUPABASE_DB_PASSWORD || secrets.SUPABASE_DB_PASSWORD }}
+          SUPABASE_PROJECT_REF: ${{ inputs.target == 'staging' && secrets.STAGING_SUPABASE_PROJECT_REF || secrets.SUPABASE_PROJECT_REF }}
         run: |
           if [ -z "$SUPABASE_DB_PASSWORD" ]; then
             echo "SUPABASE_DB_PASSWORD is missing."
@@ -207,6 +214,19 @@ jobs:
         run: |
           NOTE_RACE_CONTROL=revision-check bash scripts/ops/note-write-race.test.sh
           NOTE_RACE_CONTROL=row-locks bash scripts/ops/note-write-race.test.sh
+
+      # Two real connections: attachment finalization racing a note deletion (DB-01) and two
+      # concurrent finalizations racing for the last 10 MB of the 200 MB quota (DB-02). Uses the
+      # Worker's service-role finalize path and requires both per-owner locks.
+      - name: Test attachment finalization races (note delete and quota)
+        run: bash scripts/ops/attachment-finalize-delete-race.test.sh
+
+      # The same races against a deliberately broken finalize body, restored afterwards: the test
+      # must fail when the DB-01 note write lock is removed, and when both finalize locks are removed.
+      - name: Negative controls for the attachment-finalization races
+        run: |
+          ATTACHMENT_RACE_CONTROL=note-lock bash scripts/ops/attachment-finalize-delete-race.test.sh
+          ATTACHMENT_RACE_CONTROL=finalize-locks bash scripts/ops/attachment-finalize-delete-race.test.sh
 
       - name: Test the connection retry helper
         run: npm run test:retry-on-connect

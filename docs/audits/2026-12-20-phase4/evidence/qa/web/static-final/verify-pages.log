@@ -1,0 +1,5 @@
+
+> notelikeus-web@2.10.1 verify:pages
+> node scripts/verifyPagesArtifacts.mjs
+
+Cloudflare Pages artifacts verified in web/dist

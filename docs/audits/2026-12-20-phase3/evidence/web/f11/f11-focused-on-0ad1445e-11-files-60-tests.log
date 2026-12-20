@@ -1,0 +1,139 @@
+
+ RUN  v5.1.2 /home/shareef01/Development/Projects/Active/Notelikeus/web
+
+ ✓ src/lib/notes/deletedAccountCleanup.test.ts (4 tests) 21ms
+ ✓ src/lib/auth/endDeletedAccountSession.test.ts (7 tests) 19ms
+ ✓ src/hooks/useNotesSync.test.ts (5 tests) 47ms
+stderr | src/lib/notes/retryNotesLoad.test.ts > retryNotesLoad > reports a failed local read as the blocking error
+[Notelikeus] Notes load retry failed: DOMException [InvalidStateError]: The operation failed
+    at /home/shareef01/Development/Projects/Active/Notelikeus/web/src/lib/notes/retryNotesLoad.test.ts:70:7
+    at file:///home/shareef01/Development/Projects/Active/Notelikeus/web/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:1695:35
+    at file:///home/shareef01/Development/Projects/Active/Notelikeus/web/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:2864:26
+    at file:///home/shareef01/Development/Projects/Active/Notelikeus/web/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:3402:20
+    at new Promise (<anonymous>)
+    at runWithCancel (file:///home/shareef01/Development/Projects/Active/Notelikeus/web/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:3397:10)
+    at file:///home/shareef01/Development/Projects/Active/Notelikeus/web/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:3381:20
+    at new Promise (<anonymous>)
+    at runWithTimeout (file:///home/shareef01/Development/Projects/Active/Notelikeus/web/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:3339:10)
+    at file:///home/shareef01/Development/Projects/Active/Notelikeus/web/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:3989:64
+
+stderr | src/lib/notes/retryNotesLoad.test.ts > retryNotesLoad > never renders an object-shaped failure as [object Object]
+[Notelikeus] Notes load retry failed: { message: 'JWT expired', code: 'PGRST301' }
+
+stderr | src/lib/notes/retryNotesLoad.test.ts > retryNotesLoad > falls back to a generic message for an unreadable failure shape
+[Notelikeus] Notes load retry failed: { nothing: 'useful' }
+
+stderr | src/lib/notes/retryNotesLoad.test.ts > retryNotesLoad > keeps local notes visible when only the cloud step fails
+[Notelikeus] Notes cloud sync retry failed: { message: 'Failed to fetch' }
+
+ ✓ src/lib/notes/retryNotesLoad.test.ts (10 tests) 31ms
+ ✓ src/lib/auth/accountAuth.test.ts (10 tests) 27ms
+stderr | src/hooks/useNotesSync.deletedAccount.test.tsx > useNotesSync first hydration with a deleted account > ends the deleted account’s session on first-hydration NL003 and leaves no raw error
+An update to TestComponent inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+
+ ✓ src/hooks/useNoteEditor.deletedAccount.test.tsx (1 test) 25ms
+ ✓ src/hooks/useNotesSync.accountSwitch.test.tsx (1 test) 79ms
+stderr | src/lib/notes/notesSyncService.deletedAccount.test.ts > deleted account cleanup from the realtime baseline > fails closed on a clearing failure and lets Retry finish the removal idempotently
+[Notelikeus] Clearing a deleted account failed: DeletedAccountCleanupError: This account was deleted, but its saved copy could not be removed from this browser. Retry to finish removing it.
+    at clearDeletedAccount (/home/shareef01/Development/Projects/Active/Notelikeus/web/src/lib/auth/accountAuth.ts:102:11)
+    at async runEndSessionOfDeletedAccount (/home/shareef01/Development/Projects/Active/Notelikeus/web/src/lib/notes/notesSyncService.ts:251:5) {
+  cause: Error: IndexedDB transaction aborted
+      at /home/shareef01/Development/Projects/Active/Notelikeus/web/src/lib/notes/notesSyncService.deletedAccount.test.ts:179:32
+      at async file:///home/shareef01/Development/Projects/Active/Notelikeus/web/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:2864:20
+}
+
+stderr | src/hooks/useNotesSync.deletedAccount.test.tsx > useNotesSync first hydration with a deleted account > shows a recoverable blocking error when the first-hydration cleanup fails; Retry completes it
+[Notelikeus] Clearing a deleted account failed: DeletedAccountCleanupError: This account was deleted, but its saved copy could not be removed from this browser. Retry to finish removing it.
+    at clearDeletedAccount (/home/shareef01/Development/Projects/Active/Notelikeus/web/src/lib/auth/accountAuth.ts:102:11)
+    at async runEndSessionOfDeletedAccount (/home/shareef01/Development/Projects/Active/Notelikeus/web/src/lib/notes/notesSyncService.ts:251:5)
+    at async bootstrap (/home/shareef01/Development/Projects/Active/Notelikeus/web/src/hooks/useNotesSync.ts:104:13) {
+  cause: Error: IndexedDB transaction aborted
+      at /home/shareef01/Development/Projects/Active/Notelikeus/web/src/hooks/useNotesSync.deletedAccount.test.tsx:162:32
+      at async file:///home/shareef01/Development/Projects/Active/Notelikeus/web/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:2864:20
+}
+
+stderr | src/hooks/usePendingDeletedAccountCleanup.test.tsx > usePendingDeletedAccountCleanup > finishes the cleanup for an active deleted account and ends its session
+An update to TestComponent inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+
+ ✓ src/screens/LabelsScreen.test.tsx (5 tests) 106ms
+stderr | src/lib/notes/notesSyncService.deletedAccount.test.ts > deleted account cleanup from the realtime baseline > resumes after a pending-attachment failure without losing the notes cleanup
+[Notelikeus] Clearing a deleted account failed: DeletedAccountCleanupError: This account was deleted, but its saved copy could not be removed from this browser. Retry to finish removing it.
+    at clearDeletedAccount (/home/shareef01/Development/Projects/Active/Notelikeus/web/src/lib/auth/accountAuth.ts:102:11)
+    at async runEndSessionOfDeletedAccount (/home/shareef01/Development/Projects/Active/Notelikeus/web/src/lib/notes/notesSyncService.ts:251:5) {
+  cause: Error: staged image store busy
+      at /home/shareef01/Development/Projects/Active/Notelikeus/web/src/lib/notes/notesSyncService.deletedAccount.test.ts:230:45
+      at async file:///home/shareef01/Development/Projects/Active/Notelikeus/web/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:2864:20
+}
+
+stderr | src/hooks/useNotesSync.deletedAccount.test.tsx > useNotesSync first hydration with a deleted account > shows a recoverable blocking error when the first-hydration cleanup fails; Retry completes it
+An update to TestComponent inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+
+stderr | src/hooks/useNotesSync.deletedAccount.test.tsx > useNotesSync first hydration with a deleted account > fails closed on reload when a previous cleanup is still pending
+An update to TestComponent inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+
+ ✓ src/hooks/useNotesSync.deletedAccount.test.tsx (3 tests) 211ms
+ ✓ src/hooks/usePendingDeletedAccountCleanup.test.tsx (4 tests) 237ms
+stderr | src/lib/notes/notesSyncService.deletedAccount.test.ts > deleted account cleanup from the realtime baseline > keeps B untouched and A queued for retry when a cleanup fails after B took over
+[Notelikeus] Clearing a deleted account failed: DeletedAccountCleanupError: This account was deleted, but its saved copy could not be removed from this browser. Retry to finish removing it.
+    at clearDeletedAccount (/home/shareef01/Development/Projects/Active/Notelikeus/web/src/lib/auth/accountAuth.ts:102:11)
+    at async runEndSessionOfDeletedAccount (/home/shareef01/Development/Projects/Active/Notelikeus/web/src/lib/notes/notesSyncService.ts:251:5) {
+  cause: Error: IndexedDB transaction aborted
+      at /home/shareef01/Development/Projects/Active/Notelikeus/web/src/lib/notes/notesSyncService.deletedAccount.test.ts:296:32
+      at async file:///home/shareef01/Development/Projects/Active/Notelikeus/web/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:2864:20
+}
+
+stderr | src/lib/notes/notesSyncService.deletedAccount.test.ts > deleted account cleanup from the realtime baseline > keeps a signed-out sweep failure queued and visible, then completes on the next sweep
+[Notelikeus] Clearing a deleted account failed: DeletedAccountCleanupError: This account was deleted, but its saved copy could not be removed from this browser. Retry to finish removing it.
+    at clearDeletedAccount (/home/shareef01/Development/Projects/Active/Notelikeus/web/src/lib/auth/accountAuth.ts:102:11)
+    at async runEndSessionOfDeletedAccount (/home/shareef01/Development/Projects/Active/Notelikeus/web/src/lib/notes/notesSyncService.ts:251:5)
+    at async Module.retryPendingDeletedAccountCleanups (/home/shareef01/Development/Projects/Active/Notelikeus/web/src/lib/notes/notesSyncService.ts:294:21)
+    at async /home/shareef01/Development/Projects/Active/Notelikeus/web/src/lib/notes/notesSyncService.deletedAccount.test.ts:387:5
+    at async file:///home/shareef01/Development/Projects/Active/Notelikeus/web/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:2864:20 {
+  cause: Error: IndexedDB transaction aborted
+      at /home/shareef01/Development/Projects/Active/Notelikeus/web/src/lib/notes/notesSyncService.deletedAccount.test.ts:385:32
+      at async file:///home/shareef01/Development/Projects/Active/Notelikeus/web/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:2864:20
+}
+
+ ✓ src/lib/notes/notesSyncService.deletedAccount.test.ts (10 tests) 350ms
+
+ Test Files  11 passed (11)
+      Tests  60 passed (60)
+   Start at  17:03:49
+   Duration  1.58s (environment 50%, transform 20%, import 15%, tests 10%, setup 4%, worker 2%)
+

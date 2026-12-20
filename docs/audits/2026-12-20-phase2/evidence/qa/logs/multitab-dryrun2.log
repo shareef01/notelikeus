@@ -1,0 +1,10 @@
+[mt:observe] lost-broadcast result: [{"title":"Multi-tab lost 1797772845446","content":"base words ALPHA-1797772849320"},{"title":"Multi-tab lost 1797772845446 (conflicted copy)","content":"base words BETA-1797772849320"}]
+ok   lost-broadcast: no edit silently lost (both ALPHA and BETA exist on disk) — notes=2
+ok   lost-broadcast: original keeps the first tab words — original="base words ALPHA-1797772849320"
+ok   lost-broadcast: stale tab edit preserved as a conflicted copy — copy title="Multi-tab lost 1797772845446 (conflicted copy)"
+[mt:observe] delivered-broadcast adoption: tab 2 editor did NOT adopt tab 1 words
+[mt:observe] delivered-broadcast result: [{"title":"Multi-tab delivered 1797772854385","content":"base words GAMMA-1797772858218"},{"title":"Multi-tab delivered 1797772854385 (conflicted copy)","content":"base words DELTA-1797772858218"}]
+ok   delivered-broadcast: both edits survive (no silent loss) — notes=2
+ok   delivered-broadcast: stale tab did not overwrite the first tab words — no adoption observed; conflict copy expected
+
+Multi-tab: 5/5 checks passed; ok=true

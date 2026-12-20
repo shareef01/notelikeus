@@ -43,7 +43,7 @@ select public.apply_note_change(
   '1', 1::bigint, null::bigint, 'One', '', 100::bigint, 0, false, false, false, 0, null::bigint,
   '[]'::jsonb, '[]'::jsonb
 );
-select count(public.finalize_note_attachment_put(
+select count(tests.finalize_note_attachment_put(
   '1', 'big' || i, public.expected_attachment_object_key(auth.uid(), '1', 'big' || i),
   'image/png', 10485760::bigint, 'image'
 )) from generate_series(1, 20) as i;
@@ -159,7 +159,7 @@ select public.apply_note_change(
   '7', 7::bigint, null::bigint, 'Seven', '', 100::bigint, 0, false, false, false, 0, null::bigint,
   '[]'::jsonb, '[]'::jsonb
 );
-select public.finalize_note_attachment_put(
+select tests.finalize_note_attachment_put(
   '7', 'pic', public.expected_attachment_object_key(auth.uid(), '7', 'pic'),
   'image/png', 4096::bigint, 'image'
 );

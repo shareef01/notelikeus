@@ -1,28 +1,17 @@
-# Rust Windows client — experiment
+# Rust Windows client
 
-**Status: experimental, not shipped, not a replacement yet.** The Kotlin Compose Desktop app (`composeApp/`,
-MSI from `desktop.yml`) stays the Windows client. Nothing here opens, migrates or writes its data.
+**Status: the supported native Windows client.** The Rust/Slint app (`crates/nlk-native`) is attached
+to each GitHub release from v2.9.0 onwards (`NotelikeusRust-<version>-x86_64-pc-windows-msvc.zip`),
+and since v2.10.0 it is the only Windows download. The legacy Kotlin Compose Desktop app (`composeApp/`,
+the old MSI) was last released in v2.9.0; v2.10.0 recorded that it cannot open an existing library
+after the database upgrade, and it is no longer supported. Nothing here opens, migrates or writes
+the Kotlin app's data.
 
-## Decision (2026-11-21)
-
-| Option | Reuse | Cost to parity | Main risk |
-|---|---|---|---|
-| **Keep Kotlin Compose Desktop** | Shares `commonMain` with Android: the same `NoteSyncEngine`, Room schema, UI | None (shipped, MSI upgrades verified on 2026-11-19) | JVM footprint, the MSIX/AF_UNIX quirk on dev machines only |
-| **Tauri 2 + existing React UI + Rust core** | The web UI (React, TipTap) almost as is; Rust for storage, sync, DPAPI, tray | Medium: swap the web's IndexedDB/Supabase data sources for Tauri commands | A **third** implementation of the sync rules to keep in step |
-| Slint (native Rust UI) | Nothing from either UI | High: every screen rewritten | All of the above plus a UI rewrite |
-| C | Nothing | Very high | No memory safety around encrypted note data. Educational only |
-
-**Recommendation:** keep Kotlin as the shipped Windows client. Continue the Rust experiment along the Tauri 2 path
-(React UI reused, Rust core underneath), and replace Kotlin only after the parity gates below pass.
-
-The evidence comes from this repository. The data-loss bug found in this audit (AUD-I01, see
-`docs/audits/2026-11-21/REPORT.md`) was the web and Kotlin implementations disagreeing on one sync rule. Android
-and Windows share an engine, so they can't drift this way. A Rust client adds a third engine. That's why this crate
-is tested against the same `contracts/` fixtures as the other two, and why the rule that bit the web
-(tombstone origin) is an explicit type here (`TombstoneOrigin`).
-
-Not measured: startup time and memory of the Compose Desktop app against a Tauri build. Any claim of a
-performance win waits for that measurement.
+The 2026-11-21 experiment comparison that originally recommended keeping Kotlin and continuing along
+a Tauri path is superseded: the owner chose the fully native Rust/Slint client on 2026-11-21, and the
+Tauri experiment was removed on 2026-12-05 (#574). The shared contracts, headless UI tests and
+live-Supabase checks below are why this third sync implementation remains held to the same rules as
+the web and Kotlin clients.
 
 ## Native app (2026-11-21 onwards)
 
@@ -96,7 +85,7 @@ desktop-rust/
     - **Without the setting** nothing changes, which is what a local stack (no captcha) expects.
 
 - **Native settings & UI features:**
-  - **Appearance:** 7 canonical theme palettes (`contracts/design/theme-colors.json`: System/Light/Dark × Neutral/Blue/Green × AMOLED black), view density (Grid / List / Compact), sort order (Manual / Newest / Oldest), and sidebar collapse state are persisted atomically per install in `settings.json`.
+  - **Appearance:** 7 canonical theme palettes (`contracts/design/theme-colors.json`: System/Light/Dark × Neutral/Blue/Green × Pure black), view density (Grid / List / Compact), sort order (Manual / Newest / Oldest), and sidebar collapse state are persisted atomically per install in `settings.json`.
   - **Notes layout & rich text:** Separate `PINNED` and `OTHERS` sections in the Notes view; Markdown formatting toolbar (`**bold**`, `_italic_`, `• ` bullet lists, `[label](url)` links validated with `SafeHref` rules matching Kotlin and Web) plus `Ctrl+B` / `Ctrl+I` shortcuts; card previews strip inline Markdown markers (`strip_markdown`).
   - **Cloud wipe & account actions:** Settings includes sign-in, `Sync now`, sign-out, `Delete cloud notes` (`delete_all_user_cloud_data` + `finalize_cloud_wipe`), and a `Re-upload local notes` recovery banner when another device wiped the cloud (`uploads_blocked_after_wipe`). Account deletion requires typing `DELETE` and a recent sign-in; after the server accepts deletion, the app clears the account's local sealed data and returns to the separate guest notes.
   - **Diagnostics & About:** Exportable and copyable JSON diagnostics report (`schemaVersion`, note/attachment/pending/tombstone counts, `wipeGeneration`, `uploadsBlockedAfterWipe`, and error category) verified by `assert_no_sensitive_values` to never leak note text, emails, JWTs, or raw account UUIDs. About displays the Slint attribution widget required by its licence.
@@ -107,7 +96,9 @@ desktop-rust/
   `target/native-packages/NotelikeusRust-<version>-<target>.zip` plus its `.sha256` checksum. The archive has a per-user
   installer (`install.ps1`), Start menu shortcut, Installed apps entry, dependency notices, and an uninstaller (`uninstall.ps1`)
   that checks for running `notelikeus` processes and preserves the separate `%APPDATA%\NotelikeusRust` notes and settings folder.
-  The archive is unsigned and remains for local evaluation until a trusted release signing identity is available.
+  Local packages are unsigned; release packages are Authenticode-signed when the Windows signing
+  secrets are configured, and the release workflow attaches build-provenance attestation and a
+  CycloneDX SBOM.
 
 - **Native runtime review (2026-11-22, one run per app):** the Rust release opened its first window in 181 ms and
   used 78.5 MiB working set / 114.8 MiB private memory after 30 seconds idle. The installed Kotlin desktop app took
@@ -134,7 +125,7 @@ desktop-rust/
 - **Transport** (`--features http`): `apply_note_change`, `apply_note_delete`, `pull_changes` over HTTPS with
   SChannel. Errors are classified by SQLSTATE code, never by message text. Plain HTTP is accepted only on loopback.
 
-## Verified (2026-11-23, this machine)
+## Historical verification snapshot (2026-11-23, this machine; counts predate v2.9/v2.10)
 
 `cargo test --workspace --all-features --locked` passed 116 test entry points across all workspace crates:
 - `nlk-native`: 16 library unit/contract tests (`backup`, `images`, `instance`, `view`, `controller::account`), 1 headless Slint UI test suite (`tests/ui.rs`, exercising 15 end-to-end scenarios), and 1 live test entry point (`tests/live.rs`).

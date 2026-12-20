@@ -434,6 +434,7 @@ impl Controller {
         ui.on_render_preview(|body, pictures| {
             model(crate::document::blocks_with_pictures(&body, pictures.iter().collect()))
         });
+        ui.on_text_is_rtl(|text| view::text_is_rtl(text.as_str()));
         wire_ui!(on_read_requested, |c| {
             if c.save_now()
                 && let Some(ui) = c.ui()
@@ -810,13 +811,17 @@ impl Controller {
         let labels = sorted_labels(&note.labels);
         let items = sorted_items(&note.checklist);
         let cover = note.images.first().map(|image| self.picture(&note.id, image));
+        let title = view::card_title(&note.title);
+        let preview = if note.checklist.is_empty() { view::preview(&note.content) } else { String::new() };
         NoteCard {
             id: note.id.as_str().into(),
             has_cover: cover.is_some(),
             cover: cover.unwrap_or_default(),
             more_images: note.images.len().saturating_sub(1) as i32,
-            title: view::card_title(&note.title).into(),
-            preview: if note.checklist.is_empty() { view::preview(&note.content).into() } else { SharedString::new() },
+            title_rtl: view::text_is_rtl(&title),
+            title: title.as_str().into(),
+            preview_rtl: view::text_is_rtl(&preview),
+            preview: preview.as_str().into(),
             time: view::card_time(note.timestamp, now).into(),
             reminder: note.reminder_timestamp.map_or_else(String::new, reminder_card_time).into(),
             reminder_overdue: view::is_overdue(note.reminder_timestamp, now_ms),
@@ -830,7 +835,11 @@ impl Controller {
                 items
                     .iter()
                     .take(CARD_ITEMS)
-                    .map(|i| ChecklistLine { text: i.text.as_str().into(), checked: i.is_checked })
+                    .map(|i| ChecklistLine {
+                        text: i.text.as_str().into(),
+                        checked: i.is_checked,
+                        rtl: view::text_is_rtl(&i.text),
+                    })
                     .collect(),
             ),
             more_items: items.len().saturating_sub(CARD_ITEMS) as i32,
@@ -1153,6 +1162,13 @@ impl Controller {
         self.show_stats(ui);
     }
 
+    /// Keeps the editor's title and body alignment in step with their text. Slint 1.19 has no
+    /// content-based direction, so the window is told whether each field reads right to left.
+    fn sync_editor_direction(&self, ui: &AppWindow) {
+        ui.set_editor_title_rtl(view::text_is_rtl(ui.get_editor_title().as_str()));
+        ui.set_editor_body_rtl(view::text_is_rtl(ui.get_editor_body().as_str()));
+    }
+
     /// The status line's count: words in a text note, ticked items in a checklist.
     fn show_stats(&self, ui: &AppWindow) {
         let checklist = self
@@ -1251,6 +1267,7 @@ impl Controller {
         self.state.borrow_mut().link_selection = None;
         ui.set_editor_title(note.map(|n| n.title.as_str()).unwrap_or_default().into());
         ui.set_editor_body(note.map(|n| n.content.as_str()).unwrap_or_default().into());
+        self.sync_editor_direction(ui);
         ui.set_editor_saved_once(note.is_some());
         match note {
             Some(n) => self.show_note_details(ui, n),
@@ -1296,6 +1313,7 @@ impl Controller {
         if !same_words {
             ui.set_editor_title(note.title.as_str().into());
             ui.set_editor_body(note.content.as_str().into());
+            self.sync_editor_direction(&ui);
             self.show_rows(&ui, None);
         }
     }
@@ -1336,6 +1354,7 @@ impl Controller {
             editing.dirty = true;
         }
         if let Some(ui) = self.ui() {
+            self.sync_editor_direction(&ui);
             ui.set_editor_footer("Saving…".into());
             self.show_stats(&ui);
         }
@@ -1385,6 +1404,7 @@ impl Controller {
                 // The note changed on another device while this draft was open: the editor moves onto
                 // the copy, which holds these words, and the original keeps the other version.
                 ui.set_editor_title(copy.title.as_str().into());
+                self.sync_editor_direction(&ui);
                 self.show_note_details(&ui, &copy);
                 self.show_toast(
                     "This note changed on another device. Your words were saved as a conflicted copy.",
@@ -2262,6 +2282,7 @@ impl Controller {
                     e.base = DraftBase::of(&note);
                 }
                 ui.set_editor_body("".into());
+                self.sync_editor_direction(&ui);
                 self.show_note_details(&ui, &note);
                 self.show_rows(&ui, note.checklist.first().map(|i| i.position));
                 self.refresh();
@@ -2285,6 +2306,7 @@ impl Controller {
                     e.base = DraftBase::of(&note);
                 }
                 ui.set_editor_body(note.content.as_str().into());
+                self.sync_editor_direction(&ui);
                 self.show_note_details(&ui, &note);
                 self.show_rows(&ui, None);
                 self.refresh();

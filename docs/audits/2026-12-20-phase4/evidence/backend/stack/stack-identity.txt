@@ -1,0 +1,28 @@
+project_id=notelikeus-p4bt  workdir=/mnt/dev-data/archive/notelikeus-p4bt/workdir
+captured_utc=2026-12-20T18:15:17Z
+head=3dca69182322b8131b911b5baef13cd7a8402e11
+--- containers ---
+supabase_analytics_notelikeus-p4bt	Up 3 minutes (healthy)	0.0.0.0:58327->4000/tcp, [::]:58327->4000/tcp
+supabase_auth_notelikeus-p4bt	Up 2 minutes (healthy)	9999/tcp
+supabase_db_notelikeus-p4bt	Up 4 minutes (healthy)	0.0.0.0:58325->5432/tcp, [::]:58325->5432/tcp
+supabase_edge_runtime_notelikeus-p4bt	Up 23 minutes	
+supabase_inbucket_notelikeus-p4bt	Up 24 minutes (healthy)	1025/tcp, 1110/tcp, 0.0.0.0:58324->8025/tcp, [::]:58324->8025/tcp
+supabase_kong_notelikeus-p4bt	Up 24 minutes (healthy)	8001/tcp, 8088/tcp, 8443-8444/tcp, 0.0.0.0:58326->8000/tcp, [::]:58326->8000/tcp
+supabase_pg_meta_notelikeus-p4bt	Up 23 minutes (healthy)	8080/tcp
+supabase_realtime_notelikeus-p4bt	Up 2 minutes (healthy)	4000/tcp
+supabase_rest_notelikeus-p4bt	Up About a minute	3000/tcp
+supabase_storage_notelikeus-p4bt	Up 2 minutes (healthy)	5000/tcp
+supabase_studio_notelikeus-p4bt	Up 23 minutes (healthy)	0.0.0.0:58328->3000/tcp, [::]:58328->3000/tcp
+supabase_vector_notelikeus-p4bt	Up 24 minutes (healthy)	
+--- volumes ---
+supabase_db_notelikeus-p4bt
+supabase_edge_runtime_notelikeus-p4bt
+supabase_storage_notelikeus-p4bt
+--- db labels ---
+notelikeus-p4bt 
+--- migration count ---
+47|20261220020000
+--- api url check ---
+GET /rest/v1/ -> 200
+--- worker health ---
+GET worker /v1/account -> 405

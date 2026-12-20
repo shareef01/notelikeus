@@ -69,6 +69,16 @@ data class EditorState(
     /** A save (autosave included) failed: the editor still holds the only copy of the edit. */
     val saveFailed: Boolean = false,
     /**
+     * Monotonic id of the latest recorded save failure.
+     *
+     * The editor's Retry/Discard prompt is keyed on this, not on [saveFailed]: dismissing the
+     * prompt advances it to Discard and discarding clears the flag, and a keyed effect on the flag
+     * cancelled the prompt at its next snackbar suspension — the Discard step and the navigation
+     * out never ran (AND-S2). Incremented for every failed write, so a retry that fails again
+     * reopens the prompt even when StateFlow conflates the intermediate `false`.
+     */
+    val saveFailureEvent: Long = 0L,
+    /**
      * The note is saved on this device, but an attachment has not reached the cloud yet. This is
      * a sync state, never a save failure — the bytes are staged locally and upload is retried.
      */
@@ -134,6 +144,14 @@ class EditorViewModel(
 
     private var autosaveJob: Job? = null
     private val saveMutex = Mutex()
+
+    /**
+     * Set once the user explicitly discards unsaved changes. A write that was already running is
+     * left to finish (cancelling it risks the duplicate insert NAT-03 fixed); discard waits for it
+     * under [saveMutex], then releases only staged bytes the stored note still does not reference.
+     * Any write queued after the discard is refused so it cannot persist the discarded edit.
+     */
+    private var discardInProgress = false
 
     /**
      * What the stored row holds, in the editor's own terms, ignoring the two fields a save always
@@ -461,6 +479,9 @@ class EditorViewModel(
                             isGuest = current.isGuest,
                             noteUploadPending = current.noteUploadPending,
                             isOnline = current.isOnline,
+                            // Monotonic for this editor instance, so a failure on the note just
+                            // left cannot collide with the failure event of the note now open.
+                            saveFailureEvent = current.saveFailureEvent,
                         )
                         // The snapshot is the stored note, before any merge with what the user has
                         // already typed, so an edit made while loading still counts as a change.
@@ -542,7 +563,7 @@ class EditorViewModel(
         // so a dataset switch during the save cannot archive into the new account's dataset.
         val commitToken = localCommitTokenProvider.capture()
         viewModelScope.launch {
-            autosaveJob?.cancel()
+            cancelAutosaveCountdown()
             if (!wasArchived) {
                 val snapshot = buildNoteFromState(_state.value).copy(isArchived = false)
                 when (persistNoteReturningOutcome(commitToken)) {
@@ -574,7 +595,7 @@ class EditorViewModel(
     }
 
     suspend fun trashNoteForDelete(): TrashNoteResult {
-        autosaveJob?.cancel()
+        cancelAutosaveCountdown()
         val state = _state.value
         val snapshot = buildNoteFromState(state).copy(isTrashed = false)
         if (snapshot.title.isEmpty() && snapshot.content.isEmpty() && snapshot.checklist.isEmpty()) {
@@ -769,6 +790,12 @@ class EditorViewModel(
     private suspend fun persistNote(
         commitToken: LocalCommitToken,
     ): PersistNoteOutcome = saveMutex.withLock {
+        if (discardInProgress) {
+            // The person chose to drop this edit while a previous write was still queued. Do not
+            // write it after the discard (or release bytes it references); the editor is closing.
+            _state.update { it.copy(isSaving = false) }
+            return@withLock PersistNoteOutcome.NothingToSave
+        }
         // This save takes every edit made so far; a later one sets the flag again.
         _autosavePending.value = false
         val currentState = clampStateToSyncLimits(_state.value)
@@ -1054,14 +1081,32 @@ class EditorViewModel(
             _state.update { it.copy(isSaving = false) }
             throw cancellation
         } catch (error: Exception) {
-            AppLog.warn(TAG, "Saving the note failed", error)
-            _state.update { it.copy(isSaving = false, saveFailed = true) }
+            recordSaveFailure(error)
             null
         }
     }
 
-    fun clearSaveFailure() {
-        if (_state.value.saveFailed) _state.update { it.copy(saveFailed = false) }
+    /**
+     * Records a failed write, advancing [EditorState.saveFailureEvent] so the editor's failure
+     * prompt opens (or reopens) for this failure.
+     *
+     * A failure of a write that was already running when the user chose to discard is superseded
+     * by that discard: it is logged, but it must not reopen a prompt the user is closing or leave
+     * the editor looking stuck after the discard.
+     */
+    private fun recordSaveFailure(error: Exception) {
+        AppLog.warn(TAG, "Saving the note failed", error)
+        if (discardInProgress) {
+            _state.update { it.copy(isSaving = false) }
+            return
+        }
+        _state.update {
+            it.copy(
+                isSaving = false,
+                saveFailed = true,
+                saveFailureEvent = it.saveFailureEvent + 1,
+            )
+        }
     }
 
     fun clearTruncationNotice() {
@@ -1312,19 +1357,62 @@ class EditorViewModel(
     }
 
     private fun triggerAutosave() {
-        autosaveJob?.cancel()
+        cancelAutosaveCountdown()
         _autosavePending.value = _state.value.let { !it.isNewEmptyDraft() && !isUnchangedSinceLastPersist(it) }
         // Captured HERE, synchronously, before the coroutine is even launched: the token has to
         // describe the dataset the edit originated in, which is unknowable once the debounce has
         // elapsed and the account may have moved on. Reading it inside the coroutine (or worse,
         // when it wakes) would stamp a stale edit with the new account's generation.
         val commitToken = localCommitTokenProvider.capture()
+        pendingAutosaveToken = commitToken
+        autosaveCounting = true
         autosaveJob = viewModelScope.launch {
             delay(1000)
-            // persistNote, not saveNote: saveNote cancels autosaveJob, which from in here would
-            // mean cancelling the very coroutine about to do the work.
+            autosaveCounting = false
+            // persistNote, not saveNote: saveNote launches its own write, and calling it from in
+            // here would start a second one for the same edit.
             persistNoteReportingFailure(commitToken)
         }
+    }
+
+    /** The token captured with the edit the countdown in [autosaveJob] will save. */
+    private var pendingAutosaveToken: LocalCommitToken? = null
+
+    /** True only while the autosave countdown runs; false once its write has started. */
+    private var autosaveCounting = false
+
+    /**
+     * Cancels an autosave that is still waiting out its 1 s delay, and only that.
+     *
+     * A write that has already started is left to finish. `autosaveJob` is the coroutine running
+     * [persistNote] once the countdown elapses, so cancelling it there can interrupt Room after the
+     * row was inserted but before the editor adopted the id Room issued; the next save then sees
+     * `id == null` and inserts the note again. A caller that wants to save now launches its own
+     * write, which waits behind the running one on `saveMutex` and persists the latest state.
+     */
+    private fun cancelAutosaveCountdown() {
+        if (!autosaveCounting || autosaveJob?.isActive != true) return
+        autosaveJob?.cancel()
+        autosaveCounting = false
+    }
+
+    /**
+     * Saves an edit that is still waiting out the 1 s autosave delay, now. Called when the editor
+     * stops being visible: the process can be killed in the background at any time after that, and
+     * the countdown would not have finished (NAT-03). Does nothing when no edit is waiting, and
+     * starting the write is all it promises: whether it reaches disk before a kill is up to the
+     * platform. The
+     * token is the one captured when the edit was made, so a flush after an account switch is
+     * still refused rather than written into the new account.
+     */
+    fun flushPendingAutosave() {
+        val token = pendingAutosaveToken ?: return
+        // Only a countdown is cut short. A write that has started (the countdown's own, or an
+        // earlier flush) is left to finish: cancelling Room mid-insert could leave a committed row
+        // whose id was never adopted, and the retry would insert the note a second time.
+        if (!autosaveCounting || autosaveJob?.isActive != true) return
+        cancelAutosaveCountdown()
+        autosaveJob = viewModelScope.launch { persistNoteReportingFailure(token) }
     }
 
     fun saveNote() {
@@ -1332,8 +1420,9 @@ class EditorViewModel(
         if (currentState.isNewEmptyDraft()
         ) return
 
-        // Supersede any autosave still counting down, so this save is the only one in flight.
-        autosaveJob?.cancel()
+        // Supersede any autosave still counting down; a write that has started is left to finish
+        // and this save waits behind it on `saveMutex`.
+        cancelAutosaveCountdown()
         // Captured synchronously on the user's own action, before the coroutine is launched: the
         // token has to describe the dataset this save originated in, and a queued write can start
         // after an account boundary has already moved on.
@@ -1351,7 +1440,7 @@ class EditorViewModel(
         val currentState = _state.value
         if (currentState.isNewEmptyDraft()
         ) return
-        autosaveJob?.cancel()
+        cancelAutosaveCountdown()
         // Captured before the suspending persistence call, on the caller's own action.
         val commitToken = localCommitTokenProvider.capture()
         persistNote(commitToken)
@@ -1368,7 +1457,7 @@ class EditorViewModel(
         ) {
             return LocalSaveResult.Unchanged
         }
-        autosaveJob?.cancel()
+        cancelAutosaveCountdown()
         // Captured synchronously, before the first suspension. This is a fenced save now, so the
         // stale outcome below is reachable rather than theoretical.
         val commitToken = localCommitTokenProvider.capture()
@@ -1394,8 +1483,7 @@ class EditorViewModel(
             _state.update { it.copy(isSaving = false) }
             throw cancellation
         } catch (error: Exception) {
-            AppLog.warn(TAG, "Saving the note failed", error)
-            _state.update { it.copy(isSaving = false, saveFailed = true) }
+            recordSaveFailure(error)
             LocalSaveResult.Failed(error)
         }
     }
@@ -1405,13 +1493,20 @@ class EditorViewModel(
      * note references. Only reachable from an explicit discard.
      */
     suspend fun discardUnsavedChanges() {
-        autosaveJob?.cancel()
-        val staged = _state.value.attachments.filter { isPendingAttachment(it.storagePath) }
-        if (staged.isNotEmpty()) {
-            val savedNote = _state.value.id?.let { id -> runCatching { repository.getNoteById(id) }.getOrNull() }
-            val stillReferenced = savedNote?.attachments.orEmpty().map { it.id }.toSet()
-            val orphaned = staged.filterNot { it.id in stillReferenced }
-            runCatching { attachmentSync?.releaseStagedAttachments(orphaned) }
+        discardInProgress = true
+        cancelAutosaveCountdown()
+        // Wait for any write that had already started. Releasing staged bytes while a save could
+        // still bind or reference them, or letting a queued save commit the discarded edit after
+        // this returns, was the last unsafe gap in the NAT-03 cancellation fix. A write that
+        // finishes during the wait is visible below, so bytes it referenced are not released.
+        saveMutex.withLock {
+            val staged = _state.value.attachments.filter { isPendingAttachment(it.storagePath) }
+            if (staged.isNotEmpty()) {
+                val savedNote = _state.value.id?.let { id -> runCatching { repository.getNoteById(id) }.getOrNull() }
+                val stillReferenced = savedNote?.attachments.orEmpty().map { it.id }.toSet()
+                val orphaned = staged.filterNot { it.id in stillReferenced }
+                runCatching { attachmentSync?.releaseStagedAttachments(orphaned) }
+            }
         }
         _state.update { it.copy(saveFailed = false) }
         _autosavePending.value = false

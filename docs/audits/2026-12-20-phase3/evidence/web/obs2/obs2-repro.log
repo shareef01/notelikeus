@@ -1,0 +1,105 @@
+
+=== A entry screen axe ===
+{
+  "ok": true,
+  "violations": [],
+  "ms": 896,
+  "events": []
+}
+
+=== B notes grid axe ===
+{
+  "ok": true,
+  "violations": [],
+  "ms": 689,
+  "events": []
+}
+
+=== C labels dialog no rows axe ===
+{
+  "ok": true,
+  "violations": [],
+  "ms": 726,
+  "events": []
+}
+
+=== D labels dialog + Work row axe (WCAG) ===
+{
+  "ok": false,
+  "error": "frame.evaluate: Page crashed",
+  "ms": 251,
+  "events": [
+    "page:crash"
+  ]
+}
+
+=== E labels dialog + Work row axe (disable color-contrast) ===
+{
+  "ok": false,
+  "error": "frame.evaluate: Page crashed",
+  "ms": 198,
+  "events": [
+    "page:crash"
+  ]
+}
+
+=== F labels dialog + Work row axe (wcag2a only) ===
+{
+  "ok": false,
+  "error": "frame.evaluate: Page crashed",
+  "ms": 163,
+  "events": [
+    "page:crash"
+  ]
+}
+
+SUMMARY [
+ {
+  "name": "A entry screen axe",
+  "ok": true,
+  "violations": [],
+  "ms": 896,
+  "events": []
+ },
+ {
+  "name": "B notes grid axe",
+  "ok": true,
+  "violations": [],
+  "ms": 689,
+  "events": []
+ },
+ {
+  "name": "C labels dialog no rows axe",
+  "ok": true,
+  "violations": [],
+  "ms": 726,
+  "events": []
+ },
+ {
+  "name": "D labels dialog + Work row axe (WCAG)",
+  "ok": false,
+  "error": "frame.evaluate: Page crashed",
+  "ms": 251,
+  "events": [
+   "page:crash"
+  ]
+ },
+ {
+  "name": "E labels dialog + Work row axe (disable color-contrast)",
+  "ok": false,
+  "error": "frame.evaluate: Page crashed",
+  "ms": 198,
+  "events": [
+   "page:crash"
+  ]
+ },
+ {
+  "name": "F labels dialog + Work row axe (wcag2a only)",
+  "ok": false,
+  "error": "frame.evaluate: Page crashed",
+  "ms": 163,
+  "events": [
+   "page:crash"
+  ]
+ }
+]

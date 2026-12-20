@@ -1,0 +1,20 @@
+== windows-light-640x480.png 640x480 sha256=9a3e9a701350d464... ==
+  dark pixels in FAB region (x>=556,y>=390): bbox=(557,397)-(610,450) count=2680
+  timestamp/title-row ink left of FAB (x<556, y 400..435): bbox=(548,403)-(555,434) count=156
+  sample card bg (470,420)= (200, 230, 201)  FAB centre (584,424)= (244, 244, 242)
+== windows-dark-640x480.png 640x480 sha256=66dc225d785303d5... ==
+  dark pixels in FAB region (x>=556,y>=390): bbox=(556,390)-(639,479) count=2440
+  timestamp/title-row ink left of FAB (x<556, y 400..435): bbox=(548,413)-(554,421) count=39
+  sample card bg (470,420)= (46, 90, 50)  FAB centre (584,424)= (16, 16, 16)
+
+Source geometry (desktop-rust/crates/nlk-native/ui/app.slint):
+  window min 640x480 (2314-2315); sidebar 240 expanded (theme.slint:97) -> notes area x=240..640 (width 400)
+  top bar 14+40+10=64 px (2815-2819); filter/sort strip 32+12=44 px -> notes Rectangle top=108, height=372
+  FAB 56x56 at x=parent.width-84, y=parent.height-84 (3272-3276) -> window x=556..612, y=396..452
+  grid padding-left/right 24, padding-top 8, padding-bottom 88, one column width=400-48=352 (3112-3128, 2483-2492)
+  cards occupy x=264..616; Groceries card begins ~y=388; its top-right timestamp row y~408..424, x~548..608
+  => FAB (x 556..612, y 396..452) covers the timestamp text from x=556 onward; only the leading "4" (x 548..554) stays visible.
+
+Note: the dark-frame FAB dark-pixel bbox is polluted by the dark canvas background outside the card
+(x>=556,y>=390 includes background), so only its clean timestamp-ink measurement (x 548..554,
+y 413..421) and the rendered frame should be used. The light frame is the clean pixel measurement.

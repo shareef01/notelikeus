@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.aus.notelikeus.ui.main.CloudSyncControllerDeleteAccountTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-20T18:20:36.108Z" hostname="shareef01-Lenovo-Legion-5-15ARH05H" time="0.293">
+  <properties/>
+  <testcase name="an outcome that could not be settled says so instead of claiming nothing was deleted" classname="com.aus.notelikeus.ui.main.CloudSyncControllerDeleteAccountTest" time="0.031"/>
+  <testcase name="the confirmation has to be the exact word" classname="com.aus.notelikeus.ui.main.CloudSyncControllerDeleteAccountTest" time="0.002"/>
+  <testcase name="a deleted account is reported as this device's doing" classname="com.aus.notelikeus.ui.main.CloudSyncControllerDeleteAccountTest" time="0.247"/>
+  <testcase name="a failure says nothing was deleted and allows a retry" classname="com.aus.notelikeus.ui.main.CloudSyncControllerDeleteAccountTest" time="0.002"/>
+  <testcase name="a deletion from another device reaches the screen" classname="com.aus.notelikeus.ui.main.CloudSyncControllerDeleteAccountTest" time="0.005"/>
+  <testcase name="a second tap while the request runs sends nothing more" classname="com.aus.notelikeus.ui.main.CloudSyncControllerDeleteAccountTest" time="0.005"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

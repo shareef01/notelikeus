@@ -15,6 +15,7 @@ import com.aus.notelikeus.util.DateUtils
  * degrade the report rather than replace it with an error — a diagnostics screen that itself
  * fails is the least useful possible outcome.
  */
+@Suppress("LongParameterList") // platform composition seam; one optional archive count was added
 class DiagnosticsCollector(
     private val loadNotes: suspend () -> List<Note>,
     private val syncStateStore: NoteSyncStateStore,
@@ -24,6 +25,8 @@ class DiagnosticsCollector(
     private val databaseSchemaVersion: Int,
     private val storageKind: String,
     private val encryptedAtRest: Boolean,
+    /** Notes preserved in the fail-closed legacy archive, if any. */
+    private val quarantinedLegacyNoteCount: () -> Int = { 0 },
     private val now: () -> Long = { DateUtils.currentTimeMillis() },
 ) {
     /** The category of the last sync failure, recorded as it happens. */
@@ -92,6 +95,7 @@ class DiagnosticsCollector(
                 lastReconciledAt = runCatching { syncStateStore.lastReconciledAt() }
                     .getOrDefault(0L),
                 lastErrorCategory = lastErrorCategory,
+                quarantinedLegacyNoteCount = runCatching { quarantinedLegacyNoteCount() }.getOrDefault(0),
             ),
             attachments = DiagnosticsReport.Attachments(
                 stagedCount = staged.size,

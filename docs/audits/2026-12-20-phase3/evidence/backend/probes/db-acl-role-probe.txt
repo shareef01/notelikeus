@@ -1,0 +1,13 @@
+ok: authenticated old 7-arg finalize: permission denied (42501)
+ok: authenticated old 6-arg finalize: permission denied (42501)
+ok: anon worker finalize RPC: permission denied (42501)
+ok: authenticated worker finalize RPC: permission denied (42501)
+ok: authenticated internal core: permission denied (42501)
+ok: worker RPC current_user gate refuses authenticated even with temporary EXECUTE
+ok: internal core accepts authenticated caller finalizing its own owner (defence-in-depth path)
+ok: internal core own-owner call produced no unexpected error
+ok: internal core refuses authenticated caller naming another owner
+ok: service_role worker RPC accepted
+ok: service_role trusted row stored with explicit owner and metadata
+ok: service_role worker RPC produced no unexpected error
+DB ACL/role probe: 0 failure(s)

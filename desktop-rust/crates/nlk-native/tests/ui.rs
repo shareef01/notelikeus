@@ -155,7 +155,7 @@ fn appearance_density_sort_and_sidebar_persistence() {
     assert!(ui.get_settings_open());
     press(&ui, "Dark");
     press(&ui, "Blue");
-    tick(&ui, "AMOLED black");
+    tick(&ui, "Pure black");
     press(&ui, "Back from settings");
     assert!(!ui.get_settings_open());
     assert_eq!((ui.get_theme_mode(), ui.get_theme_accent(), ui.get_theme_amoled()), (2, 1, true));
@@ -438,7 +438,7 @@ hat"
     assert!(!ui.get_editor_open());
     assert_eq!(ui.get_toast_text(), "That note was deleted on another device.");
     assert_eq!(controller.with_service_for_tests(|s| s.list().len()), 1, "nothing resurrected");
-    std::fs::remove_dir_all(dir).unwrap();
+    remove_test_dir(dir);
 }
 
 fn reviewing_a_conflicted_copy() {
@@ -871,7 +871,7 @@ fn edits_while_a_sync_holds_the_notes() {
     ui.invoke_autosave_due();
     let stored = controller.with_service_for_tests(|s| s.list()[0].checklist[0].text.clone());
     assert_eq!(stored, "passport and visa");
-    std::fs::remove_dir_all(dir).unwrap();
+    remove_test_dir(dir);
 }
 
 /// A code being checked can't be called back, so Escape and Cancel must not pretend to cancel it: the
@@ -889,7 +889,7 @@ fn escape_does_not_cancel_a_code_being_checked() {
     ui.set_signin_busy(false);
     send_escape(&ui);
     assert!(!ui.get_signin_open(), "otherwise Escape cancels");
-    std::fs::remove_dir_all(dir).unwrap();
+    remove_test_dir(dir);
 }
 
 fn png(width: u32, height: u32) -> Vec<u8> {

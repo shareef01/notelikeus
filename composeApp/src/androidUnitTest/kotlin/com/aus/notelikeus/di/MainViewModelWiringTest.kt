@@ -4,6 +4,8 @@ import android.util.Log
 import com.aus.notelikeus.data.backup.BackupBundleOperations
 import com.aus.notelikeus.data.backup.NoteBackupExporter
 import com.aus.notelikeus.data.backup.NoteBackupImporter
+import com.aus.notelikeus.data.guest.GuestAdoptionController
+import com.aus.notelikeus.data.guest.GuestAdoptionOffer
 import com.aus.notelikeus.domain.diagnostics.DiagnosticsCollector
 import com.aus.notelikeus.domain.model.NoteSortOrder
 import com.aus.notelikeus.domain.model.NoteViewMode
@@ -30,6 +32,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -83,7 +86,35 @@ class MainViewModelWiringTest {
         koin.close()
     }
 
-    private fun fakePlatform(bundleOperations: BackupBundleOperations) = module {
+    @Test
+    fun `the module hands MainViewModel the platform guest adoption controller`() {
+        val bundleOperations = mockk<BackupBundleOperations>(relaxed = true)
+        val offer = GuestAdoptionOffer(
+            accountUid = "account-a",
+            notes = 2,
+            pictures = 1,
+            fingerprint = "guest-set-1",
+        )
+        // PlatformModule registers `single<GuestAdoptionController>`; asking Koin for
+        // GuestAdoptionManager directly returned null and the prompt never appeared on Android.
+        val guestAdoption = mockk<GuestAdoptionController>(relaxed = true)
+        every { guestAdoption.offer } returns MutableStateFlow(offer)
+
+        val koin = koinApplication {
+            allowOverride(true)
+            modules(sharedModule, fakePlatform(bundleOperations, guestAdoption))
+        }.koin
+
+        val viewModel = koin.get<MainViewModel>()
+
+        assertEquals(offer, viewModel.state.value.guestAdoptionOffer)
+        koin.close()
+    }
+
+    private fun fakePlatform(
+        bundleOperations: BackupBundleOperations,
+        guestAdoption: GuestAdoptionController? = null,
+    ) = module {
         val repository = mockk<NoteRepository>(relaxed = true)
         every { repository.getActiveNotes() } returns flowOf(emptyList())
         val settings = mockk<SettingsRepository>(relaxed = true)
@@ -105,5 +136,7 @@ class MainViewModelWiringTest {
         single { mockk<NoteBackupImporter>(relaxed = true) }
         single { mockk<DiagnosticsCollector>(relaxed = true) }
         single { bundleOperations }
+        val controller = guestAdoption
+        if (controller != null) single<GuestAdoptionController> { controller }
     }
 }

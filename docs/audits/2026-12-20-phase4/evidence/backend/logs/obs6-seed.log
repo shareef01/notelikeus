@@ -1,0 +1,14 @@
+BEGIN
+ begin_sync_mutation 
+---------------------
+ 
+(1 row)
+
+INSERT 0 12
+UPDATE 1
+ end_sync_mutation 
+-------------------
+ 
+(1 row)
+
+COMMIT

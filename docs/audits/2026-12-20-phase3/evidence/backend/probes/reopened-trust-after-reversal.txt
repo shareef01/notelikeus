@@ -1,0 +1,31 @@
+BEGIN
+INSERT 0 1
+SET
+                              set_config                               
+-----------------------------------------------------------------------
+ {"sub":"abababab-abab-4bab-8bab-abababababab","role":"authenticated"}
+(1 row)
+
+                              apply_note_change                               
+------------------------------------------------------------------------------
+ {"status": "applied", "revision": 10017, "server_updated_at": 1797781349256}
+(1 row)
+
+Pager usage is off.
+                call                 |                                                              answer                                                               
+-------------------------------------+-----------------------------------------------------------------------------------------------------------------------------------
+ 7-arg authenticated direct finalize | {"note_id": "1", "object_key": "owners/abababab-abab-4bab-8bab-abababababab/notes/1/att-legacy7", "attachment_id": "att-legacy7"}
+(1 row)
+
+                call                 |                                                              answer                                                               
+-------------------------------------+-----------------------------------------------------------------------------------------------------------------------------------
+ 6-arg authenticated direct finalize | {"note_id": "1", "object_key": "owners/abababab-abab-4bab-8bab-abababababab/notes/1/att-legacy6", "attachment_id": "att-legacy6"}
+(1 row)
+
+ attachment_id | size_bytes | mime_type 
+---------------+------------+-----------
+ att-legacy6   |          1 | image/png
+ att-legacy7   |          1 | image/png
+(2 rows)
+
+ROLLBACK

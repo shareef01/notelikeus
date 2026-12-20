@@ -464,4 +464,17 @@
 @media (forced-colors: active) {
   .check-round { appearance: auto; -webkit-appearance: auto; }
   .check-round::before { display: none; }
+  /* A dark/blue fill on its own is forced away; selected controls use the Highlight pair so a
+     selected filter, settings choice or view is still visibly selected in Windows high contrast. */
+  .filter-chip-active,
+  .view-toggle-selected {
+    background-color: Highlight;
+    color: HighlightText;
+    border-color: Highlight;
+    forced-color-adjust: none;
+  }
+  .filter-chip-inactive { border-color: CanvasText; }
+  /* Colour swatches exist to show a hue: keep their colour, with a system border for contrast. */
+  [data-note-color-swatch] { forced-color-adjust: none; border-color: CanvasText; }
+  [data-note-color-swatch][aria-pressed="true"] { border-color: Highlight; }
 }

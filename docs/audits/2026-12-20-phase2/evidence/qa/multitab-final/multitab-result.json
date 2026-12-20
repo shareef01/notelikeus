@@ -1,0 +1,46 @@
+{
+  "ok": true,
+  "base": "http://127.0.0.1:4173",
+  "checks": [
+    {
+      "n": "lost-broadcast: no edit silently lost (both ALPHA and BETA exist on disk)",
+      "p": true,
+      "d": "notes=2"
+    },
+    {
+      "n": "lost-broadcast: original keeps the first tab words",
+      "p": true,
+      "d": "original=\"base words ALPHA-1797776317655\""
+    },
+    {
+      "n": "lost-broadcast: stale tab edit preserved as a conflicted copy",
+      "p": true,
+      "d": "copy title=\"Multi-tab lost 1797776313819 (conflicted copy)\""
+    },
+    {
+      "n": "delivered-broadcast: both edits survive (no silent loss)",
+      "p": true,
+      "d": "notes=2"
+    },
+    {
+      "n": "delivered-broadcast: stale tab did not overwrite the first tab words",
+      "p": true,
+      "d": "no adoption observed; conflict copy expected"
+    }
+  ],
+  "observations": [
+    {
+      "n": "lost-broadcast result",
+      "d": "[{\"title\":\"Multi-tab lost 1797776313819\",\"content\":\"base words ALPHA-1797776317655\"},{\"title\":\"Multi-tab lost 1797776313819 (conflicted copy)\",\"content\":\"base words BETA-1797776317655\"}]"
+    },
+    {
+      "n": "delivered-broadcast adoption",
+      "d": "tab 2 editor did NOT adopt tab 1 words"
+    },
+    {
+      "n": "delivered-broadcast result",
+      "d": "[{\"title\":\"Multi-tab delivered 1797776322857\",\"content\":\"base words GAMMA-1797776326802\"},{\"title\":\"Multi-tab delivered 1797776322857 (conflicted copy)\",\"content\":\"base words DELTA-1797776326802\"}]"
+    }
+  ],
+  "steps": []
+}

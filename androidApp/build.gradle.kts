@@ -56,10 +56,15 @@ android {
         applicationId = "com.aus.notelikeus"
         minSdk = 26
         targetSdk = 37
-        versionCode = 25
-        // Same gradle.properties value composeApp compiles into AppConfig.versionName, so the
-        // number stamped on the APK and the number the UI shows are the same number.
-        versionName = providers.gradleProperty("notelikeus.versionName").get()
+        versionCode = 26
+        // Android channel version: `notelikeus.androidVersionName` may carry a beta suffix
+        // (2.10.2-beta.1) while `notelikeus.versionName` stays the numeric release line shared by
+        // the web and Rust apps. composeApp compiles the same property into AppConfig.versionName
+        // on Android. android.yml refuses a v* tag that does not equal this value
+        // (scripts/ops/require-release-version.mjs), so bump it and versionCode before tagging.
+        versionName = providers.gradleProperty("notelikeus.androidVersionName")
+            .orElse(providers.gradleProperty("notelikeus.versionName"))
+            .get()
         // Required for the androidTest source set below; :composeApp sets its own.
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

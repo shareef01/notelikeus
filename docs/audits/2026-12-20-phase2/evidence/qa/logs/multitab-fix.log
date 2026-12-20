@@ -1,0 +1,13 @@
+[mt] ERROR page.goto: net::ERR_CONNECTION_REFUSED at http://127.0.0.1:4173/
+Call log:
+[2m  - navigating to "http://127.0.0.1:4173/", waiting until "load"[22m
+
+    at enterGuest (/tmp/notelikeus-phase2-qa/scripts/qa2-multitab.mjs:31:14)
+    at /tmp/notelikeus-phase2-qa/scripts/qa2-multitab.mjs:67:9 {
+  log: [
+    '  - navigating to "http://127.0.0.1:4173/", waiting until "load"'
+  ],
+  name: 'Error'
+}
+
+Multi-tab: 0/0 checks passed; ok=false

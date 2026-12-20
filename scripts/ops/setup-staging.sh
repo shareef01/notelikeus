@@ -11,7 +11,7 @@
 #   SUPABASE_ANON_KEY       — optional if SUPABASE_ACCESS_TOKEN can list keys;
 #                             must be a public client key: the publishable key
 #                             (sb_publishable_…) or the legacy anon JWT (eyJ…), never sb_secret_…
-#   CLOUDFLARE_API_TOKEN    — Workers + R2 edit (or run `wrangler login` first)
+#   CLOUDFLARE_API_TOKEN    — Workers + R2 edit (or run `npx --no-install wrangler login` after `npm ci`)
 #   CLOUDFLARE_ACCOUNT_ID   — Cloudflare dashboard → account id
 #
 # Optional:
@@ -212,8 +212,15 @@ refuse_production_targets
 if [[ "${SKIP_CLOUDFLARE:-}" != "1" ]]; then
   require_env CLOUDFLARE_ACCOUNT_ID
   require_env SUPABASE_PROJECT_REF
-  if [[ -z "${CLOUDFLARE_API_TOKEN:-}" ]] && ! npx wrangler whoami >/dev/null 2>&1; then
-    red "Set CLOUDFLARE_API_TOKEN or run: npx wrangler login"
+  # CI-P3-03: Wrangler is pinned in the root package.json/lockfile. --no-install keeps every command
+  # on that exact version and fails here if `npm ci` has not been run, rather than silently fetching
+  # the latest release for a deploy.
+  if ! npx --no-install wrangler --version >/dev/null 2>&1; then
+    red "Wrangler is not installed. Run 'npm ci' at the repository root first (it pins Wrangler)."
+    exit 1
+  fi
+  if [[ -z "${CLOUDFLARE_API_TOKEN:-}" ]] && ! npx --no-install wrangler whoami >/dev/null 2>&1; then
+    red "Set CLOUDFLARE_API_TOKEN or run: npx --no-install wrangler login"
     exit 1
   fi
 fi
@@ -264,10 +271,10 @@ fi
 if [[ "${SKIP_CLOUDFLARE:-}" != "1" ]]; then
   info "Cloudflare: ensure R2 bucket ${R2_BUCKET}"
   if [[ "${DRY_RUN:-}" == "1" ]]; then
-    info "[dry-run] npx wrangler r2 bucket create ${R2_BUCKET}"
+    info "[dry-run] npx --no-install wrangler r2 bucket create ${R2_BUCKET}"
   else
     set +e
-    bucket_out="$(npx wrangler r2 bucket create "$R2_BUCKET" 2>&1)"
+    bucket_out="$(npx --no-install wrangler r2 bucket create "$R2_BUCKET" 2>&1)"
     bucket_status=$?
     set -e
     printf '%s\n' "$bucket_out"
@@ -310,15 +317,15 @@ EOF
   info "Cloudflare: deploy attachments worker"
   if [[ "${DRY_RUN:-}" == "1" ]]; then
     info "[dry-run] wrangler secret put SUPABASE_ANON_KEY (in ${WORKER_DIR})"
-    info "[dry-run] npx wrangler deploy (in ${WORKER_DIR})"
+    info "[dry-run] npx --no-install wrangler deploy (in ${WORKER_DIR})"
     WORKER_URL="https://${WORKER_NAME}.<account>.workers.dev"
   else
     deploy_log="$(mktemp)"
     (
       cd "$WORKER_DIR"
-      printf '%s' "$SUPABASE_ANON_KEY" | npx wrangler secret put SUPABASE_ANON_KEY
+      printf '%s' "$SUPABASE_ANON_KEY" | npx --no-install wrangler secret put SUPABASE_ANON_KEY
       # Stream logs and keep a copy so we can parse the workers.dev URL.
-      npx wrangler deploy | tee "$deploy_log"
+      npx --no-install wrangler deploy | tee "$deploy_log"
     )
     WORKER_URL="$(sed -n 's/.*\(https:\/\/[^[:space:]]*workers\.dev\).*/\1/p' "$deploy_log" | head -1 || true)"
     rm -f "$deploy_log"

@@ -1,0 +1,31 @@
+ok   builds are genuinely distinct (sw.js hash) — 3b1fa635f257 vs a0578c2f9c6b
+ok   returning visit starts controlled on build A — controllerAtStart=true, meta=a
+ok   returning visit: auto-reloads onto build B
+ok   returning visit: new worker controls the page
+ok   returning visit: reload waited for the pending autosave — 2166 ms from last key to build B
+ok   returning visit: unsaved marker survived — body="first line UNSAVED-RET-1797780709792"
+ok   returning visit: saved text survived
+ok   returning visit: exactly one reload (no loop/duplicate) — loads 2 -> 3
+ok   first visit was uncontrolled when the app registered its worker — controllerAtStart=false
+ok   first visit: auto-reloads onto build B without a manual reload
+ok   first visit: new worker controls the page
+ok   first visit: reload waited for the pending autosave — 2114 ms from last key to build B
+ok   first visit: unsaved marker survived — body="first line UNSAVED-FIRST-1797780721726"
+ok   first visit: saved text survived
+ok   first visit: exactly one reload (no loop/duplicate) — loads 1 -> 2
+ok   repeated update: controlled tab reloads onto build A
+ok   repeated update: unsaved marker still survived — body="first line UNSAVED-FIRST-1797780721726"
+ok   repeated update: exactly one reload — reloads 2 -> 3
+[sw] second tab opened: controllerAtStart=true
+ok   multi-tab: first tab auto-reloads onto build B
+ok   multi-tab: second tab reloads onto build B
+ok   multi-tab: first tab reloaded exactly once — loads 1 -> 2
+ok   multi-tab: second tab reloaded exactly once — loads 1 -> 2
+ok   multi-tab: first tab’s pending marker survived — body="shared note UNSAVED-MULTI-1797780737824"
+ok   offline: app stays usable and saves locally
+ok   offline: no reload happened — loads 1 -> 1
+ok   failed update check: page stays on build A with no reload — meta=a, loads 1 -> 1, update={"ok":false,"error":"TypeError: Failed to update a ServiceWorker for scope ('http://127.0.0.1:4192/') with script ('http://127.0.0.1:4192/sw.js'): A bad HTTP response code (404) was received when fetching the script.","ms":3}
+ok   update recovery: reloads onto build B — ms=1139
+ok   update recovery: exactly one reload — loads 1 -> 2
+
+SW update test: 28/28 checks passed; ok=true

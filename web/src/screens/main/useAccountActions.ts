@@ -17,6 +17,7 @@ import { getAttachmentBlobStore } from '@/lib/attachments/attachmentBlobStoreReg
 import { isR2AttachmentsEnabled } from '@/lib/attachments/attachmentConfig';
 import { formatUnknownError } from '@/lib/errors/formatUnknownError';
 import { isReauthenticationRequired } from '@/lib/auth/reauthentication';
+import { isDeletedAccountCleanupError } from '@/lib/notes/deletedAccountCleanup';
 import { useToastStore } from '@/store/toastStore';
 import { useAuthStore } from '@/store/authStore';
 import { captureOwnerScope } from '@/lib/local/ownerScope';
@@ -119,6 +120,14 @@ export function useAccountActions({
         setIdentityCheck('deleteAccount');
         return;
       }
+      // The server already deleted the account; this browser could not remove its saved copy.
+      // Close the dialog so the blocking Retry state (set by the cleanup) is what the user sees.
+      if (isDeletedAccountCleanupError(error)) {
+        closeDeleteAccountConfirm();
+        closeProfile();
+        toast(messageOf(error, 'Your account was deleted, but its saved copy could not be removed from this browser.'), 'error');
+        return;
+      }
       toast(messageOf(error, 'Could not delete your account. Nothing was deleted.'), 'error');
     }
   };
@@ -139,6 +148,11 @@ export function useAccountActions({
         toast('Signed out and cloud data deleted');
       }
     } catch (error) {
+      if (action === 'deleteAccount' && isDeletedAccountCleanupError(error)) {
+        closeProfile();
+        toast(messageOf(error, 'Your account was deleted, but its saved copy could not be removed from this browser.'), 'error');
+        return;
+      }
       toast(
         messageOf(
           error,

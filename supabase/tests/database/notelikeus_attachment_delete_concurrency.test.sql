@@ -45,12 +45,12 @@ select public.apply_note_change(
   'Race restore', 'body', 100::bigint, 0, false, false, false, 0, null::bigint,
   '[]'::jsonb, '[]'::jsonb
 );
-select public.finalize_note_attachment_put(
+select tests.finalize_note_attachment_put(
   '701', 'attRace1',
   public.expected_attachment_object_key(auth.uid(), '701', 'attRace1'),
   'image/png', 100
 );
-select public.finalize_note_attachment_put(
+select tests.finalize_note_attachment_put(
   '701', 'attRace1b',
   public.expected_attachment_object_key(auth.uid(), '701', 'attRace1b'),
   'image/png', 100
@@ -98,7 +98,7 @@ select public.apply_note_change(
   'Race put', 'body', 100::bigint, 0, false, false, false, 0, null::bigint,
   '[]'::jsonb, '[]'::jsonb
 );
-select public.finalize_note_attachment_put(
+select tests.finalize_note_attachment_put(
   '702', 'attRace2',
   public.expected_attachment_object_key(auth.uid(), '702', 'attRace2'),
   'image/png', 100
@@ -106,7 +106,7 @@ select public.finalize_note_attachment_put(
 select public.begin_note_attachment_delete('702', 'attRace2');
 
 select results_eq(
-  $$ select public.finalize_note_attachment_put(
+  $$ select tests.finalize_note_attachment_put(
        '702', 'attRace2',
        public.expected_attachment_object_key(auth.uid(), '702', 'attRace2'),
        'image/png', 50)->>'reason' $$,
@@ -127,7 +127,7 @@ select results_eq(
 
 -- Replacement content uses a NEW id (documented architecture).
 select results_eq(
-  $$ select public.finalize_note_attachment_put(
+  $$ select tests.finalize_note_attachment_put(
        '702', 'attRace2new',
        public.expected_attachment_object_key(auth.uid(), '702', 'attRace2new'),
        'image/png', 50)->>'attachment_id' $$,
@@ -143,7 +143,7 @@ select public.apply_note_change(
   'Race confirm', 'body', 100::bigint, 0, false, false, false, 0, null::bigint,
   '[]'::jsonb, '[]'::jsonb
 );
-select public.finalize_note_attachment_put(
+select tests.finalize_note_attachment_put(
   '703', 'attRace3',
   public.expected_attachment_object_key(auth.uid(), '703', 'attRace3'),
   'image/png', 100
@@ -164,7 +164,7 @@ select results_eq(
   'confirmed deletion stays dead across restore_note'
 );
 select results_eq(
-  $$ select public.finalize_note_attachment_put(
+  $$ select tests.finalize_note_attachment_put(
        '703', 'attRace3',
        public.expected_attachment_object_key(auth.uid(), '703', 'attRace3'),
        'image/png', 10)->>'reason' $$,
@@ -183,7 +183,7 @@ select public.apply_note_change(
   'Race precheck', 'body', 100::bigint, 0, false, false, false, 0, null::bigint,
   '[]'::jsonb, '[]'::jsonb
 );
-select public.finalize_note_attachment_put(
+select tests.finalize_note_attachment_put(
   '704', 'attRace4',
   public.expected_attachment_object_key(auth.uid(), '704', 'attRace4'),
   'image/png', 100

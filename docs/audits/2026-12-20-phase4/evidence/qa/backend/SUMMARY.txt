@@ -1,0 +1,47 @@
+independent backend spot-check 2026-12-20T20:27:22+01:00 candidate=632f12ed34ab5e8f3a88ac1d212d2689b47d8f82 container=supabase_db_notelikeus-p4qa ident=postgres|tables=8
+
+===== A clean reset + full pgTAP =====
+clean reset exit=0
+migrations=47
+public_tables=8
+queue_rows=0
+worker_rpc=1
+clean pgTAP exit=0
+Files=47, Tests=614, 10 wallclock secs ( 0.24 usr  0.09 sys +  0.42 cusr  0.27 csys =  1.02 CPU)
+Result: PASS
+
+===== B OBS-6 dirty stack: old-tests RED, fixed-tests GREEN, synthetic rows preserved =====
+dirty OLD-tests pgTAP exit=1 (expect non-zero)
+  Failed tests:  26-28
+Files=47, Tests=614, 12 wallclock secs ( 0.24 usr  0.10 sys +  0.41 cusr  0.29 csys =  1.04 CPU)
+Result: FAIL
+dirty FIXED-tests pgTAP exit=0
+Files=47, Tests=614,  6 wallclock secs ( 0.23 usr  0.09 sys +  0.41 cusr  0.27 csys =  1.00 CPU)
+Result: PASS
+OBS-6 dirty rows preserved byte-identical: YES
+
+===== C races + negative controls + DB-02 abuse =====
+race attachment-finalize-delete-race exit=0 ok=9 fail=0
+race note-write-race exit=0 ok=5 fail=0
+race wipe-lock-race exit=0 ok=2 fail=0
+control note-lock exit=0 (0=caught) caught-lines=1
+control finalize-locks exit=0 (0=caught) caught-lines=1
+db01-db02 race exit=0 ok=5 fail=0
+db01-db02 control exit=0 expected-fail-lines=0
+db02-abuse exit=0 ok=9 fail=0
+
+===== D guards + allowlist positive/negative =====
+require-migrations-applied.test.sh exit=0 passes=19 fails=0
+attachments-worker-deploy.test.mjs exit=0
+
+===== E DB-04 pull_changes limit boundary via PostgREST (independent) =====
+db04 synthetic token acquired=yes
+db04 p_limit=null returned=3 has_more=False typeof=bool
+db04 p_limit=0 returned=1 has_more=True typeof=bool
+db04 p_limit=-5 returned=1 has_more=True typeof=bool
+db04 p_limit=1 returned=1 has_more=True typeof=bool
+db04 p_limit=2 returned=2 has_more=True typeof=bool
+db04 p_limit=3 returned=3 has_more=False typeof=bool
+db04 p_limit=1001 returned=3 has_more=False typeof=bool
+db04 p_limit=2000000 returned=3 has_more=False typeof=bool
+DONE 2026-12-20T20:35:04+01:00

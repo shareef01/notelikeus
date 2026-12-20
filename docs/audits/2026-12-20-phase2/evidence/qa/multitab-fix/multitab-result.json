@@ -1,0 +1,8 @@
+{
+  "ok": false,
+  "base": "http://127.0.0.1:4173",
+  "checks": [],
+  "observations": [],
+  "steps": [],
+  "error": "page.goto: net::ERR_CONNECTION_REFUSED at http://127.0.0.1:4173/\nCall log:\n\u001b[2m  - navigating to \"http://127.0.0.1:4173/\", waiting until \"load\"\u001b[22m\n\n    at enterGuest (/tmp/notelikeus-phase2-qa/scripts/qa2-multitab.mjs:31:14)\n    at /tmp/notelikeus-phase2-qa/scripts/qa2-multitab.mjs:67:9"
+}

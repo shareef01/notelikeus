@@ -1,0 +1,199 @@
+{
+  "ok": true,
+  "checks": [
+    {
+      "name": "builds are genuinely distinct (sw.js hash)",
+      "passed": true,
+      "detail": "3b1fa635f257 vs a0578c2f9c6b"
+    },
+    {
+      "name": "returning visit starts controlled on build A",
+      "passed": true,
+      "detail": "controllerAtStart=true, meta=a"
+    },
+    {
+      "name": "returning visit: auto-reloads onto build B",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "returning visit: new worker controls the page",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "returning visit: reload waited for the pending autosave",
+      "passed": true,
+      "detail": "2166 ms from last key to build B"
+    },
+    {
+      "name": "returning visit: unsaved marker survived",
+      "passed": true,
+      "detail": "body=\"first line UNSAVED-RET-1797780709792\""
+    },
+    {
+      "name": "returning visit: saved text survived",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "returning visit: exactly one reload (no loop/duplicate)",
+      "passed": true,
+      "detail": "loads 2 -> 3"
+    },
+    {
+      "name": "first visit was uncontrolled when the app registered its worker",
+      "passed": true,
+      "detail": "controllerAtStart=false"
+    },
+    {
+      "name": "first visit: auto-reloads onto build B without a manual reload",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "first visit: new worker controls the page",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "first visit: reload waited for the pending autosave",
+      "passed": true,
+      "detail": "2114 ms from last key to build B"
+    },
+    {
+      "name": "first visit: unsaved marker survived",
+      "passed": true,
+      "detail": "body=\"first line UNSAVED-FIRST-1797780721726\""
+    },
+    {
+      "name": "first visit: saved text survived",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "first visit: exactly one reload (no loop/duplicate)",
+      "passed": true,
+      "detail": "loads 1 -> 2"
+    },
+    {
+      "name": "repeated update: controlled tab reloads onto build A",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "repeated update: unsaved marker still survived",
+      "passed": true,
+      "detail": "body=\"first line UNSAVED-FIRST-1797780721726\""
+    },
+    {
+      "name": "repeated update: exactly one reload",
+      "passed": true,
+      "detail": "reloads 2 -> 3"
+    },
+    {
+      "name": "multi-tab: first tab auto-reloads onto build B",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "multi-tab: second tab reloads onto build B",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "multi-tab: first tab reloaded exactly once",
+      "passed": true,
+      "detail": "loads 1 -> 2"
+    },
+    {
+      "name": "multi-tab: second tab reloaded exactly once",
+      "passed": true,
+      "detail": "loads 1 -> 2"
+    },
+    {
+      "name": "multi-tab: first tab’s pending marker survived",
+      "passed": true,
+      "detail": "body=\"shared note UNSAVED-MULTI-1797780737824\""
+    },
+    {
+      "name": "offline: app stays usable and saves locally",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "offline: no reload happened",
+      "passed": true,
+      "detail": "loads 1 -> 1"
+    },
+    {
+      "name": "failed update check: page stays on build A with no reload",
+      "passed": true,
+      "detail": "meta=a, loads 1 -> 1, update={\"ok\":false,\"error\":\"TypeError: Failed to update a ServiceWorker for scope ('http://127.0.0.1:4192/') with script ('http://127.0.0.1:4192/sw.js'): A bad HTTP response code (404) was received when fetching the script.\",\"ms\":3}"
+    },
+    {
+      "name": "update recovery: reloads onto build B",
+      "passed": true,
+      "detail": "ms=1139"
+    },
+    {
+      "name": "update recovery: exactly one reload",
+      "passed": true,
+      "detail": "loads 1 -> 2"
+    }
+  ],
+  "timings": {
+    "lane1": {
+      "msTypingToB": 2166,
+      "msUpdateToB": 2161,
+      "reloadMs": 2160,
+      "update": {
+        "ok": true,
+        "ms": 10
+      }
+    },
+    "lane2": {
+      "msTypingToB": 2114,
+      "msUpdateToB": 2108,
+      "reloadMs": 2108,
+      "update": {
+        "ok": true,
+        "ms": 10
+      }
+    }
+  },
+  "hashes": {
+    "swA": "3b1fa635f257a9936d6ee9a8403f5406311b8e0a119df6c919eff4ba270ce9c7",
+    "swB": "a0578c2f9c6ba65cfe426e8d1038890d9b970c22542b1e47b7af8c712a30d773"
+  },
+  "lanes": {
+    "repeatedUpdate": {
+      "ms": 1347,
+      "update": {
+        "ok": true,
+        "ms": 9
+      }
+    },
+    "multiTab": {
+      "ms1": 1386,
+      "ms2": 1355,
+      "update": {
+        "ok": true,
+        "ms": 10
+      },
+      "page2ControllerAtStart": true
+    },
+    "offline": {
+      "failedUpdate": {
+        "ok": false,
+        "error": "TypeError: Failed to update a ServiceWorker for scope ('http://127.0.0.1:4192/') with script ('http://127.0.0.1:4192/sw.js'): A bad HTTP response code (404) was received when fetching the script.",
+        "ms": 3
+      },
+      "onlineUpdate": {
+        "ok": true,
+        "ms": 10
+      },
+      "msToB": 1139
+    }
+  }
+}

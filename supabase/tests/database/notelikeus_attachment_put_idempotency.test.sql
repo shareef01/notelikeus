@@ -29,7 +29,7 @@ select results_eq(
 
 -- 2. Commit it.
 select results_eq(
-  $$ select (public.finalize_note_attachment_put(
+  $$ select (tests.finalize_note_attachment_put(
        '20', 'att20',
        public.expected_attachment_object_key(auth.uid(), '20', 'att20'),
        'image/png', 1024

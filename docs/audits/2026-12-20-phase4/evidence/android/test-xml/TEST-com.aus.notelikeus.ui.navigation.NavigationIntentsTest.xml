@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.aus.notelikeus.ui.navigation.NavigationIntentsTest" tests="29" skipped="0" failures="0" errors="0" timestamp="2026-12-20T18:20:36.556Z" hostname="shareef01-Lenovo-Legion-5-15ARH05H" time="0.486">
+  <properties/>
+  <testcase name="extractSharedText clamps oversized shared text to the cloud limits" classname="com.aus.notelikeus.ui.navigation.NavigationIntentsTest" time="0.016"/>
+  <testcase name="extractEditorNoteId still reads a legacy reminder note-host uri" classname="com.aus.notelikeus.ui.navigation.NavigationIntentsTest" time="0.022"/>
+  <testcase name="intentRequestsNewNote returns true for ACTION_SEND with image mime type" classname="com.aus.notelikeus.ui.navigation.NavigationIntentsTest" time="0.014"/>
+  <testcase name="createNote intent does not need an owner binding" classname="com.aus.notelikeus.ui.navigation.NavigationIntentsTest" time="0.022"/>
+  <testcase name="intentRequestsNewNote detects create flag only when internal" classname="com.aus.notelikeus.ui.navigation.NavigationIntentsTest" time="0.016"/>
+  <testcase name="extractEditorNoteId ignores unmarked external noteId extra" classname="com.aus.notelikeus.ui.navigation.NavigationIntentsTest" time="0.015"/>
+  <testcase name="extractExternalShare rejects image share with missing stream" classname="com.aus.notelikeus.ui.navigation.NavigationIntentsTest" time="0.014"/>
+  <testcase name="extractExternalShare rejects empty text share" classname="com.aus.notelikeus.ui.navigation.NavigationIntentsTest" time="0.015"/>
+  <testcase name="extractEditorNoteId reads noteId extra when marked internal" classname="com.aus.notelikeus.ui.navigation.NavigationIntentsTest" time="0.016"/>
+  <testcase name="extractExternalShare clamps oversized subject and text in image share" classname="com.aus.notelikeus.ui.navigation.NavigationIntentsTest" time="0.017"/>
+  <testcase name="extractExternalShare clamps oversized subject and content in text share" classname="com.aus.notelikeus.ui.navigation.NavigationIntentsTest" time="0.015"/>
+  <testcase name="widgetMainActivityIntent carries NEW_TASK SINGLE_TOP token extra and editor uri" classname="com.aus.notelikeus.ui.navigation.NavigationIntentsTest" time="0.019"/>
+  <testcase name="extractExternalShare parses text share correctly" classname="com.aus.notelikeus.ui.navigation.NavigationIntentsTest" time="0.021"/>
+  <testcase name="extractEditorNoteId ignores wrong token" classname="com.aus.notelikeus.ui.navigation.NavigationIntentsTest" time="0.015"/>
+  <testcase name="extractEditorNoteId reads editor deep link uri when marked internal" classname="com.aus.notelikeus.ui.navigation.NavigationIntentsTest" time="0.015"/>
+  <testcase name="owner-bound note intent opens only for the live owner that armed it" classname="com.aus.notelikeus.ui.navigation.NavigationIntentsTest" time="0.019"/>
+  <testcase name="external image intent containing fake noteId cannot target existing note via extractEditorNoteId" classname="com.aus.notelikeus.ui.navigation.NavigationIntentsTest" time="0.014"/>
+  <testcase name="extractEditorNoteId still reads the editor uri when the noteId extra is missing" classname="com.aus.notelikeus.ui.navigation.NavigationIntentsTest" time="0.016"/>
+  <testcase name="widgetMainActivityIntent createNote is detected as a new-note request" classname="com.aus.notelikeus.ui.navigation.NavigationIntentsTest" time="0.013"/>
+  <testcase name="extractExternalShare rejects image share with non-content scheme" classname="com.aus.notelikeus.ui.navigation.NavigationIntentsTest" time="0.013"/>
+  <testcase name="extractExternalShare parses image share with EXTRA_STREAM" classname="com.aus.notelikeus.ui.navigation.NavigationIntentsTest" time="0.012"/>
+  <testcase name="extractEditorNoteId ignores forged INTERNAL_NAV boolean without token" classname="com.aus.notelikeus.ui.navigation.NavigationIntentsTest" time="0.013"/>
+  <testcase name="internal token survives a process death stand-in" classname="com.aus.notelikeus.ui.navigation.NavigationIntentsTest" time="0.013"/>
+  <testcase name="extractSharedText leaves ordinary shared text untouched" classname="com.aus.notelikeus.ui.navigation.NavigationIntentsTest" time="0.014"/>
+  <testcase name="extractEditorNoteId returns null when missing" classname="com.aus.notelikeus.ui.navigation.NavigationIntentsTest" time="0.021"/>
+  <testcase name="unbound legacy note intent is rejected once owner binding is active" classname="com.aus.notelikeus.ui.navigation.NavigationIntentsTest" time="0.015"/>
+  <testcase name="extractExternalShare rejects unrelated intent action" classname="com.aus.notelikeus.ui.navigation.NavigationIntentsTest" time="0.012"/>
+  <testcase name="extractExternalShare rejects non-image non-text MIME" classname="com.aus.notelikeus.ui.navigation.NavigationIntentsTest" time="0.012"/>
+  <testcase name="extractExternalShare parses image share with ClipData fallback" classname="com.aus.notelikeus.ui.navigation.NavigationIntentsTest" time="0.038"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

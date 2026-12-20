@@ -1,0 +1,23 @@
+# Android focused JVM rerun with P4-SEC-005 working-tree fix (IOException chain) at HEAD d34fda76 2026-12-20T19:21:07+01:00
+
+TEST-com.aus.notelikeus.data.guest.GuestAdoptionCoordinatorTest.xml: tests="30" skipped="0" failures="0" errors="0"
+TEST-com.aus.notelikeus.data.ReminderAlarmReconcilerTest.xml: tests="3" skipped="0" failures="0" errors="0"
+TEST-com.aus.notelikeus.data.ReminderSchedulerTest.xml: tests="7" skipped="0" failures="0" errors="0"
+TEST-com.aus.notelikeus.data.remote.ReminderDeliveryGateTest.xml: tests="6" skipped="0" failures="0" errors="0"
+TEST-com.aus.notelikeus.data.remote.ReminderOwnershipF8Test.xml: tests="5" skipped="0" failures="0" errors="0"
+TEST-com.aus.notelikeus.platform.AndroidSyncManagerGuestAdoptionTest.xml: tests="4" skipped="0" failures="0" errors="0"
+TEST-com.aus.notelikeus.platform.AndroidSyncManagerReminderTest.xml: tests="3" skipped="0" failures="0" errors="0"
+TEST-com.aus.notelikeus.platform.AndroidSyncManagerSignOutTest.xml: tests="3" skipped="0" failures="0" errors="0"
+TEST-com.aus.notelikeus.ui.main.CloudSyncControllerDeleteAccountTest.xml: tests="6" skipped="0" failures="0" errors="0"
+TEST-com.aus.notelikeus.ui.main.CloudSyncControllerEmailCodeTest.xml: tests="6" skipped="0" failures="0" errors="0"
+TEST-com.aus.notelikeus.ui.main.CloudSyncControllerFailureLogTest.xml: tests="8" skipped="0" failures="0" errors="0"
+TEST-com.aus.notelikeus.ui.main.CloudSyncControllerFailureTextTest.xml: tests="8" skipped="0" failures="0" errors="0"
+TEST-com.aus.notelikeus.ui.main.CloudSyncControllerIdentityCheckTest.xml: tests="7" skipped="0" failures="0" errors="0"
+TEST-com.aus.notelikeus.ui.main.CloudSyncControllerReconnectTest.xml: tests="10" skipped="0" failures="0" errors="0"
+TEST-com.aus.notelikeus.ui.main.CloudSyncControllerSignOutTest.xml: tests="5" skipped="0" failures="0" errors="0"
+TEST-com.aus.notelikeus.ui.navigation.NavigationIntentsTest.xml: tests="29" skipped="0" failures="0" errors="0"
+
+SUMMARY files=16 tests=140 failures+errors=0
+# Context: 2026-12-20T19:21:23+01:00 at HEAD 632f12ed34ab5e8f3a88ac1d212d2689b47d8f82 + uncommitted working-tree test fix
+# Log: /mnt/dev-data/archive/notelikeus-p4a/logs/focused-tests-2.log (BUILD SUCCESSFUL 37s, FOCUSED_EXIT=0)
+# androidApp XMLs from 19:18 run: DebugCleartextOverlayTest 3/3, MainActivityNoteIntentDeferralTest 4/4

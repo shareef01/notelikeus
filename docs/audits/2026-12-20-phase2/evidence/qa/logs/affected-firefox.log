@@ -1,0 +1,18 @@
+
+Running 11 tests using 1 worker
+
+(node:439982) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   1 [firefox] › e2e/account-switch.spec.ts:79:1 › switching accounts does not leak the previous account notes (6.0s)
+  ✓   2 [firefox] › e2e/account-switch.spec.ts:101:1 › guest notes stay local until explicitly imported (10.9s)
+  ✓   3 [firefox] › e2e/note-lifecycle.spec.ts:53:1 › a note survives create, reload and edit (4.2s)
+  ✓   4 [firefox] › e2e/note-lifecycle.spec.ts:89:1 › a title typed the moment a new note opens stays the title (4.1s)
+  ✓   5 [firefox] › e2e/note-lifecycle.spec.ts:119:1 › an offline edit syncs on reconnect and its backup restores into a fresh account (7.9s)
+  ✓   6 [firefox] › e2e/save-failure.spec.ts:44:1 › a failed local save keeps the editor open with the text intact (1.9s)
+  ✓   7 [firefox] › e2e/save-failure.spec.ts:74:1 › retrying after the failure clears the error and keeps the editor open with text intact (2.5s)
+  ✓   8 [firefox] › e2e/save-failure.spec.ts:109:1 › explicit back closes the editor after successful save flush (3.3s)
+  ✓   9 [firefox] › e2e/save-failure.spec.ts:139:1 › discarding after a failed save is explicit and closes without claiming success (2.6s)
+  ✓  10 [firefox] › e2e/sync-status.spec.ts:31:1 › the status line and banner follow an edit offline and back (3.5s)
+  ✓  11 [firefox] › e2e/sync-status.spec.ts:49:1 › a large image survives an interrupted upload and an incomplete backup can be retried (9.2s)
+
+  11 passed (57.9s)

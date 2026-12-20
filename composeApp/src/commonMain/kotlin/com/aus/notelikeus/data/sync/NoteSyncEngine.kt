@@ -7,6 +7,7 @@ import com.aus.notelikeus.data.attachments.decodeAttachments
 import com.aus.notelikeus.data.attachments.encodeAttachments
 import com.aus.notelikeus.data.attachments.isFileAttachment
 import com.aus.notelikeus.data.attachments.isPendingAttachment
+import com.aus.notelikeus.data.guest.AccountSyncGate
 import com.aus.notelikeus.data.migration.AccountUidBridge
 import com.aus.notelikeus.data.local.NoteIdAllocator
 import com.aus.notelikeus.data.local.dao.LabelDao
@@ -112,6 +113,7 @@ class AccountChangedDuringSyncException(
  * Broken cycle: NoteSyncEngine now depends on DAOs instead of the high-level Repository,
  * which in turn depends on the SyncCoordinator (implementing this engine).
  */
+@Suppress("LongParameterList") // documented composition seam; guest admission gate is one optional collaborator
 class NoteSyncEngine(
     /**
      * The identity-bound note transport. Typed as [IdentityBoundNoteTransport] rather than
@@ -219,6 +221,13 @@ class NoteSyncEngine(
      * authorities would be two datasets.
      */
     private val datasetEpochAuthority: DatasetEpochAuthority? = null,
+    /**
+     * Guest-adoption fence for account cloud work: false while the live library is not provably
+     * the signed-in account's, while a guest transition is pending, or while an undecided guest
+     * offer blocks this session. Default null means no admission gate (legacy desktop/tests), which
+     * preserves their existing behaviour.
+     */
+    private val accountSyncGate: AccountSyncGate? = null,
 ) {
     private val accountUidBridge = accountUidBridge ?: AccountUidBridge(syncStateStore)
 
@@ -229,6 +238,7 @@ class NoteSyncEngine(
             // in when the remote work finally returns.
             val commitToken = localCommitTokenProvider.capture()
             val uid = uidProvider().getOrThrow()
+            if (accountSyncGate?.syncAllowed(uid) == false) return@runCatching 0
             requireCurrentAccount(uid)
             // This operation's one identity, captured from its own token before its first remote call.
             val remoteIdentity = remoteIdentityProvider.capture(commitToken) ?: return@runCatching 0
@@ -338,6 +348,7 @@ class NoteSyncEngine(
             // Captured before the snapshot, the tombstone merge and the uploads below.
             val commitToken = localCommitTokenProvider.capture()
             val uid = uidProvider().getOrThrow()
+            if (accountSyncGate?.syncAllowed(uid) == false) return@runCatching 0
             if (!accountUidBridge.isSameAccountAsLastMerge(uid)) {
                 return@runCatching 0
             }
@@ -835,6 +846,7 @@ class NoteSyncEngine(
             // locally afterwards is authorized by the generation it started in.
             val commitToken = localCommitTokenProvider.capture()
             val uid = uidProvider().getOrThrow()
+            if (accountSyncGate?.syncAllowed(uid) == false) return@runCatching 0
             requireCurrentAccount(uid)
             // The download's one remote identity: every read below — the tombstones, the snapshot, the
             // per-note restores — and every write it makes, use this and no other. Captured from the

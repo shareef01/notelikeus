@@ -65,6 +65,12 @@ jobs:
         working-directory: .
         run: node --test web/scripts/bundleSecrets.test.mjs
 
+      # The workflow's own controls: PR path filters, required-check gates, action pinning,
+      # tag/version guards, attestation permissions and PR secret isolation.
+      - name: Test CI workflow invariants
+        working-directory: .
+        run: node --test scripts/ops/ci-workflow-invariants.test.mjs
+
       - name: Verify security headers
         working-directory: .
         run: node cloudflare/scripts/verify-headers-parity.mjs

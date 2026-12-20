@@ -34,12 +34,12 @@ select public.apply_note_change(
 );
 
 -- One live attachment, and one that the user already deleted before the wipe.
-select public.finalize_note_attachment_put(
+select tests.finalize_note_attachment_put(
   '100', 'attlive',
   public.expected_attachment_object_key(auth.uid(), '100', 'attlive'),
   'image/png', 1024
 );
-select public.finalize_note_attachment_put(
+select tests.finalize_note_attachment_put(
   '101', 'attgone',
   public.expected_attachment_object_key(auth.uid(), '101', 'attgone'),
   'image/png', 2048
@@ -139,7 +139,7 @@ select public.apply_note_change(
   'B note', 'body', 100::bigint, 0, false, false, false, 0, null::bigint,
   '[]'::jsonb, '[]'::jsonb
 );
-select public.finalize_note_attachment_put(
+select tests.finalize_note_attachment_put(
   '200', 'attb',
   public.expected_attachment_object_key(auth.uid(), '200', 'attb'),
   'image/png', 512

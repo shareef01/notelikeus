@@ -1,5 +1,10 @@
 # Implementation progress
 
+> **Historical checkpoint.** This file records the 2026-12-14–15 audit work (branch
+> `rust-ui-ux-polish-v2`), which shipped in #602. It is not the current status: the guest-adoption,
+> durability, Worker and Kotlin work described here has since been merged, and further work is in
+> `docs/audits/2026-12-20/`. See [`CHANGELOG.md`](CHANGELOG.md) for current releases.
+
 ## Phase 3 resumption
 
 Current state supersedes the older resume point below: `rust-ui-ux-polish-v2` at `47db8147`.

@@ -1,0 +1,15 @@
+# starting two disposable attachment race users
+control: note-lock removed from notelikeus_internal.finalize_note_attachment_put_core(uuid,text,text,text,text,bigint,boolean,text)
+# scenario 1: finalize racing apply_note_delete
+FAIL: both sessions exited (A exit 0, B exit 0)
+ok: the delete committed a tombstone (notes=0, tombstones=1)
+FAIL: the finalizer was refused by the tombstone (waited 182 ms)
+FAIL: no attachment row survived the race (all=1, live=1)
+FAIL: the refused transaction also rolled back its content claim (claims=1)
+# scenario 2: concurrent finalizations for the last 10 MB of quota
+ok: both sessions exited (A exit 0, B exit 3)
+ok: the second finalization waited for the first and was refused over quota (waited 2909 ms)
+ok: stored bytes stayed at the 200 MB boundary (bytes=209715200)
+ok: only the winning row on the race note exists (rows=20, q-b=0)
+ok: control 'note-lock' was caught (4 check(s) failed, as they must)
+control: restored notelikeus_internal.finalize_note_attachment_put_core(uuid,text,text,text,text,bigint,boolean,text)

@@ -95,6 +95,7 @@ export function ChecklistEditor({
               if (el) inputRefs.current.set(item.id, el);
               else inputRefs.current.delete(item.id);
             }}
+            data-checklist-item=""
             rows={1}
             value={item.text}
             onChange={(event) => onUpdate(item.id, event.target.value.replace(/\r?\n/g, ' '), item.isChecked)}
@@ -106,10 +107,12 @@ export function ChecklistEditor({
             }`}
             style={{ color: contentColor }}
           />
+          {/* 36px visual box with a 44px touch hit area: it is the last control in the row, so the
+              expanded square reaches into the row's gap and padding, not into the text field. */}
           <button
             type="button"
             onClick={() => onRemove(item.id)}
-            className="flex size-9 shrink-0 items-center justify-center rounded-full opacity-60 transition-[opacity,background-color] hover:bg-[color-mix(in_srgb,currentColor_10%,transparent)] hover:opacity-100 focus-visible:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current"
+            className="tap-target flex size-9 shrink-0 items-center justify-center rounded-full opacity-60 transition-[opacity,background-color] hover:bg-[color-mix(in_srgb,currentColor_10%,transparent)] hover:opacity-100 focus-visible:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current"
             style={{ color: contentColor }}
             aria-label={item.text.trim() ? `Remove ${item.text.trim()}` : 'Remove empty item'}
           >

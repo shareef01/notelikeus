@@ -1,0 +1,16 @@
+date_utc=2026-12-20T15:35:44Z code_head=a40cb5099187a44f1bfadab274ce450871cf9529
+auth users by prefix:
+nlk-app|2
+nlk-native|3
+nlk-rust|7
+notes total:
+14
+notes by live titles:
+A picture|2
+From Rust|1
+Groceries|4
+Private|2
+written as a guest|1
+attachments total and committed:
+3|3
+mailpit messages: 2

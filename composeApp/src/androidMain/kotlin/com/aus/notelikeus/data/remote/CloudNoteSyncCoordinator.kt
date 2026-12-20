@@ -1,6 +1,7 @@
 package com.aus.notelikeus.data.remote
 
 import com.aus.notelikeus.data.sync.DatasetAuthority
+import com.aus.notelikeus.data.guest.AccountSyncGate
 import com.aus.notelikeus.domain.platform.PendingSyncKind
 import com.aus.notelikeus.domain.repository.SettingsRepository
 import com.aus.notelikeus.domain.platform.ScheduleOutcome
@@ -46,7 +47,20 @@ class CloudNoteSyncCoordinator(
     // that flush against mocks a later test no longer stubbed; kotlinx-coroutines-test then reported
     // the leaked exception against whichever test was running (UncaughtExceptionsBeforeTest).
     dispatcher: CoroutineDispatcher = Dispatchers.IO,
+    /**
+     * Guest-adoption fence: refuses to queue or dispatch account work while an offer is pending,
+     * a transition is in flight, or the live library is not the signed-in account's. Null keeps the
+     * legacy behaviour for tests that do not wire guest adoption.
+     */
+    gate: AccountSyncGate? = null,
 ) : SyncCoordinator {
+    /**
+     * Set after the adoption coordinator exists (it needs this coordinator's epoch transitions, so
+     * wiring it through the constructor would be a dependency cycle). Null before that, which lets
+     * the legacy desktop/tests keep their behaviour.
+     */
+    var accountSyncGate: AccountSyncGate? = gate
+
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
     private var flushJob: Job? = null
 
@@ -56,7 +70,9 @@ class CloudNoteSyncCoordinator(
         // unless an isolation has rotated the epoch in between, in which case that work is refused.
         scope.launch {
             // A device that is between datasets schedules nothing, whatever the store holds.
-            if (epochAuthority.awaitAuthority() is DatasetAuthority.Stable &&
+            val uid = sessionManager.getCurrentAccount().userId
+            if (accountSyncGate?.syncAllowed(uid) != false &&
+                epochAuthority.awaitAuthority() is DatasetAuthority.Stable &&
                 !epochAuthority.currentPending().isEmpty
             ) {
                 scheduleFlush()
@@ -86,7 +102,10 @@ class CloudNoteSyncCoordinator(
     override suspend fun scheduleCurrentDatasetSync(kind: PendingSyncKind, noteId: Long) {
         // Refused outright while the device is between datasets: there is no current dataset to
         // maintain, and the next reconciliation re-derives this work from whatever the library is.
-        if (!epochAuthority.enqueueCurrent(kind, noteId, sessionManager.getCurrentAccount().userId)) {
+        val uid = sessionManager.getCurrentAccount().userId
+        val gate = accountSyncGate
+        if (gate != null && !gate.syncAllowed(uid)) return
+        if (!epochAuthority.enqueueCurrent(kind, noteId, uid)) {
             return
         }
         scheduleFlush()
@@ -139,6 +158,9 @@ class CloudNoteSyncCoordinator(
         kind: PendingSyncKind,
         noteId: Long,
     ): ScheduleOutcome {
+        val uid = sessionManager.getCurrentAccount().userId
+        val gate = accountSyncGate
+        if (gate != null && !gate.syncAllowed(uid)) return ScheduleOutcome.RefusedStaleOrigin
         // The durable read, outside the gate: the gate must never wait on file I/O. A device between
         // datasets has no epoch anything may be authorized against, so this is a refusal — not a
         // reason to stamp the command with either the old or the new epoch.
@@ -176,6 +198,8 @@ class CloudNoteSyncCoordinator(
     private suspend fun flushPendingChanges() {
         if (!settingsRepository.isCloudAutoSyncEnabled.first()) return
         if (!sessionManager.getCurrentAccount().isSignedIn) return
+        val gate = accountSyncGate
+        if (gate != null && !gate.syncAllowed(sessionManager.getCurrentAccount().userId)) return
 
         // Each kind is drained together with the epoch it was drained under. Reading the epoch after
         // the drain would label commands taken out under E1 with whatever epoch is current by then —

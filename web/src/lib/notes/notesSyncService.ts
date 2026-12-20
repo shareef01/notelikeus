@@ -10,6 +10,14 @@ import { notesContentEqual } from '@/lib/notes/noteEquality';
 import { shouldUploadOverRemote } from '@/lib/notes/remoteMerge';
 import { getRemoteNotesDataSource } from '@/lib/remote/remoteNotesDataSourceRegistry';
 import { loadRevisionState, saveRevisionState } from '@/lib/supabase/revisionStore';
+import { captureOwnerScope } from '@/lib/local/ownerScope';
+import { resolveOwnerId } from '@/lib/local/ownerNamespace';
+import { hideDeletedAccountLocally } from '@/lib/notes/deletedAccountVisibility';
+import {
+  DELETED_ACCOUNT_CLEANUP_FAILED_MESSAGE,
+  markDeletedAccountCleanupPending,
+  pendingDeletedAccountCleanups,
+} from '@/lib/notes/deletedAccountCleanup';
 import { useNotesStore } from '@/store/notesStore';
 import { useTombstoneStore } from '@/store/tombstoneStore';
 import type { Note } from '@/types/note';
@@ -199,16 +207,127 @@ function trackRemoteIds(userId: string, ids: string[]) {
 /**
  * Another device deleted this account: the server said so, so this browser's copy goes too.
  *
+ * Owner/epoch scoped and fail-closed:
+ * - When the deleted owner is the active one, its notes are hidden immediately (sync stopped, open
+ *   editor closed, in-memory stores wiped) before any storage work, and a durable pending marker is
+ *   recorded so a reload retries the cleanup instead of showing the deleted notes.
+ * - Local removals are always scoped to [userId]'s own rows. A stale callback or in-flight retry
+ *   for A that finishes after B took over only removes A's rows: it never clears B's screen, never
+ *   ends B's session and never raises B's error.
+ * - If the local removal fails, the failure is not swallowed and the screen is not left loading:
+ *   the account stays visible as a blocking, retryable error (Retry re-runs this same cleanup) and
+ *   the pending marker stays until cleanup completes. No raw `account_deleted` sync banner is set.
+ *
  * Imported on demand because the auth module imports this one.
  */
-async function endSessionOfDeletedAccount(userId: string): Promise<void> {
+export type DeletedAccountCleanupOutcome = 'cleared' | 'failed' | 'stale';
+
+/** Concurrent triggers (realtime error + startup sweep + Retry) share one owner-scoped cleanup. */
+const deletedCleanupInFlight = new Map<string, Promise<DeletedAccountCleanupOutcome>>();
+
+export function endSessionOfDeletedAccount(userId: string): Promise<DeletedAccountCleanupOutcome> {
+  if (!userId) return Promise.resolve('stale');
+  const running = deletedCleanupInFlight.get(userId);
+  if (running) return running;
+  let run: Promise<DeletedAccountCleanupOutcome>;
+  run = runEndSessionOfDeletedAccount(userId).finally(() => {
+    if (deletedCleanupInFlight.get(userId) === run) deletedCleanupInFlight.delete(userId);
+  });
+  deletedCleanupInFlight.set(userId, run);
+  return run;
+}
+
+async function runEndSessionOfDeletedAccount(userId: string): Promise<DeletedAccountCleanupOutcome> {
+  if (!userId) return 'stale';
+  const scope = captureOwnerScope();
+  const wasActive = scope.ownerId === userId && scope.isActive();
+  const ownerStillActive = () => scope.ownerId === userId && scope.isActive();
+
+  markDeletedAccountCleanupPending(userId);
+  if (wasActive) hideDeletedAccountLocally(userId, stopNotesRealtimeSync);
+
   try {
     const { clearDeletedAccount } = await import('@/lib/auth/accountAuth');
     await clearDeletedAccount(userId);
-    useToastStore.getState().show('This account was deleted. Its notes were removed from this browser.');
   } catch (error) {
     console.warn('[Notelikeus] Clearing a deleted account failed:', error);
+    // Only the deleted account's own session may show its failure. A stale cleanup that failed
+    // after another account took over must leave that account's screen alone; the pending marker
+    // keeps the deleted account's copy queued for retry.
+    if (ownerStillActive()) {
+      useNotesStore.getState().setError(DELETED_ACCOUNT_CLEANUP_FAILED_MESSAGE);
+    }
+    return 'failed';
   }
+
+  const currentOwner = resolveOwnerId();
+  // The notice belongs to the signed-out gate this deletion landed on. A tab that still holds
+  // stale local state while another account is active (or has taken over the shared session) must
+  // not show A's notice on B's screen.
+  // This is the single place the success notice is shown: the startup sweep calls this function
+  // too, so announcing it again there would toast twice for the same cleanup (G-P3-03).
+  if (currentOwner === null) {
+    useToastStore.getState().show('This account was deleted. Its notes were removed from this browser.');
+  }
+  // A session that did not end (for instance a stubbed auth layer) must not leave the screen on a
+  // spinner; the notes are gone either way. Another account's state is never touched.
+  if (
+    (currentOwner === null || currentOwner === userId) &&
+    useNotesStore.getState().status === 'loading' &&
+    useNotesStore.getState().error == null
+  ) {
+    useNotesStore.getState().setStatus('ready');
+  }
+  return wasActive ? 'cleared' : 'stale';
+}
+
+/**
+ * Finishes any deleted-account cleanup a previous session could not complete.
+ *
+ * A reload after a failed cleanup may land on the sign-in gate (the deleted account's session was
+ * revoked) or in another account B. Waiting for `useNotesSync` to run for the deleted owner would
+ * never happen in either case, leaving the pending marker and the deleted rows on disk. Each
+ * pending owner is cleaned under its own owner id only; another account's rows, session, screen
+ * and notices are untouched, and its Supabase session is never signed out (see
+ * endDeletedAccountSessionSupabase's shared-session check).
+ */
+export interface PendingDeletedAccountCleanupResult {
+  /** Pending owners a cleanup pass was attempted for. */
+  attempted: number;
+  /** Owners whose cleanup failed and whose markers therefore stay queued. */
+  failed: number;
+}
+
+export interface RetryPendingDeletedAccountCleanupsOptions {
+  /**
+   * Show the failure toast when the cleanup lands on the signed-out gate. The gate renders that
+   * failure inline with a Retry action, so its own sweep passes false and the message is not
+   * announced twice. Direct callers keep the toast (default true).
+   */
+  notifyFailure?: boolean;
+}
+
+export async function retryPendingDeletedAccountCleanups(
+  options: RetryPendingDeletedAccountCleanupsOptions = {},
+): Promise<PendingDeletedAccountCleanupResult> {
+  const notifyFailure = options.notifyFailure !== false;
+  let attempted = 0;
+  let failed = 0;
+  for (const ownerId of pendingDeletedAccountCleanups()) {
+    attempted += 1;
+    const outcome = await endSessionOfDeletedAccount(ownerId);
+    if (outcome === 'failed') {
+      failed += 1;
+      // Only the signed-out gate may show the failure; another account's or guest's screen stays
+      // untouched and the marker keeps the retry queued for the next mount/sweep.
+      if (notifyFailure && resolveOwnerId() === null) {
+        useToastStore.getState().show(DELETED_ACCOUNT_CLEANUP_FAILED_MESSAGE, 'error');
+      }
+    }
+    // Success is announced once, by runEndSessionOfDeletedAccount, when the cleanup lands on the
+    // signed-out gate. Announcing it here as well was the duplicate G-P3-03 toast.
+  }
+  return { attempted, failed };
 }
 
 async function reconcileNow(userId: string): Promise<void> {
@@ -384,6 +503,14 @@ export function startNotesRealtimeSync(userId: string): void {
     },
     (error) => {
       if (realtimeUserId !== userId) return;
+      // The realtime baseline is the other place a reload learns the account was deleted on
+      // another device: `hydrateIndexedDbFromRemote` short-circuits when this browser already
+      // hydrated, and the subscription's baseline fetch answers NL003. End the session and clear
+      // this browser's copy now, exactly as reconcileNow/pushQueuedEdits do.
+      if (isAccountDeletedError(error)) {
+        void endSessionOfDeletedAccount(userId);
+        return;
+      }
       recordSyncFailure(categorizeSyncError(error));
       useNotesStore.getState().setSyncError(
         formatUnknownError(error, 'Lost connection to notes server. Retrying...'),

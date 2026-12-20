@@ -1,0 +1,115 @@
+{
+  "ok": true,
+  "steps": [
+    {
+      "at": "2026-12-20T13:16:57.729Z",
+      "name": "returning-visit page ready on build A"
+    },
+    {
+      "at": "2026-12-20T13:17:01.074Z",
+      "name": "saved note created on build A"
+    },
+    {
+      "at": "2026-12-20T13:17:02.461Z",
+      "name": "typed unsaved marker inside the 1 s autosave window",
+      "detail": "UNSAVED-1797772622093-marker"
+    },
+    {
+      "at": "2026-12-20T13:17:04.932Z",
+      "name": "page reloaded onto build B",
+      "detail": "{\"ok\":true,\"updateReturnedMs\":11}"
+    },
+    {
+      "at": "2026-12-20T13:17:09.386Z",
+      "name": "first-visit page claimed by the first worker (registerSW ran uncontrolled)",
+      "detail": "controlled now=true"
+    },
+    {
+      "at": "2026-12-20T13:17:15.421Z",
+      "name": "first-visit tab after update check",
+      "detail": "{\"updateInfo\":{\"ok\":true,\"ms\":11},\"reloaded\":false,\"state\":{\"meta\":\"a\",\"active\":\"activated\",\"waiting\":null,\"installing\":null},\"ms\":6014}"
+    }
+  ],
+  "checks": [
+    {
+      "name": "builds differ (sw.js hash)",
+      "passed": true,
+      "detail": "b1a41cdf5282 vs eed51800125d"
+    },
+    {
+      "name": "returning-visit page starts controlled on build A",
+      "passed": true,
+      "detail": "controlled=true, meta=a"
+    },
+    {
+      "name": "the page is now running build B",
+      "passed": true,
+      "detail": "meta=b"
+    },
+    {
+      "name": "the new service worker controls the page",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "the unsaved marker typed just before the update survived the reload",
+      "passed": true,
+      "detail": "body=\"first line UNSAVED-1797772622093-marker\""
+    },
+    {
+      "name": "the previously saved text is still present",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "reload waited for the pending autosave instead of racing it",
+      "passed": true,
+      "detail": "2471 ms from last key; 2462 ms from update call"
+    },
+    {
+      "name": "the marker is durable after a further reload on build B",
+      "passed": true,
+      "detail": "body=\"first line UNSAVED-1797772622093-marker\""
+    },
+    {
+      "name": "still on build B after the follow-up reload",
+      "passed": true,
+      "detail": "meta=b"
+    },
+    {
+      "name": "first-visit tab: new worker activated",
+      "passed": true,
+      "detail": "{\"meta\":\"a\",\"active\":\"activated\",\"waiting\":null,\"installing\":null}"
+    },
+    {
+      "name": "first-visit tab: manual reload serves build B",
+      "passed": true,
+      "detail": "meta=b"
+    }
+  ],
+  "timings": {
+    "msFromTypingEndToBuildB": 2471,
+    "msFromUpdateCallToBuildB": 2462,
+    "reloadDetectedAfterMs": 2462
+  },
+  "hashes": {
+    "swA": "b1a41cdf5282f58411a8b9e86279bad83e3af9b47c6ffd289345b5168c9c173a",
+    "swB": "eed51800125d9223053b8d7e6ed5011453db08a34c0a9bbf4ec71624bb225568"
+  },
+  "scenario2": {
+    "updateInfo": {
+      "ok": true,
+      "ms": 11
+    },
+    "reloaded": false,
+    "state": {
+      "meta": "a",
+      "active": "activated",
+      "waiting": null,
+      "installing": null
+    },
+    "ms": 6014,
+    "reloadedAutomatically": false,
+    "afterManualReload": "b"
+  }
+}

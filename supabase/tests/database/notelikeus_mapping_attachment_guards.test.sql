@@ -19,7 +19,7 @@ select public.apply_note_change(
   '[]'::jsonb, '[]'::jsonb
 );
 select lives_ok(
-  $$ select public.finalize_note_attachment_put(
+  $$ select tests.finalize_note_attachment_put(
        '1', 'a_att',
        public.expected_attachment_object_key(auth.uid(), '1', 'a_att'),
        'image/png', 10, 'image'
@@ -41,7 +41,7 @@ select throws_ok(
   'B cannot direct-insert metadata claiming an object key in A''s namespace'
 );
 select throws_ok(
-  $$ select public.finalize_note_attachment_put(
+  $$ select tests.finalize_note_attachment_put(
        '1', 'a_att_2',
        'owners/' || tests.get_supabase_uid('guard_a@notelikeus.test')::text || '/notes/1/a_att_2',
        'image/png', 10, 'image'
@@ -54,7 +54,7 @@ select throws_ok(
 -- A can still claim the key B tried to squat: the unique-key denial-of-upload is gone.
 select tests.authenticate_as('guard_a@notelikeus.test');
 select lives_ok(
-  $$ select public.finalize_note_attachment_put(
+  $$ select tests.finalize_note_attachment_put(
        '1', 'a_att_2',
        public.expected_attachment_object_key(auth.uid(), '1', 'a_att_2'),
        'image/png', 10, 'image'

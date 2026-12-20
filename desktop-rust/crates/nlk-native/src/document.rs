@@ -195,6 +195,7 @@ fn prose(source: &str, heading: i32) -> DocumentBlock {
         description: crate::view::strip_markdown(source.trim()).into(),
         heading,
         kind: DocumentKind::Prose,
+        rtl: crate::view::text_is_rtl(source),
         ..Default::default()
     }
 }
@@ -207,6 +208,7 @@ fn code(text: &str) -> DocumentBlock {
         description: text.into(),
         heading: 0,
         kind: DocumentKind::Code,
+        rtl: crate::view::text_is_rtl(text),
         ..Default::default()
     }
 }
@@ -318,6 +320,7 @@ fn append_prose(
     let prepared = prepare(range.clone());
     if let Ok(text) = StyledText::from_markdown(&prepared) {
         blocks.push(DocumentBlock {
+            rtl: crate::view::text_is_rtl(&prepared),
             text,
             description: crate::view::strip_markdown(prepared.trim()).into(),
             ..Default::default()
@@ -372,6 +375,22 @@ mod tests {
         assert_eq!(preview[1].text, StyledText::from_plain_text("# comment\n    let x = 1;"));
         assert_eq!(preview[1].description, "# comment\n    let x = 1;");
         assert_eq!(preview[3].text, styled("*After*"));
+    }
+
+    #[test]
+    fn each_preview_block_takes_its_alignment_from_its_first_strong_character() {
+        let preview = blocks("# مرحبا\n\nHello\n\n> שלום\n\n```\nمرحبا\n```\n\n- milk\n- مرحبا\n\n---");
+        assert_eq!(
+            preview.iter().map(|block| (block.kind, block.rtl)).collect::<Vec<_>>(),
+            [
+                (DocumentKind::Prose, true),
+                (DocumentKind::Prose, false),
+                (DocumentKind::Prose, true),
+                (DocumentKind::Code, true),
+                (DocumentKind::Prose, false),
+                (DocumentKind::Divider, false),
+            ]
+        );
     }
 
     #[test]

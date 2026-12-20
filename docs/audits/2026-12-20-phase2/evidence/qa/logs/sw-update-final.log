@@ -1,0 +1,39 @@
+ok   builds differ (sw.js hash) — b8487a13541e vs ebfd8e36ddba
+[sw] [sw-event] 65 beforeunload
+[sw] [sw-event] 915 controllerchange http://127.0.0.1:4180/sw.js
+[sw] [sw-event] 927 beforeunload
+ok   returning-visit page starts controlled on build A — controlled=true, meta=a
+[sw] returning-visit page ready on build A
+[sw] saved note created on build A
+[sw] typed unsaved marker inside the 1 s autosave window: UNSAVED-1797775958884-marker
+[sw] still waiting for build b after 5 ms
+[sw] registration.update() settled: {"ok":true,"updateReturnedMs":295}
+[sw] [sw-event] 5456 updatefound installing
+[sw] [sw-event] 5512 worker-state installed
+[sw] [sw-event] 6327 worker-state activating
+[sw] [sw-event] 6327 controllerchange http://127.0.0.1:4180/sw.js
+[sw] [sw-event] 6328 beforeunload
+[sw] [sw-event] 7337 worker-state activated
+[sw] page reloaded onto build B: {"ok":true,"updateReturnedMs":295}
+ok   the page is now running build B — meta=b
+ok   the new service worker controls the page
+ok   the unsaved marker typed just before the update survived the reload — body="first line UNSAVED-1797775958884-marker"
+ok   the previously saved text is still present
+ok   reload waited for the pending autosave instead of racing it — 2312 ms from last key; 2303 ms from update call
+[sw] [sw-event] 3662 beforeunload
+ok   the marker is durable after a further reload on build B — body="first line UNSAVED-1797775958884-marker"
+ok   still on build B after the follow-up reload — meta=b
+[sw] [sw-event] 42 beforeunload
+[sw] [sw-event] 572 controllerchange http://127.0.0.1:4180/sw.js
+[sw] first-visit page claimed by the first worker (registerSW ran uncontrolled): controlled now=true
+[sw] [sw-event] 628 updatefound installing
+[sw] [sw-event] 666 worker-state installed
+[sw] [sw-event] 720 worker-state activating
+[sw] [sw-event] 720 controllerchange http://127.0.0.1:4180/sw.js
+[sw] [sw-event] 1731 worker-state activated
+[sw] first-visit tab after update check: {"updateInfo":{"ok":true,"ms":20},"reloaded":false,"state":{"meta":"a","active":"activated","waiting":null,"installing":null},"ms":6020}
+ok   first-visit tab: new worker activated — {"meta":"a","active":"activated","waiting":null,"installing":null}
+[sw] [sw-event] 6652 beforeunload
+ok   first-visit tab: manual reload serves build B — meta=b
+
+SW update test: 11/11 checks passed; ok=true

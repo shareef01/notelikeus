@@ -1,0 +1,218 @@
+[
+  {
+    "section": "[bench0] fetch_snapshot_page notes (empty account) x3",
+    "runs": [
+      2.373,
+      0.767,
+      0.945,
+      0.519
+    ],
+    "medianMs": 0.856,
+    "minMs": 0.519,
+    "maxMs": 2.373
+  },
+  {
+    "section": "[bench1k] fetch_snapshot_page notes page1 x3",
+    "runs": [
+      22.015,
+      18.688,
+      18.8
+    ],
+    "medianMs": 18.8,
+    "minMs": 18.688,
+    "maxMs": 22.015
+  },
+  {
+    "section": "[bench1k] fetch_snapshot_page notes page2 (after 500) x2",
+    "runs": [
+      17.072,
+      15.833
+    ],
+    "medianMs": 16.4525,
+    "minMs": 15.833,
+    "maxMs": 17.072
+  },
+  {
+    "section": "[bench1k] pull_changes(0,100) x3",
+    "runs": [
+      16.8,
+      16.785,
+      16.744
+    ],
+    "medianMs": 16.785,
+    "minMs": 16.744,
+    "maxMs": 16.8
+  },
+  {
+    "section": "[bench1k] fetch_full_snapshot x2",
+    "runs": [
+      27.77,
+      26.693
+    ],
+    "medianMs": 27.2315,
+    "minMs": 26.693,
+    "maxMs": 27.77
+  },
+  {
+    "section": "[bench1k] direct notes query (RLS): page by note_id x3",
+    "runs": [
+      7.107,
+      7.018,
+      3.66
+    ],
+    "medianMs": 7.018,
+    "minMs": 3.66,
+    "maxMs": 7.107
+  },
+  {
+    "section": "[bench1k] apply_note_change update note 42 (rolled back via savepoint) x3",
+    "runs": [
+      2.861,
+      0.921,
+      0.988
+    ],
+    "medianMs": 0.988,
+    "minMs": 0.921,
+    "maxMs": 2.861
+  },
+  {
+    "section": "[bench1k] apply_note_change insert note 1000 (rolled back via savepoint) x3",
+    "runs": [
+      1.006,
+      0.743,
+      0.77
+    ],
+    "medianMs": 0.77,
+    "minMs": 0.743,
+    "maxMs": 1.006
+  },
+  {
+    "section": "[bench1k] apply_note_delete note 999 (rolled back via savepoint) x2",
+    "runs": [
+      1.795,
+      0.989
+    ],
+    "medianMs": 1.392,
+    "minMs": 0.989,
+    "maxMs": 1.795
+  },
+  {
+    "section": "[bench10k] fetch_snapshot_page notes page1 x3",
+    "runs": [
+      19.82,
+      18.97,
+      19.135
+    ],
+    "medianMs": 19.135,
+    "minMs": 18.97,
+    "maxMs": 19.82
+  },
+  {
+    "section": "[bench10k] fetch_snapshot_page notes mid-page (after 5000) x3",
+    "runs": [
+      19.468,
+      18.081,
+      17.992
+    ],
+    "medianMs": 18.081,
+    "minMs": 17.992,
+    "maxMs": 19.468
+  },
+  {
+    "section": "[bench10k] fetch_snapshot_page tombstones x3",
+    "runs": [
+      4.264,
+      3.997,
+      4.326
+    ],
+    "medianMs": 4.264,
+    "minMs": 3.997,
+    "maxMs": 4.326
+  },
+  {
+    "section": "[bench10k] pull_changes(0,100) x3",
+    "runs": [
+      182.624,
+      165.23,
+      163.859
+    ],
+    "medianMs": 165.23,
+    "minMs": 163.859,
+    "maxMs": 182.624
+  },
+  {
+    "section": "[bench10k] pull_changes(tail,100) x3",
+    "runs": [
+      5.368,
+      4.501,
+      4.584
+    ],
+    "medianMs": 4.584,
+    "minMs": 4.501,
+    "maxMs": 5.368
+  },
+  {
+    "section": "[bench10k] get_sync_generation x3",
+    "runs": [
+      0.299,
+      0.132,
+      0.121
+    ],
+    "medianMs": 0.132,
+    "minMs": 0.121,
+    "maxMs": 0.299
+  },
+  {
+    "section": "[bench10k] list_user_attachments x3",
+    "runs": [
+      3.747,
+      3.777,
+      3.698
+    ],
+    "medianMs": 3.747,
+    "minMs": 3.698,
+    "maxMs": 3.777
+  },
+  {
+    "section": "[bench10k] list_pending_deleted_attachments x2",
+    "runs": [
+      0.601,
+      0.601
+    ],
+    "medianMs": 0.601,
+    "minMs": 0.601,
+    "maxMs": 0.601
+  },
+  {
+    "section": "[bench10k] fetch_full_snapshot (legacy fallback) x2",
+    "runs": [
+      271.812,
+      285.14
+    ],
+    "medianMs": 278.476,
+    "minMs": 271.812,
+    "maxMs": 285.14
+  },
+  {
+    "section": "[bench10k] direct notes query (RLS): page by note_id x3",
+    "runs": [
+      47.176,
+      44.445,
+      36.299
+    ],
+    "medianMs": 44.445,
+    "minMs": 36.299,
+    "maxMs": 47.176
+  },
+  {
+    "section": "[bench10k] apply_note_change update note 42 (rolled back via savepoint) x3",
+    "runs": [
+      0.981,
+      0.945,
+      1.123
+    ],
+    "medianMs": 0.981,
+    "minMs": 0.945,
+    "maxMs": 1.123
+  }
+]

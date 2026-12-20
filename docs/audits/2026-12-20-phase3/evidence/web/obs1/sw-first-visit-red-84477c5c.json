@@ -1,0 +1,55 @@
+{
+  "ok": true,
+  "checks": [
+    {
+      "name": "red builds distinct",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "old build: returning controlled tab still auto-reloads to B",
+      "passed": true,
+      "detail": "meta=b, loadsDelta=1"
+    },
+    {
+      "name": "old build: first-visit tab does NOT auto-reload (OBS-1 reproduced)",
+      "passed": true,
+      "detail": "meta=a, loadsDelta=0, sw={\"active\":\"activated\"}"
+    },
+    {
+      "name": "old build: first-visit manual reload serves B",
+      "passed": true,
+      "detail": ""
+    }
+  ],
+  "lanes": {
+    "returning": {
+      "controllerAtStart": true,
+      "reloaded": true,
+      "update": {
+        "ok": true,
+        "ms": 11
+      },
+      "loadsDelta": 1,
+      "meta": "b"
+    },
+    "firstVisit": {
+      "controllerAtStart": false,
+      "reloadedAutomatically": false,
+      "update": {
+        "ok": true,
+        "ms": 11
+      },
+      "loadsDelta": 0,
+      "meta": "a",
+      "swState": {
+        "active": "activated"
+      },
+      "afterManualReload": "b"
+    }
+  },
+  "hashes": {
+    "swA": "26d2c2d540b13a3cad9380abf75b5063fae2e3d76dad310e3db1e21e2bf3a73d",
+    "swB": "59e914c21ccdac002e7b04cee08d984fc845644d29d25d3cf59f6f98152c1968"
+  }
+}

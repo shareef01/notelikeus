@@ -1,0 +1,39 @@
+=== account deletion E2E 2026-12-20T14:09:47+01:00 HEAD=4f4b2e6f5595f48810fe7f87f614258a8e1ee306 ===
+ok   seed: note row visible
+ok   seed: attachment row visible
+ok   seed: uploaded object visible in R2
+ok   seed: stray object visible in R2
+ok   DELETE /v1/account answers 200 deleted
+ok   deleted: auth user gone
+ok   deleted: no notes rows
+ok   deleted: no note_tombstones rows
+ok   deleted: no note_attachments rows
+ok   deleted: no sync_meta rows
+ok   deleted: no account_sync_state rows
+ok   deleted: object gone from R2
+ok   stray object no row referenced is gone
+ok   old token: pull_changes answers NL003
+ok   old token: upload refused
+ok   old token: upload left no object
+ok   old token: repeat delete refused
+ok   a fresh sign-in carries an amr sign-in time
+ok   a refreshed token keeps the original amr sign-in time
+ok   a user token cannot call request_account_deletion directly
+ok   and that refusal deleted nothing
+ok   interrupted: auth user still there before the sweep
+ok   interrupted: object still there before the sweep
+ok   sweep finishes an interrupted deletion
+ok   interrupted: auth user gone
+ok   interrupted: no notes rows
+ok   interrupted: no note_tombstones rows
+ok   interrupted: no note_attachments rows
+ok   interrupted: no sync_meta rows
+ok   interrupted: no account_sync_state rows
+ok   interrupted: object gone from R2
+ok   sweep removes bytes that landed late
+ok   bystander: auth user kept
+ok   bystander: note kept
+ok   bystander: attachment row kept
+ok   bystander: object still downloads intact
+account deletion end to end: all checks passed
+ACCT_DEL_EXIT=0

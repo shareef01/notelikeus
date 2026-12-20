@@ -5,7 +5,7 @@ import { CloseIcon, EditIcon, TrashIcon, AddIcon, LabelIcon } from '@/components
 import { useBodyScrollLock } from '@/hooks/useBodyScrollLock';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { CHROME_FOCUS } from '@/lib/ui/focusStyles';
-import { useId, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useVisibleViewport } from '@/hooks/useVisibleViewport';
 import type { Label } from '@/types/label';
 import { useNotesStore } from '@/store/notesStore';
@@ -21,8 +21,9 @@ interface LabelsScreenProps {
 
 export function LabelsScreen({ onClose }: LabelsScreenProps) {
   const viewport = useVisibleViewport();
-  const labelErrorId = useId();
-  const countIdPrefix = useId();
+  // A deterministic id for the error text: React's generated `_r_…_` token in this dialog's
+  // aria references crashes Firefox's renderer during an axe scan (OBS-2).
+  const labelErrorId = 'labels-error';
   const { labels, createLabel, updateLabel, deleteLabel } = useLabelManagement();
   const notes = useNotesStore((state) => state.notes);
   const noteCounts = useMemo(() => labelNoteCounts(notes), [notes]);
@@ -147,14 +148,21 @@ export function LabelsScreen({ onClose }: LabelsScreenProps) {
                       <button
                         type="button"
                         onClick={() => handleStartEdit(label)}
-                        // Named by the label alone, with the count as its description, so the
-                        // control reads "Work, button, 2 notes" rather than "Work2 notes".
-                        aria-label={label.name}
-                        aria-describedby={`${countIdPrefix}-${index}`}
+                        // Both pieces of visible text are in the accessible name. A name that left
+                        // the count out failed WCAG 2.5.3 (Label in Name). The space text node
+                        // between the spans makes the visible text ("Work 2 notes") match this name.
+                        // aria-label, not aria-labelledby: axe crashing the Firefox renderer on the
+                        // generated id pair (OBS-2) is avoided while keeping the same accessible name.
+                        aria-label={`${label.name} ${noteCountText(noteCounts.get(label.id) ?? 0)}`}
                         className="flex min-w-0 flex-1 flex-col items-start py-2 text-left"
                       >
-                        <span className="w-full truncate text-base text-brand-primary">{label.name}</span>
-                        <span id={`${countIdPrefix}-${index}`} className="text-xs text-brand-muted">
+                        <span
+                          className="w-full truncate text-base text-brand-primary"
+                        >
+                          {label.name}
+                        </span>
+                        {' '}
+                        <span className="text-xs text-brand-muted">
                           {noteCountText(noteCounts.get(label.id) ?? 0)}
                         </span>
                       </button>
@@ -165,7 +173,7 @@ export function LabelsScreen({ onClose }: LabelsScreenProps) {
                         <button
                           type="button"
                           onClick={() => handleStartEdit(label)}
-                          className={`flex size-10 items-center justify-center rounded-full text-brand-muted transition-colors hover:bg-brand-primary/5 hover:text-brand-primary ${CHROME_FOCUS}`}
+                          className={`tap-target flex size-10 items-center justify-center rounded-full text-brand-muted transition-colors hover:bg-brand-primary/5 hover:text-brand-primary ${CHROME_FOCUS}`}
                           aria-label={`Rename ${label.name}`}
                           title="Rename"
                         >
@@ -175,7 +183,7 @@ export function LabelsScreen({ onClose }: LabelsScreenProps) {
                       <button
                         type="button"
                         onClick={() => setLabelToDelete(label)}
-                        className={`flex size-10 items-center justify-center rounded-full text-brand-muted transition-colors hover:bg-red-500/10 hover:text-red-400 ${CHROME_FOCUS}`}
+                        className={`tap-target flex size-10 items-center justify-center rounded-full text-brand-muted transition-colors hover:bg-red-500/10 hover:text-red-400 ${CHROME_FOCUS}`}
                         aria-label={`Delete ${label.name}`}
                         title="Delete"
                       >

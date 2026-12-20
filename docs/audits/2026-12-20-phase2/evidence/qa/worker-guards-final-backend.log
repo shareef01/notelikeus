@@ -1,0 +1,197 @@
+=== worker+guards final backend 9c15b795 2026-12-20T14:34:08+01:00 ===
+
+> test
+> vitest run
+
+
+ RUN  v5.1.0 /home/shareef01/Development/Projects/Active/Notelikeus/workers/attachments
+
+ ✓ src/objectKey.test.ts (5 tests) 10ms
+ ✓ src/serviceRoleHeaders.test.ts (3 tests) 7ms
+ ✓ src/cors.test.ts (5 tests) 47ms
+stderr | src/sweep.test.ts > orphaned attachment sweep > throws when the list RPC fails with configured service role
+[Sweep] Upstream RPC failed { rpc: 'list_orphaned_deleted_attachments', status: 500 }
+
+stderr | src/sweep.test.ts > orphaned attachment sweep > throws on upstream RPC network failure or malformed JSON
+[Sweep] Upstream RPC network failure { rpc: 'list_orphaned_deleted_attachments' }
+
+stderr | src/sweep.test.ts > orphaned attachment sweep > throws on upstream RPC network failure or malformed JSON
+[Sweep] Upstream RPC malformed response { rpc: 'list_orphaned_deleted_attachments' }
+
+stderr | src/rateLimit.test.ts > attachment worker rate limiting > does nothing when no limiter is bound
+[Worker] Rate limiting is off: no ATTACHMENT_RATE_LIMITER binding is configured
+
+ ✓ src/auth.test.ts (10 tests) 85ms
+stderr | src/accountDeletion.test.ts > DELETE /v1/account > refuses before anything is destroyed when it could not finish the job
+[Worker] Account deletion needs SUPABASE_SERVICE_ROLE_KEY
+
+stderr | src/accountDeletion.test.ts > DELETE /v1/account > leaves the auth user for the sweep when R2 fails, and says pending
+[Worker] Account deletion left for the sweep: r2 unavailable
+
+stderr | src/rateLimit.test.ts > attachment worker rate limiting > fails open when the limiter itself errors
+[Worker] Rate limiter failed open (client-ip): Error: rate limiter unavailable
+    at Object.limit (/home/shareef01/Development/Projects/Active/Notelikeus/workers/attachments/src/rateLimit.test.ts:151:15)
+    at withinLimit (/home/shareef01/Development/Projects/Active/Notelikeus/workers/attachments/src/rateLimit.ts:59:39)
+    at rateLimitByClient (/home/shareef01/Development/Projects/Active/Notelikeus/workers/attachments/src/rateLimit.ts:90:17)
+    at handleAttachmentRequest (/home/shareef01/Development/Projects/Active/Notelikeus/workers/attachments/src/index.ts:83:35)
+    at get (/home/shareef01/Development/Projects/Active/Notelikeus/workers/attachments/src/rateLimit.test.ts:67:10)
+    at /home/shareef01/Development/Projects/Active/Notelikeus/workers/attachments/src/rateLimit.test.ts:155:28
+    at file:///home/shareef01/Development/Projects/Active/Notelikeus/workers/attachments/node_modules/vitest/dist/chunks/run.CjdgFZiW.js:1632:35
+    at file:///home/shareef01/Development/Projects/Active/Notelikeus/workers/attachments/node_modules/vitest/dist/chunks/run.CjdgFZiW.js:2801:26
+    at file:///home/shareef01/Development/Projects/Active/Notelikeus/workers/attachments/node_modules/vitest/dist/chunks/run.CjdgFZiW.js:3338:20
+    at new Promise (<anonymous>)
+
+ ✓ src/rateLimit.test.ts (9 tests) 75ms
+stderr | src/accountDeletion.test.ts > DELETE /v1/account > says pending when the auth delete fails, and does not record it
+[Worker] Account deletion left for the sweep: Auth admin delete failed (500)
+
+stderr | src/sweep.test.ts > unconfirmed attachment delete sweep > throws when the listing RPC fails
+[Sweep] Upstream RPC failed { rpc: 'list_unconfirmed_attachment_deletes', status: 500 }
+
+stderr | src/sweep.test.ts > provisional upload claim (F-09) > throws when the claim RPC fails
+[Sweep] Upstream RPC failed { rpc: 'claim_orphaned_provisional_attachments', status: 500 }
+
+stdout | src/sweep.test.ts > provisional upload claim (F-09) > runs on the cron trigger alongside the other passes
+[Sweep] Unreferenced attachment objects {
+  scanned: 1,
+  unreferenced: 0,
+  unreferencedBytes: 0,
+  truncated: false,
+  startAfter: 'owners/d4'
+}
+
+stdout | src/sweep.test.ts > unreferenced object report > counts old objects with no row, asks only about old ones, and deletes nothing
+[Sweep] Unreferenced attachment objects {
+  scanned: 3,
+  unreferenced: 1,
+  unreferencedBytes: 5,
+  truncated: false,
+  startAfter: 'owners/'
+}
+
+stderr | src/accountDeletion.test.ts > pending account deletion sweep > forgets a settled request only once the prefix is empty
+[Sweep] Account deletion left pending: r2 unavailable
+
+stderr | src/accountDeletion.test.ts > pending account deletion sweep > never lists or deletes outside one valid owner prefix
+[Sweep] Account deletion left pending: invalid owner id
+
+stderr | src/accountDeletion.test.ts > pending account deletion sweep > never lists or deletes outside one valid owner prefix
+[Sweep] Account deletion left pending: invalid owner id
+
+stderr | src/accountDeletion.test.ts > pending account deletion sweep > keeps going after one account fails
+[Sweep] Account deletion left pending: Auth admin delete failed (500)
+
+ ✓ src/accountDeletion.test.ts (24 tests) 92ms
+stdout | src/sweep.test.ts > unreferenced object report > reads at most five pages and says when it stopped short
+[Sweep] Unreferenced attachment objects {
+  scanned: 5000,
+  unreferenced: 5000,
+  unreferencedBytes: 5000,
+  truncated: true,
+  startAfter: 'owners/'
+}
+
+stdout | src/sweep.test.ts > unreferenced object report > starts at the given point and wraps around, so every owner is measured once
+[Sweep] Unreferenced attachment objects {
+  scanned: 2,
+  unreferenced: 2,
+  unreferencedBytes: 6,
+  truncated: false,
+  startAfter: 'owners/8'
+}
+
+stdout | src/sweep.test.ts > unreferenced object report > measures a different part of a large bucket from a different start
+[Sweep] Unreferenced attachment objects {
+  scanned: 5000,
+  unreferenced: 0,
+  unreferencedBytes: 0,
+  truncated: true,
+  startAfter: 'owners/d'
+}
+
+stderr | src/sweep.test.ts > unreferenced object report > throws when the report RPC fails
+[Sweep] Upstream RPC failed { rpc: 'find_unreferenced_attachment_objects', status: 503 }
+
+ ✓ src/sweep.test.ts (30 tests) 123ms
+stderr | src/index.test.ts > attachment DELETE protocol > still deletes the object when finalization answers 500 Internal Server Error
+[Worker] Attachment delete left unconfirmed: Upstream database error
+
+stderr | src/index.test.ts > attachment DELETE protocol > still deletes the object when finalization answers a malformed body
+[Worker] Attachment delete left unconfirmed: Upstream database response malformed
+
+stderr | src/index.test.ts > attachment DELETE protocol > still deletes the object when finalization times out
+[Worker] Attachment delete left unconfirmed: Upstream database unreachable
+
+stderr | src/index.test.ts > attachment DELETE protocol > converges when retried after the object was already deleted
+[Worker] Attachment delete left unconfirmed: Upstream database error
+
+stderr | src/index.test.ts > DELETE confirms through the service role > reports an unconfirmed delete when the service-role confirmation fails, and keeps the delete
+[Sweep] Upstream RPC failed { rpc: 'confirm_attachment_object_deleted', status: 500 }
+
+stderr | src/index.test.ts > DELETE confirms through the service role > reports an unconfirmed delete when the service-role confirmation fails, and keeps the delete
+[Worker] Attachment delete left unconfirmed: Sweep RPC failed: confirm_attachment_object_deleted (500)
+
+stderr | src/index.test.ts > DELETE confirms through the service role > converges on a retry: the second DELETE confirms again and still answers 200
+[Sweep] Upstream RPC failed { rpc: 'confirm_attachment_object_deleted', status: 500 }
+
+stderr | src/index.test.ts > DELETE confirms through the service role > converges on a retry: the second DELETE confirms again and still answers 200
+[Worker] Attachment delete left unconfirmed: Sweep RPC failed: confirm_attachment_object_deleted (500)
+
+ ✓ src/index.test.ts (124 tests) 251ms
+
+ Test Files  8 passed (8)
+      Tests  210 passed (210)
+   Start at  14:34:08
+   Duration  488ms (tests 59%, transform 19%, import 17%, worker 4%)
+
+WORKER_TEST_EXIT=0
+
+> typecheck
+> tsc --noEmit
+
+WORKER_TYPECHECK_EXIT=0
+
+> lint
+> oxlint
+
+Found 0 warnings and 0 errors.
+Finished in 82ms on 18 files with 96 rules using 16 threads.
+WORKER_LINT_EXIT=0
+--- deploy config test ---
+✔ binds ATTACHMENT_RATE_LIMITER with the operator-chosen values (1.419184ms)
+✔ defaults to 600 requests per 60 seconds (0.365482ms)
+✔ the bucket has no default, so a dispatch must name the production bucket (0.183194ms)
+✔ omits the binding entirely when throttling is set to 0 (0.198211ms)
+✔ keeps the binding above [triggers] so the cron stays its own table (0.176699ms)
+✔ writes no secret into wrangler.toml (0.166782ms)
+✔ rejects a rate-limit period Cloudflare does not accept (0.208268ms)
+✔ uploads the service-role key only when the repository has one (0.234039ms)
+ℹ tests 8
+ℹ suites 0
+ℹ pass 8
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 63.30998
+DEPLOY_TEST_EXIT=0
+--- require-migrations-applied test ---
+ok: every migration applied
+ok: a local migration not applied
+ok: a remote-only migration is not this check's concern
+ok: versions in backticks (Supabase CLI 2.120)
+ok: a backticked migration not applied
+ok: an unreadable listing
+ok: an empty listing
+ok: --allow naming the exact pending migration
+ok: --allow naming both exact pending migrations
+ok: --allow with spaces and backticks is normalised
+ok: --allow= form works
+ok: --allow missing a pending migration
+ok: --allow naming a migration that is not pending
+ok: --allow when nothing is pending
+ok: --allow with a malformed version
+ok: --allow with an empty list
+ok: --allow with a duplicate version
+ok: --allow with an unknown argument
+MIGRATIONS_GUARD_EXIT=0

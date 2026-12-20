@@ -1,0 +1,52 @@
+date_utc=2026-12-20T15:28:51Z
+code_head=426f4e73ff6d9223535b8f156674a9f58f347631 branch=audit/2026-12-20-phase3
+desktop_rust_diff_vs_bcc491e2=0 lines (empty = no desktop-rust changes)
+
+p3bt stack env (non-secret values from /tmp/notelikeus-p3bt/stack.env):
+PROJECT_ID=notelikeus-p3bt
+API_URL=http://127.0.0.1:57326
+MAILPIT_URL=http://127.0.0.1:57324
+DB_URL=postgresql://postgres:postgres@127.0.0.1:57325/postgres
+WORKER_URL=http://127.0.0.1:8787
+
+container identity:
+supabase_analytics_notelikeus-p3bt	Up 3 minutes (healthy)	0.0.0.0:57327->4000/tcp, [::]:57327->4000/tcp
+supabase_auth_notelikeus-p3bt	Up 2 minutes (healthy)	9999/tcp
+supabase_db_notelikeus-p3bt	Up 5 minutes (healthy)	0.0.0.0:57325->5432/tcp, [::]:57325->5432/tcp
+supabase_edge_runtime_notelikeus-p3bt	Up 8 minutes	
+supabase_inbucket_notelikeus-p3bt	Up 9 minutes (healthy)	1025/tcp, 1110/tcp, 0.0.0.0:57324->8025/tcp, [::]:57324->8025/tcp
+supabase_kong_notelikeus-p3bt	Up 9 minutes (healthy)	8001/tcp, 8088/tcp, 8443-8444/tcp, 0.0.0.0:57326->8000/tcp, [::]:57326->8000/tcp
+supabase_pg_meta_notelikeus-p3bt	Up 8 minutes (healthy)	8080/tcp
+supabase_realtime_notelikeus-p3bt	Up 2 minutes (healthy)	4000/tcp
+supabase_rest_notelikeus-p3bt	Up 2 minutes	3000/tcp
+supabase_storage_notelikeus-p3bt	Up 2 minutes (healthy)	5000/tcp
+supabase_studio_notelikeus-p3bt	Up 8 minutes (healthy)	0.0.0.0:57328->3000/tcp, [::]:57328->3000/tcp
+supabase_vector_notelikeus-p3bt	Up 9 minutes (healthy)	
+
+db container labels:
+com.docker.compose.project=notelikeus-p3bt
+com.supabase.cli.project=notelikeus-p3bt
+com.supabase.cli.workdir=/tmp/notelikeus-p3bt/workdir
+
+migration count and latest (read-only):
+47
+20261220020000
+20261220010000
+20261220000000
+20261215000000
+20261214000000
+20261211000000
+
+trusted finalize RPCs and ACLs (read-only):
+finalize_note_attachment_put|p_note_id text, p_attachment_id text, p_object_key text, p_mime_type text, p_size_bytes bigint, p_attachment_type text|postgres=X/postgres,service_role=X/postgres
+finalize_note_attachment_put|p_note_id text, p_attachment_id text, p_object_key text, p_mime_type text, p_size_bytes bigint, p_provisional boolean, p_attachment_type text|postgres=X/postgres,service_role=X/postgres
+finalize_note_attachment_put_worker|p_owner_id uuid, p_note_id text, p_attachment_id text, p_object_key text, p_mime_type text, p_size_bytes bigint, p_provisional boolean, p_attachment_type text|postgres=X/postgres,service_role=X/postgres
+
+clean queue state (read-only):
+account_deletion_requests=0
+
+worker: http://127.0.0.1:8787, /v1/account HTTP 405
+worker wrangler SUPABASE_URL=SUPABASE_URL = "http://127.0.0.1:57326"
+worker keys hash-match stack.env: anon=True service=True (sha256 prefixes bf1725a8f98b/70541e07fd4f)
+
+mailpit before live run: 0 messages

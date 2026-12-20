@@ -1,0 +1,144 @@
+# Wrangler npm registry metadata (fetched 2026-12-20T18:04:59Z)
+
+## wrangler@4.173.1 (the version resolved/tested in Phase 3 evidence:
+## docs/audits/2026-12-20-phase3/evidence/backend/logs/phase2/worker-new-reversed.log shows 'wrangler 4.173.1')
+{
+  "version": "4.173.1",
+  "dist.integrity": "sha512-WwpS4hocm3HRYjjDPGlJ7ZXy5yot+jbcZ+9KFMpCORPEdWo/0ptqdcDaHffHn3kxewMA80NAq1tqCBbhN2w1/A==",
+  "dist.shasum": "1e4c1a1a31f7506a5b549447c14d49a548a6a05b",
+  "engines": {
+    "node": ">=22.19.0"
+  }
+}
+
+## dist-tags at verification time (latest is 4.176.0; not exercised in Phase 3 evidence)
+{
+  "wrangler@2.2.4": "2.2.4",
+  "legacy": "3.114.17",
+  "latest": "4.176.0"
+}
+
+## recent stable versions
+    "4.172.1",
+    "4.173.0",
+    "4.173.1",
+    "4.174.0",
+    "4.175.0",
+    "4.176.0"
+  ]
+]
+
+## wrangler-action v4.1.3 at pinned SHA 953926a2e2182532811c01a25e53647d93bf07c0
+action.yml input (no default):
+    description: "The relative path which Wrangler commands should be run from"
+    required: false
+  wranglerVersion:
+    description: "The version of Wrangler you'd like to use to deploy your Workers project"
+    required: false
+  secrets:
+    description: "A string of environment variable names, separated by newlines. These will be bound to your Worker as Secrets and must match the names of environment variables declared in `env` of this workflow."
+README lines 113-128:
+## Configuration
+
+You can pass `wranglerVersion` to install a specific version of Wrangler from NPM. This accepts any version format NPM understands: an exact version like `4.81.0`, a major version like `4`, a range like `^4.0.0` or `4.x`, or `latest`.
+
+```yaml
+jobs:
+  deploy:
+    steps:
+      uses: cloudflare/wrangler-action@v4
+      with:
+        apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        wranglerVersion: "4"
+```
+
+If you omit `wranglerVersion` and Wrangler is already installed in your environment, the action uses the existing installation. If Wrangler is not installed, the action installs a default version.
+
+src/index.ts default + didUserProvideWranglerVersion:
+
+/**
+ * A configuration object that contains all the inputs & immutable state for the action.
+ */
+const config: WranglerActionConfig = {
+	WRANGLER_VERSION: getInput("wranglerVersion") || DEFAULT_WRANGLER_VERSION,
+	didUserProvideWranglerVersion: Boolean(getInput("wranglerVersion")),
+	secrets: getMultilineInput("secrets"),
+	workingDirectory: checkWorkingDirectory(getInput("workingDirectory")),
+	CLOUDFLARE_API_TOKEN: getInput("apiToken"),
+src/wranglerAction.ts install path (exact-version match or npm i wrangler@<version>):
+async function installWrangler(
+	config: WranglerActionConfig,
+	packageManager: PackageManager,
+): Promise<string> {
+	if (config["WRANGLER_VERSION"].startsWith("1")) {
+		throw new Error(
+			`Wrangler v1 is no longer supported by this action. Please use major version 2 or greater`,
+		);
+	}
+
+	startGroup(config, "🔍 Checking for existing Wrangler installation");
+	let installedVersion = "";
+	let versionSatisfied = false;
+	try {
+		installedVersion = await resolveInstalledVersion(config, packageManager);
+
+		if (config.didUserProvideWranglerVersion && installedVersion) {
+			if (isExactSemver(config["WRANGLER_VERSION"])) {
+				versionSatisfied = installedVersion === config["WRANGLER_VERSION"];
+			} else {
+				// semverSatisfies handles ranges like "4", "^4.0.0", "4.x".
+				// Returns false for dist-tags like "latest", falling through to reinstall.
+				try {
+					versionSatisfied = semverSatisfies(
+						installedVersion,
+						config["WRANGLER_VERSION"],
+					);
+				} catch {
+					versionSatisfied = false;
+				}
+			}
+		}
+		if (!config.didUserProvideWranglerVersion && installedVersion) {
+			info(
+				config,
+				`✅ No wrangler version specified, using pre-installed wrangler version ${installedVersion}`,
+				true,
+			);
+			endGroup(config);
+			return installedVersion;
+		}
+		if (config.didUserProvideWranglerVersion && versionSatisfied) {
+			info(config, `✅ Using Wrangler ${installedVersion}`, true);
+			endGroup(config);
+			return installedVersion;
+		}
+		info(
+			config,
+			"⚠️ Wrangler not found or version is incompatible. Installing...",
+			true,
+		);
+	} catch (error) {
+		debug(`Error checking Wrangler version: ${error}`);
+		info(
+			config,
+			"⚠️ Wrangler not found or version is incompatible. Installing...",
+			true,
+		);
+	} finally {
+		endGroup(config);
+	}
+
+	startGroup(config, "📥 Installing Wrangler");
+	try {
+		await exec(
+			packageManager.install,
+			[`wrangler@${config["WRANGLER_VERSION"]}`],
+			{
+				cwd: config["workingDirectory"],
+				silent: config["QUIET_MODE"],
+			},
+		);
+
+		info(config, `✅ Wrangler installed`, true);
+	} finally {
+		endGroup(config);

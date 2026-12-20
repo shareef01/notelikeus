@@ -1,0 +1,41 @@
+# security-p4 post-commit verification at 3dca6918 2026-12-20T19:08:34+01:00
+
+## git log 6ea1073e..HEAD
+3dca6918 android: dedupe sanitized diagnostics by throwable identity
+81871b40 ci: pin Wrangler and Rust toolchain and close release gates
+870ed898 android: close departing-alarm sweep, sanitize F12 logs and scope debug cleartext config
+cd94c160 web: show deleted-account cleanup status and Retry on the sign-in gate
+
+## attribution
+cd94c160 | author=shareef01 <shareef.q13@gmail.com> | committer=shareef01 <shareef.q13@gmail.com> | web: show deleted-account cleanup status and Retry on the sign-in gate
+870ed898 | author=shareef01 <shareef.q13@gmail.com> | committer=shareef01 <shareef.q13@gmail.com> | android: close departing-alarm sweep, sanitize F12 logs and scope debug cleartext config
+81871b40 | author=shareef01 <shareef.q13@gmail.com> | committer=shareef01 <shareef.q13@gmail.com> | ci: pin Wrangler and Rust toolchain and close release gates
+3dca6918 | author=shareef01 <shareef.q13@gmail.com> | committer=shareef01 <shareef.q13@gmail.com> | android: dedupe sanitized diagnostics by throwable identity
+
+## git diff --check 6ea1073e..HEAD
+exit=0
+
+## scope boundaries
+phase1-3 docs touched: 0
+migrations/worker-src touched: 0
+non-audit docs touched: 0
+
+## invariants
+ℹ tests 28
+ℹ suites 0
+ℹ pass 28
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1516.868485
+
+## guard tests
+ok: --allow with a duplicate version
+ok: --allow with an unknown argument
+ok: --allow cannot acknowledge a non-Worker-first migration
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 73.256264

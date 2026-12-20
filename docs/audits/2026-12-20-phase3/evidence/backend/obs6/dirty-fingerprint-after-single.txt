@@ -1,0 +1,10 @@
+ unrelated_rows |      unrelated_fingerprint       
+----------------+----------------------------------
+             12 | 02bfff868fa20731626ea8875813aaba
+(1 row)
+
+ total_rows 
+------------
+         12
+(1 row)
+

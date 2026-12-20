@@ -1,0 +1,129 @@
+{
+  "ok": false,
+  "checks": [
+    {
+      "name": "builds are genuinely distinct (sw.js hash)",
+      "passed": true,
+      "detail": "b23b6ae0e649 vs 405927ef661a"
+    },
+    {
+      "name": "returning visit starts controlled on build A",
+      "passed": true,
+      "detail": "controllerAtStart=true, meta=a"
+    },
+    {
+      "name": "returning visit: auto-reloads onto build B",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "returning visit: new worker controls the page",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "returning visit: reload waited for the pending autosave",
+      "passed": true,
+      "detail": "2117 ms from last key to build B"
+    },
+    {
+      "name": "returning visit: unsaved marker survived",
+      "passed": true,
+      "detail": "body=\"first line UNSAVED-RET-1797789419895\""
+    },
+    {
+      "name": "returning visit: saved text survived",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "returning visit: exactly one reload (no loop/duplicate)",
+      "passed": true,
+      "detail": "loads 2 -> 3"
+    },
+    {
+      "name": "first visit was uncontrolled when the app registered its worker",
+      "passed": true,
+      "detail": "controllerAtStart=false"
+    },
+    {
+      "name": "first visit: auto-reloads onto build B without a manual reload",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "first visit: new worker controls the page",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "first visit: reload waited for the pending autosave",
+      "passed": true,
+      "detail": "2115 ms from last key to build B"
+    },
+    {
+      "name": "first visit: unsaved marker survived",
+      "passed": true,
+      "detail": "body=\"first line UNSAVED-FIRST-1797789431430\""
+    },
+    {
+      "name": "first visit: saved text survived",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "first visit: exactly one reload (no loop/duplicate)",
+      "passed": true,
+      "detail": "loads 1 -> 2"
+    },
+    {
+      "name": "repeated update: controlled tab reloads onto build A",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "repeated update: unsaved marker still survived",
+      "passed": true,
+      "detail": "body=\"first line UNSAVED-FIRST-1797789431430\""
+    },
+    {
+      "name": "repeated update: exactly one reload",
+      "passed": true,
+      "detail": "reloads 2 -> 3"
+    }
+  ],
+  "timings": {
+    "lane1": {
+      "msTypingToB": 2117,
+      "msUpdateToB": 2110,
+      "reloadMs": 2110,
+      "update": {
+        "ok": true,
+        "ms": 10
+      }
+    },
+    "lane2": {
+      "msTypingToB": 2115,
+      "msUpdateToB": 2107,
+      "reloadMs": 2107,
+      "update": {
+        "ok": true,
+        "ms": 12
+      }
+    }
+  },
+  "hashes": {
+    "swA": "b23b6ae0e649dc3f2b2a0e4e149b42f4683aa299493769e6e0c9b6583b07303e",
+    "swB": "405927ef661a637b7e451df8ef9efdefb06d61098c066498676552f2e26637c9"
+  },
+  "lanes": {
+    "repeatedUpdate": {
+      "ms": 1522,
+      "update": {
+        "ok": true,
+        "ms": 11
+      }
+    }
+  },
+  "error": "Error: build b did not load within 30000 ms\n    at waitForBuild (file:///home/shareef01/Development/Projects/Active/Notelikeus/web/[eval1]:54:9)\n    at async Promise.all (index 1)\n    at async file:///home/shareef01/Development/Projects/Active/Notelikeus/web/[eval1]:252:24"
+}

@@ -1,0 +1,11 @@
+--- /tmp/notelikeus-phase3-qa/scripts/perf-qa2.mjs	2026-12-20 16:23:47.945322120 +0100
++++ /tmp/notelikeus-phase4-perf/scripts/perf-p4.mjs	2026-12-20 18:49:55.304699256 +0100
+@@ -9,7 +9,7 @@
+ 
+ const url = process.env.PERF_URL ?? 'http://127.0.0.1:4181';
+ const label = process.env.PERF_LABEL ?? 'run';
+-const outFile = process.env.PERF_OUT ?? `/tmp/notelikeus-phase3-qa/perf/perf-${label}.json`;
++const outFile = process.env.PERF_OUT ?? `/tmp/notelikeus-phase4-perf/perf/perf-${label}.json`;
+ const result = { label, url, startedAt: new Date().toISOString(), metrics: {}, notes: [] };
+ const note = (text) => { result.notes.push(text); console.log(`[perf:${label}] ${text}`); };
+ 

@@ -1,0 +1,9 @@
+[old-worker-migrated-db] PUT -> HTTP 403 Forbidden
+[old-worker-migrated-db] DB row count=0 meta=(none)
+[old-worker-migrated-db] R2 object present=true
+ok   old-worker-migrated-db: upload is refused (not 2xx)
+ok   old-worker-migrated-db: refusal is a permission/configuration failure
+ok   old-worker-migrated-db: no attachment row was created
+[old-worker-migrated-db] cleanup owner: DELETE /v1/account -> 200
+
+[old-worker-migrated-db] Worker smoke: 3/3 passed, 0 failure(s)

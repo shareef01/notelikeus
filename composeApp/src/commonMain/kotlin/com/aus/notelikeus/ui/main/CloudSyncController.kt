@@ -1,8 +1,14 @@
 package com.aus.notelikeus.ui.main
 
 import com.aus.notelikeus.data.remote.AccountDeletionOutcomeUnknownException
+import com.aus.notelikeus.data.remote.EmailCodeException
 import com.aus.notelikeus.data.remote.isReauthenticationRequiredRefusal
+import com.aus.notelikeus.data.guest.GuestAdoptionException
+import com.aus.notelikeus.data.guest.GuestAdoptionFailure
+import com.aus.notelikeus.data.guest.GuestAdoptionManager
+import com.aus.notelikeus.data.guest.SignOutLocalCleanupPendingException
 import com.aus.notelikeus.domain.repository.SyncManager
+import com.aus.notelikeus.util.AppLog
 import com.aus.notelikeus.util.DateUtils
 import com.aus.notelikeus.ui.components.clearAttachmentThumbnailCache
 import kotlinx.coroutines.CoroutineScope
@@ -20,7 +26,17 @@ import notelikeus.composeapp.generated.resources.Res
 import notelikeus.composeapp.generated.resources.account_delete_failed
 import notelikeus.composeapp.generated.resources.account_delete_outcome_unknown
 import notelikeus.composeapp.generated.resources.cloud_sign_out_delete_failed
+import notelikeus.composeapp.generated.resources.cloud_sign_out_cleanup_pending
 import notelikeus.composeapp.generated.resources.cloud_sign_out_unsynced_check_failed
+import notelikeus.composeapp.generated.resources.cloud_sign_in_auth_failed
+import notelikeus.composeapp.generated.resources.cloud_sign_in_failed
+import notelikeus.composeapp.generated.resources.cloud_sign_in_local_failed
+import notelikeus.composeapp.generated.resources.cloud_sign_out_failed
+import notelikeus.composeapp.generated.resources.cloud_sync_upload_resume_failed
+import notelikeus.composeapp.generated.resources.guest_adoption_import_failed
+import notelikeus.composeapp.generated.resources.guest_adoption_keep_failed
+import notelikeus.composeapp.generated.resources.guest_adoption_not_ready
+import notelikeus.composeapp.generated.resources.guest_adoption_offer_changed
 
 private const val AUTO_PULL_MIN_INTERVAL_MS = 30_000L
 
@@ -33,6 +49,25 @@ private const val AUTO_PULL_MIN_INTERVAL_MS = 30_000L
  */
 internal const val RECONNECT_PULL_DELAY_MS = 5_000L
 
+private const val FAILURE_DIAGNOSTIC_MAX_DEPTH = 4
+
+/**
+ * Sanitized diagnostic label for a failure logged by [CloudSyncController] (G-P3-05): exception
+ * class names along the cause chain only, capped, and never a message, storage path, token, email
+ * or stack trace. [AppLog] receives this label without the raw [Throwable], so java.util.logging
+ * cannot append the exception's message or stack to logcat either.
+ */
+internal fun failureDiagnostic(error: Throwable): String {
+    val classes = mutableListOf<String>()
+    val seen = mutableSetOf<Throwable>()
+    var current: Throwable? = error
+    while (current != null && classes.size < FAILURE_DIAGNOSTIC_MAX_DEPTH && seen.add(current)) {
+        classes += current.javaClass.simpleName.ifBlank { "Throwable" }
+        current = current.cause?.takeIf { it !== current }
+    }
+    return classes.joinToString("<-")
+}
+
 /**
  * Cloud account and sync actions for the main screen. Everything sign-in, sign-out, sync, and
  * sync-event related lives here; MainViewModel exposes thin delegating methods so call sites in
@@ -44,6 +79,8 @@ internal class CloudSyncController(
     private val syncManager: SyncManager,
     /** Null where the platform has no [com.aus.notelikeus.domain.platform.NetworkMonitor]. */
     private val isOnline: StateFlow<Boolean>? = null,
+    /** Guest-at-sign-in question; null on platforms/wirings without explicit adoption. */
+    private val guestAdoption: GuestAdoptionManager? = null,
 ) {
     private var lastAutoPullElapsedMs = 0L
     private var reconnectPull: Job? = null
@@ -85,7 +122,86 @@ internal class CloudSyncController(
         }.launchIn(scope)
 
         isOnline?.let(::observeConnectivity)
+        guestAdoption?.offer?.onEach { offer ->
+            state.update { current ->
+                current.copy(
+                    guestAdoptionOffer = offer,
+                    // A refreshed offer replaces the previous error so the user sees the new count
+                    // with a clean dialog, not a stale failure about the old one.
+                    guestAdoptionError = if (offer == null) null else current.guestAdoptionError,
+                )
+            }
+        }?.launchIn(scope)
     }
+
+    // ---- guest notes at sign-in ---------------------------------------------------------------
+
+    /** "Import guest notes": copy durably, then pull/upload the account library. */
+    fun importGuestNotes() {
+        val manager = guestAdoption ?: return
+        if (state.value.isGuestAdoptionBusy) return
+        scope.launch {
+            state.update { it.copy(isGuestAdoptionBusy = true, guestAdoptionError = null) }
+            val result = manager.importGuestNotes()
+            state.update { current ->
+                current.copy(
+                    isGuestAdoptionBusy = false,
+                    guestAdoptionOffer = manager.offer.value,
+                    guestAdoptionError = result.exceptionOrNull()?.let { guestAdoptionError(it, import = true) },
+                )
+            }
+            if (result.isSuccess) resumeSyncAfterGuestDecision()
+        }
+    }
+
+    /** "Keep separate": record the decision; guest rows stay parked and are never uploaded. */
+    fun keepGuestNotesSeparate() {
+        val manager = guestAdoption ?: return
+        if (state.value.isGuestAdoptionBusy) return
+        scope.launch {
+            state.update { it.copy(isGuestAdoptionBusy = true, guestAdoptionError = null) }
+            val result = manager.keepGuestNotesSeparate()
+            state.update { current ->
+                current.copy(
+                    isGuestAdoptionBusy = false,
+                    guestAdoptionOffer = manager.offer.value,
+                    guestAdoptionError = result.exceptionOrNull()?.let { guestAdoptionError(it, import = false) },
+                )
+            }
+            if (result.isSuccess) resumeSyncAfterGuestDecision()
+        }
+    }
+
+    /** "Not now": decide nothing; close for this session and let account sync proceed. */
+    fun dismissGuestAdoptionOffer() {
+        if (state.value.isGuestAdoptionBusy) return
+        guestAdoption?.dismissGuestAdoptionOffer()
+        state.update { it.copy(guestAdoptionOffer = null, guestAdoptionError = null) }
+        resumeSyncAfterGuestDecision()
+    }
+
+    private fun resumeSyncAfterGuestDecision() {
+        scope.launch { syncManager.downloadNotes() }
+    }
+
+    private fun guestAdoptionError(error: Throwable, import: Boolean): StringResource =
+        when {
+            error is GuestAdoptionException -> when (error.failure) {
+                GuestAdoptionFailure.OFFER_CHANGED -> Res.string.guest_adoption_offer_changed
+                GuestAdoptionFailure.NOT_SIGNED_IN, GuestAdoptionFailure.NOT_READY ->
+                    Res.string.guest_adoption_not_ready
+                GuestAdoptionFailure.NO_OFFER, GuestAdoptionFailure.IMPORT_FAILED,
+                GuestAdoptionFailure.DECISION_NOT_SAVED ->
+                    if (import) Res.string.guest_adoption_import_failed else Res.string.guest_adoption_keep_failed
+            }
+            else -> {
+                AppLog.warn(
+                    TAG,
+                    "Guest adoption action failed (${failureDiagnostic(error)}); showing localized message",
+                )
+                if (import) Res.string.guest_adoption_import_failed else Res.string.guest_adoption_keep_failed
+            }
+        }
 
     /**
      * Pulls when the network comes back. Before this, a device that edited offline uploaded on
@@ -148,7 +264,7 @@ internal class CloudSyncController(
                     isSigningIn = false,
                     emailCodeSentTo = if (result.isSuccess) trimmed else currentState.emailCodeSentTo,
                     pendingCloudSyncEvent = result.exceptionOrNull()
-                        ?.let { CloudSyncEvent.Failure(signInFailureMessage(it)) }
+                        ?.let(::signInFailure)
                         ?: currentState.pendingCloudSyncEvent,
                 )
             }
@@ -172,7 +288,7 @@ internal class CloudSyncController(
                     // Surfaced through pendingCloudSyncEvent, which SignInGate renders as
                     // externalError, so a wrong or expired code is said rather than swallowed.
                     pendingCloudSyncEvent = result.exceptionOrNull()
-                        ?.let { CloudSyncEvent.Failure(signInFailureMessage(it)) }
+                        ?.let(::signInFailure)
                         ?: currentState.pendingCloudSyncEvent
                 )
             }
@@ -184,8 +300,46 @@ internal class CloudSyncController(
         state.update { it.copy(emailCodeSentTo = null) }
     }
 
-    private fun signInFailureMessage(error: Throwable): String =
-        error.message?.takeIf { it.isNotBlank() } ?: "Sign-in failed"
+    /**
+     * Maps a sign-in failure to text fit for the sign-in gate. Only an [EmailCodeException] — whose
+     * message is authored by [com.aus.notelikeus.data.remote.describeEmailCodeFailure] for the user —
+     * and known adoption outcomes are shown directly. Everything else (storage, resolve, auth
+     * transport internals, paths, secrets) becomes a localized actionable message; the raw failure
+     * goes to diagnostics only.
+     */
+    private fun signInFailure(error: Throwable): CloudSyncEvent.Failure = when (error) {
+        is EmailCodeException -> error.message?.takeIf { it.isNotBlank() }
+            ?.let { CloudSyncEvent.Failure(it) }
+            ?: CloudSyncEvent.Failure(Res.string.cloud_sign_in_failed)
+        is GuestAdoptionException -> {
+            AppLog.warn(TAG, "Sign-in blocked by guest-library state: ${error.failure}")
+            CloudSyncEvent.Failure(guestAdoptionSignInFailure(error))
+        }
+        else -> {
+            AppLog.warn(TAG, "Sign-in failed (${failureDiagnostic(error)}); showing localized message")
+            CloudSyncEvent.Failure(Res.string.cloud_sign_in_local_failed)
+        }
+    }
+
+    private fun guestAdoptionSignInFailure(error: GuestAdoptionException): StringResource =
+        when (error.failure) {
+            GuestAdoptionFailure.OFFER_CHANGED -> Res.string.guest_adoption_offer_changed
+            GuestAdoptionFailure.NOT_SIGNED_IN, GuestAdoptionFailure.NOT_READY ->
+                Res.string.guest_adoption_not_ready
+            GuestAdoptionFailure.NO_OFFER, GuestAdoptionFailure.IMPORT_FAILED,
+            GuestAdoptionFailure.DECISION_NOT_SAVED,
+            -> Res.string.cloud_sign_in_local_failed
+        }
+
+    /** Debug-only email/password sign-in: raw auth failures are not safe to surface. */
+    private fun passwordSignInFailure(error: Throwable): CloudSyncEvent.Failure = when (error) {
+        is GuestAdoptionException -> signInFailure(error)
+        is EmailCodeException -> signInFailure(error)
+        else -> {
+            AppLog.warn(TAG, "Password sign-in failed (${failureDiagnostic(error)}); showing localized message")
+            CloudSyncEvent.Failure(Res.string.cloud_sign_in_auth_failed)
+        }
+    }
 
     fun signInWithEmailPassword(email: String, password: String, createAccount: Boolean) {
         scope.launch {
@@ -196,7 +350,7 @@ internal class CloudSyncController(
                     isSigningIn = false,
                     isSignInRequested = if (result.isSuccess) false else currentState.isSignInRequested,
                     pendingCloudSyncEvent = result.exceptionOrNull()
-                        ?.let { CloudSyncEvent.Failure(signInFailureMessage(it)) }
+                        ?.let(::passwordSignInFailure)
                         ?: currentState.pendingCloudSyncEvent
                 )
             }
@@ -260,15 +414,35 @@ internal class CloudSyncController(
                     // worth more than deleting the code that was already written for it —
                     // "sign out and delete my cloud notes" should say that it happened.
                     onSuccess = { CloudSyncEvent.SignedOut(cloudDataDeleted = deleteCloudData) },
-                    onFailure = { signOutFailure(it) }
+                    onFailure = { signOutFailure(it, deleteCloudData) }
                 )
             )
         }
     }
 
-    private fun signOutFailure(error: Throwable): CloudSyncEvent.Failure =
-        error.message?.takeIf { it.isNotBlank() }?.let { CloudSyncEvent.Failure(it) }
-            ?: CloudSyncEvent.Failure(Res.string.cloud_sign_out_delete_failed)
+    /**
+     * Sign-out failures are mapped, never shown raw: the session is either untouched (still signed
+     * in) or local cleanup is explicitly pending, and both have localized recovery instructions.
+     * The raw cause goes to diagnostics only.
+     */
+    private fun signOutFailure(error: Throwable, deleteCloudData: Boolean): CloudSyncEvent.Failure =
+        when (error) {
+            is SignOutLocalCleanupPendingException ->
+                CloudSyncEvent.Failure(Res.string.cloud_sign_out_cleanup_pending)
+            else -> {
+                AppLog.warn(
+                    TAG,
+                    "Sign-out failed (${failureDiagnostic(error)}); showing localized message",
+                )
+                CloudSyncEvent.Failure(
+                    if (deleteCloudData) {
+                        Res.string.cloud_sign_out_delete_failed
+                    } else {
+                        Res.string.cloud_sign_out_failed
+                    },
+                )
+            }
+        }
 
     /**
      * Deletes the account, after the user typed the confirmation. A failure is reported and changes
@@ -334,7 +508,7 @@ internal class CloudSyncController(
                     isConfirmingIdentity = false,
                     identityCodeSent = currentState.identityCodeSent || result.isSuccess,
                     pendingCloudSyncEvent = result.exceptionOrNull()
-                        ?.let { CloudSyncEvent.Failure(signInFailureMessage(it)) }
+                        ?.let(::signInFailure)
                         ?: currentState.pendingCloudSyncEvent,
                 )
             }
@@ -355,9 +529,7 @@ internal class CloudSyncController(
                 state.update {
                     it.copy(
                         isConfirmingIdentity = false,
-                        pendingCloudSyncEvent = CloudSyncEvent.Failure(
-                            signInFailureMessage(signedIn.exceptionOrNull()!!),
-                        ),
+                        pendingCloudSyncEvent = signInFailure(signedIn.exceptionOrNull()!!),
                     )
                 }
                 return@launch
@@ -395,7 +567,14 @@ internal class CloudSyncController(
         scope.launch {
             val result = syncManager.allowUploadAfterCloudWipe()
             result.exceptionOrNull()?.let { failure ->
-                state.update { it.copy(pendingCloudSyncEvent = CloudSyncEvent.Failure(signInFailureMessage(failure))) }
+                AppLog.warn(TAG, "Resuming uploads failed (${failureDiagnostic(failure)})")
+                state.update {
+                    it.copy(
+                        pendingCloudSyncEvent = CloudSyncEvent.Failure(
+                            Res.string.cloud_sync_upload_resume_failed,
+                        ),
+                    )
+                }
             }
         }
     }
@@ -450,5 +629,9 @@ internal class CloudSyncController(
     fun clearPendingCloudSyncEvent() {
         syncManager.clearPendingEvent()
         state.update { it.copy(pendingCloudSyncEvent = null) }
+    }
+
+    private companion object {
+        const val TAG = "CloudSyncController"
     }
 }

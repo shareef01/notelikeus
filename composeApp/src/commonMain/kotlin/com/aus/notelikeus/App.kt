@@ -17,6 +17,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import com.aus.notelikeus.ui.auth.SignInGate
+import com.aus.notelikeus.ui.auth.GuestAdoptionDialog
 import com.aus.notelikeus.ui.main.CloudSyncEvent
 import com.aus.notelikeus.ui.main.MainViewModel
 import com.aus.notelikeus.ui.navigation.EditorWindowLauncher
@@ -297,6 +298,19 @@ private fun AppContent(
                                 onShowBiometricPrompt(unlockAppLabel, onUnlocked, { })
                             }
                         )
+                    }
+
+                    if (isUnlocked) {
+                        state.guestAdoptionOffer?.let { offer ->
+                            GuestAdoptionDialog(
+                                offer = offer,
+                                busy = state.isGuestAdoptionBusy,
+                                error = state.guestAdoptionError?.let { stringResource(it) },
+                                onImport = { viewModel.importGuestNotes() },
+                                onKeepSeparate = { viewModel.keepGuestNotesSeparate() },
+                                onNotNow = { viewModel.dismissGuestAdoptionOffer() },
+                            )
+                        }
                     }
                 }
             }

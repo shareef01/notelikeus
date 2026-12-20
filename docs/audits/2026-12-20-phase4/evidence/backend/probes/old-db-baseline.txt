@@ -1,0 +1,9 @@
+migrations=45 max=20261220000000
+worker_rpc=0
+core=0
+old7_auth=true old7_svc=true old7_anon=false
+old6_auth=true old6_svc=true
+queue=0
+users=0
+notes=0
+attachments=0

@@ -1,0 +1,123 @@
+=== LANE 5 (rerun): legacy old Worker (4f4b2e6f) on migrated DB (47) ===
+start-old EXIT=0
+old-worker-migrated-smoke EXIT=0
+[old-worker-migrated-db] PUT -> HTTP 403 Forbidden
+[old-worker-migrated-db] DB row count=0 meta=(none)
+[old-worker-migrated-db] R2 object present=true
+ok   old-worker-migrated-db: upload is refused (not 2xx)
+ok   old-worker-migrated-db: refusal is a permission/configuration failure
+ok   old-worker-migrated-db: no attachment row was created
+[old-worker-migrated-db] cleanup owner: DELETE /v1/account -> 200
+
+[old-worker-migrated-db] Worker smoke: 3/3 passed, 0 failure(s)
+--- old Worker log tail ---
+[wrangler:info] Ready on http://127.0.0.1:8787
+[wrangler:info] GET /v1/account 405 Method Not Allowed (1570ms)
+[wrangler:info] GET /v1/account 405 Method Not Allowed (170ms)
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1m[Worker] Rate limiting is off: no ATTACHMENT_RATE_LIMITER binding is configured[0m
+
+
+[wrangler:info] PUT /v1/attachments/7/smoke-att 403 Forbidden (1537ms)
+[wrangler:info] DELETE /v1/account 200 OK (343ms)
+--- DB rows after refusal (expect 0 live, 0 all) ---
+live_rows=0
+all_rows=0
+queue=0
+
+=== LANE 6 (rerun): reversal -> new Worker fallback -> old Worker rollback ===
+reversal-apply EXIT=0
+DROP FUNCTION
+COMMIT
+reversal-verify EXIT=0
+ worker_rpc_count 
+                0
+ core_count 
+          0
+== legacy finalizer ACLs after reversal (authenticated restored, service_role revoked)
+           proname            |                                                                     args                                                                      |                      acl                       | auth_exec | svc_exec | anon_exec 
+ finalize_note_attachment_put | p_note_id text, p_attachment_id text, p_object_key text, p_mime_type text, p_size_bytes bigint, p_attachment_type text                        | {postgres=X/postgres,authenticated=X/postgres} | t         | f        | f
+ finalize_note_attachment_put | p_note_id text, p_attachment_id text, p_object_key text, p_mime_type text, p_size_bytes bigint, p_provisional boolean, p_attachment_type text | {postgres=X/postgres,authenticated=X/postgres} | t         | f        | f
+reopened-trust EXIT=0
+ 7-arg authenticated direct finalize | {"note_id": "1", "object_key": "owners/abababab-abab-4bab-8bab-abababababab/notes/1/att-legacy7", "attachment_id": "att-legacy7"}
+ 6-arg authenticated direct finalize | {"note_id": "1", "object_key": "owners/abababab-abab-4bab-8bab-abababababab/notes/1/att-legacy6", "attachment_id": "att-legacy6"}
+ attachment_id | size_bytes | mime_type 
+ att-legacy6   |          1 | image/png
+ att-legacy7   |          1 | image/png
+migrations=47 max=20261220020000
+--- new Worker on reversed DB (fallback expected) ---
+start-new EXIT=0
+new-worker-reversed EXIT=0
+[new-worker-reversed-db] PUT -> HTTP 200 {"objectKey":"owners/a151c3ad-5ea2-4c8f-ae88-2aa8c1286aa1/notes/7/smoke-att","sizeBytes":100,"mimeType":"image/png"}
+[new-worker-reversed-db] DB row count=1 meta=100|image/png|a151c3ad-5ea2-4c8f-ae88-2aa8c1286aa1
+[new-worker-reversed-db] R2 object present=true
+ok   new-worker-reversed-db: upload accepted 200
+ok   new-worker-reversed-db: response carries real size and normalized MIME
+ok   new-worker-reversed-db: DB row has real bytes, MIME and owner
+ok   new-worker-reversed-db: GET returns 200 with identical bytes
+ok   new-worker-reversed-db: identical retry is 200 alreadyUploaded
+ok   new-worker-reversed-db: different bytes under same id is 409
+ok   new-worker-reversed-db: cross-owner GET is 404
+ok   new-worker-reversed-db: cross-owner DELETE is 404
+ok   new-worker-reversed-db: DELETE accepted 200 confirmed
+ok   new-worker-reversed-db: GET after delete is 404
+ok   new-worker-reversed-db: re-upload of retired id is 409
+[new-worker-reversed-db] cleanup owner: DELETE /v1/account -> 200
+[new-worker-reversed-db] cleanup other: DELETE /v1/account -> 200
+
+[new-worker-reversed-db] Worker smoke: 11/11 passed, 0 failure(s)
+--- fallback warning count in new Worker log ---
+1
+--- old Worker on reversed DB (rollback completes) ---
+start-old EXIT=0
+old-worker-reversed EXIT=0
+[old-worker-reversed-db] PUT -> HTTP 200 {"objectKey":"owners/ce338ebc-6b0b-4843-ac47-815b32ad2902/notes/7/smoke-att","sizeBytes":100,"mimeType":"image/png"}
+[old-worker-reversed-db] DB row count=1 meta=100|image/png|ce338ebc-6b0b-4843-ac47-815b32ad2902
+[old-worker-reversed-db] R2 object present=true
+ok   old-worker-reversed-db: upload accepted 200
+ok   old-worker-reversed-db: response carries real size and normalized MIME
+ok   old-worker-reversed-db: DB row has real bytes, MIME and owner
+ok   old-worker-reversed-db: GET returns 200 with identical bytes
+ok   old-worker-reversed-db: identical retry is 200 alreadyUploaded
+ok   old-worker-reversed-db: different bytes under same id is 409
+ok   old-worker-reversed-db: cross-owner GET is 404
+ok   old-worker-reversed-db: cross-owner DELETE is 404
+ok   old-worker-reversed-db: DELETE accepted 200 confirmed
+ok   old-worker-reversed-db: GET after delete is 404
+ok   old-worker-reversed-db: re-upload of retired id is 409
+[old-worker-reversed-db] cleanup owner: DELETE /v1/account -> 200
+[old-worker-reversed-db] cleanup other: DELETE /v1/account -> 200
+
+[old-worker-reversed-db] Worker smoke: 11/11 passed, 0 failure(s)
+LANE5_6B DONE
+
+=== LANE 6 RECOVERY: clean reset back to migrated state ===
+recovery-reset EXIT=0
+Restarting containers...
+Finished supabase db reset.
+A new version of Supabase CLI is available: v3.7.0 (currently installed v3.4.0)
+We recommend updating regularly for new features and bug fixes: https://supabase.com/docs/guides/cli/getting-started#updating-the-supabase-cli
+migrations=47 max=20261220020000
+queue=0
+users=0
+trusted_rpc=1
+core=1
+legacy7_auth=false
+legacy7_svc=true
+legacy7_anon=false
+legacy6_auth=false
+worker_rpc_svc=true
+worker_rpc_auth=false
+--- migration list (expect no pending) ---
+   `20261215000000` | `20261215000000` | `2026-12-15 00:00:00` 
+   `20261220000000` | `20261220000000` | `2026-12-20 00:00:00` 
+   `20261220010000` | `20261220010000` | `2026-12-20 01:00:00` 
+   `20261220020000` | `20261220020000` | `2026-12-20 02:00:00` 
+
+--- final clean pgTAP ---
+final-pgtap EXIT=0
+Files=47, Tests=614, 12 wallclock secs ( 0.28 usr  0.11 sys +  0.45 cusr  0.32 csys =  1.16 CPU)
+Result: PASS
+--- start new Worker in final clean migrated state for Rust live window ---
+start-new-final EXIT=0
+final worker HTTP 405
+LANE5_6B DONE

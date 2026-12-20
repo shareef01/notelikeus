@@ -45,9 +45,21 @@ Google Play.
 have yet fails for every user. The reverse is safe as long as a migration keeps the signatures that
 released clients call, which is the rule migrations in this repository follow.
 
-Two deploys enforce this themselves. Both the Worker deploy and the web deploy run
-`scripts/ops/require-migrations-applied.sh` and stop if any committed migration is missing from the
-hosted project. Nothing enforces it for Android and Windows: check it before tagging.
+One deliberate exception is a **Worker-first contract migration**: when a migration revokes a grant
+the old Worker still uses, the Worker that stops using it (and falls back while the migration is
+pending) must be deployed first. `20261220010000` (DB-02, trusted attachment finalization) is that
+case; section 5 has the exact sequence and the `allow_pending_migrations` acknowledgement. Phase 4
+rehearsed this on a disposable stack (`docs/audits/2026-12-20-phase4/BACKEND_ROLLOUT_REHEARSAL.md`):
+a 45-migration old DB (latest `20261220000000`) has the real pending pair
+`{20261220010000, 20261220020000}`; the new Worker on the old DB worked 11/11 with the one-time
+fallback warning, the Worker-first `migration up` upgraded to 47, and the **old Worker on the
+migrated DB failed closed (403, no row, R2 orphan bytes)**. Do not roll the Worker back on a migrated
+DB; see §11 and the Phase 4 rollback runbook.
+
+Four jobs enforce this themselves. The Worker deploy, the web deploy, the Android `release` job and
+the Rust `release` job run `scripts/ops/require-migrations-applied.sh` and stop if any committed
+migration is missing from the hosted project. Deploy migrations before tagging anyway
+(§7/§8 below).
 
 **Android before Windows.** The Android tag creates the GitHub release. The Windows job attaches its
 installer to a release that already exists and fails if there is none. The two Windows jobs are
@@ -69,14 +81,24 @@ costs seconds, not a half-applied deploy.
 | `attachments-worker.yml` | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD`, `SUPABASE_PROJECT_REF` |
 | `cloudflare-pages.yml` | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_ATTACHMENTS_WORKER_URL`, `VITE_TURNSTILE_SITE_KEY`, `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD`, `SUPABASE_PROJECT_REF` (and `STAGING_VITE_*` for previews) |
 | `android.yml` | `ANDROID_SIGNING_KEYSTORE_BASE64`, `ANDROID_SIGNING_STORE_PASSWORD`, `ANDROID_SIGNING_KEY_ALIAS`, `ANDROID_SIGNING_KEY_PASSWORD`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_ATTACHMENTS_WORKER_URL`, `NOTELIKEUS_CAPTCHA_PAGE_URL`; the `release` job also `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD`, `SUPABASE_PROJECT_REF` |
-| `desktop.yml` | `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_ATTACHMENTS_WORKER_URL`, `NOTELIKEUS_CAPTCHA_PAGE_URL` |
-| `desktop-rust.yml` | `release` only: the `VITE_*` and captcha values above and `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD`, `SUPABASE_PROJECT_REF` |
+| `desktop.yml` (retired legacy Compose MSI; no release job consumes secrets) | — |
+| `desktop-rust.yml` | `release` only: the `VITE_*` and captcha values above, `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD`, `SUPABASE_PROJECT_REF`, and optional `WINDOWS_SIGNING_PFX_BASE64` / `WINDOWS_SIGNING_PFX_PASSWORD` (mandatory when repository variable `REQUIRE_WINDOWS_SIGNING=true`) |
 | `supabase-auth.yml` | `SUPABASE_ACCESS_TOKEN`, `SUPABASE_PROJECT_REF`, `TURNSTILE_SECRET_KEY`, and the `SMTP_*` set |
 
 **Every release checks the database first.** The Android `release` job and the Rust `release` job
 each link the hosted project and refuse to publish while a migration committed at the
 released tag is not applied (`scripts/ops/require-migrations-applied.sh`), as the web and Worker
 deploys already did. Deploy migrations before tagging.
+
+**Pinned tooling (Phase 4).** Root `npm ci` installs the exact pinned Wrangler (`4.173.1`); every
+CLI invocation uses `npx --no-install` and all four `wrangler-action` steps pass
+`wranglerVersion: "4.173.1"` — run `npm ci` at the repository root before any deploy/staging script.
+Rust jobs read root `rust-toolchain.toml` (`1.100.0`, clippy+rustfmt) and install that active
+toolchain; the Rust `release` job now `needs: [changes, test, audit]`, requires both results to be
+`success`, and checks out `refs/tags/<release_tag>` when supplied. Rust attestation covers the zip,
+its `.sha256` and `.cdx.json`; Android tag releases generate and attest `.sha256` sidecars. The
+hosted install/attestation path is verified only on the first real dispatch (Phase 4 did not run
+any hosted workflow).
 
 **There is no separate staging backend yet.** The web settings named staging reach the production
 project (`docs/audit/REMAINING_WORK.md`, ENV-1). Production is the first real run of every migration,
@@ -122,13 +144,18 @@ Run `attachments-worker.yml` from `main` (Actions → *Attachments Worker CI* �
   always allowed.
 - `rate_limit_requests` / `rate_limit_period`: leave the defaults (600 per 60 seconds) unless
   changing the limit on purpose. `0` removes Worker-level throttling.
+- `allow_pending_migrations`: only for the Worker-first DB-02 rollout below. Type the exact pending
+  migration version(s), comma-separated; leave empty for a normal migration-first deploy. Only the
+  Worker-first-compatible versions (`20261220000000`, `20261220010000`, `20261220020000`) may be
+  acknowledged; any other pending migration must be applied first.
 
 The job refuses to deploy if a committed migration is not applied. It then writes `wrangler.toml`
-(gitignored: it carries the account id and bucket), deploys, uploads `SUPABASE_SERVICE_ROLE_KEY` as
-a Worker secret, and checks that the hourly cleanup sweep is configured.
+(gitignored: it carries the account id and bucket), deploys, and uploads `SUPABASE_ANON_KEY` and
+`SUPABASE_SERVICE_ROLE_KEY` as Worker secrets.
 
-Without `SUPABASE_SERVICE_ROLE_KEY`, account deletion answers 503, deleted attachments never
-release their quota and the sweeps do nothing. The job warns in its log when the secret is absent.
+`SUPABASE_SERVICE_ROLE_KEY` is required and the deploy job now fails early when it is absent:
+without it account deletion answers 503, deleted attachments never release their quota, the sweeps
+do nothing, and uploads fail closed after `20261220010000`.
 
 **Verify:** upload an image to a note, open the note on a second device, then delete the note and
 confirm the image is gone after the next sweep.
@@ -160,6 +187,45 @@ claim. Apply both together; both are additive and safe before the new Worker.
    claims does **not** enforce them: keep uploads paused if that is the only rollback candidate,
    or roll forward to a compatible fix. Never delete claims to make a retry pass. Re-run the
    isolated integrity checks before reopening writes.
+
+### Attachment trusted-finalization rollout (`20261220010000`, DB-02)
+
+`finalize_note_attachment_put_worker` is granted to `service_role` only. The migration revokes
+EXECUTE on the old seven- and six-argument `finalize_note_attachment_put` from PUBLIC, anon and
+authenticated, so the Worker must be live before the migration is applied. The new Worker calls the
+trusted RPC when it exists and falls back to the old user-token RPC only when PostgREST reports it
+missing (an old database), which makes this one Worker-first sequence safe.
+
+1. Rehearse locally: `npm run supabase:reset`, `npm run supabase:test`,
+   `npm --prefix workers/attachments test`, and
+   `bash scripts/ops/attachment-finalize-delete-race.test.sh`. Confirm the two negative-control
+   runs (`ATTACHMENT_RACE_CONTROL=note-lock` and `finalize-locks`) exit 0 because their checks fail.
+2. Confirm the Worker's `SUPABASE_SERVICE_ROLE_KEY` secret is configured. The deploy job refuses to
+   run without it; this is a release precondition, because after the migration an upload without it
+   fails closed.
+3. Run `attachments-worker.yml` from `main` with `allow_pending_migrations` set to the exact pending
+   version(s) — for this migration, `20261220010000`. The deploy job still fails on any other
+   pending migration or a mismatched list. The new Worker is now running against the old schema and
+   uses the legacy finalize fallback.
+4. Smoke an upload and download through the Worker while the migration is still pending (old-DB
+   fallback path), and verify the Worker log does not report a schema error on normal finalization.
+5. Run `supabase.yml` (`target: production`, typed project ref) to apply `20261220010000` (and any
+   other pending migrations; on a DB that has not yet applied `20261220020000`, include it in the
+   pending set — Phase 4's 45-migration baseline had exactly `{20261220010000, 20261220020000}`).
+   Verify `migration list --linked` shows it applied. The migration guard, not the operator, must
+   compute/verify the exact pending set; never widen the allowlist ad hoc.
+6. Smoke an upload, retry, and delete on a throwaway note: the new Worker now uses the service-role
+   `finalize_note_attachment_put_worker`, the row's `size_bytes`/`mime_type` match the bytes stored,
+   and a direct `POST /rest/v1/rpc/finalize_note_attachment_put` as an authenticated user answers
+   403/`42501`. Confirm `finalize_note_attachment_put_worker` answers 403/`42501` for that user too.
+7. **Rollback order:** first apply a reversal migration that restores `GRANT EXECUTE` on both old
+   finalize overloads to `authenticated` and drops the trusted RPC/core; then roll the Worker back
+   with `wrangler rollback` (or the previous commit). The new Worker keeps working after the
+   reversal because it falls back when the trusted RPC is absent; rolling the Worker back first
+   while the grant is still revoked would make every upload fail. Phase 4 rehearsed the full
+   reversal: new Worker on reversed DB 11/11 (fallback warning once), old Worker 11/11, then clean
+   recovery to 47/trusted. Reopened legacy trust accepts caller-supplied size/MIME — keep the
+   window short and monitored; prefer roll-forward.
 
 ---
 
@@ -212,27 +278,46 @@ typing still inside the one-second autosave delay is lost.
 ## 7. Android
 
 1. Open a release pull request that bumps the version in all of these, as `chore(release): X.Y.Z`:
-   - `gradle.properties` (`notelikeus.versionName`)
-   - `desktop-rust/Cargo.toml` (`[workspace.package] version`, the same number) and
+   - `gradle.properties`: `notelikeus.versionName` is the numeric release line shared by web and
+     Rust (`X.Y.Z`); `notelikeus.androidVersionName` is the Android channel version and may carry
+     a beta suffix (`X.Y.Z-beta.N`). The tag must equal `v` + the Android version; a stable release
+     can omit the override (it defaults to `versionName`).
+   - `desktop-rust/Cargo.toml` (`[workspace.package] version`, the stable release line) and
      `desktop-rust/Cargo.lock` (`cargo update --workspace --offline`). `desktop-rust.yml` fails
-     when the two versions differ.
-   - `androidApp/build.gradle.kts` (`versionCode`, plus one)
-   - `web/package.json` and `web/package-lock.json`
-   - `CHANGELOG.md` and the version in `README.md`
+     when the two versions differ. Do **not** run the Rust release (§8.1) for a beta tag: a
+     prerelease tag has no Windows package.
+   - `androidApp/build.gradle.kts` (`versionCode`, plus one — `26` for 2.10.2-beta.1)
+   - `web/package.json` and `web/package-lock.json` (web production version, e.g. `2.10.2`)
+   - `CHANGELOG.md` and any dated release notes in `docs/releases/`
    - `SECURITY.md` (the supported `X.Y.x` line). `desktop-rust.yml` fails when it is missing.
-2. Merge it, then confirm migrations and the Worker are deployed (§4, §5).
+2. Merge it, then confirm migrations and the Worker are deployed (§4, §5) **before** tagging: the
+   release job refuses to publish while a migration committed at the tag is not applied.
 3. Tag the merged commit and push the tag:
 
    ```bash
-   git tag vX.Y.Z
+   git tag vX.Y.Z            # stable
+   git tag vX.Y.Z-beta.1     # Android beta / prerelease
    ```
 
    ```bash
-   git push origin vX.Y.Z
+   git push origin vX.Y.Z    # or vX.Y.Z-beta.1
    ```
 
 `android.yml` builds the signed APK and AAB, runs the unit and instrumented tests, and creates the
-GitHub release `vX.Y.Z` with both files and generated notes.
+GitHub release `vX.Y.Z` with both files and generated notes. A tag with a SemVer suffix
+(`v2.10.2-beta.1`, `-rc.1`) is published with `--prerelease` and does **not** become the stable
+"Latest" release; when `docs/releases/<version>.md` exists it is used as the release notes. Stable
+`vX.Y.Z` tags keep `--generate-notes`. Only tag a beta when the Android beta is intended; do not
+tag stable `v2.10.2` until a stable Android/Windows release is approved.
+
+Both the build and release jobs run `scripts/ops/require-release-version.mjs`; the tag must equal
+`v` + `notelikeus.versionName`, so bump `versionName` and `versionCode` together before tagging.
+The tag-only release job now also writes a GitHub build-provenance attestation for the APK/AAB
+(requires repository attestation support; the step fails closed if unavailable). Verify a download
+with `gh attestation verify <file>.apk --repo shareef01/notelikeus`. No SBOM is attached to the
+Android release yet; dependency submission remains repo-level. The release job still has no
+`environment: production` reviewer gate — tag protection is the control unless the owner adds one.
+The legacy Kotlin Compose MSI is not released (§8.2).
 
 **Verify:** the release exists with an `.apk` and an `.aab`; install the APK over the previous
 version on a device and confirm notes are still there and a sync completes.
@@ -241,8 +326,9 @@ version on a device and confirm notes are still there and a sync completes.
 
 ## 8. Windows
 
-Each release carries one Windows package, the native Rust app (§8.1). The Compose MSI was released up
-to v2.9.0 (§8.2).
+Each stable release carries one Windows package, the native Rust app (§8.1). The Compose MSI was
+released up to v2.9.0 (§8.2). Android beta/prerelease tags do not include a Windows package and do
+not trigger `desktop-rust.yml`; the previous stable Windows release remains available.
 
 ### 8.1 Rust package
 
@@ -257,13 +343,19 @@ The job checks out the tag and refuses it if its `desktop-rust` version is not t
 tag up to v2.8.0 still carries 0.1.0). It compiles the hosted backend in from the same secrets the
 MSI used, and refuses to build without them. Then it runs `desktop-rust/packaging/native/package.ps1`,
 installs the zip on the runner and starts the installed app against a throwaway data folder. Only
-after that does it attach `NotelikeusRust-X.Y.Z-x86_64-pc-windows-msvc.zip` and its `.sha256` to
-the release.
+after that does it attach `NotelikeusRust-X.Y.Z-x86_64-pc-windows-msvc.zip`, its `.sha256` and its
+CycloneDX `.cdx.json` SBOM to the release; since Phase 4 all three are provenance-attestation
+subjects (`docs/audits/2026-12-20-phase4/CI_SUPPLY_CHAIN_REVIEW.md`). The job now requires the
+tag's Rust `test` and `audit` jobs to succeed first, and builds with the pinned `1.100.0` toolchain.
 
 The zip holds `install.ps1`, a per-user install (no administrator rights) into
 `%LOCALAPPDATA%\Programs\NotelikeusRust` with a Start menu entry and an Installed apps entry. Notes
 live in `%APPDATA%\NotelikeusRust`, apart from the Compose app's data, so both can be installed side
-by side. Nothing is copied from one to the other. **The package is not code-signed.**
+by side. Nothing is copied from one to the other. **Authenticode signing is opt-in:** it turns on
+when `WINDOWS_SIGNING_PFX_BASE64` / `WINDOWS_SIGNING_PFX_PASSWORD` are configured, and
+`REQUIRE_WINDOWS_SIGNING=true` makes them mandatory and fails the build without them. The current
+default release workflow runs unsigned unless those secrets/vars are set (Phase 3 owner decision
+#14; see `docs/audits/2026-12-20-phase3/CI_SUPPLY_CHAIN_REVIEW.md`).
 
 **Verify:** download the zip, check it against the `.sha256`, run `install.ps1`, sign in, and confirm
 a sync completes and the window stays responsive while it runs.
@@ -311,7 +403,7 @@ Use a throwaway account, and two clients signed into it where a check says so.
 | Piece | How to undo |
 |---|---|
 | Migrations | There are no down migrations. Write a new migration that reverses the specific change and deploy it the same way. Reverting the code alone leaves the schema ahead of the clients. |
-| Attachments Worker | `wrangler rollback` to the previous version, or check out the previous commit and deploy that. |
+| Attachments Worker | `wrangler rollback` to the previous version, or check out the previous commit and deploy that. **Exception:** on a migrated DB (47 migrations) the old Worker fails closed (403, no row, orphan R2 bytes — Phase 4 lane 5); restore the old ACLs with a reviewed reversal migration first while the new Worker stays live (fallback), then roll back, then restore migrated state. Prefer roll-forward. |
 | Web | Roll the Pages project back to the previous deployment in the Cloudflare dashboard, then revert the commit on `main` so the next deploy does not bring it back. **Not across a local database version** (§6.1): fix forward instead. |
 | Android | Mark the GitHub release as a pre-release or delete it so it is no longer the latest, and release a fixed version. Devices that already installed it keep it. |
 | Windows | Remove the Rust zip and its `.sha256` from the release, or replace them with `replace_existing_asset` ticked. |

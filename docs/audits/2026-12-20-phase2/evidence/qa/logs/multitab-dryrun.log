@@ -1,0 +1,12 @@
+[mt] ERROR locator.click: Timeout 30000ms exceeded.
+Call log:
+[2m  - waiting for getByRole('button', { name: 'New note', exact: true }).first()[22m
+
+    at /tmp/notelikeus-phase2-qa/scripts/qa2-multitab.mjs:66:75 {
+  log: [
+    "  - waiting for getByRole('button', { name: 'New note', exact: true }).first()"
+  ],
+  name: 'TimeoutError'
+}
+
+Multi-tab: 0/0 checks passed; ok=false
