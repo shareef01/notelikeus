@@ -309,6 +309,7 @@ test('desktop-rust.yml: rust and native-live inputs are selected separately on P
     [['web/README.md'], { rust: 'false', native: 'false' }],
     [['workers/attachments/src/index.ts'], { rust: 'false', native: 'true' }],
     [['desktop-rust/Cargo.toml'], { rust: 'true', native: 'true' }],
+    [['rust-toolchain.toml'], { rust: 'true', native: 'true' }],
     [['contracts/note-row.json'], { rust: 'true', native: 'true' }],
     [['supabase/migrations/20261220010000_x.sql'], { rust: 'true', native: 'true' }],
     [['scripts/ops/retry-on-connect.sh'], { rust: 'true', native: 'true' }],
@@ -466,7 +467,14 @@ test('android.yml: the tag-only release job has the provenance permissions and a
     assert.match(release, new RegExp(`^      ${line.replace(/ /g, ' ')}$`, 'm'));
   }
   assert.match(release, /uses: actions\/attest-build-provenance@[0-9a-f]{40}/);
-  assert.match(release, /subject-path: \|\n\s+dist\/\*\.apk\n\s+dist\/\*\.aab/);
+  assert.match(release, /subject-path: \|\n\s+dist\/\*\.apk\n\s+dist\/\*\.aab\n\s+dist\/\*\.sha256/);
+  // CI-P3-13: checksums are computed from the downloaded artifacts and precede the attestation and
+  // `gh release create dist/*`, so the .sha256 sidecars are attested and attached with the APK/AAB.
+  const checksumAt = release.indexOf('Generate SHA-256 checksums for the release artifacts');
+  const attestAt = release.indexOf("Attest the release artifacts' build provenance");
+  assert.ok(checksumAt !== -1 && attestAt !== -1 && checksumAt < attestAt, 'checksums must be generated before attestation');
+  assert.match(release, /sha256sum -- "\$file" > "\$file\.sha256"/);
+  assert.match(release, /gh release create "\$GITHUB_REF_NAME"[\s\S]*dist\/\*/);
   assert.match(release, /gh run download "\$GITHUB_RUN_ID" -R "\$GITHUB_REPOSITORY" -n release-apk -D dist/);
   assert.match(release, /gh run download "\$GITHUB_RUN_ID" -R "\$GITHUB_REPOSITORY" -n release-aab -D dist/);
   assert.match(release, /gh release create "\$GITHUB_REF_NAME"/);
@@ -478,8 +486,9 @@ test('desktop-rust.yml: the publishing job is dispatch-from-main only with pinne
   const release = jobBlock(workflow, 'release');
   assert.equal(
     jobIf(release),
-    "github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.release_tag != ''",
+    "github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.release_tag != '' && needs.test.result == 'success' && needs.audit.result == 'success'",
   );
+  assert.match(release, /^    needs: \[changes, test, audit\]$/m);
   for (const line of ['contents: write', 'id-token: write', 'attestations: write']) {
     assert.match(release, new RegExp(`^      ${line}$`, 'm'));
   }
@@ -490,7 +499,14 @@ test('desktop-rust.yml: the publishing job is dispatch-from-main only with pinne
   assert.match(release, /The package version is the release's/);
   assert.match(release, /NLK_REQUIRE_SIGNING: \$\{\{ vars\.REQUIRE_WINDOWS_SIGNING == 'true' && '1' \|\| '0' \}\}/);
   assert.match(release, /uses: actions\/attest-build-provenance@[0-9a-f]{40}/);
-  assert.match(release, /subject-path: desktop-rust\/target\/native-packages\/NotelikeusRust-\*\.zip/);
+  // Never publish unless the tag's Rust gates passed; test/audit check out the requested tag.
+  assert.match(release, /needs\.test\.result == 'success'/);
+  assert.match(release, /needs\.audit\.result == 'success'/);
+  // The attestation covers every attached asset: zip, SHA-256 sidecar and CycloneDX SBOM.
+  assert.match(
+    release,
+    /subject-path: \|\n\s+desktop-rust\/target\/native-packages\/NotelikeusRust-\*\.zip\n\s+desktop-rust\/target\/native-packages\/NotelikeusRust-\*\.zip\.sha256\n\s+desktop-rust\/target\/native-packages\/NotelikeusRust-\*\.zip\.cdx\.json/,
+  );
   assert.match(release, /gh release upload \$tag @files/);
 });
 
@@ -516,6 +532,186 @@ test('only publishing jobs receive id-token/attestations or contents write, and 
       assert.notEqual(jobIf(job), '', `${name} ${jobId}: publishing job must be gated by if`);
       assert.match(jobIf(job), /startsWith\(github\.ref, 'refs\/tags\/v'\)|github\.event_name == 'workflow_dispatch'/);
     }
+  }
+});
+
+// ---------------------------------------------------------------------------------------------
+// Rust release gate, tag checkout and pinned toolchain (CI-P3-04)
+// ---------------------------------------------------------------------------------------------
+
+test('desktop-rust.yml: release is gated on test and audit, and the gates check out the released tag', () => {
+  const workflow = readWorkflow('desktop-rust.yml');
+  const release = jobBlock(workflow, 'release');
+  assert.match(release, /^    needs: \[changes, test, audit\]$/m);
+  const condition = jobIf(release);
+  for (const required of [
+    "github.event_name == 'workflow_dispatch'",
+    "github.ref == 'refs/heads/main'",
+    "inputs.release_tag != ''",
+    "needs.test.result == 'success'",
+    "needs.audit.result == 'success'",
+  ]) {
+    assert.ok(condition.includes(required), `release if must require ${required}`);
+  }
+  // Local-stack integration lanes are deliberately not release gates (flaky local Docker/stack);
+  // the required Windows Rust gates are. Changing that is an owner decision.
+  assert.doesNotMatch(release, /^    needs: \[[^\]]*\b(?:live|native-live)\b/m);
+
+  // On a release dispatch (release_tag set) every Rust gate checks out that tag; an empty
+  // release_tag keeps the default ref so test-only dispatches, pushes and PRs still work.
+  const tagCheckout = /ref: \$\{\{ inputs\.release_tag != '' && format\('refs\/tags\/\{0\}', inputs\.release_tag\) \|\| '' \}\}/;
+  for (const jobId of ['test', 'audit', 'live', 'native-live']) {
+    const job = jobBlock(workflow, jobId);
+    assert.match(job, tagCheckout, `${jobId} must check out the released tag when release_tag is set`);
+    assert.doesNotMatch(job, /ref: refs\/heads\/main/, `${jobId} must not pin main during a release dispatch`);
+  }
+  const releaseCheckout = jobBlock(workflow, 'release');
+  assert.match(releaseCheckout, /ref: refs\/tags\/\$\{\{ env\.RELEASE_TAG_INPUT \}\}/);
+
+  // A dispatch must set both change outputs true, so the gated jobs actually run rather than skip
+  // into a satisfied release dependency.
+  const changes = jobBlock(workflow, 'changes');
+  assert.match(changes, /if \[ "\$GITHUB_EVENT_NAME" = "workflow_dispatch" \]; then\n\s+echo "rust=true" >> "\$GITHUB_OUTPUT"\n\s+echo "native=true" >> "\$GITHUB_OUTPUT"/);
+});
+
+test('desktop-rust.yml: native-live runs the notelikeus-app live tests and fails on a skip', () => {
+  const nativeLive = jobBlock(readWorkflow('desktop-rust.yml'), 'native-live');
+  assert.match(nativeLive, /- name: App live tests \(notelikeus-app\)/);
+  // `signed_in_` would also match the offline failed_signed_in_store_load_preserves_guest_notes;
+  // `between_installs` matches exactly the two live tests, which are named explicitly below.
+  assert.match(nativeLive, /cargo test -p notelikeus-app --locked --lib -- --test-threads=1 --nocapture between_installs/);
+  assert.doesNotMatch(nativeLive, /--nocapture signed_in_/);
+  for (const name of [
+    'signed_in_notes_sync_between_installs_and_stay_apart_from_guest_notes',
+    'signed_in_images_upload_between_installs_and_delete_through_local_worker',
+  ]) {
+    assert.ok(nativeLive.includes(name), `the app live step must require the ${name} test to run and pass`);
+  }
+  assert.match(nativeLive, /NLK_REQUIRE_LIVE: '1'/);
+  assert.match(nativeLive, /NLK_TEST_ATTACHMENTS_URL: http:\/\/127\.0\.0\.1:8787/);
+  // The app live tests currently skip with eprintln instead of reading NLK_REQUIRE_LIVE, so the
+  // step must reject a skip and require both tests to have run and passed.
+  assert.match(nativeLive, /grep -q 'skipped:'/);
+  assert.match(nativeLive, /test result: ok\\\. 2 passed; 0 failed/);
+  const liveAt = nativeLive.indexOf('- name: Live tests');
+  const appAt = nativeLive.indexOf('- name: App live tests');
+  const stopAt = nativeLive.indexOf('- name: Stop local Supabase stack');
+  assert.ok(liveAt !== -1 && appAt > liveAt && stopAt > appAt, 'app live tests must run after the native live tests and before teardown');
+});
+
+test('rust toolchain: rust-toolchain.toml pins an exact toolchain and every Rust job installs it', () => {
+  const toolchainPath = path.join(repoRoot, 'rust-toolchain.toml');
+  const toolchain = readFileSync(toolchainPath, 'utf8');
+  const channel = /^channel = "([^"]+)"$/m.exec(toolchain)?.[1];
+  assert.match(channel ?? '', /^\d+\.\d+\.\d+$/, 'rust-toolchain.toml must pin one exact stable version (not stable/beta/nightly or a range)');
+  assert.match(toolchain, /^profile = "minimal"$/m);
+  for (const component of ['clippy', 'rustfmt']) {
+    assert.match(toolchain, new RegExp(`^components = \\[[^\\]]*"${component}"`, 'm'), `rust-toolchain.toml must include ${component}`);
+  }
+
+  const workflow = readWorkflow('desktop-rust.yml');
+  assert.doesNotMatch(workflow, /rustup toolchain install (?:stable|beta|nightly)/, 'Rust jobs must not install a floating channel');
+  assert.doesNotMatch(workflow, /rustup default stable/, 'Rust jobs must not set a floating default toolchain');
+  assert.doesNotMatch(workflow, /rustup toolchain install \d+\.\d+\.\d+/, 'the workflow must install the active toolchain from rust-toolchain.toml, not duplicate the pin');
+  for (const jobId of ['test', 'audit', 'live', 'native-live', 'release']) {
+    const job = jobBlock(workflow, jobId);
+    assert.match(job, /rustup toolchain install --profile minimal/, `${jobId} must install the pinned toolchain from rust-toolchain.toml`);
+    assert.match(job, /cargo --version/, `${jobId} must print the installed cargo version for the run log`);
+  }
+  assert.match(jobBlock(workflow, 'test'), /rustup toolchain install --profile minimal --component clippy,rustfmt/, 'the test job needs clippy and rustfmt');
+
+  // Changing the pin must trigger Rust CI: it is in the top-level push/PR paths and both filters.
+  assert.equal((workflow.match(/^      - 'rust-toolchain\.toml'$/gm) ?? []).length, 2, 'rust-toolchain.toml must be in the push and pull_request paths');
+  const changes = jobBlock(workflow, 'changes');
+  assert.match(changes, /rust_paths='[^\n]*rust-toolchain\\\.toml\$/, 'the rust filter must include rust-toolchain.toml');
+  assert.match(changes, /native_paths='[^\n]*rust-toolchain\\\.toml\$/, 'the native filter must include rust-toolchain.toml');
+});
+
+// ---------------------------------------------------------------------------------------------
+// Wrangler exact pin (CI-P3-03)
+// ---------------------------------------------------------------------------------------------
+
+test('wrangler: one exact version is pinned in manifests, locks and every action/CLI invocation', () => {
+  const rootManifest = JSON.parse(readFileSync(path.join(repoRoot, 'package.json'), 'utf8'));
+  const rootLock = JSON.parse(readFileSync(path.join(repoRoot, 'package-lock.json'), 'utf8'));
+  const workerManifest = JSON.parse(readFileSync(path.join(repoRoot, 'workers/attachments/package.json'), 'utf8'));
+  const workerLock = JSON.parse(readFileSync(path.join(repoRoot, 'workers/attachments/package-lock.json'), 'utf8'));
+  const pin = rootManifest.devDependencies?.wrangler;
+  assert.match(pin ?? '', /^\d+\.\d+\.\d+$/, 'root package.json must pin an exact wrangler version (no range)');
+  assert.equal(rootLock.packages[''].devDependencies.wrangler, pin, 'the root lockfile must record the exact devDependency');
+  assert.equal(rootLock.packages['node_modules/wrangler']?.version, pin, 'the root lockfile must resolve the pinned wrangler');
+  assert.match(rootLock.packages['node_modules/wrangler']?.integrity ?? '', /^sha512-/, 'the pinned wrangler must be integrity-pinned in the lockfile');
+  // The Worker CLI invocations resolve the root install via npx's parent-directory lookup. If the
+  // Worker manifest ever declares its own wrangler it must be the same exact pin, never a range.
+  if (workerManifest.devDependencies?.wrangler !== undefined) {
+    assert.equal(workerManifest.devDependencies.wrangler, pin);
+    assert.equal(workerLock.packages['']?.devDependencies?.wrangler, pin);
+    assert.equal(workerLock.packages['node_modules/wrangler']?.version, pin);
+  }
+
+  const actionSteps = [];
+  for (const name of workflowNames) {
+    const workflow = readWorkflow(name);
+    const versions = [...workflow.matchAll(/^\s*wranglerVersion:\s*(.+?)\s*$/gm)].map((match) => match[1]);
+    for (const version of versions) assert.equal(version, `"${pin}"`, `${name}: wranglerVersion must be the exact pinned version`);
+    for (const jobId of jobIds(workflow)) {
+      const job = jobBlock(workflow, jobId);
+      for (const step of splitSteps(job).steps) {
+        if (!/uses: cloudflare\/wrangler-action@[0-9a-f]{40}/.test(step)) continue;
+        const version = /^          wranglerVersion: "([^"]+)"$/m.exec(step)?.[1];
+        assert.equal(version, pin, `${name} ${jobId}: every wrangler-action step must pass the exact wranglerVersion`);
+        actionSteps.push(`${name} ${jobId}`);
+      }
+    }
+  }
+  assert.equal(actionSteps.length, 4, 'expected all four wrangler-action uses (Worker x2, Pages staging/production) to be pinned');
+  assert.deepEqual([...new Set(actionSteps)].sort(), [
+    'attachments-worker.yml deploy',
+    'cloudflare-pages.yml deploy',
+    'cloudflare-pages.yml deploy-preview',
+  ]);
+
+  // Every CLI invocation must use the repo-pinned install (--no-install) or an exact version; a
+  // floating `npx wrangler` could fetch a new release with production credentials.
+  const executableFiles = [
+    ...workflowNames.map((name) => `.github/workflows/${name}`),
+    'scripts/ops/setup-staging.sh',
+    'scripts/ops/account-deletion-e2e.mjs',
+    'scripts/ops/deploy-staging-pages.mjs',
+    'web/package.json',
+  ];
+  for (const rel of executableFiles) {
+    const text = readFileSync(path.join(repoRoot, rel), 'utf8').replace(/\r\n/g, '\n');
+    const code = text.split('\n').filter((line) => !/^\s*(#|\/\/)/.test(line)).join('\n');
+    assert.doesNotMatch(code, /npx\s+(?:--yes\s+)?wrangler(?![@\w.-])/, `${rel}: use npx --no-install wrangler or an exact wrangler@ version`);
+    assert.doesNotMatch(code, /wrangler@(?:latest|4)(?=["'\s]|$)/, `${rel}: floating wrangler version specifier`);
+    assert.doesNotMatch(code, /npm\s+(?:i|install)\s+wrangler(?![@\w.-])/, `${rel}: must not install a floating wrangler`);
+  }
+  const deletionScript = readFileSync(path.join(repoRoot, 'scripts/ops/account-deletion-e2e.mjs'), 'utf8');
+  assert.match(deletionScript, /spawn\('npx', \['--no-install', 'wrangler', 'r2', 'object'/);
+  const stagingPages = readFileSync(path.join(repoRoot, 'scripts/ops/deploy-staging-pages.mjs'), 'utf8').replace(/\r\n/g, '\n');
+  assert.match(stagingPages, /'--no-install',\n\s+'wrangler',/);
+  assert.match(readFileSync(path.join(repoRoot, 'web/package.json'), 'utf8'), /npx --no-install wrangler pages deploy/);
+
+  // Workflows that run `npx --no-install wrangler` must install the root lockfile first: that
+  // install is what makes the pinned CLI resolvable from the Worker directory.
+  for (const [name, jobId] of [
+    ['account-deletion-e2e.yml', 'e2e'],
+    ['desktop-rust.yml', 'native-live'],
+  ]) {
+    const job = jobBlock(readWorkflow(name), jobId);
+    const npmCiAt = job.search(/npm ci\b/);
+    const wranglerAt = job.indexOf('npx --no-install wrangler');
+    assert.ok(npmCiAt !== -1 && wranglerAt !== -1 && npmCiAt < wranglerAt, `${name} ${jobId}: root npm ci must precede the pinned wrangler invocation`);
+  }
+  // Every wrangler-action deploy job that exists must either have a root npm ci before the action
+  // (so the action finds the pinned install) or let the action install the exact wranglerVersion.
+  for (const [name, jobId] of [
+    ['attachments-worker.yml', 'deploy'],
+    ['cloudflare-pages.yml', 'deploy'],
+  ]) {
+    const job = jobBlock(readWorkflow(name), jobId);
+    assert.match(job, /npm ci\b/, `${name} ${jobId}: root npm ci should make the pinned Wrangler available to the action`);
   }
 });
 

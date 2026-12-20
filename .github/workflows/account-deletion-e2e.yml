@@ -116,7 +116,9 @@ jobs:
         run: |
           cp wrangler.toml.example wrangler.toml
           printf 'SUPABASE_ANON_KEY=%s\nSUPABASE_SERVICE_ROLE_KEY=%s\n' "$ANON_KEY" "$SERVICE_ROLE_KEY" > .dev.vars
-          nohup npx wrangler dev --local --ip 127.0.0.1 --port 8787 --test-scheduled > /tmp/worker.log 2>&1 &
+          # --no-install uses the exact Wrangler pinned in the root package.json/lockfile (CI-P3-03);
+          # the job ran `npm ci` at the root above, so this fails closed instead of fetching latest.
+          nohup npx --no-install wrangler dev --local --ip 127.0.0.1 --port 8787 --test-scheduled > /tmp/worker.log 2>&1 &
 
       - name: Run the deletion end to end
         run: node scripts/ops/account-deletion-e2e.mjs

@@ -486,8 +486,19 @@ jobs:
           gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n release-apk -D dist
           gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n release-aab -D dist
 
-      # Signed SLSA build provenance tying the APK/AAB to this workflow run and commit. Verify a
-      # download with:
+      # Checksum parity with the Rust package, which ships a .sha256 beside its zip: a consumer can
+      # verify a download even without `gh attestation verify`. Computed from the exact downloaded
+      # files before they are attested and attached, so the sidecar and the asset cannot disagree.
+      - name: Generate SHA-256 checksums for the release artifacts
+        run: |
+          cd dist
+          for file in *.apk *.aab; do
+            sha256sum -- "$file" > "$file.sha256"
+          done
+          cat -- *.sha256
+
+      # Signed SLSA build provenance tying the APK/AAB and their SHA-256 checksums to this workflow
+      # run and commit. Verify a download with:
       #   gh attestation verify <file>.apk --repo shareef01/notelikeus
       # Prerequisites are repository settings this workflow cannot set: GitHub artifact attestations
       # must be available for the repository. If the attestation fails, the release does not publish.
@@ -502,6 +513,7 @@ jobs:
           subject-path: |
             dist/*.apk
             dist/*.aab
+            dist/*.sha256
 
       - name: Create GitHub Release
         env:

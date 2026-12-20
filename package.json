@@ -29,6 +29,7 @@
     "test:pages-bundle-secrets": "node --test web/scripts/bundleSecrets.test.mjs"
   },
   "devDependencies": {
-    "supabase": "^3.5.0"
+    "supabase": "^3.5.0",
+    "wrangler": "4.173.1"
   }
 }
