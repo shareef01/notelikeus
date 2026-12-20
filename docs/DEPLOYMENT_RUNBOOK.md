@@ -278,7 +278,10 @@ typing still inside the one-second autosave delay is lost.
 ## 7. Android
 
 1. Open a release pull request that bumps the version in all of these, as `chore(release): X.Y.Z`:
-   - `gradle.properties` (`notelikeus.versionName`; for an Android beta use `X.Y.Z-beta.N`)
+   - `gradle.properties`: `notelikeus.versionName` is the numeric release line shared by web and
+     Rust (`X.Y.Z`); `notelikeus.androidVersionName` is the Android channel version and may carry
+     a beta suffix (`X.Y.Z-beta.N`). The tag must equal `v` + the Android version; a stable release
+     can omit the override (it defaults to `versionName`).
    - `desktop-rust/Cargo.toml` (`[workspace.package] version`, the stable release line) and
      `desktop-rust/Cargo.lock` (`cargo update --workspace --offline`). `desktop-rust.yml` fails
      when the two versions differ. Do **not** run the Rust release (§8.1) for a beta tag: a

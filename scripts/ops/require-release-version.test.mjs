@@ -7,6 +7,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
   VERSION_PROPERTY,
+  androidVersionNameFromProperties,
   versionFromTag,
   versionNameFromProperties,
   verifyReleaseVersion,
@@ -74,8 +75,27 @@ test('reads the property tolerantly but fails loudly when it is missing, empty o
 
 test('the repository gradle.properties carries a tag-compatible versionName', () => {
   const text = readFileSync(new URL('../../gradle.properties', import.meta.url), 'utf8');
-  const version = versionNameFromProperties(text, 'gradle.properties');
+  const version = androidVersionNameFromProperties(text, 'gradle.properties');
   assert.equal(verifyReleaseVersion({ tag: `v${version}`, propertiesText: text }).version, version);
+});
+
+test('an Android beta override changes the tag version while the release line stays numeric', () => {
+  const text = properties('2.10.2') + 'notelikeus.androidVersionName=2.10.2-beta.1\n';
+  assert.equal(versionNameFromProperties(text), '2.10.2');
+  assert.equal(androidVersionNameFromProperties(text), '2.10.2-beta.1');
+  assert.deepEqual(
+    verifyReleaseVersion({ tag: 'v2.10.2-beta.1', propertiesText: text }),
+    { tag: 'v2.10.2-beta.1', version: '2.10.2-beta.1' },
+  );
+  assert.throws(
+    () => verifyReleaseVersion({ tag: 'v2.10.2', propertiesText: text }),
+    (error) => /notelikeus\.androidVersionName in .* is 2\.10\.2-beta\.1/.test(error.message),
+  );
+  // An empty override falls back to the numeric release line.
+  assert.equal(
+    androidVersionNameFromProperties(properties('2.10.2') + 'notelikeus.androidVersionName=\n'),
+    '2.10.2',
+  );
 });
 
 test('CLI exits 0 for a matching tag supplied by argument or environment', (t) => {
@@ -116,7 +136,7 @@ test('CLI reads the default gradle.properties from the repository root regardles
   const dir = mkdtempSync(path.join(tmpdir(), 'notelikeus-release-version-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const repoProperties = readFileSync(new URL('../../gradle.properties', import.meta.url), 'utf8');
-  const version = versionNameFromProperties(repoProperties);
+  const version = androidVersionNameFromProperties(repoProperties);
   const result = spawnSync(process.execPath, [script, '--tag', `v${version}`], {
     cwd: dir,
     encoding: 'utf8',

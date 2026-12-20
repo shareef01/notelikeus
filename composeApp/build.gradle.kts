@@ -184,10 +184,21 @@ tasks.withType<Test>().configureEach {
  */
 val appVersionName: String = providers.gradleProperty("notelikeus.versionName").get()
 
+/**
+ * The Android channel version, which may carry a SemVer prerelease suffix for a beta
+ * (`notelikeus.androidVersionName`, e.g. `2.10.2-beta.1`). Other targets and the MSI keep the
+ * numeric release-line [appVersionName].
+ */
+val androidVersionName: String = providers.gradleProperty("notelikeus.androidVersionName")
+    .orElse(providers.gradleProperty("notelikeus.versionName"))
+    .get()
+
 val generateAppVersion by tasks.registering {
     val outputDir = layout.buildDirectory.dir("generated/appVersion/kotlin")
     val version = appVersionName
+    val androidVersion = androidVersionName
     inputs.property("versionName", version)
+    inputs.property("androidVersionName", androidVersion)
     outputs.dir(outputDir)
     doLast {
         val file = outputDir.get().asFile.resolve("com/aus/notelikeus/util/GeneratedAppVersion.kt")
@@ -198,6 +209,7 @@ val generateAppVersion by tasks.registering {
             package com.aus.notelikeus.util
 
             internal const val GENERATED_APP_VERSION_NAME: String = "$version"
+            internal const val GENERATED_ANDROID_VERSION_NAME: String = "$androidVersion"
 
             """.trimIndent()
         )
@@ -406,11 +418,9 @@ compose.desktop {
             // not work. Restore those formats alongside a Keychain/libsecret backend.
             targetFormats(TargetFormat.Msi)
             packageName = "Notelikeus"
-            // MSI package versions are strictly MAJOR.MINOR.BUILD (no prerelease suffix). The
-            // app version may carry a beta/rc suffix (e.g. an Android beta release); the
-            // unsupported legacy Compose MSI still packages the numeric release line. The
-            // Compose desktop app itself is not released in a beta (Windows uses desktop-rust).
-            packageVersion = appVersionName.substringBefore('-')
+            // MSI package versions are strictly MAJOR.MINOR.BUILD; appVersionName is always the
+            // numeric release line. An Android beta suffix lives in androidVersionName only.
+            packageVersion = appVersionName
             description = "Minimal, cross-platform notes — synced across devices."
             copyright = "© 2026 Aus"
             vendor = "Aus"
