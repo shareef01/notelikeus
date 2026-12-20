@@ -186,7 +186,6 @@ interface ProfileSheetProps {
   onImportBackup: () => void;
   onPrivacyPolicy: () => void;
   onSignIn: () => void;
-  onSignUp: () => void;
   onSignOut: () => void;
   onDeleteAccount: () => void;
 }
@@ -215,7 +214,6 @@ export function ProfileSheet({
   onImportBackup,
   onPrivacyPolicy,
   onSignIn,
-  onSignUp,
   onSignOut,
   onDeleteAccount,
 }: ProfileSheetProps) {
@@ -285,20 +283,14 @@ export function ProfileSheet({
                   icon={<LogoutIcon size={18} />}
                 />
               ) : (
-                <>
-                  <SettingsRow
-                    title="Sign in"
-                    subtitle="Sync notes across devices"
-                    onClick={onSignIn}
-                    icon={<AccountIcon size={18} />}
-                  />
-                  <SettingsRow
-                    title="Create account"
-                    subtitle="Set up cloud backup"
-                    onClick={onSignUp}
-                    icon={<AccountIcon size={18} />}
-                  />
-                </>
+                // One email-code flow both signs in and creates an account (AuthScreen), so two
+                // rows promising different things sent people to the same screen.
+                <SettingsRow
+                  title="Sign in or create an account"
+                  subtitle="Sync notes across devices"
+                  onClick={onSignIn}
+                  icon={<AccountIcon size={18} />}
+                />
               )}
             </SettingsSection>
 

@@ -68,7 +68,7 @@ export function ViewModeToggle({ value, onChange }: ViewModeToggleProps) {
               {...getRadioProps(mode)}
               className={`flex size-9 items-center justify-center rounded-full transition-all duration-150 ${CHROME_FOCUS} ${
                 selected
-                  ? 'bg-brand-primary text-true-surface shadow-xs font-semibold'
+                  ? 'view-toggle-selected bg-brand-primary text-true-surface shadow-xs font-semibold'
                   : 'text-brand-muted hover:text-brand-primary'
               }`}
             >

@@ -95,6 +95,7 @@ export function ChecklistEditor({
               if (el) inputRefs.current.set(item.id, el);
               else inputRefs.current.delete(item.id);
             }}
+            data-checklist-item=""
             rows={1}
             value={item.text}
             onChange={(event) => onUpdate(item.id, event.target.value.replace(/\r?\n/g, ' '), item.isChecked)}

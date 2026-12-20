@@ -60,8 +60,21 @@ describe('LabelsScreen', () => {
   it('shows each label’s note count', async () => {
     await render();
     const text = document.body.textContent ?? '';
-    expect(text).toContain('Work2 notes');
-    expect(text).toContain('IdleNo notes');
+    expect(text).toContain('Work 2 notes');
+    expect(text).toContain('Idle No notes');
+  });
+
+  // WCAG 2.5.3 Label in Name: the row's accessible name has to contain all of its visible text,
+  // which includes the note count. axe flagged the old aria-label="Work" (visible "Work2 notes").
+  it('names each row from its visible label and count', async () => {
+    await render();
+    const row = [...document.querySelectorAll('button[aria-labelledby]')].find((b) =>
+      b.textContent?.includes('Work'),
+    )!;
+    expect(row.getAttribute('aria-label')).toBeNull();
+    const ids = row.getAttribute('aria-labelledby')!.split(' ');
+    expect(ids.map((id) => document.getElementById(id)?.textContent)).toEqual(['Work', '2 notes']);
+    expect(row.textContent).toBe('Work 2 notes');
   });
 
   it('renames from a visible button', async () => {

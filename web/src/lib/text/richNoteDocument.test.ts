@@ -18,6 +18,27 @@ describe('native-compatible rich note document', () => {
     expect(JSON.stringify(parseNoteDocument(text))).not.toContain('"type":"link"');
     expect(serializeNoteDocument(parseNoteDocument(text))).toBe(text);
   });
+  it('reads __bold__ as bold like Android and Windows, without eating the following italic', () => {
+    const doc = parseNoteDocument('__bold__ and **bold** and _italic_');
+    expect(doc.content?.[0]?.content?.map((part) => ({
+      text: part.text,
+      marks: (part.marks ?? []).map((mark) => mark.type),
+    }))).toEqual([
+      { text: 'bold', marks: ['bold'] },
+      { text: ' and ', marks: [] },
+      { text: 'bold', marks: ['bold'] },
+      { text: ' and ', marks: [] },
+      { text: 'italic', marks: ['italic'] },
+    ]);
+    // Saving normalizes the marker to the toolbar's spelling; the formatting is kept.
+    expect(serializeNoteDocument(doc)).toBe('**bold** and **bold** and _italic_');
+    expect(serializeNoteDocument(parseNoteDocument(serializeNoteDocument(doc))))
+      .toBe('**bold** and **bold** and _italic_');
+  });
+  it('keeps nested emphasis inside __bold__ and leaves an empty pair alone', () => {
+    expect(serializeNoteDocument(parseNoteDocument('__bold with _italic_ inside__'))).toBe('**bold with _italic_ inside**');
+    expect(serializeNoteDocument(parseNoteDocument('__'))).toBe('__');
+  });
   it('keeps continuous marks across adjacent text runs', () => {
     expect(serializeNoteDocument({ type: 'doc', content: [{ type: 'paragraph', content: [
       { type: 'text', text: 'one ', marks: [{ type: 'bold' }] },

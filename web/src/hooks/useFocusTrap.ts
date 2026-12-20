@@ -110,6 +110,14 @@ export function useFocusTrap<T extends HTMLElement>(
   useEffect(() => {
     onCloseRef.current = onClose;
   }, [onClose]);
+  // Same treatment for closeOnEscape: a caller may toggle it while the trap is open (Note options
+  // does while its Delete confirmation is up). Keeping it out of the setup effect's dependencies
+  // means the trap is not torn down and rebuilt — which restored focus to the opener, then
+  // overwrote the remembered opener with a control that later unmounts.
+  const closeOnEscapeRef = useRef(closeOnEscape);
+  useEffect(() => {
+    closeOnEscapeRef.current = closeOnEscape;
+  }, [closeOnEscape]);
 
   useEffect(() => {
     if (!open) return;
@@ -120,14 +128,14 @@ export function useFocusTrap<T extends HTMLElement>(
     focusables?.[0]?.focus();
 
     const entry: TrapEntry = { getPanel: () => panelRef.current,
-      dismiss: () => { if (closeOnEscape) onCloseRef.current(); } };
+      dismiss: () => { if (closeOnEscapeRef.current) onCloseRef.current(); } };
     openTraps.push(entry);
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         if (isImeComposing(event)) return;
         if (innermostTrap() !== entry) return;
-        if (!closeOnEscape) {
+        if (!closeOnEscapeRef.current) {
           // Owning Escape and refusing it is the point of a non-dismissable trap: swallow the
           // key so a trap further out does not close instead.
           event.preventDefault();
@@ -164,7 +172,7 @@ export function useFocusTrap<T extends HTMLElement>(
       document.removeEventListener('keydown', onKeyDown);
       previousFocusRef.current?.focus?.();
     };
-  }, [open, closeOnEscape]);
+  }, [open]);
 
   return panelRef;
 }

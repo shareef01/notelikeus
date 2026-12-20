@@ -116,8 +116,6 @@ export function MainScreen() {
 
   const setListScrolled = useUiStore((s) => s.setListScrolled);
 
-  const openNewNote = () => void navigateEditor(useUiStore.getState().openNewNote);
-
   const openNote = useUiStore((s) => s.openNote);
   const openAuthScreen = useUiStore((s) => s.openAuthScreen);
   const setLabelsOpen = useUiStore((s) => s.setLabelsOpen);
@@ -205,6 +203,20 @@ export function MainScreen() {
 
   // Kotlin `NoteQuery.hasActiveFilters`: scope, sort, date field and label match do not count.
   const hasActiveFilters = filtersNarrow(filters);
+
+  // A blocking local read error has no notes to place a new one beside; the view only offers Retry/Reload.
+  const blockingLoadError = !isLoading && error != null && notes.length === 0;
+
+  /**
+   * A new note does not match the current narrowing (search, smart view, colours, labels, flags or
+   * dates). Clear it when composing so the note is visible on return instead of silently vanishing,
+   * and decline while a blocking load error says nothing can be saved.
+   */
+  const openNewNote = () => {
+    if (blockingLoadError) return;
+    if (hasActiveFilters) useNotesStore.getState().setFilters(clearedFilters());
+    void navigateEditor(useUiStore.getState().openNewNote);
+  };
 
   // Sort, colour and label filters have nothing to act on in a view without notes; on first run
   // they were nine coloured circles above "Notes you add appear here" (U-08). Kept while loading,
@@ -412,7 +424,7 @@ export function MainScreen() {
       {
         key: 'n',
         action: () => {
-          if (editorRoute.mode !== 'closed' || filters.filter !== 'active') return false;
+          if (editorRoute.mode !== 'closed' || filters.filter !== 'active' || blockingLoadError) return false;
           openNewNote();
         },
       },
@@ -472,7 +484,7 @@ export function MainScreen() {
           <TopBar
             searchQuery={filters.searchQuery ?? ''}
             rankedByRelevance={searchText.length > 0}
-            showFilterRow={showFilterRow}
+            showFilterRow={showFilterRow && !blockingLoadError}
             narrow={Boolean(dockedEditor)}
           onSearchQueryChange={setSearchQuery}
           currentFilter={filters.filter}
@@ -497,7 +509,7 @@ export function MainScreen() {
           viewColumns={viewColumns}
           onViewColumnsChange={setViewColumns}
           onNewNote={openNewNote}
-          showNewNote={filters.filter === 'active'}
+          showNewNote={filters.filter === 'active' && !blockingLoadError}
           selectionMode={selectionMode}
           selectedCount={selectedNoteIds.length}
           allFilteredSelected={allFilteredSelected}
@@ -692,7 +704,7 @@ export function MainScreen() {
 
         </main>
 
-        {filters.filter === 'active' && !selectionMode ? (
+        {filters.filter === 'active' && !selectionMode && !blockingLoadError ? (
           <button
             type="button"
             onClick={openNewNote}
@@ -780,7 +792,6 @@ export function MainScreen() {
         onShowDiagnostics={() => setShowDiagnostics(true)}
         onImportBackup={() => backupInputRef.current?.click()}
         onSignIn={() => openAuthScreen('signin')}
-        onSignUp={() => openAuthScreen('signup')}
         onSignOut={(deleteCloudData) => void signOut(deleteCloudData)}
         onDeleteAccount={deleteAccount}
         identityCheck={identityCheck}

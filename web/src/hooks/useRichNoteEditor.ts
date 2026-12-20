@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Extension, useEditor, useEditorState } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Placeholder from '@tiptap/extension-placeholder';
@@ -80,7 +80,11 @@ export function useRichNoteEditor(content: string, onChange: (text: string, edit
       changeRef.current(next, { before: transaction.before, after: current.state.doc, mapping });
     },
   });
-  useEffect(() => {
+  // Layout effect, not a passive one: when the editor swaps back from checklist mode, the caller
+  // focuses the body in its own layout effect and asks for the end of the note. Syncing the new
+  // text a frame later left the caret at the start of the old, empty document, so typing after
+  // "Convert to text" landed before the converted words.
+  useLayoutEffect(() => {
     if (!editor || content === lastContent.current) return;
     lastContent.current = content;
     // Hydration and mode changes must never enter typing history.

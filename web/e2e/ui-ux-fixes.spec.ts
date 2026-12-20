@@ -110,10 +110,11 @@ test('label creation stays inside a narrow viewport and explains duplicates', as
   await create.click();
   await expect(page.getByRole('alert')).toHaveText('A label with this name already exists.');
   await expect(input).toHaveValue(' WORK ');
-  await expect(page.getByRole('button', {name:'Work',exact:true})).toHaveCount(1);
+  // A label row is named by its visible label and count (WCAG 2.5.3), so "Work No notes".
+  await expect(page.getByRole('button', {name:/^Work No notes$/})).toHaveCount(1);
   await input.fill('Home');
   await create.click();
-  await page.getByRole('button', {name:'Home', exact:true}).click();
+  await page.getByRole('button', {name:/^Home No notes$/}).click();
   const rename = page.getByRole('textbox', {name:'Edit label name', exact:true});
   await rename.fill('work');
   await rename.press('Enter');

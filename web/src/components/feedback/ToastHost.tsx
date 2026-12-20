@@ -79,7 +79,10 @@ export function ToastHost({ deferred = false }: { deferred?: boolean }) {
   const toast = message && !deferred ? (
     <div
       data-testid="toast"
-      className={`fixed bottom-24 left-1/2 z-[70] flex max-w-[min(26rem,calc(100vw-2rem))] -translate-x-1/2 items-center gap-2 rounded-note py-2 pl-4 pr-2 text-sm font-medium shadow-lg pb-safe animate-in fade-in slide-in-from-bottom-4 duration-200 motion-reduce:animate-none md:bottom-8 ${
+      // `w-max` is what keeps a phone toast readable: a fixed box that only has `left-1/2`
+      // shrink-fits into the half of the viewport to the right of centre, so long messages wrapped
+      // into a narrow 195px column. `max-w` still clamps it to the viewport minus the gutters.
+      className={`fixed bottom-24 left-1/2 z-[70] flex w-max max-w-[min(26rem,calc(100vw-2rem))] -translate-x-1/2 items-center gap-2 rounded-note py-2 pl-4 pr-2 text-sm font-medium shadow-lg pb-safe animate-in fade-in slide-in-from-bottom-4 duration-200 motion-reduce:animate-none md:bottom-8 ${
         message.tone === 'error'
           ? 'bg-red-950 text-red-100'
           : 'bg-true-surface text-brand-primary border border-brand-outline/40'

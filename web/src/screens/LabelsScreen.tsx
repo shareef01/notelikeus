@@ -147,13 +147,20 @@ export function LabelsScreen({ onClose }: LabelsScreenProps) {
                       <button
                         type="button"
                         onClick={() => handleStartEdit(label)}
-                        // Named by the label alone, with the count as its description, so the
-                        // control reads "Work, button, 2 notes" rather than "Work2 notes".
-                        aria-label={label.name}
-                        aria-describedby={`${countIdPrefix}-${index}`}
+                        // Both pieces of visible text are in the accessible name. A name that left
+                        // the count out failed WCAG 2.5.3 (Label in Name). The space text node
+                        // between the spans makes the visible text ("Work 2 notes") match the name
+                        // aria-labelledby computes; a flex column does not render it.
+                        aria-labelledby={`${countIdPrefix}-${index}-name ${countIdPrefix}-${index}`}
                         className="flex min-w-0 flex-1 flex-col items-start py-2 text-left"
                       >
-                        <span className="w-full truncate text-base text-brand-primary">{label.name}</span>
+                        <span
+                          id={`${countIdPrefix}-${index}-name`}
+                          className="w-full truncate text-base text-brand-primary"
+                        >
+                          {label.name}
+                        </span>
+                        {' '}
                         <span id={`${countIdPrefix}-${index}`} className="text-xs text-brand-muted">
                           {noteCountText(noteCounts.get(label.id) ?? 0)}
                         </span>
