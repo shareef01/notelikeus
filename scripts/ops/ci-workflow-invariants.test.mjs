@@ -393,8 +393,12 @@ test('required-check names are provided by gate jobs that always run, and the ga
   assert.match(webBuild, /^    name: Web build$/m);
 
   const android = jobBlock(readWorkflow('android.yml'), 'required-checks');
-  for (const check of ['Android build', 'instrumented (30)', 'instrumented (36)']) {
-    assert.match(android, new RegExp(`^          - check: ${check.replace(/[()]/g, '\\$&')}$`, 'm'));
+  for (const line of [
+    '          - check: Android build',
+    '          - check: instrumented (30)',
+    '          - check: instrumented (36)',
+  ]) {
+    assert.ok(android.includes(`${line}\n`), `required-check gate must list ${line.trim()}`);
   }
   assert.match(android, /^    name: \$\{\{ matrix\.check \}\}$/m);
 
@@ -464,7 +468,7 @@ test('android.yml: the tag-only release job has the provenance permissions and a
   const workflow = readWorkflow('android.yml');
   const release = jobBlock(workflow, 'release');
   for (const line of ['contents: write', 'actions: read', 'id-token: write', 'attestations: write']) {
-    assert.match(release, new RegExp(`^      ${line.replace(/ /g, ' ')}$`, 'm'));
+    assert.ok(release.includes(`      ${line}\n`), `release job must declare ${line}`);
   }
   assert.match(release, /uses: actions\/attest-build-provenance@[0-9a-f]{40}/);
   assert.match(release, /subject-path: \|\n\s+dist\/\*\.apk\n\s+dist\/\*\.aab\n\s+dist\/\*\.sha256/);

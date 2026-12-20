@@ -99,6 +99,12 @@ jobs:
           build-mode: ${{ matrix.build-mode }}
           # Stay on security-extended: enough signal without the noisier security-and-quality pack.
           queries: security-extended
+          # Audit evidence (QA/perf harness scripts under docs/audits) is not shipped code. It is
+          # kept in the repository as immutable evidence, but scanning its throwaway test helpers
+          # produced 21 high/medium alerts that drowned the production findings.
+          config: |
+            paths-ignore:
+              - docs/audits/**
 
       - name: Set up JDK (Kotlin / Java)
         if: matrix.language == 'java-kotlin' && env.SKIP != 'true'
