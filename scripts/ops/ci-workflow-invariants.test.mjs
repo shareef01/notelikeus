@@ -479,6 +479,13 @@ test('android.yml: the tag-only release job has the provenance permissions and a
   assert.match(release, /gh run download "\$GITHUB_RUN_ID" -R "\$GITHUB_REPOSITORY" -n release-aab -D dist/);
   assert.match(release, /gh release create "\$GITHUB_REF_NAME"/);
   assert.match(release, /require-migrations-applied\.sh/);
+  // Beta tags must publish as GitHub prereleases, never as the stable "Latest" release.
+  assert.match(release, /prerelease=\(--prerelease\)/);
+  assert.match(release, /case "\$GITHUB_REF_NAME" in\n\s+\*-\*\)/);
+  assert.match(release, /--title "\$title" \\\n\s+"\$\{prerelease\[@\]\}" \\/);
+  assert.match(release, /notes_file="docs\/releases\/\$\{GITHUB_REF_NAME#v\}\.md"/);
+  assert.match(release, /--notes-file "\$notes_file"/);
+  assert.match(release, /"\$\{notes_args\[@\]\}" \\/);
 });
 
 test('desktop-rust.yml: the publishing job is dispatch-from-main only with pinned version, migration guard, attestation and write scope', () => {

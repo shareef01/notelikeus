@@ -519,10 +519,27 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # A prerelease tag (e.g. v2.10.2-beta.1) must never publish as the stable "Latest"
+          # release. Mark any tag with a SemVer suffix as a GitHub prerelease; stable vX.Y.Z tags
+          # keep the normal release behaviour.
+          prerelease=()
+          notes_args=(--generate-notes)
+          title="$GITHUB_REF_NAME"
+          case "$GITHUB_REF_NAME" in
+            *-*)
+              prerelease=(--prerelease)
+              title="Notelikeus ${GITHUB_REF_NAME#v} (prerelease)"
+              notes_file="docs/releases/${GITHUB_REF_NAME#v}.md"
+              if [ -f "$notes_file" ]; then
+                notes_args=(--notes-file "$notes_file")
+              fi
+              ;;
+          esac
           gh release create "$GITHUB_REF_NAME" \
             -R "$GITHUB_REPOSITORY" \
-            --title "$GITHUB_REF_NAME" \
-            --generate-notes \
+            --title "$title" \
+            "${prerelease[@]}" \
+            "${notes_args[@]}" \
             dist/*
 
   # FU-7. Gradle dependencies were invisible to GitHub's dependency graph: the graph understood
