@@ -68,12 +68,13 @@ describe('LabelsScreen', () => {
   // which includes the note count. axe flagged the old aria-label="Work" (visible "Work2 notes").
   it('names each row from its visible label and count', async () => {
     await render();
-    const row = [...document.querySelectorAll('button[aria-labelledby]')].find((b) =>
+    const row = [...document.querySelectorAll('button[aria-label]')].find((b) =>
       b.textContent?.includes('Work'),
     )!;
-    expect(row.getAttribute('aria-label')).toBeNull();
-    const ids = row.getAttribute('aria-labelledby')!.split(' ');
-    expect(ids.map((id) => document.getElementById(id)?.textContent)).toEqual(['Work', '2 notes']);
+    // OBS-2: aria-label carries both pieces of visible text; aria-labelledby on generated ids
+    // crashed the Firefox renderer during axe scans.
+    expect(row.getAttribute('aria-label')).toBe('Work 2 notes');
+    expect(row.getAttribute('aria-labelledby')).toBeNull();
     expect(row.textContent).toBe('Work 2 notes');
   });
 

@@ -5,7 +5,7 @@ import { CloseIcon, EditIcon, TrashIcon, AddIcon, LabelIcon } from '@/components
 import { useBodyScrollLock } from '@/hooks/useBodyScrollLock';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { CHROME_FOCUS } from '@/lib/ui/focusStyles';
-import { useId, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useVisibleViewport } from '@/hooks/useVisibleViewport';
 import type { Label } from '@/types/label';
 import { useNotesStore } from '@/store/notesStore';
@@ -21,8 +21,9 @@ interface LabelsScreenProps {
 
 export function LabelsScreen({ onClose }: LabelsScreenProps) {
   const viewport = useVisibleViewport();
-  const labelErrorId = useId();
-  const countIdPrefix = useId();
+  // A deterministic id for the error text: React's generated `_r_…_` token in this dialog's
+  // aria references crashes Firefox's renderer during an axe scan (OBS-2).
+  const labelErrorId = 'labels-error';
   const { labels, createLabel, updateLabel, deleteLabel } = useLabelManagement();
   const notes = useNotesStore((state) => state.notes);
   const noteCounts = useMemo(() => labelNoteCounts(notes), [notes]);
@@ -149,19 +150,19 @@ export function LabelsScreen({ onClose }: LabelsScreenProps) {
                         onClick={() => handleStartEdit(label)}
                         // Both pieces of visible text are in the accessible name. A name that left
                         // the count out failed WCAG 2.5.3 (Label in Name). The space text node
-                        // between the spans makes the visible text ("Work 2 notes") match the name
-                        // aria-labelledby computes; a flex column does not render it.
-                        aria-labelledby={`${countIdPrefix}-${index}-name ${countIdPrefix}-${index}`}
+                        // between the spans makes the visible text ("Work 2 notes") match this name.
+                        // aria-label, not aria-labelledby: axe crashing the Firefox renderer on the
+                        // generated id pair (OBS-2) is avoided while keeping the same accessible name.
+                        aria-label={`${label.name} ${noteCountText(noteCounts.get(label.id) ?? 0)}`}
                         className="flex min-w-0 flex-1 flex-col items-start py-2 text-left"
                       >
                         <span
-                          id={`${countIdPrefix}-${index}-name`}
                           className="w-full truncate text-base text-brand-primary"
                         >
                           {label.name}
                         </span>
                         {' '}
-                        <span id={`${countIdPrefix}-${index}`} className="text-xs text-brand-muted">
+                        <span className="text-xs text-brand-muted">
                           {noteCountText(noteCounts.get(label.id) ?? 0)}
                         </span>
                       </button>

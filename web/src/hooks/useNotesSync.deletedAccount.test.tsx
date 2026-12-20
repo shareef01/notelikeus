@@ -66,6 +66,12 @@ const signOut = vi.fn(async () => {
   useAuthStore.getState().setUser(null);
   return { error: null };
 });
+const getSession = vi.fn(async () => ({
+  data: {
+    session: useAuthStore.getState().user ? { user: { id: useAuthStore.getState().user!.uid } } : null,
+  },
+  error: null,
+}));
 
 function user(uid: string): AuthUser {
   return { uid, email: null, displayName: null };
@@ -100,11 +106,17 @@ describe('useNotesSync first hydration with a deleted account', () => {
     useAuthStore.getState().reset();
     useNotesStore.getState().reset();
     useTombstoneStore.getState().reset();
-    setSupabaseClientForTests({ auth: { signOut } } as never);
+    setSupabaseClientForTests({ auth: { signOut, getSession } } as never);
     signOut.mockImplementation(async () => {
       useAuthStore.getState().setUser(null);
       return { error: null };
     });
+    getSession.mockImplementation(async () => ({
+      data: {
+        session: useAuthStore.getState().user ? { user: { id: useAuthStore.getState().user!.uid } } : null,
+      },
+      error: null,
+    }));
     localMocks.hydrateIndexedDbFromRemote.mockResolvedValue(undefined);
     localMocks.loadLocalNotesIntoStore.mockResolvedValue([]);
     remoteMocks.subscribeToNotes.mockImplementation(() => () => {});

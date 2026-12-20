@@ -21,6 +21,7 @@ import {
 } from '@/lib/notes/notesSyncService';
 import { useAuthStore, selectUserId } from '@/store/authStore';
 import { useNotesStore } from '@/store/notesStore';
+import { rememberSignedIn } from '@/lib/auth/sessionHint';
 
 /**
  * Signed-in notes sync: IndexedDB is the durable local store; remote is Supabase.
@@ -66,6 +67,10 @@ export function useNotesSync(enabled: boolean) {
         const lastMerged = loadLastMergedUserId();
         if (lastMerged != null && lastMerged !== userId) {
           await clearLocalUserDataForAccountSwitch(lastMerged);
+          // The account-switch wipe clears the session hint as part of clearLocalUserData, but
+          // this account is signed in right now. Without restoring it the next reload skips
+          // Supabase auth startup and shows the sign-in gate over a valid stored session (QA3-01).
+          if (useAuthStore.getState().user?.uid === userId) rememberSignedIn();
         } else {
           useNotesStore.getState().setNotes([]);
         }

@@ -16,6 +16,7 @@ import { hideDeletedAccountLocally } from '@/lib/notes/deletedAccountVisibility'
 import {
   DELETED_ACCOUNT_CLEANUP_FAILED_MESSAGE,
   markDeletedAccountCleanupPending,
+  pendingDeletedAccountCleanups,
 } from '@/lib/notes/deletedAccountCleanup';
 import { useNotesStore } from '@/store/notesStore';
 import { useTombstoneStore } from '@/store/tombstoneStore';
@@ -221,7 +222,22 @@ function trackRemoteIds(userId: string, ids: string[]) {
  */
 export type DeletedAccountCleanupOutcome = 'cleared' | 'failed' | 'stale';
 
-export async function endSessionOfDeletedAccount(userId: string): Promise<DeletedAccountCleanupOutcome> {
+/** Concurrent triggers (realtime error + startup sweep + Retry) share one owner-scoped cleanup. */
+const deletedCleanupInFlight = new Map<string, Promise<DeletedAccountCleanupOutcome>>();
+
+export function endSessionOfDeletedAccount(userId: string): Promise<DeletedAccountCleanupOutcome> {
+  if (!userId) return Promise.resolve('stale');
+  const running = deletedCleanupInFlight.get(userId);
+  if (running) return running;
+  let run: Promise<DeletedAccountCleanupOutcome>;
+  run = runEndSessionOfDeletedAccount(userId).finally(() => {
+    if (deletedCleanupInFlight.get(userId) === run) deletedCleanupInFlight.delete(userId);
+  });
+  deletedCleanupInFlight.set(userId, run);
+  return run;
+}
+
+async function runEndSessionOfDeletedAccount(userId: string): Promise<DeletedAccountCleanupOutcome> {
   if (!userId) return 'stale';
   const scope = captureOwnerScope();
   const wasActive = scope.ownerId === userId && scope.isActive();
@@ -245,7 +261,10 @@ export async function endSessionOfDeletedAccount(userId: string): Promise<Delete
   }
 
   const currentOwner = resolveOwnerId();
-  if (wasActive && (currentOwner === null || currentOwner === userId)) {
+  // The notice belongs to the signed-out gate this deletion landed on. A tab that still holds
+  // stale local state while another account is active (or has taken over the shared session) must
+  // not show A's notice on B's screen.
+  if (wasActive && currentOwner === null) {
     useToastStore.getState().show('This account was deleted. Its notes were removed from this browser.');
   }
   // A session that did not end (for instance a stubbed auth layer) must not leave the screen on a
@@ -258,6 +277,29 @@ export async function endSessionOfDeletedAccount(userId: string): Promise<Delete
     useNotesStore.getState().setStatus('ready');
   }
   return wasActive ? 'cleared' : 'stale';
+}
+
+/**
+ * Finishes any deleted-account cleanup a previous session could not complete.
+ *
+ * A reload after a failed cleanup may land on the sign-in gate (the deleted account's session was
+ * revoked) or in another account B. Waiting for `useNotesSync` to run for the deleted owner would
+ * never happen in either case, leaving the pending marker and the deleted rows on disk. Each
+ * pending owner is cleaned under its own owner id only; another account's rows, session, screen
+ * and notices are untouched, and its Supabase session is never signed out (see
+ * endDeletedAccountSessionSupabase's shared-session check).
+ */
+export async function retryPendingDeletedAccountCleanups(): Promise<void> {
+  for (const ownerId of pendingDeletedAccountCleanups()) {
+    const outcome = await endSessionOfDeletedAccount(ownerId);
+    const currentOwner = resolveOwnerId();
+    if (currentOwner !== null) continue;
+    if (outcome === 'failed') {
+      useToastStore.getState().show(DELETED_ACCOUNT_CLEANUP_FAILED_MESSAGE, 'error');
+    } else {
+      useToastStore.getState().show('This account was deleted. Its notes were removed from this browser.');
+    }
+  }
 }
 
 async function reconcileNow(userId: string): Promise<void> {

@@ -2,6 +2,7 @@ import { useAuthListener, useAuthSync } from '@/hooks/useAuth';
 import { navigateEditor } from '@/hooks/useEditorHistory';
 import { useGuestLocalNotesBootstrap } from '@/hooks/useGuestLocalNotesBootstrap';
 import { useNotesSync } from '@/hooks/useNotesSync';
+import { usePendingDeletedAccountCleanup } from '@/hooks/usePendingDeletedAccountCleanup';
 import { isSupabaseBackendEnabled } from '@/lib/supabase/env';
 import { startCrossTabNotesSync } from '@/lib/local/crossTabNotes';
 import { MainScreen } from '@/screens/MainScreen';
@@ -40,6 +41,7 @@ export default function App() {
   useAuthSync();
   useNotesSync(remoteReady);
   useGuestLocalNotesBootstrap(remoteReady);
+  usePendingDeletedAccountCleanup();
   useEffect(() => startCrossTabNotesSync(), []);
 
   useEffect(() => {

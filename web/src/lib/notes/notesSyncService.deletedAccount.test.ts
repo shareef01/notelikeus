@@ -19,12 +19,14 @@ vi.mock('@/lib/remote/remoteNotesDataSourceRegistry', () => ({
 import { retryNotesLoad } from '@/lib/notes/retryNotesLoad';
 import {
   endSessionOfDeletedAccount,
+  retryPendingDeletedAccountCleanups,
   startNotesRealtimeSync,
   stopNotesRealtimeSync,
 } from '@/lib/notes/notesSyncService';
 import {
   DELETED_ACCOUNT_CLEANUP_FAILED_MESSAGE,
   isDeletedAccountCleanupPending,
+  markDeletedAccountCleanupPending,
   resetDeletedAccountCleanupStateForTests,
 } from '@/lib/notes/deletedAccountCleanup';
 import { resetNotesDatabaseForTests } from '@/lib/local/idb';
@@ -63,6 +65,12 @@ const signOut = vi.fn(async () => {
   useAuthStore.getState().setUser(null);
   return { error: null };
 });
+const getSession = vi.fn(async () => ({
+  data: {
+    session: useAuthStore.getState().user ? { user: { id: useAuthStore.getState().user!.uid } } : null,
+  },
+  error: null,
+}));
 
 function user(uid: string): AuthUser {
   return { uid, email: null, displayName: null };
@@ -96,11 +104,17 @@ beforeEach(async () => {
   useTombstoneStore.getState().reset();
   useToastStore.getState().dismiss();
   localStorage.clear();
-  setSupabaseClientForTests({ auth: { signOut } } as never);
+  setSupabaseClientForTests({ auth: { signOut, getSession } } as never);
   signOut.mockImplementation(async () => {
     useAuthStore.getState().setUser(null);
     return { error: null };
   });
+  getSession.mockImplementation(async () => ({
+    data: {
+      session: useAuthStore.getState().user ? { user: { id: useAuthStore.getState().user!.uid } } : null,
+    },
+    error: null,
+  }));
   remoteMocks.subscribeToNotes.mockImplementation(() => () => {});
   remoteMocks.fetchAllNotes.mockResolvedValue([]);
   remoteMocks.syncNotesWithCloud.mockResolvedValue({
@@ -320,5 +334,93 @@ describe('deleted account cleanup from the realtime baseline', () => {
     expect(signOut).not.toHaveBeenCalled();
     expect(useToastStore.getState().message).toBeNull();
     expect(bSubscription.unsubscribe).not.toHaveBeenCalled();
+  });
+
+  // QA lane C: a reload after a failed cleanup may land on the sign-in gate (the deleted
+  // account's session is already revoked). The pending marker must still be consumed there.
+  it('cleans a pending deleted account on startup even when signed out', async () => {
+    const noteA = note('1', 'A secret');
+    await putNote(A, noteA);
+    markDeletedAccountCleanupPending(A);
+    useAuthStore.getState().setUser(null);
+    useToastStore.getState().dismiss();
+
+    await retryPendingDeletedAccountCleanups();
+
+    expect(await listNotes(A)).toEqual([]);
+    expect(isDeletedAccountCleanupPending(A)).toBe(false);
+    expect(signOut).not.toHaveBeenCalled();
+    expect(useAuthStore.getState().user).toBeNull();
+    expect(useToastStore.getState().message?.text).toBe(
+      'This account was deleted. Its notes were removed from this browser.',
+    );
+  });
+
+  it('cleans a pending deleted account on startup while B is active without touching B', async () => {
+    const noteA = note('1', 'A secret');
+    const noteB = note('2', 'B own note');
+    await putNote(A, noteA);
+    await putNote(B, noteB);
+    markDeletedAccountCleanupPending(A);
+    useAuthStore.getState().setUser(user(B));
+    useNotesStore.getState().setNotes([noteB]);
+    useToastStore.getState().dismiss();
+
+    await retryPendingDeletedAccountCleanups();
+
+    expect(await listNotes(A)).toEqual([]);
+    expect(await listNotes(B)).toEqual([noteB]);
+    expect(useNotesStore.getState().notes).toEqual([noteB]);
+    expect(useAuthStore.getState().user?.uid).toBe(B);
+    expect(signOut).not.toHaveBeenCalled();
+    expect(useToastStore.getState().message).toBeNull();
+    expect(isDeletedAccountCleanupPending(A)).toBe(false);
+  });
+
+  it('keeps a signed-out sweep failure queued and visible, then completes on the next sweep', async () => {
+    const noteA = note('1', 'A secret');
+    await putNote(A, noteA);
+    markDeletedAccountCleanupPending(A);
+    useAuthStore.getState().setUser(null);
+    failNextOwnerClearForTests(new Error('IndexedDB transaction aborted'));
+
+    await retryPendingDeletedAccountCleanups();
+
+    expect(isDeletedAccountCleanupPending(A)).toBe(true);
+    expect(await listNotes(A)).toHaveLength(1);
+    expect(useToastStore.getState().message?.text).toBe(DELETED_ACCOUNT_CLEANUP_FAILED_MESSAGE);
+    expect(useToastStore.getState().message?.tone).toBe('error');
+    expect(signOut).not.toHaveBeenCalled();
+
+    await retryPendingDeletedAccountCleanups();
+
+    expect(isDeletedAccountCleanupPending(A)).toBe(false);
+    expect(await listNotes(A)).toEqual([]);
+    expect(useToastStore.getState().message?.text).toBe(
+      'This account was deleted. Its notes were removed from this browser.',
+    );
+  });
+
+  // QA lane D unit form: this tab still thinks A is active, while the shared Supabase session
+  // already belongs to B (another tab signed in). Cleanup must not call signOut.
+  it('does not sign out the shared session when it already belongs to B', async () => {
+    const noteA = note('1', 'A secret');
+    const noteB = note('2', 'B own note');
+    await putNote(A, noteA);
+    await putNote(B, noteB);
+    useAuthStore.getState().setUser(user(A));
+    useNotesStore.getState().setNotes([noteA]);
+    getSession.mockResolvedValue({ data: { session: { user: { id: B } } }, error: null });
+    useToastStore.getState().dismiss();
+
+    const outcome = await endSessionOfDeletedAccount(A);
+
+    expect(outcome).toBe('cleared');
+    expect(signOut).not.toHaveBeenCalled();
+    expect(await listNotes(A)).toEqual([]);
+    expect(await listNotes(B)).toEqual([noteB]);
+    expect(isDeletedAccountCleanupPending(A)).toBe(false);
+    expect(useNotesStore.getState().error).toBeNull();
+    expect(useToastStore.getState().message).toBeNull();
   });
 });
