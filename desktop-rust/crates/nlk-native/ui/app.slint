@@ -2481,14 +2481,26 @@ export component AppWindow inherits Window {
 
     property <int> settings-from: 0;
     property <length> min-card-w: root.view-density == 2 ? 230px : Theme.card-min-width;
+    // D-12: the floating New note button overlays the notes view's bottom-right corner (28 px from
+    // the right edge, 56 px wide), over the grid. The notes grid therefore keeps an 88 px right
+    // gutter so every card ends 4 px left of the button and a card's timestamp/top-right row can
+    // never be covered, at any scroll position. The left padding stays 24 px; the full horizontal
+    // inset both column formulas subtract is therefore 112 px in notes view.
+    // Trade-offs (owner decision #17): rightmost-column cards lose ~60 px of width (288 px at the
+    // 640 px minimum, below the nominal 300 px minimum), and at 960 px the grid drops from two
+    // 329 px columns to one 608 px column because 2 x 300 px + gap + inset no longer fits.
+    // Archive and Trash have no button and keep their 24 px inset.
+    property <length> notes-fab-gutter: root.view == View.notes ? 88px : 24px;
+    // Left padding 24 px plus the right gutter; both column formulas subtract the full inset.
+    property <length> grid-inset: 24px + root.notes-fab-gutter;
     // How many card columns fit; Rust lays the cards out into that many.
     out property <int> column-count: root.view-density == 1
         ? 1
-        : max(1, min(root.view-density == 2 ? 5 : 4, floor((scroll.visible-width - 48px + Theme.note-gap) / (root.min-card-w + Theme.note-gap))));
+        : max(1, min(root.view-density == 2 ? 5 : 4, floor((scroll.visible-width - root.grid-inset + Theme.note-gap) / (root.min-card-w + Theme.note-gap))));
     // Every column the same width, whatever its cards say.
     property <length> column-width: root.view-density == 1
-        ? min(960px, max(200px, scroll.visible-width - 48px))
-        : (scroll.visible-width - 48px - (root.column-count - 1) * Theme.note-gap) / root.column-count;
+        ? min(960px, max(200px, scroll.visible-width - root.grid-inset))
+        : (scroll.visible-width - root.grid-inset - (root.column-count - 1) * Theme.note-gap) / root.column-count;
 
     callback columns-changed(int);
     callback view-selected(View);
@@ -3116,9 +3128,12 @@ export component AppWindow inherits Window {
                         grid-wrap := VerticalLayout {
                             width: scroll.visible-width;
                             padding-left: 24px;
-                            padding-right: 24px;
+                            padding-right: root.notes-fab-gutter;
                             padding-top: 8px;
-                            padding-bottom: 88px;
+                            // With the FAB-safe gutter the button overlays only empty gutter, so the
+                            // notes list no longer needs 88 px of bottom padding to stay clear of it;
+                            // Archive and Trash (no FAB) keep their existing spacing.
+                            padding-bottom: root.view == View.notes ? 24px : 88px;
                             spacing: 16px;
                             alignment: start;
 
