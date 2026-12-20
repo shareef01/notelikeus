@@ -133,8 +133,10 @@ class CloudSyncControllerFailureLogTest {
 
     @Test
     fun `failureDiagnostic reports class chain only and stays bounded`() {
-        val chained = IllegalStateException("top /data/secret", FileNotFoundException("middle /data/secret"))
-            .apply { initCause(RuntimeException("inner token=sk-live-secret")) }
+        val chained = IllegalStateException(
+            "top /data/secret",
+            FileNotFoundException("middle /data/secret", RuntimeException("inner token=sk-live-secret")),
+        )
         val diagnostic = failureDiagnostic(chained)
         assertEquals("IllegalStateException<-FileNotFoundException<-RuntimeException", diagnostic)
         assertFalse("secret" in diagnostic)
