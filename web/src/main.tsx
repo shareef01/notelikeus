@@ -13,7 +13,12 @@ import {
   getTotalActiveThumbnailRefCount,
 } from '@/lib/attachments/attachmentThumbnailCache';
 import { storePendingAttachment } from '@/lib/attachments/pendingAttachmentStore';
-import { putNotes } from '@/lib/local/notesLocalRepository';
+import {
+  delayNextOwnerClearForTests,
+  failNextOwnerClearForTests,
+  putNotes,
+} from '@/lib/local/notesLocalRepository';
+import { failNextPendingAttachmentsClearForTests } from '@/lib/local/pendingAttachmentRepository';
 
 if (import.meta.env.MODE === 'e2e' || import.meta.env.DEV) {
   (window as unknown as { __NOTELIKEUS_NOTES_STORE__?: typeof useNotesStore }).__NOTELIKEUS_NOTES_STORE__ = useNotesStore;
@@ -31,6 +36,25 @@ if (import.meta.env.MODE === 'e2e' || import.meta.env.DEV) {
   // e2e/performance.spec.ts seeds a large library on disk to time a cold start from it.
   (window as unknown as { __NOTELIKEUS_LOCAL_NOTES__?: { putNotes: typeof putNotes } }).__NOTELIKEUS_LOCAL_NOTES__ = {
     putNotes,
+  };
+}
+
+if (import.meta.env.MODE === 'e2e') {
+  // Strictly the e2e build: lets the Playwright deleted-account lanes fail or hold the owner
+  // clear so the real product path (fail-closed hide, blocking Retry, retry idempotency and an
+  // A→B switch during cleanup) is exercised instead of a test-only shortcut.
+  (
+    window as unknown as {
+      __NOTELIKEUS_TEST_FAULTS__?: {
+        failNextOwnerClear: () => void;
+        delayNextOwnerClear: (ms: number) => void;
+        failNextPendingAttachmentsClear: () => void;
+      };
+    }
+  ).__NOTELIKEUS_TEST_FAULTS__ = {
+    failNextOwnerClear: () => failNextOwnerClearForTests(),
+    delayNextOwnerClear: (ms: number) => delayNextOwnerClearForTests(ms),
+    failNextPendingAttachmentsClear: () => failNextPendingAttachmentsClearForTests(),
   };
 }
 

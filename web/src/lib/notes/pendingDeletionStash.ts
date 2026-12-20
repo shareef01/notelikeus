@@ -85,6 +85,18 @@ export function restorePendingDeletions(ownerId: string): void {
   }
 }
 
+/**
+ * Permanently drops `ownerId`'s stashed deletions. Only for an account the server says is
+ * deleted: unlike an ordinary account switch, there is no account to restore them to.
+ */
+export function discardPendingDeletionsForOwner(ownerId: string): void {
+  try {
+    localStorage.removeItem(stashKey(ownerId));
+  } catch {
+    // ignore
+  }
+}
+
 /** Removes every account's stash. Only for an explicit "clear local data". */
 export function clearAllPendingDeletionStashes(): void {
   try {

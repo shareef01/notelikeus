@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { localMocks, syncMocks } = vi.hoisted(() => ({
   localMocks: {
@@ -8,6 +8,7 @@ const { localMocks, syncMocks } = vi.hoisted(() => ({
   syncMocks: {
     startNotesRealtimeSync: vi.fn(),
     stopNotesRealtimeSync: vi.fn(),
+    endSessionOfDeletedAccount: vi.fn(),
   },
 }));
 
@@ -15,6 +16,11 @@ vi.mock('@/lib/local/hydrateFromRemote', () => localMocks);
 vi.mock('@/lib/notes/notesSyncService', () => syncMocks);
 
 import { retryNotesLoad } from '@/lib/notes/retryNotesLoad';
+import {
+  DELETED_ACCOUNT_CLEANUP_FAILED_MESSAGE,
+  markDeletedAccountCleanupPending,
+  resetDeletedAccountCleanupStateForTests,
+} from '@/lib/notes/deletedAccountCleanup';
 import { useAuthStore } from '@/store/authStore';
 import { useNotesStore } from '@/store/notesStore';
 import { createEmptyNote, type Note } from '@/types/note';
@@ -31,11 +37,17 @@ function note(id: string): Note {
 describe('retryNotesLoad', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    resetDeletedAccountCleanupStateForTests();
     useNotesStore.getState().reset();
     useAuthStore.getState().reset();
     useAuthStore.getState().enterGuestMode();
     localMocks.loadLocalNotesIntoStore.mockResolvedValue([]);
     localMocks.hydrateIndexedDbFromRemote.mockResolvedValue(undefined);
+    syncMocks.endSessionOfDeletedAccount.mockResolvedValue('cleared');
+  });
+
+  afterEach(() => {
+    resetDeletedAccountCleanupStateForTests();
   });
 
   it('reloads the local mirror without reloading the page', async () => {
@@ -121,5 +133,71 @@ describe('retryNotesLoad', () => {
 
     expect(localMocks.hydrateIndexedDbFromRemote).not.toHaveBeenCalled();
     expect(useNotesStore.getState().status).toBe('ready');
+  });
+
+  // F11: the deleted-account answer may also surface from the cloud retry's hydration step.
+  it('ends the deleted account’s session on NL003 without a raw sync error', async () => {
+    useAuthStore.getState().setUser({ uid: 'u1' } as never);
+    localMocks.loadLocalNotesIntoStore.mockImplementation(async () => {
+      useNotesStore.getState().setNotes([note('1')]);
+      return [];
+    });
+    localMocks.hydrateIndexedDbFromRemote.mockRejectedValue({
+      code: 'NL003',
+      message: 'account_deleted: this Notelikeus account was deleted.',
+    });
+    syncMocks.endSessionOfDeletedAccount.mockImplementation(async () => {
+      useNotesStore.getState().setNotes([]);
+      useAuthStore.getState().setUser(null);
+      return 'cleared';
+    });
+
+    await retryNotesLoad();
+
+    expect(syncMocks.endSessionOfDeletedAccount).toHaveBeenCalledWith('u1');
+    expect(useNotesStore.getState().notes).toEqual([]);
+    expect(useNotesStore.getState().syncError).toBeNull();
+    expect(useNotesStore.getState().error).toBeNull();
+    expect(useNotesStore.getState().status).not.toBe('loading');
+    expect(syncMocks.startNotesRealtimeSync).not.toHaveBeenCalled();
+  });
+
+  // F11: Retry on a failed deleted-account cleanup must finish that removal, not reload the notes.
+  it('retries a pending deleted-account cleanup instead of reloading its notes', async () => {
+    markDeletedAccountCleanupPending('u1');
+    useAuthStore.getState().setUser({ uid: 'u1' } as never);
+    useNotesStore.getState().setNotes([note('1')]);
+    syncMocks.endSessionOfDeletedAccount.mockImplementation(async () => {
+      useNotesStore.getState().setNotes([]);
+      useAuthStore.getState().setUser(null);
+      return 'cleared';
+    });
+
+    await retryNotesLoad();
+
+    expect(localMocks.loadLocalNotesIntoStore).not.toHaveBeenCalled();
+    expect(localMocks.hydrateIndexedDbFromRemote).not.toHaveBeenCalled();
+    expect(syncMocks.startNotesRealtimeSync).not.toHaveBeenCalled();
+    expect(syncMocks.endSessionOfDeletedAccount).toHaveBeenCalledWith('u1');
+    expect(useNotesStore.getState().notes).toEqual([]);
+    expect(useNotesStore.getState().status).not.toBe('loading');
+  });
+
+  it('keeps a failed deleted-account cleanup as a visible blocking error, not loading', async () => {
+    markDeletedAccountCleanupPending('u1');
+    useAuthStore.getState().setUser({ uid: 'u1' } as never);
+    syncMocks.endSessionOfDeletedAccount.mockImplementation(async () => {
+      useNotesStore.getState().setError(DELETED_ACCOUNT_CLEANUP_FAILED_MESSAGE);
+      return 'failed';
+    });
+
+    await retryNotesLoad();
+
+    const state = useNotesStore.getState();
+    expect(state.status).toBe('error');
+    expect(state.error).toBe(DELETED_ACCOUNT_CLEANUP_FAILED_MESSAGE);
+    expect(state.error).not.toContain('account_deleted');
+    expect(state.syncError).toBeNull();
+    expect(localMocks.loadLocalNotesIntoStore).not.toHaveBeenCalled();
   });
 });

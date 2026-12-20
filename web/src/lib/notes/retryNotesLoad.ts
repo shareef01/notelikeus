@@ -1,6 +1,7 @@
 import { resolveOwnerId } from '@/lib/local/ownerNamespace';
 import { hydrateIndexedDbFromRemote, loadLocalNotesIntoStore } from '@/lib/local/hydrateFromRemote';
 import { formatUnknownError } from '@/lib/errors/formatUnknownError';
+import { isDeletedAccountCleanupPending } from '@/lib/notes/deletedAccountCleanup';
 import {
   endSessionOfDeletedAccount,
   startNotesRealtimeSync,
@@ -30,6 +31,23 @@ export async function retryNotesLoad(): Promise<void> {
   const ownerId = resolveOwnerId();
   const signedIn = Boolean(useAuthStore.getState().user);
 
+  // Another device deleted this account and a previous cleanup did not finish. Fail closed:
+  // never load its notes back from this device or the cloud. Retry finishes removing them, and
+  // the cleanup itself either signs out or leaves the blocking error visible and recoverable.
+  if (ownerId && signedIn && isDeletedAccountCleanupPending(ownerId)) {
+    await endSessionOfDeletedAccount(ownerId);
+    const state = useNotesStore.getState();
+    const currentOwner = resolveOwnerId();
+    if (
+      state.status === 'loading' &&
+      state.error == null &&
+      (currentOwner === null || currentOwner === ownerId)
+    ) {
+      state.setStatus('ready');
+    }
+    return;
+  }
+
   try {
     if (!ownerId) {
       store.setStatus('ready');
@@ -53,8 +71,14 @@ export async function retryNotesLoad(): Promise<void> {
     } catch (error: unknown) {
       if (isAccountDeletedError(error)) {
         await endSessionOfDeletedAccount(ownerId);
-        if (useNotesStore.getState().status === 'loading') {
-          useNotesStore.getState().setStatus('ready');
+        const state = useNotesStore.getState();
+        const currentOwner = resolveOwnerId();
+        if (
+          state.status === 'loading' &&
+          state.error == null &&
+          (currentOwner === null || currentOwner === ownerId)
+        ) {
+          state.setStatus('ready');
         }
         return;
       }
@@ -68,7 +92,7 @@ export async function retryNotesLoad(): Promise<void> {
     }
   }
 
-  if (useNotesStore.getState().status === 'loading') {
+  if (useNotesStore.getState().status === 'loading' && resolveOwnerId() === ownerId) {
     useNotesStore.getState().setStatus('ready');
   }
 }

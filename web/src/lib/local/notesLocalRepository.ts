@@ -900,7 +900,30 @@ export async function deleteNote(ownerId: string, noteId: string): Promise<void>
  * built before and therefore never removes. That note then survives into the next account's
  * session, which is exactly what clearing the owner exists to prevent.
  */
+let failNextOwnerClear: Error | null = null;
+let delayNextOwnerClearMs = 0;
+
+/** Test-only: make the next {@link clearOwner} reject (or wait, for an account switch mid-clear). */
+export function failNextOwnerClearForTests(error?: Error): void {
+  failNextOwnerClear = error ?? new Error('The local notes database is busy.');
+}
+
+/** Test-only: delay the next {@link clearOwner} before it starts its transaction. */
+export function delayNextOwnerClearForTests(ms: number): void {
+  delayNextOwnerClearMs = ms;
+}
+
 export async function clearOwner(ownerId: string): Promise<void> {
+  if (delayNextOwnerClearMs > 0) {
+    const wait = delayNextOwnerClearMs;
+    delayNextOwnerClearMs = 0;
+    await new Promise<void>((resolve) => setTimeout(resolve, wait));
+  }
+  if (failNextOwnerClear) {
+    const failure = failNextOwnerClear;
+    failNextOwnerClear = null;
+    throw failure;
+  }
   const db = await import('@/lib/local/idb').then((m) => m.getNotesDatabase());
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction([NOTES_STORE, META_STORE], 'readwrite');

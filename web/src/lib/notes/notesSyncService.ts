@@ -10,6 +10,13 @@ import { notesContentEqual } from '@/lib/notes/noteEquality';
 import { shouldUploadOverRemote } from '@/lib/notes/remoteMerge';
 import { getRemoteNotesDataSource } from '@/lib/remote/remoteNotesDataSourceRegistry';
 import { loadRevisionState, saveRevisionState } from '@/lib/supabase/revisionStore';
+import { captureOwnerScope } from '@/lib/local/ownerScope';
+import { resolveOwnerId } from '@/lib/local/ownerNamespace';
+import { hideDeletedAccountLocally } from '@/lib/notes/deletedAccountVisibility';
+import {
+  DELETED_ACCOUNT_CLEANUP_FAILED_MESSAGE,
+  markDeletedAccountCleanupPending,
+} from '@/lib/notes/deletedAccountCleanup';
 import { useNotesStore } from '@/store/notesStore';
 import { useTombstoneStore } from '@/store/tombstoneStore';
 import type { Note } from '@/types/note';
@@ -199,16 +206,58 @@ function trackRemoteIds(userId: string, ids: string[]) {
 /**
  * Another device deleted this account: the server said so, so this browser's copy goes too.
  *
+ * Owner/epoch scoped and fail-closed:
+ * - When the deleted owner is the active one, its notes are hidden immediately (sync stopped, open
+ *   editor closed, in-memory stores wiped) before any storage work, and a durable pending marker is
+ *   recorded so a reload retries the cleanup instead of showing the deleted notes.
+ * - Local removals are always scoped to [userId]'s own rows. A stale callback or in-flight retry
+ *   for A that finishes after B took over only removes A's rows: it never clears B's screen, never
+ *   ends B's session and never raises B's error.
+ * - If the local removal fails, the failure is not swallowed and the screen is not left loading:
+ *   the account stays visible as a blocking, retryable error (Retry re-runs this same cleanup) and
+ *   the pending marker stays until cleanup completes. No raw `account_deleted` sync banner is set.
+ *
  * Imported on demand because the auth module imports this one.
  */
-export async function endSessionOfDeletedAccount(userId: string): Promise<void> {
+export type DeletedAccountCleanupOutcome = 'cleared' | 'failed' | 'stale';
+
+export async function endSessionOfDeletedAccount(userId: string): Promise<DeletedAccountCleanupOutcome> {
+  if (!userId) return 'stale';
+  const scope = captureOwnerScope();
+  const wasActive = scope.ownerId === userId && scope.isActive();
+  const ownerStillActive = () => scope.ownerId === userId && scope.isActive();
+
+  markDeletedAccountCleanupPending(userId);
+  if (wasActive) hideDeletedAccountLocally(userId, stopNotesRealtimeSync);
+
   try {
     const { clearDeletedAccount } = await import('@/lib/auth/accountAuth');
     await clearDeletedAccount(userId);
-    useToastStore.getState().show('This account was deleted. Its notes were removed from this browser.');
   } catch (error) {
     console.warn('[Notelikeus] Clearing a deleted account failed:', error);
+    // Only the deleted account's own session may show its failure. A stale cleanup that failed
+    // after another account took over must leave that account's screen alone; the pending marker
+    // keeps the deleted account's copy queued for retry.
+    if (ownerStillActive()) {
+      useNotesStore.getState().setError(DELETED_ACCOUNT_CLEANUP_FAILED_MESSAGE);
+    }
+    return 'failed';
   }
+
+  const currentOwner = resolveOwnerId();
+  if (wasActive && (currentOwner === null || currentOwner === userId)) {
+    useToastStore.getState().show('This account was deleted. Its notes were removed from this browser.');
+  }
+  // A session that did not end (for instance a stubbed auth layer) must not leave the screen on a
+  // spinner; the notes are gone either way. Another account's state is never touched.
+  if (
+    (currentOwner === null || currentOwner === userId) &&
+    useNotesStore.getState().status === 'loading' &&
+    useNotesStore.getState().error == null
+  ) {
+    useNotesStore.getState().setStatus('ready');
+  }
+  return wasActive ? 'cleared' : 'stale';
 }
 
 async function reconcileNow(userId: string): Promise<void> {

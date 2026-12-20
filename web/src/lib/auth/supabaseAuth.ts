@@ -180,6 +180,10 @@ export async function createEmailPasswordAccountSupabase(
  */
 export async function endDeletedAccountSessionSupabase(ownerId = useAuthStore.getState().user?.uid): Promise<void> {
   if (!ownerId || useAuthStore.getState().user?.uid !== ownerId) return;
+  // Owner/epoch capture: a stale cleanup for A must never sign out a different account that took
+  // over the browser while the deleted-account flow was in flight.
+  const scope = captureOwnerScope();
+  if (scope.ownerId !== ownerId || !scope.isActive()) return;
   clearGuestAdoptionIntent();
   await getSupabaseClient().auth.signOut({ scope: 'local' });
   if (useAuthStore.getState().user && useAuthStore.getState().user?.uid !== ownerId) return;

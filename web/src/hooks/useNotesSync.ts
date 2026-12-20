@@ -6,6 +6,8 @@ import { getGuestAdoptionOffer } from '@/lib/local/guestAdoptionOffer';
 import { isAccountDeletedError } from '@/lib/supabase/deleteAccount';
 import { useGuestAdoptionStore } from '@/store/guestAdoptionStore';
 import { migrateLegacyLocalNotes } from '@/lib/notes/legacyLocalMigration';
+import { isDeletedAccountCleanupPending } from '@/lib/notes/deletedAccountCleanup';
+import { resolveOwnerId } from '@/lib/local/ownerNamespace';
 import {
   loadLastMergedUserId,
   saveLastMergedUserId,
@@ -43,6 +45,23 @@ export function useNotesSync(enabled: boolean) {
     let cancelled = false;
 
     const bootstrap = async () => {
+      // A reload after an unfinished deleted-account cleanup must fail closed: finish removing the
+      // deleted account's copy instead of hydrating or loading its notes back into the library.
+      if (isDeletedAccountCleanupPending(userId)) {
+        useNotesStore.getState().setStatus('loading');
+        await endSessionOfDeletedAccount(userId);
+        if (cancelled) return;
+        const state = useNotesStore.getState();
+        const currentOwner = resolveOwnerId();
+        if (
+          state.status === 'loading' &&
+          state.error == null &&
+          (currentOwner === null || currentOwner === userId)
+        ) {
+          state.setStatus('ready');
+        }
+        return;
+      }
       if (bootstrappedRef.current !== userId) {
         const lastMerged = loadLastMergedUserId();
         if (lastMerged != null && lastMerged !== userId) {
@@ -78,6 +97,16 @@ export function useNotesSync(enabled: boolean) {
           // other devices clear "the next time they sync").
           if (isAccountDeletedError(error)) {
             await endSessionOfDeletedAccount(userId);
+            if (cancelled) return;
+            const state = useNotesStore.getState();
+            const currentOwner = resolveOwnerId();
+            if (
+              state.status === 'loading' &&
+              state.error == null &&
+              (currentOwner === null || currentOwner === userId)
+            ) {
+              state.setStatus('ready');
+            }
             return;
           }
           console.warn('[Notelikeus] Remote notes hydration failed:', error);

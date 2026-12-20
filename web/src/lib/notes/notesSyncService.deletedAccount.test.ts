@@ -1,0 +1,324 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const { remoteMocks } = vi.hoisted(() => ({
+  remoteMocks: {
+    subscribeToNotes: vi.fn(),
+    fetchAllNotes: vi.fn(),
+    syncNotesWithCloud: vi.fn(),
+    upsertNote: vi.fn(),
+    deleteNote: vi.fn(),
+    pushPendingEdits: vi.fn(),
+    uploadAllNotes: vi.fn(),
+  },
+}));
+
+vi.mock('@/lib/remote/remoteNotesDataSourceRegistry', () => ({
+  getRemoteNotesDataSource: () => remoteMocks,
+}));
+
+import { retryNotesLoad } from '@/lib/notes/retryNotesLoad';
+import {
+  endSessionOfDeletedAccount,
+  startNotesRealtimeSync,
+  stopNotesRealtimeSync,
+} from '@/lib/notes/notesSyncService';
+import {
+  DELETED_ACCOUNT_CLEANUP_FAILED_MESSAGE,
+  isDeletedAccountCleanupPending,
+  resetDeletedAccountCleanupStateForTests,
+} from '@/lib/notes/deletedAccountCleanup';
+import { resetNotesDatabaseForTests } from '@/lib/local/idb';
+import {
+  delayNextOwnerClearForTests,
+  failNextOwnerClearForTests,
+  listNotes,
+  putNote,
+} from '@/lib/local/notesLocalRepository';
+import {
+  countPendingAttachmentsForOwner,
+  failNextPendingAttachmentsClearForTests,
+  putPendingAttachment,
+} from '@/lib/local/pendingAttachmentRepository';
+import { setSupabaseClientForTests } from '@/lib/supabase/client';
+import { useAuthStore } from '@/store/authStore';
+import { useNotesStore } from '@/store/notesStore';
+import { useToastStore } from '@/store/toastStore';
+import { useTombstoneStore } from '@/store/tombstoneStore';
+import { createEmptyNote, type Note } from '@/types/note';
+import type { AuthUser } from '@/lib/auth/authUser';
+
+const A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+const B = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+const NL003 = {
+  code: 'NL003',
+  message: 'account_deleted: this Notelikeus account was deleted.',
+};
+
+function note(id: string, title = `Note ${id}`): Note {
+  return createEmptyNote({ id, localId: Number(id), title, timestamp: 1 });
+}
+
+const signOut = vi.fn(async () => {
+  // Mirrors the auth listener's SIGNED_OUT answer for a local sign-out.
+  useAuthStore.getState().setUser(null);
+  return { error: null };
+});
+
+function user(uid: string): AuthUser {
+  return { uid, email: null, displayName: null };
+}
+
+type Handlers = {
+  onData: (notes: Note[]) => void;
+  onError: (error: unknown) => void;
+};
+
+function captureSubscription(): { handlers: Handlers; unsubscribe: ReturnType<typeof vi.fn> } {
+  const handlers = {} as Handlers;
+  const unsubscribe = vi.fn();
+  remoteMocks.subscribeToNotes.mockImplementation(
+    (_userId: string, onData: Handlers['onData'], onError: Handlers['onError']) => {
+      handlers.onData = onData;
+      handlers.onError = onError;
+      return unsubscribe;
+    },
+  );
+  return { handlers, unsubscribe };
+}
+
+beforeEach(async () => {
+  vi.clearAllMocks();
+  stopNotesRealtimeSync();
+  resetDeletedAccountCleanupStateForTests();
+  await resetNotesDatabaseForTests();
+  useAuthStore.getState().reset();
+  useNotesStore.getState().reset();
+  useTombstoneStore.getState().reset();
+  useToastStore.getState().dismiss();
+  localStorage.clear();
+  setSupabaseClientForTests({ auth: { signOut } } as never);
+  signOut.mockImplementation(async () => {
+    useAuthStore.getState().setUser(null);
+    return { error: null };
+  });
+  remoteMocks.subscribeToNotes.mockImplementation(() => () => {});
+  remoteMocks.fetchAllNotes.mockResolvedValue([]);
+  remoteMocks.syncNotesWithCloud.mockResolvedValue({
+    merged: [],
+    remoteIds: [],
+  });
+});
+
+afterEach(() => {
+  stopNotesRealtimeSync();
+  resetDeletedAccountCleanupStateForTests();
+  setSupabaseClientForTests(null);
+  vi.restoreAllMocks();
+});
+
+/**
+ * F11: a deleted account's cleanup during a reload/realtime session.
+ *
+ * The realtime baseline is how a reloading device learns the account is gone: hydration
+ * short-circuits when this browser already hydrated, and `subscribeToNotes`'s baseline answers
+ * NL003. QA only pinned that end-to-end; these lanes pin the fail-closed behaviour directly.
+ */
+describe('deleted account cleanup from the realtime baseline', () => {
+  it('ends the session, clears the deleted account and reports no raw sync error', async () => {
+    const noteA = note('1', 'A secret');
+    await putNote(A, noteA);
+    await putPendingAttachment({
+      ownerId: A,
+      noteId: noteA.id,
+      attachmentId: 'att-a',
+      blob: new Blob(['secret image bytes'], { type: 'image/png' }),
+      mimeType: 'image/png',
+      sizeBytes: 18,
+      createdAt: 1,
+    });
+    useAuthStore.getState().setUser(user(A));
+    useNotesStore.getState().setNotes([noteA]);
+    const { handlers } = captureSubscription();
+    startNotesRealtimeSync(A);
+
+    handlers.onError(NL003);
+
+    await vi.waitFor(() => expect(useAuthStore.getState().user).toBeNull());
+    expect(signOut).toHaveBeenCalledWith({ scope: 'local' });
+    expect(await listNotes(A)).toEqual([]);
+    expect(await countPendingAttachmentsForOwner(A)).toBe(0);
+    expect(useNotesStore.getState().notes).toEqual([]);
+    expect(useNotesStore.getState().syncError).toBeNull();
+    expect(useNotesStore.getState().error).toBeNull();
+    expect(useNotesStore.getState().status).toBe('ready');
+    expect(isDeletedAccountCleanupPending(A)).toBe(false);
+    expect(JSON.stringify(useNotesStore.getState())).not.toContain('account_deleted');
+  });
+
+  it('fails closed on a clearing failure and lets Retry finish the removal idempotently', async () => {
+    const noteA = note('1', 'A secret');
+    await putNote(A, noteA);
+    useAuthStore.getState().setUser(user(A));
+    useNotesStore.getState().setNotes([noteA]);
+    const { handlers } = captureSubscription();
+    startNotesRealtimeSync(A);
+    failNextOwnerClearForTests(new Error('IndexedDB transaction aborted'));
+
+    handlers.onError(NL003);
+
+    await vi.waitFor(() => expect(useNotesStore.getState().status).toBe('error'));
+    // Hidden immediately: the deleted account's notes are not on screen, and this is not a sync banner.
+    expect(useNotesStore.getState().notes).toEqual([]);
+    expect(useNotesStore.getState().error).toBe(DELETED_ACCOUNT_CLEANUP_FAILED_MESSAGE);
+    expect(useNotesStore.getState().error).not.toContain('account_deleted');
+    expect(useNotesStore.getState().syncError).toBeNull();
+    // The session is not ended over a browser that still holds the deleted account's rows.
+    expect(useAuthStore.getState().user?.uid).toBe(A);
+    expect(signOut).not.toHaveBeenCalled();
+    expect(isDeletedAccountCleanupPending(A)).toBe(true);
+    expect(await listNotes(A)).toHaveLength(1);
+
+    // Retry: runs the pending removal again rather than loading the deleted notes back.
+    await retryNotesLoad();
+
+    await vi.waitFor(() => expect(useAuthStore.getState().user).toBeNull());
+    expect(signOut).toHaveBeenCalledTimes(1);
+    expect(await listNotes(A)).toEqual([]);
+    expect(isDeletedAccountCleanupPending(A)).toBe(false);
+    expect(useNotesStore.getState().error).toBeNull();
+    expect(useNotesStore.getState().syncError).toBeNull();
+    expect(useNotesStore.getState().status).not.toBe('loading');
+    expect(useNotesStore.getState().notes).toEqual([]);
+
+    // A repeated retry or stale callback after success is a harmless no-op.
+    await retryNotesLoad();
+    expect(await endSessionOfDeletedAccount(A)).toBe('stale');
+    expect(signOut).toHaveBeenCalledTimes(1);
+    expect(useNotesStore.getState().error).toBeNull();
+  });
+
+  it('resumes after a pending-attachment failure without losing the notes cleanup', async () => {
+    const noteA = note('1', 'A secret');
+    await putNote(A, noteA);
+    await putPendingAttachment({
+      ownerId: A,
+      noteId: noteA.id,
+      attachmentId: 'att-a',
+      blob: new Blob(['secret image bytes'], { type: 'image/png' }),
+      mimeType: 'image/png',
+      sizeBytes: 18,
+      createdAt: 1,
+    });
+    useAuthStore.getState().setUser(user(A));
+    useNotesStore.getState().setNotes([noteA]);
+    const { handlers } = captureSubscription();
+    startNotesRealtimeSync(A);
+    failNextPendingAttachmentsClearForTests(new Error('staged image store busy'));
+
+    handlers.onError(NL003);
+
+    await vi.waitFor(() => expect(useNotesStore.getState().status).toBe('error'));
+    expect(useNotesStore.getState().notes).toEqual([]);
+    expect(await listNotes(A)).toEqual([]);
+    expect(await countPendingAttachmentsForOwner(A)).toBe(1);
+    expect(useAuthStore.getState().user?.uid).toBe(A);
+    expect(signOut).not.toHaveBeenCalled();
+    expect(isDeletedAccountCleanupPending(A)).toBe(true);
+
+    await retryNotesLoad();
+
+    await vi.waitFor(() => expect(useAuthStore.getState().user).toBeNull());
+    expect(signOut).toHaveBeenCalledTimes(1);
+    expect(await countPendingAttachmentsForOwner(A)).toBe(0);
+    expect(isDeletedAccountCleanupPending(A)).toBe(false);
+  });
+
+  it('does not hide B, sign B out or show A’s notice when B takes over during cleanup', async () => {
+    const noteA = note('1', 'A secret');
+    const noteB = note('2', 'B own note');
+    await putNote(A, noteA);
+    await putNote(B, noteB);
+    useAuthStore.getState().setUser(user(A));
+    useNotesStore.getState().setNotes([noteA]);
+    const { handlers } = captureSubscription();
+    startNotesRealtimeSync(A);
+    delayNextOwnerClearForTests(30);
+
+    handlers.onError(NL003);
+    // The user signs out of A and into B while A's IndexedDB clear is in flight.
+    useAuthStore.getState().setUser(user(B));
+    useNotesStore.getState().setNotes([noteB]);
+    const bSubscription = captureSubscription();
+    startNotesRealtimeSync(B);
+
+    await vi.waitFor(async () => {
+      expect(await listNotes(A)).toEqual([]);
+      expect(isDeletedAccountCleanupPending(A)).toBe(false);
+    });
+
+    // B's rows, screen, realtime and session are untouched.
+    expect(await listNotes(B)).toEqual([noteB]);
+    expect(useNotesStore.getState().notes).toEqual([noteB]);
+    expect(useNotesStore.getState().error).toBeNull();
+    expect(useNotesStore.getState().syncError).toBeNull();
+    expect(useNotesStore.getState().status).toBe('ready');
+    expect(useAuthStore.getState().user?.uid).toBe(B);
+    expect(signOut).not.toHaveBeenCalled();
+    expect(useToastStore.getState().message).toBeNull();
+    expect(bSubscription.unsubscribe).not.toHaveBeenCalled();
+    expect(bSubscription.handlers.onError).toBeTypeOf('function');
+  });
+
+  it('keeps B untouched and A queued for retry when a cleanup fails after B took over', async () => {
+    const noteA = note('1', 'A secret');
+    const noteB = note('2', 'B own note');
+    await putNote(A, noteA);
+    await putNote(B, noteB);
+    useAuthStore.getState().setUser(user(A));
+    useNotesStore.getState().setNotes([noteA]);
+    const { handlers } = captureSubscription();
+    startNotesRealtimeSync(A);
+    delayNextOwnerClearForTests(30);
+    failNextOwnerClearForTests(new Error('IndexedDB transaction aborted'));
+
+    handlers.onError(NL003);
+    useAuthStore.getState().setUser(user(B));
+    useNotesStore.getState().setNotes([noteB]);
+
+    // Let the delayed clear attempt run and fail.
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    expect(isDeletedAccountCleanupPending(A)).toBe(true);
+    expect(await listNotes(A)).toHaveLength(1);
+
+    expect(await listNotes(B)).toEqual([noteB]);
+    expect(useNotesStore.getState().notes).toEqual([noteB]);
+    expect(useNotesStore.getState().error).toBeNull();
+    expect(useNotesStore.getState().status).toBe('ready');
+    expect(useAuthStore.getState().user?.uid).toBe(B);
+    expect(signOut).not.toHaveBeenCalled();
+    expect(useToastStore.getState().message).toBeNull();
+  });
+
+  it('only removes A’s rows when a stale cleanup is invoked while B is active', async () => {
+    const noteA = note('1', 'A secret');
+    const noteB = note('2', 'B own note');
+    await putNote(A, noteA);
+    await putNote(B, noteB);
+    useAuthStore.getState().setUser(user(B));
+    useNotesStore.getState().setNotes([noteB]);
+    const bSubscription = captureSubscription();
+    startNotesRealtimeSync(B);
+
+    const outcome = await endSessionOfDeletedAccount(A);
+
+    expect(outcome).toBe('stale');
+    expect(await listNotes(A)).toEqual([]);
+    expect(await listNotes(B)).toEqual([noteB]);
+    expect(useNotesStore.getState().notes).toEqual([noteB]);
+    expect(useNotesStore.getState().error).toBeNull();
+    expect(useAuthStore.getState().user?.uid).toBe(B);
+    expect(signOut).not.toHaveBeenCalled();
+    expect(useToastStore.getState().message).toBeNull();
+    expect(bSubscription.unsubscribe).not.toHaveBeenCalled();
+  });
+});
