@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.aus.notelikeus.DebugCleartextOverlayTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-20T18:18:33.161Z" hostname="shareef01-Lenovo-Legion-5-15ARH05H" time="0.115">
+  <properties/>
+  <testcase name="main source set keeps the HTTPS-only default and carries no QA cleartext config" classname="com.aus.notelikeus.DebugCleartextOverlayTest" time="0.023"/>
+  <testcase name="debug network config allows cleartext only for the local QA hosts" classname="com.aus.notelikeus.DebugCleartextOverlayTest" time="0.077"/>
+  <testcase name="debug overlay opts into the QA network security config without allowing blanket cleartext" classname="com.aus.notelikeus.DebugCleartextOverlayTest" time="0.003"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

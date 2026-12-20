@@ -1,0 +1,40 @@
+
+ ⛅️ wrangler 4.173.1 (update available 4.176.0)
+───────────────────────────────────────────────
+Using secrets defined in .dev.vars
+Your Worker has access to the following bindings:
+Binding                                                         Resource                  Mode
+env.ATTACHMENTS_BUCKET (notelikeus-attachments-dev)             R2 Bucket                 local
+env.SUPABASE_URL ("http://127.0.0.1:58326")                     Environment Variable      local
+env.SUPABASE_ANON_KEY ("(hidden)")                              Secret                    local
+env.SUPABASE_SERVICE_ROLE_KEY ("(hidden)")                      Secret                    local
+
+⎔ Starting local server...
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1mScheduled Workers are not automatically triggered during local development.[0m
+
+  To manually trigger a scheduled event, run:
+    curl "http://127.0.0.1:8787/cdn-cgi/local/scheduled"
+  For more details, see [4mhttps://developers.cloudflare.com/workers/configuration/cron-triggers/#test-cron-triggers-locally[0m
+
+
+[wrangler:info] Ready on http://127.0.0.1:8787
+[wrangler:info] GET /v1/account 405 Method Not Allowed (2855ms)
+[wrangler:info] GET /v1/account 405 Method Not Allowed (1479ms)
+[wrangler:info] GET /v1/account 405 Method Not Allowed (220ms)
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1m[Worker] Rate limiting is off: no ATTACHMENT_RATE_LIMITER binding is configured[0m
+
+
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1m[Worker] Trusted attachment finalization RPC unavailable; using the legacy user-token finalize[0m
+
+
+[wrangler:info] PUT /v1/attachments/7/smoke-att 200 OK (1574ms)
+[wrangler:info] GET /v1/attachments/7/smoke-att 200 OK (223ms)
+[wrangler:info] PUT /v1/attachments/7/smoke-att 200 OK (23ms)
+[wrangler:info] PUT /v1/attachments/7/smoke-att 409 Conflict (19ms)
+[wrangler:info] GET /v1/attachments/7/smoke-att 404 Not Found (15ms)
+[wrangler:info] DELETE /v1/attachments/7/smoke-att 404 Not Found (12ms)
+[wrangler:info] DELETE /v1/attachments/7/smoke-att 200 OK (231ms)
+[wrangler:info] GET /v1/attachments/7/smoke-att 404 Not Found (9ms)
+[wrangler:info] PUT /v1/attachments/7/smoke-att 409 Conflict (10ms)
+[wrangler:info] DELETE /v1/account 200 OK (229ms)
+[wrangler:info] DELETE /v1/account 200 OK (174ms)

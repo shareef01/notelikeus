@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.aus.notelikeus.data.ReminderSchedulerTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-20T18:20:22.849Z" hostname="shareef01-Lenovo-Legion-5-15ARH05H" time="3.376">
+  <properties/>
+  <testcase name="delivery is exact when notifications are on and exact alarms are allowed" classname="com.aus.notelikeus.data.ReminderSchedulerTest" time="2.472"/>
+  <testcase name="cancelling removes the scheduled alarm" classname="com.aus.notelikeus.data.ReminderSchedulerTest" time="0.067"/>
+  <testcase name="delivery is approximate without the exact-alarm permission" classname="com.aus.notelikeus.data.ReminderSchedulerTest" time="0.03"/>
+  <testcase name="notifications being off outranks exact-alarm availability" classname="com.aus.notelikeus.data.ReminderSchedulerTest" time="0.02"/>
+  <testcase name="scheduling a past timestamp is a no-op" classname="com.aus.notelikeus.data.ReminderSchedulerTest" time="0.021"/>
+  <testcase name="delivery is blocked when notifications are switched off" classname="com.aus.notelikeus.data.ReminderSchedulerTest" time="0.022"/>
+  <testcase name="scheduling a future reminder registers the exact alarm" classname="com.aus.notelikeus.data.ReminderSchedulerTest" time="0.021"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

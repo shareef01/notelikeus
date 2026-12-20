@@ -1,0 +1,58 @@
+D-12 after-fix measurement (Phase 4, code commit a44e1ece; headless Linux software renderer)
+===========================================================================================
+Test:  tests/fab_geometry.rs::the_fab_never_covers_a_note_card_at_any_reviewed_size_or_scroll_position
+Run:   NLK_SCREENSHOT_DIR=.../evidence/rust/d12-after NLK_D12_TRACE=1 \
+       cargo test -p nlk-native --all-features --locked --offline --test fab_geometry -- --nocapture
+Log:   logs/d12-after-test.log  (1 passed / 0 failed / 35.62 s; EXIT=0)
+
+Geometry from the Slint accessibility tree (FAB is always the 56x56 "New note" button):
+  At 640x480 the FAB is x 556..612, y 396..452 (unchanged); the grid's right gutter is 88 px.
+
+  density  size       card column(s) x-range (rightmost card)   FAB x-range    gap
+  grid     640x480    264..552 (1 col, 288 px)                   556..612       +4 px
+  grid     1024x768   607..936 (2nd col; 329 px)                 940..996       +4 px
+  grid     1280x720   892..1192 (3rd col; 300 px)                1196..1252      +4 px
+  grid     1920x1080  1055..1436.5 (3rd of 4 col slots; 381.5 px) 1836..1892     +399.5 px
+  list     640x480    264..552 (288 px)                          556..612       +4 px
+  list     1024x768   264..936 (672 px)                          940..996       +4 px
+  list     1280x720   264..1192 (928 px)                         1196..1252      +4 px
+  list     1920x1080  264..1224 (960 px)                         1836..1892     +612 px
+  compact  640x480    264..552 (1 col, 288 px)                   556..612       +4 px
+  compact  1024x768   607..936 (2nd col; 329 px)                 940..996       +4 px
+  compact  1280x720   892..1192 (3rd col; 300 px)                1196..1252      +4 px
+  compact  1920x1080  896.8..1199.2 (3rd of 5 col slots; 302.4 px) 1836..1892    +636.8 px
+
+  (1920x1080 has only 3 non-pinned cards, so the rightmost occupied column is the 3rd; the reserved
+  4th/5th column width still keeps the gutter: if all columns were filled the 4-col grid rightmost
+  card would end at 1832, gap +4 px; compact 5-col at 1852, gap +16 px.)
+
+Scrolling the 640x480 minimum (wheel steps of 24 px, steps 0..18) for grid, list and compact:
+  every measured card at every step had cards x 264..552 and gap +4 px to the FAB (x 556..612).
+  In all three densities the original D-12 collision condition was exercised at step 0:
+  the Groceries card's top row is at y 387..478 while the FAB's vertical band is y 396..452
+  ("D-12: <density> card top row in FAB band at scroll step 0" in the log) — the timestamp row and
+  card edge sit at the FAB's height and are 4 px to its left.
+  During scrolling, the card top rows move through the FAB band (e.g. grid step 1: Groceries
+  y 363..454; step 2: 339..430; step 3: 315..406; step 4: Packing list y 396..523) while the
+  right edge stayed at 552.
+
+Pixel scan of d12-after/d12-grid-640x480.png (PIL, RGB):
+  near-black FAB body in x>=556,y>=390:        bbox (557,397)-(610,450), count 2660 (same as before)
+  Groceries timestamp ink (x 455..544, y 402..423): bbox (488,413)-(530,421), count 192
+    -> the whole timestamp "7:15 PM" is visible and ends at x=530, 26 px left of the FAB edge.
+  card right edge: border ends at x=551; pixels x 552..555 at y=420 are page background/shadow
+    (222,222,221 / 220,220,218 / 216,216,214 / 212,212,210), then the FAB's antialiased edge at x=555-556.
+  card background (470,420) = (200,230,201), as before.
+
+Before (for comparison; see ../d12-before/):
+  card x 264..616, FAB x 556..612 -> 60 px overlap; timestamp ink left of FAB at x 549..555 only,
+  FAB near-black bbox (557,397)-(610,450).
+
+Frames in this directory:
+  d12-grid-640x480.png      sha256 9d1f153cd9267c58e25d8a495b87169adb8c5f8d28d5a9f3d8aae87d854a0239
+  d12-grid-1280x720.png     sha256 384cf302a4db0efd20842bc3d2e0c619da545f7a3a4f981e7548a1118bd978f9
+  d12-list-640x480.png      sha256 5b2ddd647236af30cfc853eb4da6d6bd7a8925499ef09c3a9e706b762b9a55c3
+  d12-list-1280x720.png     sha256 0f27a9ca3c0d8fe0ae75f9004cebf8a8a287d51bbf7e61def4d02b1a4f8a8a14
+  d12-compact-640x480.png   sha256 f746ab34b3a4e550501786c658c79eb3e77cac96773a41bd53e66d9fd43bd433
+  d12-compact-1280x720.png  sha256 cfaf8ac4db15440188063f8c2947637558a587982b39ed2591f4c0ed9abf0b47
+  *-640x480-fab-band.png    frames where the band check fired (grid frame duplicates grid-640 top)

@@ -1,0 +1,11 @@
+=== pre-fix snapshot after Create (prompt absent) 2026-12-20T20:37:35+01:00 ===
+users=2 notes=3 attachments=0
+new user rows: p4a-qa1@example.com
+worker_put=1 worker_get=0 r2=1
+--- guest adoption prefs (run-as):
+guest_adoption_state.xml
+note_sync_state.xml
+notelikeus_internal_nav.xml
+notelikeus_supabase_session.xml
+notelikeus_supabase_session_fallback.xml
+pending_cloud_sync.xml

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.aus.notelikeus.ui.main.CloudSyncControllerSignOutTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-20T18:20:36.534Z" hostname="shareef01-Lenovo-Legion-5-15ARH05H" time="0.013">
+  <properties/>
+  <testcase name="a check that fails does not clear the way to signing out" classname="com.aus.notelikeus.ui.main.CloudSyncControllerSignOutTest" time="0.003"/>
+  <testcase name="with nothing left to sync it signs out" classname="com.aus.notelikeus.ui.main.CloudSyncControllerSignOutTest" time="0.003"/>
+  <testcase name="unsynced work holds the sign-out and is shown to the user" classname="com.aus.notelikeus.ui.main.CloudSyncControllerSignOutTest" time="0.002"/>
+  <testcase name="staying signed in keeps everything, and confirming signs out" classname="com.aus.notelikeus.ui.main.CloudSyncControllerSignOutTest" time="0.002"/>
+  <testcase name="deleting the cloud data is already a choice to lose everything, so it is not asked again" classname="com.aus.notelikeus.ui.main.CloudSyncControllerSignOutTest" time="0.003"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

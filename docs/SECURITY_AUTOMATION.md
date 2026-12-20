@@ -14,6 +14,23 @@ and cannot be expressed as source in this tree.
 
 Actions are pinned to immutable commit SHAs, consistent with the rest of this repository.
 
+**Pinned tools and release gates (Phase 4, `docs/audits/2026-12-20-phase4/CI_SUPPLY_CHAIN_REVIEW.md`):**
+
+- Wrangler is pinned exactly to `4.173.1` in root `package.json`/`package-lock.json`; the four
+  `wrangler-action` steps pass `wranglerVersion: "4.173.1"`; every CLI call uses
+  `npx --no-install` and CI runs `npm ci` first. Bump the pin, lock, workflows and invariant tests
+  together.
+- `rust-toolchain.toml` pins Rust `1.100.0` (clippy + rustfmt); every Rust CI job installs the
+  active pinned toolchain. `desktop-rust.yml`'s `release` job `needs: [changes, test, audit]`,
+  requires both results to be `success`, and checks out `refs/tags/<release_tag>` on a release
+  dispatch.
+- Provenance: Rust attestation covers the zip, `.sha256` and `.cdx.json`; Android tag releases
+  generate `.sha256` sidecars from the downloaded APK/AAB and attest them. The two `notelikeus-app`
+  live tests run in `native-live` with `NLK_REQUIRE_LIVE=1` and a strict no-skip/name/count guard.
+- Not yet implemented (owner-gated): Android CycloneDX SBOM, production approval environments,
+  tag/branch protection, hosted attestation verification, and historical Phase 2 local-secret
+  handling. No hosted workflow was run in Phase 4; the first dispatch must prove the above.
+
 ## Account / repo settings
 
 Open [Code security and analysis](https://github.com/shareef01/notelikeus/settings/security_analysis):

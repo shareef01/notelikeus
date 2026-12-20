@@ -1,0 +1,288 @@
+
+##### [bench1k] fetch_snapshot_page notes page1 x3
+-- run 1
+QUERY PLAN
+Result  (cost=0.00..0.26 rows=1 width=32) (actual time=18.658..18.661 rows=1 loops=1)
+Buffers: shared hit=87
+Planning Time: 0.023 ms
+-- run 2
+QUERY PLAN
+Result  (cost=0.00..0.26 rows=1 width=32) (actual time=18.760..18.763 rows=1 loops=1)
+Buffers: shared hit=87
+Planning Time: 0.020 ms
+-- run 3
+
+
+##### [bench1k] fetch_snapshot_page notes page2 (after 500) x2
+-- run 1
+QUERY PLAN
+Result  (cost=0.00..0.26 rows=1 width=32) (actual time=15.807..15.810 rows=1 loops=1)
+Buffers: shared hit=259
+Planning Time: 0.061 ms
+-- run 2
+
+
+##### [bench1k] pull_changes(0,100) x3
+-- run 1
+QUERY PLAN
+Result  (cost=0.00..0.26 rows=1 width=32) (actual time=16.760..16.762 rows=1 loops=1)
+Buffers: shared hit=43
+Planning Time: 0.026 ms
+-- run 2
+QUERY PLAN
+Result  (cost=0.00..0.26 rows=1 width=32) (actual time=16.719..16.722 rows=1 loops=1)
+Buffers: shared hit=43
+Planning Time: 0.025 ms
+-- run 3
+
+
+##### [bench1k] fetch_full_snapshot x2
+-- run 1
+QUERY PLAN
+Result  (cost=0.00..0.26 rows=1 width=32) (actual time=26.644..26.664 rows=1 loops=1)
+Buffers: shared hit=79
+Planning Time: 0.024 ms
+-- run 2
+
+
+##### [bench1k] direct notes query (RLS): page by note_id x3
+-- run 1
+QUERY PLAN
+Limit  (cost=145.50..145.51 rows=1 width=96) (actual time=4.484..6.350 rows=500 loops=1)
+Buffers: shared hit=36
+InitPlan 1
+->  Result  (cost=0.00..0.03 rows=1 width=16) (actual time=0.003..0.006 rows=1 loops=1)
+->  Sort  (cost=145.47..145.47 rows=1 width=96) (actual time=4.482..5.109 rows=500 loops=1)
+Sort Key: n.note_id
+Sort Method: quicksort  Memory: 282kB
+Buffers: shared hit=36
+->  Bitmap Heap Scan on notes n  (cost=4.68..145.46 rows=1 width=96) (actual time=0.055..2.383 rows=1000 loops=1)
+Recheck Cond: (owner_id = (InitPlan 1).col1)
+Filter: (owner_id = (COALESCE(NULLIF(current_setting('request.jwt.claim.sub'::text, true), ''::text), ((NULLIF(current_setting('request.jwt.claims'::text, true), ''::text))::jsonb ->> 'sub'::text)))::uuid)
+Heap Blocks: exact=30
+Buffers: shared hit=36
+->  Bitmap Index Scan on notes_owner_local_id_idx  (cost=0.00..4.67 rows=52 width=0) (actual time=0.043..0.044 rows=1000 loops=1)
+Index Cond: (owner_id = (InitPlan 1).col1)
+Buffers: shared hit=6
+Planning Time: 0.154 ms
+-- run 2
+QUERY PLAN
+Aggregate  (cost=145.49..145.50 rows=1 width=8) (actual time=3.607..3.617 rows=1 loops=1)
+Buffers: shared hit=36
+InitPlan 1
+->  Result  (cost=0.00..0.03 rows=1 width=16) (actual time=0.003..0.006 rows=1 loops=1)
+->  Bitmap Heap Scan on notes n  (cost=4.68..145.46 rows=1 width=0) (actual time=0.056..2.375 rows=1000 loops=1)
+Recheck Cond: (owner_id = (InitPlan 1).col1)
+Filter: (owner_id = (COALESCE(NULLIF(current_setting('request.jwt.claim.sub'::text, true), ''::text), ((NULLIF(current_setting('request.jwt.claims'::text, true), ''::text))::jsonb ->> 'sub'::text)))::uuid)
+Heap Blocks: exact=30
+Buffers: shared hit=36
+->  Bitmap Index Scan on notes_owner_local_id_idx  (cost=0.00..4.67 rows=52 width=0) (actual time=0.043..0.044 rows=1000 loops=1)
+Index Cond: (owner_id = (InitPlan 1).col1)
+Buffers: shared hit=6
+Planning Time: 0.149 ms
+-- run 3
+
+
+##### [bench1k] apply_note_change update note 42 (rolled back via savepoint) x3
+-- run 1
+QUERY PLAN
+Result  (cost=0.00..0.26 rows=1 width=32) (actual time=0.898..0.901 rows=1 loops=1)
+Buffers: shared hit=58
+Planning Time: 0.030 ms
+-- run 2
+QUERY PLAN
+Result  (cost=0.00..0.26 rows=1 width=32) (actual time=0.963..0.966 rows=1 loops=1)
+Buffers: shared hit=58
+Planning Time: 0.033 ms
+-- run 3
+
+
+##### [bench1k] apply_note_change insert note 1000 (rolled back via savepoint) x3
+-- run 1
+QUERY PLAN
+Result  (cost=0.00..0.26 rows=1 width=32) (actual time=0.718..0.721 rows=1 loops=1)
+Buffers: shared hit=47
+Planning Time: 0.024 ms
+-- run 2
+QUERY PLAN
+Result  (cost=0.00..0.26 rows=1 width=32) (actual time=0.748..0.750 rows=1 loops=1)
+Buffers: shared hit=47
+Planning Time: 0.021 ms
+-- run 3
+
+
+##### [bench1k] apply_note_delete note 999 (rolled back via savepoint) x2
+-- run 1
+QUERY PLAN
+Result  (cost=0.00..0.26 rows=1 width=32) (actual time=0.966..0.968 rows=1 loops=1)
+Buffers: shared hit=56
+Planning Time: 0.023 ms
+-- run 2
+
+
+##### [bench10k] fetch_snapshot_page notes page1 x3
+-- run 1
+QUERY PLAN
+Result  (cost=0.00..0.26 rows=1 width=32) (actual time=18.942..18.944 rows=1 loops=1)
+Buffers: shared hit=481
+Planning Time: 0.020 ms
+-- run 2
+QUERY PLAN
+Result  (cost=0.00..0.26 rows=1 width=32) (actual time=19.105..19.107 rows=1 loops=1)
+Buffers: shared hit=481
+Planning Time: 0.023 ms
+-- run 3
+
+
+##### [bench10k] fetch_snapshot_page notes mid-page (after 5000) x3
+-- run 1
+QUERY PLAN
+Result  (cost=0.00..0.26 rows=1 width=32) (actual time=18.051..18.054 rows=1 loops=1)
+Buffers: shared hit=1453
+Planning Time: 0.018 ms
+-- run 2
+QUERY PLAN
+Result  (cost=0.00..0.26 rows=1 width=32) (actual time=17.963..17.966 rows=1 loops=1)
+Buffers: shared hit=1453
+Planning Time: 0.021 ms
+-- run 3
+
+
+##### [bench10k] fetch_snapshot_page tombstones x3
+-- run 1
+QUERY PLAN
+Result  (cost=0.00..0.26 rows=1 width=32) (actual time=3.969..3.972 rows=1 loops=1)
+Buffers: shared hit=367
+Planning Time: 0.023 ms
+-- run 2
+QUERY PLAN
+Result  (cost=0.00..0.26 rows=1 width=32) (actual time=4.300..4.302 rows=1 loops=1)
+Buffers: shared hit=367
+Planning Time: 0.017 ms
+-- run 3
+
+
+##### [bench10k] pull_changes(0,100) x3
+-- run 1
+QUERY PLAN
+Result  (cost=0.00..0.26 rows=1 width=32) (actual time=165.203..165.206 rows=1 loops=1)
+Buffers: shared hit=357, temp read=624 written=624
+Planning Time: 0.027 ms
+-- run 2
+QUERY PLAN
+Result  (cost=0.00..0.26 rows=1 width=32) (actual time=163.832..163.835 rows=1 loops=1)
+Buffers: shared hit=357, temp read=624 written=624
+Planning Time: 0.024 ms
+-- run 3
+
+
+##### [bench10k] pull_changes(tail,100) x3
+-- run 1
+QUERY PLAN
+Result  (cost=0.00..0.26 rows=1 width=32) (actual time=4.479..4.481 rows=1 loops=1)
+Buffers: shared hit=15
+Planning Time: 0.033 ms
+-- run 2
+QUERY PLAN
+Result  (cost=0.00..0.26 rows=1 width=32) (actual time=4.563..4.566 rows=1 loops=1)
+Buffers: shared hit=15
+Planning Time: 0.016 ms
+-- run 3
+
+
+##### [bench10k] get_sync_generation x3
+-- run 1
+QUERY PLAN
+Result  (cost=0.00..0.26 rows=1 width=32) (actual time=0.114..0.116 rows=1 loops=1)
+Buffers: shared hit=2
+Planning Time: 0.006 ms
+-- run 2
+QUERY PLAN
+Result  (cost=0.00..0.26 rows=1 width=32) (actual time=0.104..0.106 rows=1 loops=1)
+Buffers: shared hit=2
+Planning Time: 0.006 ms
+-- run 3
+
+
+##### [bench10k] list_user_attachments x3
+-- run 1
+QUERY PLAN
+Result  (cost=0.00..0.26 rows=1 width=32) (actual time=3.746..3.749 rows=1 loops=1)
+Buffers: shared hit=106
+Planning Time: 0.030 ms
+-- run 2
+QUERY PLAN
+Result  (cost=0.00..0.26 rows=1 width=32) (actual time=3.674..3.676 rows=1 loops=1)
+Buffers: shared hit=106
+Planning Time: 0.017 ms
+-- run 3
+
+
+##### [bench10k] list_pending_deleted_attachments x2
+-- run 1
+QUERY PLAN
+Result  (cost=0.00..0.26 rows=1 width=32) (actual time=0.576..0.579 rows=1 loops=1)
+Buffers: shared hit=104
+Planning Time: 0.017 ms
+-- run 2
+
+
+##### [bench10k] fetch_full_snapshot (legacy fallback) x2
+-- run 1
+QUERY PLAN
+Result  (cost=0.00..0.26 rows=1 width=32) (actual time=285.099..285.105 rows=1 loops=1)
+Buffers: shared hit=704
+Planning Time: 0.021 ms
+-- run 2
+
+
+##### [bench10k] direct notes query (RLS): page by note_id x3
+-- run 1
+QUERY PLAN
+Limit  (cost=145.50..145.51 rows=1 width=96) (actual time=41.893..43.781 rows=500 loops=1)
+Buffers: shared hit=347
+InitPlan 1
+->  Result  (cost=0.00..0.03 rows=1 width=16) (actual time=0.004..0.008 rows=1 loops=1)
+->  Sort  (cost=145.47..145.47 rows=1 width=96) (actual time=41.888..42.529 rows=500 loops=1)
+Sort Key: n.note_id
+Sort Method: top-N heapsort  Memory: 166kB
+Buffers: shared hit=347
+->  Bitmap Heap Scan on notes n  (cost=4.68..145.46 rows=1 width=96) (actual time=0.382..26.457 rows=10000 loops=1)
+Recheck Cond: (owner_id = (InitPlan 1).col1)
+Filter: (owner_id = (COALESCE(NULLIF(current_setting('request.jwt.claim.sub'::text, true), ''::text), ((NULLIF(current_setting('request.jwt.claims'::text, true), ''::text))::jsonb ->> 'sub'::text)))::uuid)
+Heap Blocks: exact=295
+Buffers: shared hit=347
+->  Bitmap Index Scan on notes_owner_local_id_idx  (cost=0.00..4.67 rows=52 width=0) (actual time=0.344..0.347 rows=10000 loops=1)
+Index Cond: (owner_id = (InitPlan 1).col1)
+Buffers: shared hit=52
+Planning Time: 0.190 ms
+-- run 2
+QUERY PLAN
+Aggregate  (cost=145.49..145.50 rows=1 width=8) (actual time=36.238..36.249 rows=1 loops=1)
+Buffers: shared hit=347
+InitPlan 1
+->  Result  (cost=0.00..0.03 rows=1 width=16) (actual time=0.004..0.007 rows=1 loops=1)
+->  Bitmap Heap Scan on notes n  (cost=4.68..145.46 rows=1 width=0) (actual time=0.366..23.440 rows=10000 loops=1)
+Recheck Cond: (owner_id = (InitPlan 1).col1)
+Filter: (owner_id = (COALESCE(NULLIF(current_setting('request.jwt.claim.sub'::text, true), ''::text), ((NULLIF(current_setting('request.jwt.claims'::text, true), ''::text))::jsonb ->> 'sub'::text)))::uuid)
+Heap Blocks: exact=295
+Buffers: shared hit=347
+->  Bitmap Index Scan on notes_owner_local_id_idx  (cost=0.00..4.67 rows=52 width=0) (actual time=0.330..0.332 rows=10000 loops=1)
+Index Cond: (owner_id = (InitPlan 1).col1)
+Buffers: shared hit=52
+Planning Time: 0.195 ms
+-- run 3
+
+
+##### [bench10k] apply_note_change update note 42 (rolled back via savepoint) x3
+-- run 1
+QUERY PLAN
+Result  (cost=0.00..0.26 rows=1 width=32) (actual time=0.924..0.927 rows=1 loops=1)
+Buffers: shared hit=113
+Planning Time: 0.019 ms
+-- run 2
+QUERY PLAN
+Result  (cost=0.00..0.26 rows=1 width=32) (actual time=1.101..1.103 rows=1 loops=1)
+Buffers: shared hit=113
+Planning Time: 0.020 ms
+-- run 3

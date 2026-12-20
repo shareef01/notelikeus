@@ -1,0 +1,19 @@
+date_utc=2026-12-20T18:23:32Z
+host_os=Linux 7.0.0-48-generic x86_64
+hostname=shareef01-Lenovo-Legion-5-15ARH05H
+windows_tools:
+  cmd.exe=NOT FOUND
+  powershell.exe=NOT FOUND
+  pwsh=NOT FOUND
+  wine=NOT FOUND
+  wine64=NOT FOUND
+  x86_64-w64-mingw32-gcc=NOT FOUND
+  cl.exe=NOT FOUND
+  msbuild.exe=NOT FOUND
+rustup_installed_targets:
+  x86_64-pc-windows-msvc
+  x86_64-unknown-linux-gnu
+rustup_toolchains:
+  stable-x86_64-unknown-linux-gnu (default)
+  1.100.0-x86_64-unknown-linux-gnu (active)
+conclusion=Linux host only; no Windows/MSVC runtime, MSVC linker/SDK, cmd.exe, PowerShell or wine, and no Windows machine to run on. The x86_64-pc-windows-msvc rustup target is installed (std only), which does not provide a host, linker or runtime. No Windows artifact was built, linked or run in Phase 4. Windows runtime qualification remains BLOCKED / NOT RUN.

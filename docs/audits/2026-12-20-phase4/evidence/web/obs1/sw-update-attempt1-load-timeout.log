@@ -1,0 +1,25 @@
+ok   builds are genuinely distinct (sw.js hash) — b23b6ae0e649 vs 405927ef661a
+ok   returning visit starts controlled on build A — controllerAtStart=true, meta=a
+ok   returning visit: auto-reloads onto build B
+ok   returning visit: new worker controls the page
+ok   returning visit: reload waited for the pending autosave — 2117 ms from last key to build B
+ok   returning visit: unsaved marker survived — body="first line UNSAVED-RET-1797789419895"
+ok   returning visit: saved text survived
+ok   returning visit: exactly one reload (no loop/duplicate) — loads 2 -> 3
+ok   first visit was uncontrolled when the app registered its worker — controllerAtStart=false
+ok   first visit: auto-reloads onto build B without a manual reload
+ok   first visit: new worker controls the page
+ok   first visit: reload waited for the pending autosave — 2115 ms from last key to build B
+ok   first visit: unsaved marker survived — body="first line UNSAVED-FIRST-1797789431430"
+ok   first visit: saved text survived
+ok   first visit: exactly one reload (no loop/duplicate) — loads 1 -> 2
+ok   repeated update: controlled tab reloads onto build A
+ok   repeated update: unsaved marker still survived — body="first line UNSAVED-FIRST-1797789431430"
+ok   repeated update: exactly one reload — reloads 2 -> 3
+[sw] second tab opened: controllerAtStart=true
+[sw] ERROR Error: build b did not load within 30000 ms
+    at waitForBuild (file:///home/shareef01/Development/Projects/Active/Notelikeus/web/[eval1]:54:9)
+    at async Promise.all (index 1)
+    at async file:///home/shareef01/Development/Projects/Active/Notelikeus/web/[eval1]:252:24
+
+SW update test: 18/18 checks passed; ok=false

@@ -1,0 +1,22 @@
+WARN: auth.email.enable_signup is deprecated and will be removed in v4, use auth.email.enabled instead.
+WARN: auth.sms.enable_signup is deprecated and will be removed in v4, use auth.sms.enabled instead.
+Target: local stack (127.0.0.1:58325)
+psql:/mnt/dev-data/archive/notelikeus-p4bt/workdir/supabase/tests/database/000-setup-test-helpers.sql:4: NOTICE:  extension "pgtap" already exists, skipping
+psql:/mnt/dev-data/archive/notelikeus-p4bt/workdir/supabase/tests/database/000-setup-test-helpers.sql:6: NOTICE:  schema "tests" already exists, skipping
+psql:/mnt/dev-data/archive/notelikeus-p4bt/workdir/supabase/tests/database/000-setup-test-helpers.sql:7: NOTICE:  schema "test_overrides" already exists, skipping
+/mnt/dev-data/archive/notelikeus-p4bt/workdir/supabase/tests/database/000-setup-test-helpers.sql ............ ok
+psql:/mnt/dev-data/archive/notelikeus-p4bt/workdir/supabase/tests/database/notelikeus_account_deletion.test.sql:221: ERROR:  claim_next_pending_account_deletion did not reach a fixture owner in 30 claims
+CONTEXT:  PL/pgSQL function tests.claim_next_pending_account_deletion(uuid[]) line 40 at RAISE
+/mnt/dev-data/archive/notelikeus-p4bt/workdir/supabase/tests/database/notelikeus_account_deletion.test.sql .. 
+Dubious, test returned 3 (wstat 768, 0x300)
+Failed 7/32 subtests 
+
+Test Summary Report
+-------------------
+/mnt/dev-data/archive/notelikeus-p4bt/workdir/supabase/tests/database/notelikeus_account_deletion.test.sql (Wstat: 768 (exited 3) Tests: 25 Failed: 0)
+  Non-zero exit status: 3
+  Parse errors: Bad plan.  You planned 32 tests but ran 25.
+Files=2, Tests=26,  5 wallclock secs ( 0.03 usr  0.01 sys +  0.01 cusr  0.01 csys =  0.06 CPU)
+Result: FAIL
+error running container: exit 1
+Try rerunning the command with --debug to troubleshoot the error.

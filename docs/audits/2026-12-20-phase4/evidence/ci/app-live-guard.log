@@ -1,0 +1,14 @@
+# Simulated output of the native-live app-live step guard (2026-12-20T18:05:27Z)
+# pass.out = both live tests pass; skip.out = one skipped; three.out = old signed_in_ filter (2 live + 1 offline)
+
+--- pass.out
+PASS: guard accepted output
+exit=0
+
+--- skip.out
+FAIL: skip detected
+exit=1
+
+--- three.out
+FAIL: expected 2 passed
+exit=1

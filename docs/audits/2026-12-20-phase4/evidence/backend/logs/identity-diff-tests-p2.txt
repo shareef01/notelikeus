@@ -1,0 +1,3 @@
+ supabase/tests/database/000-setup-test-helpers.sql | 63 ++++++++++++++++++++++
+ .../database/notelikeus_account_deletion.test.sql  | 20 +++++--
+ 2 files changed, 80 insertions(+), 3 deletions(-)

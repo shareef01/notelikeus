@@ -1,0 +1,29 @@
+D-12 before-fix measurement (Phase 4, HEAD 6ea1073e + new regression test; ui/app.slint unmodified)
+====================================================================================================
+Frame: d12-before/d12-grid-640x480.png (light theme, 640x480 minimum, four-note fixture identical to the
+       Phase 3 D-12 render; rendered by the new tests/fab_geometry.rs harness before the fix)
+Log:   logs/d12-before-test.log  (test exit 101 — expected failure proving the regression test catches D-12)
+Run:   NLK_SCREENSHOT_DIR=.../evidence/rust/d12-before cargo test -p nlk-native --all-features --locked --offline --test fab_geometry
+
+Element geometry measured by the test (Slint accessibility tree, software renderer):
+  FAB "New note":        x 556..612, y 396..452  (56x56)
+  first card queried:    "Weekend groceries" x 264..616  -> right edge 616
+  Horizontal overlap:    FAB left 556 .. card right 616 = 60 px of every card in the rightmost column
+                         sits under the FAB at every scroll position.
+  Failure: D-12: "Weekend groceries" at x 264.0..616.0 reaches under the FAB at x 556.0..612.0
+           (grid 640x480 top); the card's timestamp/top-right row would be covered
+
+Pixel scan of the frame (PIL, RGB), matching the Phase 3 measurement method:
+  near-black FAB body (x>=556, y>=390):            bbox (557,397)-(610,450), count 2660
+  card row ink left of the FAB (x 520..555, y 400..435): bbox (549,408)-(555,435), count 94
+  sample card background (470,420):                (200,230,201)  (light green, Groceries card)
+  => at initial scroll the Groceries card's top-right timestamp row has only the leading digit(s)
+     visible left of x=556; the rest of the timestamp row and the card's right edge are behind the FAB
+     (same geometry as Phase 3: FAB bbox 557,397-610,450; timestamp ink at 548..555 in that frame).
+
+Immutable Phase 3 reproduction (copied byte-identically into d12-before/phase3/ for convenience):
+  windows-light-640x480.png  sha256 9a3e9a701350d4649e9e06ebf51c665c9f8c9b7b8322aca8c3dd51f35c19d9cb
+  windows-dark-640x480.png   sha256 66dc225d785303d56757cc648b000ae31f380cd85eb80cc8d3e139cf9a5e5a02
+  windows-light-1280x720.png sha256 0b9b98c07e3444aea88286f9d7dbf8ca6935aed572128f8a7ae246207ff1fffd
+  d12-640x480-measurement.txt sha256 a5bef8ef0e1b06194d53b3a3cc3b2623c8a34c66cf7f6ca1fdc9dcd168b2c560
+  Originals: docs/audits/2026-12-20-phase3/evidence/rust/d12/ (unchanged).

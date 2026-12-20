@@ -1,0 +1,97 @@
+
+ ⛅️ wrangler 4.173.1 (update available 4.176.0)
+───────────────────────────────────────────────
+Using secrets defined in .dev.vars
+Your Worker has access to the following bindings:
+Binding                                                         Resource                  Mode
+env.ATTACHMENTS_BUCKET (notelikeus-attachments-dev)             R2 Bucket                 local
+env.SUPABASE_URL ("http://127.0.0.1:58326")                     Environment Variable      local
+env.SUPABASE_ANON_KEY ("(hidden)")                              Secret                    local
+env.SUPABASE_SERVICE_ROLE_KEY ("(hidden)")                      Secret                    local
+
+⎔ Starting local server...
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1mScheduled Workers are not automatically triggered during local development.[0m
+
+  To manually trigger a scheduled event, run:
+    curl "http://127.0.0.1:8791/cdn-cgi/local/scheduled"
+  For more details, see [4mhttps://developers.cloudflare.com/workers/configuration/cron-triggers/#test-cron-triggers-locally[0m
+
+
+[wrangler:info] Ready on http://127.0.0.1:8791
+[wrangler:info] GET /v1/account 405 Method Not Allowed (14695ms)
+[wrangler:info] GET /v1/account 405 Method Not Allowed (15277ms)
+[wrangler:info] GET /v1/account 405 Method Not Allowed (13778ms)
+[wrangler:info] GET /v1/account 405 Method Not Allowed (12278ms)
+[wrangler:info] GET /v1/account 405 Method Not Allowed (10777ms)
+[wrangler:info] GET /v1/account 405 Method Not Allowed (9276ms)
+[wrangler:info] GET /v1/account 405 Method Not Allowed (7779ms)
+[wrangler:info] GET /v1/account 405 Method Not Allowed (6278ms)
+[wrangler:info] GET /v1/account 405 Method Not Allowed (4778ms)
+[wrangler:info] GET /v1/account 405 Method Not Allowed (3279ms)
+[wrangler:info] GET /v1/account 405 Method Not Allowed (2084ms)
+[wrangler:info] GET /v1/account 405 Method Not Allowed (585ms)
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1m[Worker] Rate limiting is off: no ATTACHMENT_RATE_LIMITER binding is configured[0m
+
+
+[wrangler:info] PUT /v2/attachments/1/att-wrongkey 503 Service Unavailable (2823ms)
+fatal error: all goroutines are asleep - deadlock!
+
+goroutine 1 [chan receive]:
+github.com/evanw/esbuild/internal/helpers.(*ThreadSafeWaitGroup).Wait(...)
+	github.com/evanw/esbuild/internal/helpers/waitgroup.go:36
+main.runService.func2()
+	github.com/evanw/esbuild/cmd/esbuild/service.go:114 +0x53
+main.runService(0x1)
+	github.com/evanw/esbuild/cmd/esbuild/service.go:160 +0x637
+main.main()
+	github.com/evanw/esbuild/cmd/esbuild/main.go:252 +0xb16
+
+goroutine 7 [chan receive]:
+main.runService.func1()
+	github.com/evanw/esbuild/cmd/esbuild/service.go:98 +0x45
+created by main.runService in goroutine 1
+	github.com/evanw/esbuild/cmd/esbuild/service.go:97 +0x1ce
+
+goroutine 17 [chan receive]:
+main.(*serviceType).sendRequest(0x3d2982a1d020, {0xa13ca0, 0x3d2982c123f0})
+	github.com/evanw/esbuild/cmd/esbuild/service.go:192 +0x12b
+main.runService.func3()
+	github.com/evanw/esbuild/cmd/esbuild/service.go:125 +0x3e
+created by main.runService in goroutine 1
+	github.com/evanw/esbuild/cmd/esbuild/service.go:122 +0x2c7
+
+goroutine 66 [sync.WaitGroup.Wait]:
+sync.runtime_SemacquireWaitGroup(0x3d2982e221f8?, 0x0?)
+	runtime/sema.go:114 +0x2e
+sync.(*WaitGroup).Wait(0x3d2982c179c0)
+	sync/waitgroup.go:206 +0x85
+github.com/evanw/esbuild/internal/bundler.ScanBundle(_, {_, _, _, _, _, _}, {_, _}, 0x3d29829da0c0, ...)
+	github.com/evanw/esbuild/internal/bundler/bundler.go:1489 +0xccc
+github.com/evanw/esbuild/pkg/api.rebuildImpl({0x3d29829da0c0, {0x3d2982ce8390, 0x1, 0x1}, {0x0, 0x0, 0x0}, {0x0, 0x1, 0x0, ...}, ...}, ...)
+	github.com/evanw/esbuild/pkg/api/api_impl.go:1512 +0x338
+github.com/evanw/esbuild/pkg/api.(*internalContext).rebuild(_)
+	github.com/evanw/esbuild/pkg/api/api_impl.go:1026 +0x2fe
+github.com/evanw/esbuild/pkg/api.(*internalContext).Watch.func1()
+	github.com/evanw/esbuild/pkg/api/api_impl.go:1111 +0x25
+github.com/evanw/esbuild/pkg/api.(*watcher).start.func1()
+	github.com/evanw/esbuild/pkg/api/watcher.go:123 +0xc3
+created by github.com/evanw/esbuild/pkg/api.(*watcher).start in goroutine 23
+	github.com/evanw/esbuild/pkg/api/watcher.go:98 +0x65
+
+goroutine 184 [chan receive]:
+main.(*serviceType).sendRequest(0x3d2982a1d020, {0xa13ca0, 0x3d2982f1a060})
+	github.com/evanw/esbuild/cmd/esbuild/service.go:192 +0x12b
+main.(*serviceType).convertPlugins.func2.2()
+	github.com/evanw/esbuild/cmd/esbuild/service.go:968 +0x117
+github.com/evanw/esbuild/pkg/api.(*pluginImpl).onStart-fm.(*pluginImpl).onStart.func1()
+	github.com/evanw/esbuild/pkg/api/api_impl.go:1888 +0x36
+github.com/evanw/esbuild/internal/bundler.ScanBundle.func1({{0xaa0413, 0x12}, {0x3d2982ce8318, 0x1, 0x1}, {0x3d2982ceb5f0, 0x1, 0x1}, {0x3d2982ceb650, 0x1, ...}}, ...)
+	github.com/evanw/esbuild/internal/bundler/bundler.go:1395 +0x5e
+created by github.com/evanw/esbuild/internal/bundler.ScanBundle in goroutine 66
+	github.com/evanw/esbuild/internal/bundler/bundler.go:1394 +0x519
+
+goroutine 186 [chan send]:
+github.com/evanw/esbuild/internal/bundler.ScanBundle.func2()
+	github.com/evanw/esbuild/internal/bundler/bundler.go:1429 +0x4c5
+created by github.com/evanw/esbuild/internal/bundler.ScanBundle in goroutine 66
+	github.com/evanw/esbuild/internal/bundler/bundler.go:1427 +0xc8b

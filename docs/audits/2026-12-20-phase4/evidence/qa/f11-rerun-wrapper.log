@@ -1,0 +1,4 @@
+f11 exit=0
+ok   [D] tab 1 never shows the deleted A note — tab1HasA=false tab1HasB=true
+
+F11 cleanup lanes: 47/47 checks passed; ok=true

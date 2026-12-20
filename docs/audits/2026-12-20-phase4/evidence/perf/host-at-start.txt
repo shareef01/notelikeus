@@ -1,0 +1,20 @@
+=== host snapshot at perf start 2026-12-20T19:14:50+01:00 ===
+kernel: Linux 7.0.0-48-generic x86_64, logical cores: 16, mem: 14GiB total, 2GiB available
+loadavg: 9.42 10.86 9.74 8/3430 908191
+--- top CPU processes (ps --sort=-pcpu) ---
+%CPU   RSS COMMAND         COMMAND
+ 200  5272 ps              ps -eo pcpu,rss,comm,args --sort=-pcpu
+ 147 1383308 java          /usr/lib/jvm/java-21-openjdk-amd64/bin/java -cp /mnt/dev-data/archive/gradle-cache/caches/modules-2/files-2.1/org.jetbrains
+64.2  3924 bash            bash -c cd /tmp/notelikeus-phase4-perf && { echo "=== host snapshot at perf start $(date -Is) ==="; echo "kernel: $(uname -
+43.3 1280836 Isolated Web Co /home/shareef01/.tarball-installations/zen/zen -contentproc -isForBrowser -prefsHandle 0:53212 -prefMapHandle 1:319288 -j
+29.2 1083332 rust-lld      /mnt/dev-data/archive/rustup/toolchains/stable-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-linux-gnu/bin/rust-lld -
+27.9 1076904 rust-lld      /mnt/dev-data/archive/rustup/toolchains/stable-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-linux-gnu/bin/rust-lld -
+25.2 203588 zen            /home/shareef01/.tarball-installations/zen/zen
+16.8 283500 gnome-shell    /usr/bin/gnome-shell --mode=ubuntu
+12.4 156848 beam.smp       /opt/app/rel/logflare/erts-15.2.7.4/bin/beam.smp -sbwt none -sbwtdcpu none -sbwtdio none -sub true -swt very_low -swtdcpu v
+ 9.2 613372 MainThread     node /run/user/1000/fnm_multishells/85693_1797767200553/bin/dsh web --no-open --port 3080
+ 8.3 730624 java           /usr/lib/jvm/java-21-openjdk-amd64/bin/java --add-opens=java.base/java.lang=ALL-UNNAMED --add-opens=java.base/java.lang.inv
+--- containers ---
+supabase_db_notelikeus-p4bt supabase_studio_notelikeus-p4bt supabase_pg_meta_notelikeus-p4bt supabase_edge_runtime_notelikeus-p4bt supabase_storage_notelikeus-p4bt supabase_rest_notelikeus-p4bt supabase_realtime_notelikeus-p4bt supabase_inbucket_notelikeus-p4bt supabase_auth_notelikeus-p4bt supabase_kong_notelikeus-p4bt supabase_vector_notelikeus-p4bt supabase_analytics_notelikeus-p4bt 
+--- perf ports ---
+4180/4181 free

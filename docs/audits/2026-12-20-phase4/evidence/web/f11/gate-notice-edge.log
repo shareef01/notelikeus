@@ -1,0 +1,19 @@
+ok   [edge] resume: gate renders while the pending cleanup is consumed
+ok   [edge] resume: success notice is visible on the sign-in gate — polite="This account was deleted. Its notes were removed from this browser."
+ok   [edge] resume: success notice is in a live status region — This account was deleted. Its notes were removed from this browser.
+ok   [edge] resume: pending marker cleared — null
+ok   [edge] resume: deleted owner rows removed — {"notes":0,"pending":0}
+ok   [edge] resume: no failure alert or inline notice remains
+ok   [edge] resume: no Retry offered and no raw account_deleted error — retry=0 raw=false
+ok   [edge] failure: gate shows the cleanup failure inline as an alert — alert="This account was deleted, but its saved copy could not be removed from this browser. Retry to finish removing "
+ok   [edge] failure: alert carries the full Retry message — This account was deleted, but its saved copy could not be removed from this browser. Retry to finish removing it.Retry
+ok   [edge] failure: Retry control is present, enabled and inside the gate notice — retry=1 disabled=false
+ok   [edge] failure: marker and deleted rows are retained (recoverable, nothing lost) — marker=true counts={"notes":1,"pending":0}
+ok   [edge] failure: no success notice or raw account_deleted error
+ok   [edge] failure: failure message is shown once (inline alert, no duplicate error toast) — occurrences=1
+ok   [edge] retry: completes the cleanup and clears the marker — marker=false counts={"notes":0,"pending":0}
+ok   [edge] retry: success notice visible once on the gate
+ok   [edge] retry: alert + notice gone, gate still shown, no raw error
+ok   [edge] retry: success message appears exactly once (no duplicate toast) — occurrences=1
+
+Gate notice runtime (edge): 17/17 checks passed; ok=true

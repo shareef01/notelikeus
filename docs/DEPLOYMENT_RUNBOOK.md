@@ -48,7 +48,13 @@ released clients call, which is the rule migrations in this repository follow.
 One deliberate exception is a **Worker-first contract migration**: when a migration revokes a grant
 the old Worker still uses, the Worker that stops using it (and falls back while the migration is
 pending) must be deployed first. `20261220010000` (DB-02, trusted attachment finalization) is that
-case; section 5 has the exact sequence and the `allow_pending_migrations` acknowledgement.
+case; section 5 has the exact sequence and the `allow_pending_migrations` acknowledgement. Phase 4
+rehearsed this on a disposable stack (`docs/audits/2026-12-20-phase4/BACKEND_ROLLOUT_REHEARSAL.md`):
+a 45-migration old DB (latest `20261220000000`) has the real pending pair
+`{20261220010000, 20261220020000}`; the new Worker on the old DB worked 11/11 with the one-time
+fallback warning, the Worker-first `migration up` upgraded to 47, and the **old Worker on the
+migrated DB failed closed (403, no row, R2 orphan bytes)**. Do not roll the Worker back on a migrated
+DB; see §11 and the Phase 4 rollback runbook.
 
 Four jobs enforce this themselves. The Worker deploy, the web deploy, the Android `release` job and
 the Rust `release` job run `scripts/ops/require-migrations-applied.sh` and stop if any committed
@@ -83,6 +89,16 @@ costs seconds, not a half-applied deploy.
 each link the hosted project and refuse to publish while a migration committed at the
 released tag is not applied (`scripts/ops/require-migrations-applied.sh`), as the web and Worker
 deploys already did. Deploy migrations before tagging.
+
+**Pinned tooling (Phase 4).** Root `npm ci` installs the exact pinned Wrangler (`4.173.1`); every
+CLI invocation uses `npx --no-install` and all four `wrangler-action` steps pass
+`wranglerVersion: "4.173.1"` — run `npm ci` at the repository root before any deploy/staging script.
+Rust jobs read root `rust-toolchain.toml` (`1.100.0`, clippy+rustfmt) and install that active
+toolchain; the Rust `release` job now `needs: [changes, test, audit]`, requires both results to be
+`success`, and checks out `refs/tags/<release_tag>` when supplied. Rust attestation covers the zip,
+its `.sha256` and `.cdx.json`; Android tag releases generate and attest `.sha256` sidecars. The
+hosted install/attestation path is verified only on the first real dispatch (Phase 4 did not run
+any hosted workflow).
 
 **There is no separate staging backend yet.** The web settings named staging reach the production
 project (`docs/audit/REMAINING_WORK.md`, ENV-1). Production is the first real run of every migration,
@@ -194,7 +210,10 @@ missing (an old database), which makes this one Worker-first sequence safe.
 4. Smoke an upload and download through the Worker while the migration is still pending (old-DB
    fallback path), and verify the Worker log does not report a schema error on normal finalization.
 5. Run `supabase.yml` (`target: production`, typed project ref) to apply `20261220010000` (and any
-   other pending migrations). Verify `migration list --linked` shows it applied.
+   other pending migrations; on a DB that has not yet applied `20261220020000`, include it in the
+   pending set — Phase 4's 45-migration baseline had exactly `{20261220010000, 20261220020000}`).
+   Verify `migration list --linked` shows it applied. The migration guard, not the operator, must
+   compute/verify the exact pending set; never widen the allowlist ad hoc.
 6. Smoke an upload, retry, and delete on a throwaway note: the new Worker now uses the service-role
    `finalize_note_attachment_put_worker`, the row's `size_bytes`/`mime_type` match the bytes stored,
    and a direct `POST /rest/v1/rpc/finalize_note_attachment_put` as an authenticated user answers
@@ -203,7 +222,10 @@ missing (an old database), which makes this one Worker-first sequence safe.
    finalize overloads to `authenticated` and drops the trusted RPC/core; then roll the Worker back
    with `wrangler rollback` (or the previous commit). The new Worker keeps working after the
    reversal because it falls back when the trusted RPC is absent; rolling the Worker back first
-   while the grant is still revoked would make every upload fail.
+   while the grant is still revoked would make every upload fail. Phase 4 rehearsed the full
+   reversal: new Worker on reversed DB 11/11 (fallback warning once), old Worker 11/11, then clean
+   recovery to 47/trusted. Reopened legacy trust accepts caller-supplied size/MIME — keep the
+   window short and monitored; prefer roll-forward.
 
 ---
 
@@ -311,8 +333,9 @@ tag up to v2.8.0 still carries 0.1.0). It compiles the hosted backend in from th
 MSI used, and refuses to build without them. Then it runs `desktop-rust/packaging/native/package.ps1`,
 installs the zip on the runner and starts the installed app against a throwaway data folder. Only
 after that does it attach `NotelikeusRust-X.Y.Z-x86_64-pc-windows-msvc.zip`, its `.sha256` and its
-CycloneDX `.cdx.json` SBOM to the release (the SBOM is not yet in the provenance attestation
-subjects; see `docs/audits/2026-12-20-phase3/CI_SUPPLY_CHAIN_REVIEW.md`).
+CycloneDX `.cdx.json` SBOM to the release; since Phase 4 all three are provenance-attestation
+subjects (`docs/audits/2026-12-20-phase4/CI_SUPPLY_CHAIN_REVIEW.md`). The job now requires the
+tag's Rust `test` and `audit` jobs to succeed first, and builds with the pinned `1.100.0` toolchain.
 
 The zip holds `install.ps1`, a per-user install (no administrator rights) into
 `%LOCALAPPDATA%\Programs\NotelikeusRust` with a Start menu entry and an Installed apps entry. Notes
@@ -369,7 +392,7 @@ Use a throwaway account, and two clients signed into it where a check says so.
 | Piece | How to undo |
 |---|---|
 | Migrations | There are no down migrations. Write a new migration that reverses the specific change and deploy it the same way. Reverting the code alone leaves the schema ahead of the clients. |
-| Attachments Worker | `wrangler rollback` to the previous version, or check out the previous commit and deploy that. |
+| Attachments Worker | `wrangler rollback` to the previous version, or check out the previous commit and deploy that. **Exception:** on a migrated DB (47 migrations) the old Worker fails closed (403, no row, orphan R2 bytes — Phase 4 lane 5); restore the old ACLs with a reviewed reversal migration first while the new Worker stays live (fallback), then roll back, then restore migrated state. Prefer roll-forward. |
 | Web | Roll the Pages project back to the previous deployment in the Cloudflare dashboard, then revert the commit on `main` so the next deploy does not bring it back. **Not across a local database version** (§6.1): fix forward instead. |
 | Android | Mark the GitHub release as a pre-release or delete it so it is no longer the latest, and release a fixed version. Devices that already installed it keep it. |
 | Windows | Remove the Rust zip and its `.sha256` from the release, or replace them with `replace_existing_asset` ticked. |

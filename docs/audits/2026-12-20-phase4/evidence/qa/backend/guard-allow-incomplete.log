@@ -1,0 +1,1 @@
+::error::--allow must name exactly the pending migrations. Pending: 20261220010000 20261220020000; allowed: 20261220010000; not allowed: 20261220020000; not pending: none.

@@ -1,0 +1,8 @@
+=== pre-cleanup state 2026-12-20T20:51:28+01:00 ===
+owner_db: exited started=2026-12-20T12:47:54.057428033Z finished=2026-12-20T12:48:10.818458195Z
+owner_db port 54325 listener: 0
+p4qa containers: 12
+p4qa volumes: supabase_db_notelikeus-p4qa supabase_edge_runtime_notelikeus-p4qa supabase_storage_notelikeus-p4qa 
+adb: List of devices attached  
+qemu procs: 1
+listeners 4173/4174/4280/4286/8796/62326: 4

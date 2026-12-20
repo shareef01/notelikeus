@@ -1,0 +1,236 @@
+   Compiling nlk-native v2.10.1 (/home/shareef01/Development/Projects/Active/Notelikeus/desktop-rust/crates/nlk-native)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 5m 07s
+     Running tests/fab_geometry.rs (/mnt/dev-data/cargo-target/debug/build/nlk-native/baec5f7ee1c4a5b7/out/fab_geometry-baec5f7ee1c4a5b7)
+
+running 1 test
+D-12 grid 640x480 top: "Weekend groceries" x 264.0..552.0 y 141.0..341.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 grid 640x480 top: "Groceries" x 264.0..552.0 y 387.0..478.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 grid 1024x768 top: "Weekend groceries" x 264.0..593.0 y 141.0..341.0 | FAB x 940.0..996.0 y 684.0..740.0 | gap 347.0
+D-12 grid 1024x768 top: "Reading notes on everyday design" x 264.0..593.0 y 492.0..641.0 | FAB x 940.0..996.0 y 684.0..740.0 | gap 347.0
+D-12 grid 1024x768 top: "Packing list" x 607.0..936.0 y 387.0..514.0 | FAB x 940.0..996.0 y 684.0..740.0 | gap 4.0
+D-12 grid 1024x768 top: "Groceries" x 264.0..593.0 y 387.0..478.0 | FAB x 940.0..996.0 y 684.0..740.0 | gap 347.0
+D-12 grid 1280x720 top: "Weekend groceries" x 264.0..564.0 y 141.0..341.0 | FAB x 1196.0..1252.0 y 636.0..692.0 | gap 632.0
+D-12 grid 1280x720 top: "Reading notes on everyday design" x 892.0..1192.0 y 387.0..536.0 | FAB x 1196.0..1252.0 y 636.0..692.0 | gap 4.0
+D-12 grid 1280x720 top: "Packing list" x 578.0..878.0 y 387.0..514.0 | FAB x 1196.0..1252.0 y 636.0..692.0 | gap 318.0
+D-12 grid 1280x720 top: "Groceries" x 264.0..564.0 y 387.0..478.0 | FAB x 1196.0..1252.0 y 636.0..692.0 | gap 632.0
+D-12 grid 1920x1080 top: "Weekend groceries" x 264.0..645.5 y 141.0..341.0 | FAB x 1836.0..1892.0 y 996.0..1052.0 | gap 1190.5
+D-12 grid 1920x1080 top: "Reading notes on everyday design" x 1055.0..1436.5 y 387.0..518.0 | FAB x 1836.0..1892.0 y 996.0..1052.0 | gap 399.5
+D-12 grid 1920x1080 top: "Packing list" x 659.5..1041.0 y 387.0..514.0 | FAB x 1836.0..1892.0 y 996.0..1052.0 | gap 795.0
+D-12 grid 1920x1080 top: "Groceries" x 264.0..645.5 y 387.0..478.0 | FAB x 1836.0..1892.0 y 996.0..1052.0 | gap 1190.5
+D-12 grid 640x480 scroll step 0: "Weekend groceries" x 264.0..552.0 y 141.0..341.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 grid 640x480 scroll step 0: "Groceries" x 264.0..552.0 y 387.0..478.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12: grid card top row in FAB band at scroll step 0
+D-12 grid 640x480 scroll step 1: "Weekend groceries" x 264.0..552.0 y 117.0..317.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 grid 640x480 scroll step 1: "Packing list" x 264.0..552.0 y 468.0..595.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 grid 640x480 scroll step 1: "Groceries" x 264.0..552.0 y 363.0..454.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 grid 640x480 scroll step 2: "Weekend groceries" x 264.0..552.0 y 93.0..293.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 grid 640x480 scroll step 2: "Packing list" x 264.0..552.0 y 444.0..571.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 grid 640x480 scroll step 2: "Groceries" x 264.0..552.0 y 339.0..430.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 grid 640x480 scroll step 3: "Weekend groceries" x 264.0..552.0 y 69.0..269.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 grid 640x480 scroll step 3: "Packing list" x 264.0..552.0 y 420.0..547.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 grid 640x480 scroll step 3: "Groceries" x 264.0..552.0 y 315.0..406.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 grid 640x480 scroll step 4: "Weekend groceries" x 264.0..552.0 y 45.0..245.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 grid 640x480 scroll step 4: "Packing list" x 264.0..552.0 y 396.0..523.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 grid 640x480 scroll step 4: "Groceries" x 264.0..552.0 y 291.0..382.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 grid 640x480 scroll step 5: "Weekend groceries" x 264.0..552.0 y 21.0..221.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 grid 640x480 scroll step 5: "Packing list" x 264.0..552.0 y 372.0..499.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 grid 640x480 scroll step 5: "Groceries" x 264.0..552.0 y 267.0..358.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 grid 640x480 scroll step 6: "Weekend groceries" x 264.0..552.0 y -3.0..197.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 grid 640x480 scroll step 6: "Packing list" x 264.0..552.0 y 348.0..475.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 grid 640x480 scroll step 6: "Groceries" x 264.0..552.0 y 243.0..334.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 grid 640x480 scroll step 7: "Weekend groceries" x 264.0..552.0 y -27.0..173.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 grid 640x480 scroll step 7: "Reading notes on everyday design" x 264.0..552.0 y 465.0..614.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 grid 640x480 scroll step 7: "Packing list" x 264.0..552.0 y 324.0..451.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 grid 640x480 scroll step 7: "Groceries" x 264.0..552.0 y 219.0..310.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 grid 640x480 scroll step 8: "Weekend groceries" x 264.0..552.0 y -51.0..149.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 grid 640x480 scroll step 8: "Reading notes on everyday design" x 264.0..552.0 y 441.0..590.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 grid 640x480 scroll step 8: "Packing list" x 264.0..552.0 y 300.0..427.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 grid 640x480 scroll step 8: "Groceries" x 264.0..552.0 y 195.0..286.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 grid 640x480 scroll step 9: "Weekend groceries" x 264.0..552.0 y -75.0..125.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 grid 640x480 scroll step 9: "Reading notes on everyday design" x 264.0..552.0 y 417.0..566.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 grid 640x480 scroll step 9: "Packing list" x 264.0..552.0 y 276.0..403.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 grid 640x480 scroll step 9: "Groceries" x 264.0..552.0 y 171.0..262.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 grid 640x480 scroll step 10: "Reading notes on everyday design" x 264.0..552.0 y 393.0..542.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 grid 640x480 scroll step 10: "Packing list" x 264.0..552.0 y 252.0..379.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 grid 640x480 scroll step 10: "Groceries" x 264.0..552.0 y 147.0..238.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 grid 640x480 scroll step 11: "Reading notes on everyday design" x 264.0..552.0 y 369.0..518.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 grid 640x480 scroll step 11: "Packing list" x 264.0..552.0 y 228.0..355.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 grid 640x480 scroll step 11: "Groceries" x 264.0..552.0 y 123.0..214.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 grid 640x480 scroll step 12: "Reading notes on everyday design" x 264.0..552.0 y 345.0..494.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 grid 640x480 scroll step 12: "Packing list" x 264.0..552.0 y 204.0..331.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 grid 640x480 scroll step 12: "Groceries" x 264.0..552.0 y 99.0..190.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 grid 640x480 scroll step 13: "Reading notes on everyday design" x 264.0..552.0 y 321.0..470.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 grid 640x480 scroll step 13: "Packing list" x 264.0..552.0 y 180.0..307.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 grid 640x480 scroll step 13: "Groceries" x 264.0..552.0 y 75.0..166.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 grid 640x480 scroll step 14: "Reading notes on everyday design" x 264.0..552.0 y 307.0..456.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 grid 640x480 scroll step 14: "Packing list" x 264.0..552.0 y 166.0..293.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 grid 640x480 scroll step 14: "Groceries" x 264.0..552.0 y 61.0..152.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 grid 640x480 scroll step 15: "Reading notes on everyday design" x 264.0..552.0 y 307.0..456.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 grid 640x480 scroll step 15: "Packing list" x 264.0..552.0 y 166.0..293.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 grid 640x480 scroll step 15: "Groceries" x 264.0..552.0 y 61.0..152.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 grid 640x480 scroll step 16: "Reading notes on everyday design" x 264.0..552.0 y 307.0..456.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 grid 640x480 scroll step 16: "Packing list" x 264.0..552.0 y 166.0..293.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 grid 640x480 scroll step 16: "Groceries" x 264.0..552.0 y 61.0..152.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 grid 640x480 scroll step 17: "Reading notes on everyday design" x 264.0..552.0 y 307.0..456.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 grid 640x480 scroll step 17: "Packing list" x 264.0..552.0 y 166.0..293.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 grid 640x480 scroll step 17: "Groceries" x 264.0..552.0 y 61.0..152.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 grid 640x480 scroll step 18: "Reading notes on everyday design" x 264.0..552.0 y 307.0..456.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 grid 640x480 scroll step 18: "Packing list" x 264.0..552.0 y 166.0..293.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 grid 640x480 scroll step 18: "Groceries" x 264.0..552.0 y 61.0..152.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 list 640x480 top: "Weekend groceries" x 264.0..552.0 y 141.0..341.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 list 640x480 top: "Groceries" x 264.0..552.0 y 387.0..478.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 list 1024x768 top: "Weekend groceries" x 264.0..936.0 y 141.0..341.0 | FAB x 940.0..996.0 y 684.0..740.0 | gap 4.0
+D-12 list 1024x768 top: "Reading notes on everyday design" x 264.0..936.0 y 633.0..742.0 | FAB x 940.0..996.0 y 684.0..740.0 | gap 4.0
+D-12 list 1024x768 top: "Packing list" x 264.0..936.0 y 492.0..619.0 | FAB x 940.0..996.0 y 684.0..740.0 | gap 4.0
+D-12 list 1024x768 top: "Groceries" x 264.0..936.0 y 387.0..478.0 | FAB x 940.0..996.0 y 684.0..740.0 | gap 4.0
+D-12 list 1280x720 top: "Weekend groceries" x 264.0..1192.0 y 141.0..341.0 | FAB x 1196.0..1252.0 y 636.0..692.0 | gap 4.0
+D-12 list 1280x720 top: "Reading notes on everyday design" x 264.0..1192.0 y 633.0..724.0 | FAB x 1196.0..1252.0 y 636.0..692.0 | gap 4.0
+D-12 list 1280x720 top: "Packing list" x 264.0..1192.0 y 492.0..619.0 | FAB x 1196.0..1252.0 y 636.0..692.0 | gap 4.0
+D-12 list 1280x720 top: "Groceries" x 264.0..1192.0 y 387.0..478.0 | FAB x 1196.0..1252.0 y 636.0..692.0 | gap 4.0
+D-12 list 1920x1080 top: "Weekend groceries" x 264.0..1224.0 y 141.0..341.0 | FAB x 1836.0..1892.0 y 996.0..1052.0 | gap 612.0
+D-12 list 1920x1080 top: "Reading notes on everyday design" x 264.0..1224.0 y 633.0..724.0 | FAB x 1836.0..1892.0 y 996.0..1052.0 | gap 612.0
+D-12 list 1920x1080 top: "Packing list" x 264.0..1224.0 y 492.0..619.0 | FAB x 1836.0..1892.0 y 996.0..1052.0 | gap 612.0
+D-12 list 1920x1080 top: "Groceries" x 264.0..1224.0 y 387.0..478.0 | FAB x 1836.0..1892.0 y 996.0..1052.0 | gap 612.0
+D-12 list 640x480 scroll step 0: "Weekend groceries" x 264.0..552.0 y 141.0..341.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 list 640x480 scroll step 0: "Groceries" x 264.0..552.0 y 387.0..478.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12: list card top row in FAB band at scroll step 0
+D-12 list 640x480 scroll step 1: "Weekend groceries" x 264.0..552.0 y 117.0..317.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 list 640x480 scroll step 1: "Packing list" x 264.0..552.0 y 468.0..595.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 list 640x480 scroll step 1: "Groceries" x 264.0..552.0 y 363.0..454.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 list 640x480 scroll step 2: "Weekend groceries" x 264.0..552.0 y 93.0..293.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 list 640x480 scroll step 2: "Packing list" x 264.0..552.0 y 444.0..571.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 list 640x480 scroll step 2: "Groceries" x 264.0..552.0 y 339.0..430.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 list 640x480 scroll step 3: "Weekend groceries" x 264.0..552.0 y 69.0..269.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 list 640x480 scroll step 3: "Packing list" x 264.0..552.0 y 420.0..547.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 list 640x480 scroll step 3: "Groceries" x 264.0..552.0 y 315.0..406.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 list 640x480 scroll step 4: "Weekend groceries" x 264.0..552.0 y 45.0..245.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 list 640x480 scroll step 4: "Packing list" x 264.0..552.0 y 396.0..523.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 list 640x480 scroll step 4: "Groceries" x 264.0..552.0 y 291.0..382.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 list 640x480 scroll step 5: "Weekend groceries" x 264.0..552.0 y 21.0..221.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 list 640x480 scroll step 5: "Packing list" x 264.0..552.0 y 372.0..499.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 list 640x480 scroll step 5: "Groceries" x 264.0..552.0 y 267.0..358.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 list 640x480 scroll step 6: "Weekend groceries" x 264.0..552.0 y -3.0..197.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 list 640x480 scroll step 6: "Packing list" x 264.0..552.0 y 348.0..475.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 list 640x480 scroll step 6: "Groceries" x 264.0..552.0 y 243.0..334.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 list 640x480 scroll step 7: "Weekend groceries" x 264.0..552.0 y -27.0..173.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 list 640x480 scroll step 7: "Reading notes on everyday design" x 264.0..552.0 y 465.0..614.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 list 640x480 scroll step 7: "Packing list" x 264.0..552.0 y 324.0..451.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 list 640x480 scroll step 7: "Groceries" x 264.0..552.0 y 219.0..310.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 list 640x480 scroll step 8: "Weekend groceries" x 264.0..552.0 y -51.0..149.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 list 640x480 scroll step 8: "Reading notes on everyday design" x 264.0..552.0 y 441.0..590.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 list 640x480 scroll step 8: "Packing list" x 264.0..552.0 y 300.0..427.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 list 640x480 scroll step 8: "Groceries" x 264.0..552.0 y 195.0..286.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 list 640x480 scroll step 9: "Weekend groceries" x 264.0..552.0 y -75.0..125.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 list 640x480 scroll step 9: "Reading notes on everyday design" x 264.0..552.0 y 417.0..566.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 list 640x480 scroll step 9: "Packing list" x 264.0..552.0 y 276.0..403.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 list 640x480 scroll step 9: "Groceries" x 264.0..552.0 y 171.0..262.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 list 640x480 scroll step 10: "Reading notes on everyday design" x 264.0..552.0 y 393.0..542.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 list 640x480 scroll step 10: "Packing list" x 264.0..552.0 y 252.0..379.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 list 640x480 scroll step 10: "Groceries" x 264.0..552.0 y 147.0..238.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 list 640x480 scroll step 11: "Reading notes on everyday design" x 264.0..552.0 y 369.0..518.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 list 640x480 scroll step 11: "Packing list" x 264.0..552.0 y 228.0..355.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 list 640x480 scroll step 11: "Groceries" x 264.0..552.0 y 123.0..214.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 list 640x480 scroll step 12: "Reading notes on everyday design" x 264.0..552.0 y 345.0..494.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 list 640x480 scroll step 12: "Packing list" x 264.0..552.0 y 204.0..331.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 list 640x480 scroll step 12: "Groceries" x 264.0..552.0 y 99.0..190.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 list 640x480 scroll step 13: "Reading notes on everyday design" x 264.0..552.0 y 321.0..470.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 list 640x480 scroll step 13: "Packing list" x 264.0..552.0 y 180.0..307.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 list 640x480 scroll step 13: "Groceries" x 264.0..552.0 y 75.0..166.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 list 640x480 scroll step 14: "Reading notes on everyday design" x 264.0..552.0 y 307.0..456.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 list 640x480 scroll step 14: "Packing list" x 264.0..552.0 y 166.0..293.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 list 640x480 scroll step 14: "Groceries" x 264.0..552.0 y 61.0..152.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 list 640x480 scroll step 15: "Reading notes on everyday design" x 264.0..552.0 y 307.0..456.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 list 640x480 scroll step 15: "Packing list" x 264.0..552.0 y 166.0..293.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 list 640x480 scroll step 15: "Groceries" x 264.0..552.0 y 61.0..152.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 list 640x480 scroll step 16: "Reading notes on everyday design" x 264.0..552.0 y 307.0..456.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 list 640x480 scroll step 16: "Packing list" x 264.0..552.0 y 166.0..293.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 list 640x480 scroll step 16: "Groceries" x 264.0..552.0 y 61.0..152.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 list 640x480 scroll step 17: "Reading notes on everyday design" x 264.0..552.0 y 307.0..456.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 list 640x480 scroll step 17: "Packing list" x 264.0..552.0 y 166.0..293.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 list 640x480 scroll step 17: "Groceries" x 264.0..552.0 y 61.0..152.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 list 640x480 scroll step 18: "Reading notes on everyday design" x 264.0..552.0 y 307.0..456.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 list 640x480 scroll step 18: "Packing list" x 264.0..552.0 y 166.0..293.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 list 640x480 scroll step 18: "Groceries" x 264.0..552.0 y 61.0..152.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 compact 640x480 top: "Weekend groceries" x 264.0..552.0 y 141.0..313.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 compact 640x480 top: "Packing list" x 264.0..552.0 y 443.0..547.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 compact 640x480 top: "Groceries" x 264.0..552.0 y 359.0..429.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 compact 1024x768 top: "Weekend groceries" x 264.0..593.0 y 141.0..313.0 | FAB x 940.0..996.0 y 684.0..740.0 | gap 347.0
+D-12 compact 1024x768 top: "Reading notes on everyday design" x 264.0..593.0 y 443.0..547.0 | FAB x 940.0..996.0 y 684.0..740.0 | gap 347.0
+D-12 compact 1024x768 top: "Packing list" x 607.0..936.0 y 359.0..463.0 | FAB x 940.0..996.0 y 684.0..740.0 | gap 4.0
+D-12 compact 1024x768 top: "Groceries" x 264.0..593.0 y 359.0..429.0 | FAB x 940.0..996.0 y 684.0..740.0 | gap 347.0
+D-12 compact 1280x720 top: "Weekend groceries" x 264.0..564.0 y 141.0..313.0 | FAB x 1196.0..1252.0 y 636.0..692.0 | gap 632.0
+D-12 compact 1280x720 top: "Reading notes on everyday design" x 892.0..1192.0 y 359.0..481.0 | FAB x 1196.0..1252.0 y 636.0..692.0 | gap 4.0
+D-12 compact 1280x720 top: "Packing list" x 578.0..878.0 y 359.0..463.0 | FAB x 1196.0..1252.0 y 636.0..692.0 | gap 318.0
+D-12 compact 1280x720 top: "Groceries" x 264.0..564.0 y 359.0..429.0 | FAB x 1196.0..1252.0 y 636.0..692.0 | gap 632.0
+D-12 compact 1920x1080 top: "Weekend groceries" x 264.0..566.4 y 141.0..313.0 | FAB x 1836.0..1892.0 y 996.0..1052.0 | gap 1269.6
+D-12 compact 1920x1080 top: "Reading notes on everyday design" x 896.8..1199.2 y 359.0..481.0 | FAB x 1836.0..1892.0 y 996.0..1052.0 | gap 636.8
+D-12 compact 1920x1080 top: "Packing list" x 580.4..882.8 y 359.0..463.0 | FAB x 1836.0..1892.0 y 996.0..1052.0 | gap 953.2
+D-12 compact 1920x1080 top: "Groceries" x 264.0..566.4 y 359.0..429.0 | FAB x 1836.0..1892.0 y 996.0..1052.0 | gap 1269.6
+D-12 compact 640x480 scroll step 0: "Weekend groceries" x 264.0..552.0 y 141.0..313.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 compact 640x480 scroll step 0: "Packing list" x 264.0..552.0 y 443.0..547.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 compact 640x480 scroll step 0: "Groceries" x 264.0..552.0 y 359.0..429.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12: compact card top row in FAB band at scroll step 0
+D-12 compact 640x480 scroll step 1: "Weekend groceries" x 264.0..552.0 y 117.0..289.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 compact 640x480 scroll step 1: "Packing list" x 264.0..552.0 y 419.0..523.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 compact 640x480 scroll step 1: "Groceries" x 264.0..552.0 y 335.0..405.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 compact 640x480 scroll step 2: "Weekend groceries" x 264.0..552.0 y 93.0..265.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 compact 640x480 scroll step 2: "Packing list" x 264.0..552.0 y 395.0..499.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 compact 640x480 scroll step 2: "Groceries" x 264.0..552.0 y 311.0..381.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 compact 640x480 scroll step 3: "Weekend groceries" x 264.0..552.0 y 69.0..241.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 compact 640x480 scroll step 3: "Packing list" x 264.0..552.0 y 371.0..475.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 compact 640x480 scroll step 3: "Groceries" x 264.0..552.0 y 287.0..357.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 compact 640x480 scroll step 4: "Weekend groceries" x 264.0..552.0 y 45.0..217.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 compact 640x480 scroll step 4: "Reading notes on everyday design" x 264.0..552.0 y 465.0..587.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 compact 640x480 scroll step 4: "Packing list" x 264.0..552.0 y 347.0..451.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 compact 640x480 scroll step 4: "Groceries" x 264.0..552.0 y 263.0..333.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 compact 640x480 scroll step 5: "Weekend groceries" x 264.0..552.0 y 21.0..193.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 compact 640x480 scroll step 5: "Reading notes on everyday design" x 264.0..552.0 y 441.0..563.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 compact 640x480 scroll step 5: "Packing list" x 264.0..552.0 y 323.0..427.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 compact 640x480 scroll step 5: "Groceries" x 264.0..552.0 y 239.0..309.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 compact 640x480 scroll step 6: "Weekend groceries" x 264.0..552.0 y -3.0..169.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 compact 640x480 scroll step 6: "Reading notes on everyday design" x 264.0..552.0 y 417.0..539.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 compact 640x480 scroll step 6: "Packing list" x 264.0..552.0 y 299.0..403.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 compact 640x480 scroll step 6: "Groceries" x 264.0..552.0 y 215.0..285.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 compact 640x480 scroll step 7: "Weekend groceries" x 264.0..552.0 y -27.0..145.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 compact 640x480 scroll step 7: "Reading notes on everyday design" x 264.0..552.0 y 393.0..515.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 compact 640x480 scroll step 7: "Packing list" x 264.0..552.0 y 275.0..379.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 compact 640x480 scroll step 7: "Groceries" x 264.0..552.0 y 191.0..261.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 compact 640x480 scroll step 8: "Weekend groceries" x 264.0..552.0 y -51.0..121.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 compact 640x480 scroll step 8: "Reading notes on everyday design" x 264.0..552.0 y 369.0..491.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 compact 640x480 scroll step 8: "Packing list" x 264.0..552.0 y 251.0..355.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 compact 640x480 scroll step 8: "Groceries" x 264.0..552.0 y 167.0..237.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 compact 640x480 scroll step 9: "Reading notes on everyday design" x 264.0..552.0 y 345.0..467.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 compact 640x480 scroll step 9: "Packing list" x 264.0..552.0 y 227.0..331.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 compact 640x480 scroll step 9: "Groceries" x 264.0..552.0 y 143.0..213.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 compact 640x480 scroll step 10: "Reading notes on everyday design" x 264.0..552.0 y 334.0..456.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 compact 640x480 scroll step 10: "Packing list" x 264.0..552.0 y 216.0..320.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 compact 640x480 scroll step 10: "Groceries" x 264.0..552.0 y 132.0..202.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 compact 640x480 scroll step 11: "Reading notes on everyday design" x 264.0..552.0 y 334.0..456.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 compact 640x480 scroll step 11: "Packing list" x 264.0..552.0 y 216.0..320.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 compact 640x480 scroll step 11: "Groceries" x 264.0..552.0 y 132.0..202.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 compact 640x480 scroll step 12: "Reading notes on everyday design" x 264.0..552.0 y 334.0..456.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 compact 640x480 scroll step 12: "Packing list" x 264.0..552.0 y 216.0..320.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 compact 640x480 scroll step 12: "Groceries" x 264.0..552.0 y 132.0..202.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 compact 640x480 scroll step 13: "Reading notes on everyday design" x 264.0..552.0 y 334.0..456.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 compact 640x480 scroll step 13: "Packing list" x 264.0..552.0 y 216.0..320.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 compact 640x480 scroll step 13: "Groceries" x 264.0..552.0 y 132.0..202.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 compact 640x480 scroll step 14: "Reading notes on everyday design" x 264.0..552.0 y 334.0..456.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 compact 640x480 scroll step 14: "Packing list" x 264.0..552.0 y 216.0..320.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 compact 640x480 scroll step 14: "Groceries" x 264.0..552.0 y 132.0..202.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 compact 640x480 scroll step 15: "Reading notes on everyday design" x 264.0..552.0 y 334.0..456.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 compact 640x480 scroll step 15: "Packing list" x 264.0..552.0 y 216.0..320.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 compact 640x480 scroll step 15: "Groceries" x 264.0..552.0 y 132.0..202.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 compact 640x480 scroll step 16: "Reading notes on everyday design" x 264.0..552.0 y 334.0..456.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 compact 640x480 scroll step 16: "Packing list" x 264.0..552.0 y 216.0..320.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 compact 640x480 scroll step 16: "Groceries" x 264.0..552.0 y 132.0..202.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 compact 640x480 scroll step 17: "Reading notes on everyday design" x 264.0..552.0 y 334.0..456.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 compact 640x480 scroll step 17: "Packing list" x 264.0..552.0 y 216.0..320.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 compact 640x480 scroll step 17: "Groceries" x 264.0..552.0 y 132.0..202.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 compact 640x480 scroll step 18: "Reading notes on everyday design" x 264.0..552.0 y 334.0..456.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 compact 640x480 scroll step 18: "Packing list" x 264.0..552.0 y 216.0..320.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+D-12 compact 640x480 scroll step 18: "Groceries" x 264.0..552.0 y 132.0..202.0 | FAB x 556.0..612.0 y 396.0..452.0 | gap 4.0
+test the_fab_never_covers_a_note_card_at_any_reviewed_size_or_scroll_position ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 35.62s
+
+EXIT=0

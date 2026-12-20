@@ -1,0 +1,2 @@
+::warning::Worker-first deploy acknowledged: 20261220010000 intentionally not applied yet. Deploy this Worker, verify the old-schema fallback and the service-role secret, then apply the migration(s) with Supabase CI before relying on trusted finalization.
+All 3 migrations are applied except the acknowledged Worker-first migration(s): 20261220010000.

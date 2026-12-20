@@ -1,0 +1,17 @@
+synthetic owner: b67f5f32-22fa-437e-a867-cf5561c5195e
+ok: seed note applied (applied)
+object key: owners/b67f5f32-22fa-437e-a867-cf5561c5195e/notes/1/att-1 (real bytes: 70)
+7-arg direct RPC as authenticated: HTTP 403 body {"code":"42501","details":null,"hint":null,"message":"permission denied for function finalize_note_attachment_put"}
+ok: old 7-arg finalize RPC refused for authenticated owner (HTTP 403)
+ok: no attachment row was created by the direct RPC (0)
+6-arg direct RPC as authenticated: HTTP 403 body {"code":"42501","details":null,"hint":null,"message":"permission denied for function finalize_note_attachment_put"}
+ok: old 6-arg finalize RPC refused for authenticated owner (HTTP 403)
+ok: no attachment row was created by the 6-arg RPC (0)
+worker finalize RPC as authenticated: HTTP 403 body {"code":"42501","details":null,"hint":null,"message":"permission denied for function finalize_note_attachment_put_worker"}
+ok: worker-only finalize RPC refused for authenticated owner (HTTP 403)
+ok: worker-only finalize RPC refused for anon (HTTP 401)
+worker PUT: HTTP 200 body {"objectKey":"owners/b67f5f32-22fa-437e-a867-cf5561c5195e/notes/1/att-5","sizeBytes":70,"mimeType":"image/png"}
+ok: Worker upload accepted (200)
+DB row for att-5 (size_bytes|mime_type): 70|image/png
+ok: DB recorded the real uploaded size and MIME (size matches body bytes) (70|image/png)
+DB-02 abuse: 0 failure(s)

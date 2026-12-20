@@ -1,0 +1,22 @@
+=== 2026-12-20T18:20:26Z ===
+branch=audit/2026-12-20-phase4 head=d34fda76672c346d1832341488017e0582e0cbbb
+d12-working-tree-diff=
+NLK_TEST_SUPABASE_URL=http://127.0.0.1:58326
+NLK_TEST_MAILPIT_URL=http://127.0.0.1:58324
+NLK_TEST_ATTACHMENTS_URL=http://127.0.0.1:8787
+NLK_REQUIRE_LIVE=1
+command=(cargo test -p notelikeus-core --features http --locked --offline --test live_supabase -- --test-threads=1 --nocapture)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 15.42s
+     Running tests/live_supabase.rs (/mnt/dev-data/cargo-target/debug/build/notelikeus-core/a5f07aef0c7b2fe1/out/live_supabase-a5f07aef0c7b2fe1)
+
+running 6 tests
+test a_bad_token_is_unauthorized_and_a_refresh_gives_a_working_one ... ok
+test accounts_cannot_see_or_touch_each_others_notes ... ok
+test positioned_image_syncs_across_devices_and_survives_legacy_client_edits ... ok
+test signing_in_with_an_emailed_code ... ok
+test two_devices_on_one_account_converge_and_keep_both_versions ... ok
+test what_the_rust_client_writes_is_what_the_other_clients_read ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.49s
+
+EXIT=0

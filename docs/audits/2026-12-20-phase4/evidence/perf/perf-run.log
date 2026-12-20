@@ -1,0 +1,152 @@
+=== perf run started 2026-12-20T19:14:56+01:00 rounds=5 ===
+baseline index sha256=24fb8a2524400b15f9b3cef971c0f28d7809c2df0bc78bd4d4e20056b3c3e0c8 sw=62f3ffb7e65002200b6cc36ac8e8e9be39fdc5d64f01e9ff103d02236344ac14 dir=/mnt/dev-data/archive/notelikeus-p4perf/baseline-dist
+final    index sha256=7959435175b84dd9ea497044b193ff37e7517e5a0a5fa1a672c29ab36fcf024e sw=3fb29ce59fe0e216f66c18f39ca39a1c8b68d7b214e907438faddcfdfc91a8ea dir=/mnt/dev-data/archive/notelikeus-p4perf/final-dist
+host: Linux 7.0.0-48-generic x86_64, 16 logical cores, loadavg before=9.55 10.87 9.74
+served baseline index=24fb8a2524400b15f9b3cef971c0f28d7809c2df0bc78bd4d4e20056b3c3e0c8 sw=62f3ffb7e65002200b6cc36ac8e8e9be39fdc5d64f01e9ff103d02236344ac14
+served final    index=7959435175b84dd9ea497044b193ff37e7517e5a0a5fa1a672c29ab36fcf024e sw=3fb29ce59fe0e216f66c18f39ca39a1c8b68d7b214e907438faddcfdfc91a8ea
+--- pair 1 (order: baseline-first) loadavg=9.55 10.87 9.74 ---
+[perf:baseline-0ad1445e-r1] cold start 0 notes: runs 55/77/81 ms, median 77 ms; cards 0, heap 13 MB; seed write 8 ms
+[perf:baseline-0ad1445e-r1] cold start 10 notes: runs 106/81/98 ms, median 98 ms; cards 10, heap 14 MB; seed write 41 ms
+[perf:baseline-0ad1445e-r1] cold start 100 notes: runs 120/112/104 ms, median 112 ms; cards 78, heap 18 MB; seed write 89 ms
+[perf:baseline-0ad1445e-r1] cold start 1000 notes: runs 168/160/185 ms, median 168 ms; cards 78, heap 26 MB; seed write 161 ms
+[perf:baseline-0ad1445e-r1] cold start 10000 notes: runs 699/761/683 ms, median 699 ms; cards 78, heap 65 MB; seed write 1428 ms
+[perf:baseline-0ad1445e-r1] editor open: short 324 ms, 2,000-line 62 ms; typing long: input→paint p50 24 / p95 32 ms, handler p50 10.3 / p95 15.9 ms (46 keys)
+[perf:baseline-0ad1445e-r1] toolbar: {"toolbar":{"top":68,"bottom":118,"left":192,"right":480},"scrollport":{"top":127,"bottom":800},"hasToolbarBand":true,"visibleTextBlocks":23,"textBlocksUnderToolbar":0,"position":"static","toolbarInsideScrollport":false,"boldClickToPaintMs":21,"boldPressedAfterClick":"true"}
+[perf:baseline-0ad1445e-r1] persistence: autosave after last key 1094 ms; marker after reload true; reopen long note 357 ms
+[perf:baseline-0ad1445e-r1] scroll 1,000: {"frames":105,"p50":16.7,"p95":33.4,"max":50,"framesOver50":0,"scrollY":35255,"cards":498,"domNodes":14543,"heapMb":22}
+[perf:baseline-0ad1445e-r1] search 1,000: 1-result median 105 ms (203/105/98), 0-result median 44 ms (54/41/44); keystroke p50 24 / p95 32 ms
+[perf:baseline-0ad1445e-r1] scroll 10,000: {"frames":107,"p50":16.7,"p95":49.9,"max":67,"framesOver50":4,"scrollY":35527,"cards":80,"domNodes":2511,"heapMb":30}
+[perf:baseline-0ad1445e-r1] search 10,000: 1-result median 93 ms (174/93/87), 0-result median 120 ms (125/103/120); keystroke p50 40 / p95 48 ms
+[perf:baseline-0ad1445e-r1] wrote /tmp/notelikeus-phase4-perf/perf/perf-baseline-0ad1445e-r1.json; ok=true
+run baseline-0ad1445e-r1 exit=0 loadavg_before=9.55 10.87 9.74 loadavg_after=9.12 10.60 9.69 at=2026-12-20T19:15:34+01:00
+[perf:final-cd94c160-r1] cold start 0 notes: runs 80/75/121 ms, median 80 ms; cards 0, heap 12 MB; seed write 10 ms
+[perf:final-cd94c160-r1] cold start 10 notes: runs 101/98/80 ms, median 98 ms; cards 10, heap 15 MB; seed write 47 ms
+[perf:final-cd94c160-r1] cold start 100 notes: runs 112/97/99 ms, median 99 ms; cards 78, heap 20 MB; seed write 74 ms
+[perf:final-cd94c160-r1] cold start 1000 notes: runs 166/156/159 ms, median 159 ms; cards 78, heap 26 MB; seed write 179 ms
+[perf:final-cd94c160-r1] cold start 10000 notes: runs 696/699/683 ms, median 696 ms; cards 78, heap 65 MB; seed write 971 ms
+[perf:final-cd94c160-r1] editor open: short 331 ms, 2,000-line 63 ms; typing long: input→paint p50 24 / p95 32 ms, handler p50 9.4 / p95 18.5 ms (46 keys)
+[perf:final-cd94c160-r1] toolbar: {"toolbar":{"top":68,"bottom":118,"left":192,"right":480},"scrollport":{"top":127,"bottom":800},"hasToolbarBand":true,"visibleTextBlocks":23,"textBlocksUnderToolbar":0,"position":"static","toolbarInsideScrollport":false,"boldClickToPaintMs":19,"boldPressedAfterClick":"true"}
+[perf:final-cd94c160-r1] persistence: autosave after last key 1067 ms; marker after reload true; reopen long note 367 ms
+[perf:final-cd94c160-r1] scroll 1,000: {"frames":106,"p50":16.7,"p95":33.4,"max":50,"framesOver50":0,"scrollY":35255,"cards":498,"domNodes":14543,"heapMb":22}
+[perf:final-cd94c160-r1] search 1,000: 1-result median 138 ms (216/138/120), 0-result median 45 ms (55/45/40); keystroke p50 40 / p95 48 ms
+[perf:final-cd94c160-r1] scroll 10,000: {"frames":108,"p50":16.7,"p95":33.3,"max":33,"framesOver50":0,"scrollY":35527,"cards":80,"domNodes":2511,"heapMb":30}
+[perf:final-cd94c160-r1] search 10,000: 1-result median 113 ms (155/63/113), 0-result median 88 ms (88/81/91); keystroke p50 40 / p95 48 ms
+[perf:final-cd94c160-r1] wrote /tmp/notelikeus-phase4-perf/perf/perf-final-cd94c160-r1.json; ok=true
+run final-cd94c160-r1 exit=0 loadavg_before=9.12 10.60 9.69 loadavg_after=9.62 10.63 9.73 at=2026-12-20T19:16:02+01:00
+--- pair 2 (order: final-first) loadavg=9.62 10.63 9.73 ---
+[perf:final-cd94c160-r2] cold start 0 notes: runs 89/81/59 ms, median 81 ms; cards 0, heap 14 MB; seed write 7 ms
+[perf:final-cd94c160-r2] cold start 10 notes: runs 105/81/81 ms, median 81 ms; cards 10, heap 15 MB; seed write 37 ms
+[perf:final-cd94c160-r2] cold start 100 notes: runs 113/113/112 ms, median 113 ms; cards 78, heap 20 MB; seed write 74 ms
+[perf:final-cd94c160-r2] cold start 1000 notes: runs 176/155/160 ms, median 160 ms; cards 78, heap 26 MB; seed write 153 ms
+[perf:final-cd94c160-r2] cold start 10000 notes: runs 679/693/660 ms, median 679 ms; cards 78, heap 65 MB; seed write 927 ms
+[perf:final-cd94c160-r2] editor open: short 326 ms, 2,000-line 64 ms; typing long: input→paint p50 16 / p95 24 ms, handler p50 9.4 / p95 17 ms (26 keys)
+[perf:final-cd94c160-r2] toolbar: {"toolbar":{"top":68,"bottom":118,"left":192,"right":480},"scrollport":{"top":127,"bottom":800},"hasToolbarBand":true,"visibleTextBlocks":23,"textBlocksUnderToolbar":0,"position":"static","toolbarInsideScrollport":false,"boldClickToPaintMs":21,"boldPressedAfterClick":"true"}
+[perf:final-cd94c160-r2] persistence: autosave after last key 1059 ms; marker after reload true; reopen long note 351 ms
+[perf:final-cd94c160-r2] scroll 1,000: {"frames":107,"p50":16.7,"p95":33.3,"max":33,"framesOver50":0,"scrollY":35255,"cards":498,"domNodes":14543,"heapMb":22}
+[perf:final-cd94c160-r2] search 1,000: 1-result median 101 ms (190/101/99), 0-result median 42 ms (45/42/39); keystroke p50 24 / p95 32 ms
+[perf:final-cd94c160-r2] scroll 10,000: {"frames":108,"p50":16.7,"p95":33.3,"max":50,"framesOver50":0,"scrollY":35527,"cards":80,"domNodes":2511,"heapMb":13}
+[perf:final-cd94c160-r2] search 10,000: 1-result median 102 ms (141/96/102), 0-result median 84 ms (102/84/81); keystroke p50 40 / p95 48 ms
+[perf:final-cd94c160-r2] wrote /tmp/notelikeus-phase4-perf/perf/perf-final-cd94c160-r2.json; ok=true
+run final-cd94c160-r2 exit=0 loadavg_before=9.62 10.63 9.73 loadavg_after=8.02 10.17 9.61 at=2026-12-20T19:16:28+01:00
+[perf:baseline-0ad1445e-r2] cold start 0 notes: runs 83/69/46 ms, median 69 ms; cards 0, heap 12 MB; seed write 9 ms
+[perf:baseline-0ad1445e-r2] cold start 10 notes: runs 106/83/96 ms, median 96 ms; cards 10, heap 15 MB; seed write 47 ms
+[perf:baseline-0ad1445e-r2] cold start 100 notes: runs 116/97/96 ms, median 97 ms; cards 78, heap 18 MB; seed write 77 ms
+[perf:baseline-0ad1445e-r2] cold start 1000 notes: runs 169/153/153 ms, median 153 ms; cards 78, heap 26 MB; seed write 145 ms
+[perf:baseline-0ad1445e-r2] cold start 10000 notes: runs 693/731/715 ms, median 715 ms; cards 78, heap 65 MB; seed write 939 ms
+[perf:baseline-0ad1445e-r2] editor open: short 325 ms, 2,000-line 65 ms; typing long: input→paint p50 24 / p95 32 ms, handler p50 9.7 / p95 16.4 ms (45 keys)
+[perf:baseline-0ad1445e-r2] toolbar: {"toolbar":{"top":68,"bottom":118,"left":192,"right":480},"scrollport":{"top":127,"bottom":800},"hasToolbarBand":true,"visibleTextBlocks":23,"textBlocksUnderToolbar":0,"position":"static","toolbarInsideScrollport":false,"boldClickToPaintMs":22,"boldPressedAfterClick":"true"}
+[perf:baseline-0ad1445e-r2] persistence: autosave after last key 1065 ms; marker after reload true; reopen long note 357 ms
+[perf:baseline-0ad1445e-r2] scroll 1,000: {"frames":106,"p50":16.7,"p95":33.3,"max":50,"framesOver50":0,"scrollY":35255,"cards":498,"domNodes":14543,"heapMb":22}
+[perf:baseline-0ad1445e-r2] search 1,000: 1-result median 120 ms (213/114/120), 0-result median 42 ms (56/41/42); keystroke p50 16 / p95 24 ms
+[perf:baseline-0ad1445e-r2] scroll 10,000: {"frames":109,"p50":16.7,"p95":33.4,"max":50,"framesOver50":1,"scrollY":35527,"cards":80,"domNodes":2511,"heapMb":13}
+[perf:baseline-0ad1445e-r2] search 10,000: 1-result median 99 ms (137/62/99), 0-result median 97 ms (101/87/97); keystroke p50 40 / p95 48 ms
+[perf:baseline-0ad1445e-r2] wrote /tmp/notelikeus-phase4-perf/perf/perf-baseline-0ad1445e-r2.json; ok=true
+run baseline-0ad1445e-r2 exit=0 loadavg_before=8.02 10.17 9.61 loadavg_after=7.59 9.89 9.53 at=2026-12-20T19:16:55+01:00
+--- pair 3 (order: baseline-first) loadavg=7.59 9.89 9.53 ---
+[perf:baseline-0ad1445e-r3] cold start 0 notes: runs 92/97/81 ms, median 92 ms; cards 0, heap 14 MB; seed write 8 ms
+[perf:baseline-0ad1445e-r3] cold start 10 notes: runs 117/81/98 ms, median 98 ms; cards 10, heap 15 MB; seed write 48 ms
+[perf:baseline-0ad1445e-r3] cold start 100 notes: runs 126/110/96 ms, median 110 ms; cards 78, heap 20 MB; seed write 55 ms
+[perf:baseline-0ad1445e-r3] cold start 1000 notes: runs 181/153/172 ms, median 172 ms; cards 78, heap 26 MB; seed write 158 ms
+[perf:baseline-0ad1445e-r3] cold start 10000 notes: runs 704/714/734 ms, median 714 ms; cards 78, heap 65 MB; seed write 1058 ms
+[perf:baseline-0ad1445e-r3] editor open: short 329 ms, 2,000-line 65 ms; typing long: input→paint p50 40 / p95 48 ms, handler p50 9.5 / p95 15.5 ms (46 keys)
+[perf:baseline-0ad1445e-r3] toolbar: {"toolbar":{"top":68,"bottom":118,"left":192,"right":480},"scrollport":{"top":127,"bottom":800},"hasToolbarBand":true,"visibleTextBlocks":23,"textBlocksUnderToolbar":0,"position":"static","toolbarInsideScrollport":false,"boldClickToPaintMs":18,"boldPressedAfterClick":"true"}
+[perf:baseline-0ad1445e-r3] persistence: autosave after last key 1063 ms; marker after reload true; reopen long note 353 ms
+[perf:baseline-0ad1445e-r3] scroll 1,000: {"frames":105,"p50":16.7,"p95":33.4,"max":50,"framesOver50":1,"scrollY":35255,"cards":498,"domNodes":14543,"heapMb":22}
+[perf:baseline-0ad1445e-r3] search 1,000: 1-result median 124 ms (227/113/124), 0-result median 50 ms (58/50/48); keystroke p50 40 / p95 48 ms
+[perf:baseline-0ad1445e-r3] scroll 10,000: {"frames":107,"p50":16.7,"p95":33.4,"max":50,"framesOver50":1,"scrollY":35527,"cards":80,"domNodes":2511,"heapMb":12}
+[perf:baseline-0ad1445e-r3] search 10,000: 1-result median 80 ms (148/80/69), 0-result median 112 ms (112/125/91); keystroke p50 40 / p95 48 ms
+[perf:baseline-0ad1445e-r3] wrote /tmp/notelikeus-phase4-perf/perf/perf-baseline-0ad1445e-r3.json; ok=true
+run baseline-0ad1445e-r3 exit=0 loadavg_before=7.59 9.89 9.53 loadavg_after=7.37 9.64 9.46 at=2026-12-20T19:17:22+01:00
+[perf:final-cd94c160-r3] cold start 0 notes: runs 120/100/138 ms, median 120 ms; cards 0, heap 14 MB; seed write 12 ms
+[perf:final-cd94c160-r3] cold start 10 notes: runs 172/146/114 ms, median 146 ms; cards 10, heap 15 MB; seed write 60 ms
+[perf:final-cd94c160-r3] cold start 100 notes: runs 132/196/148 ms, median 148 ms; cards 78, heap 20 MB; seed write 122 ms
+[perf:final-cd94c160-r3] cold start 1000 notes: runs 308/222/290 ms, median 290 ms; cards 78, heap 26 MB; seed write 220 ms
+[perf:final-cd94c160-r3] cold start 10000 notes: runs 1008/1143/1369 ms, median 1143 ms; cards 78, heap 65 MB; seed write 1321 ms
+[perf:final-cd94c160-r3] editor open: short 345 ms, 2,000-line 97 ms; typing long: input→paint p50 16 / p95 32 ms, handler p50 10.9 / p95 24.9 ms (45 keys)
+[perf:final-cd94c160-r3] toolbar: {"toolbar":{"top":68,"bottom":118,"left":192,"right":480},"scrollport":{"top":127,"bottom":800},"hasToolbarBand":true,"visibleTextBlocks":23,"textBlocksUnderToolbar":0,"position":"static","toolbarInsideScrollport":false,"boldClickToPaintMs":21,"boldPressedAfterClick":"true"}
+[perf:final-cd94c160-r3] persistence: autosave after last key 1071 ms; marker after reload true; reopen long note 359 ms
+[perf:final-cd94c160-r3] scroll 1,000: {"frames":100,"p50":16.7,"p95":49.9,"max":50,"framesOver50":0,"scrollY":34055,"cards":498,"domNodes":14543,"heapMb":22}
+[perf:final-cd94c160-r3] search 1,000: 1-result median 168 ms (252/125/168), 0-result median 60 ms (70/60/46); keystroke p50 24 / p95 56 ms
+[perf:final-cd94c160-r3] scroll 10,000: {"frames":107,"p50":16.7,"p95":50,"max":67,"framesOver50":4,"scrollY":35527,"cards":80,"domNodes":2511,"heapMb":13}
+[perf:final-cd94c160-r3] search 10,000: 1-result median 104 ms (152/76/104), 0-result median 97 ms (97/113/97); keystroke p50 32 / p95 48 ms
+[perf:final-cd94c160-r3] wrote /tmp/notelikeus-phase4-perf/perf/perf-final-cd94c160-r3.json; ok=true
+run final-cd94c160-r3 exit=0 loadavg_before=7.37 9.64 9.46 loadavg_after=10.07 10.12 9.62 at=2026-12-20T19:17:54+01:00
+--- pair 4 (order: final-first) loadavg=10.07 10.12 9.62 ---
+[perf:final-cd94c160-r4] cold start 0 notes: runs 98/119/98 ms, median 98 ms; cards 0, heap 14 MB; seed write 10 ms
+[perf:final-cd94c160-r4] cold start 10 notes: runs 122/114/103 ms, median 114 ms; cards 10, heap 15 MB; seed write 51 ms
+[perf:final-cd94c160-r4] cold start 100 notes: runs 135/125/110 ms, median 125 ms; cards 78, heap 18 MB; seed write 62 ms
+[perf:final-cd94c160-r4] cold start 1000 notes: runs 183/179/204 ms, median 183 ms; cards 78, heap 26 MB; seed write 191 ms
+[perf:final-cd94c160-r4] cold start 10000 notes: runs 779/766/822 ms, median 779 ms; cards 78, heap 61 MB; seed write 1179 ms
+[perf:final-cd94c160-r4] editor open: short 332 ms, 2,000-line 81 ms; typing long: input→paint p50 16 / p95 32 ms, handler p50 10.7 / p95 25.1 ms (43 keys)
+[perf:final-cd94c160-r4] toolbar: {"toolbar":{"top":68,"bottom":118,"left":192,"right":480},"scrollport":{"top":127,"bottom":800},"hasToolbarBand":true,"visibleTextBlocks":23,"textBlocksUnderToolbar":0,"position":"static","toolbarInsideScrollport":false,"boldClickToPaintMs":19,"boldPressedAfterClick":"true"}
+[perf:final-cd94c160-r4] persistence: autosave after last key 1065 ms; marker after reload true; reopen long note 354 ms
+[perf:final-cd94c160-r4] scroll 1,000: {"frames":106,"p50":16.7,"p95":33.4,"max":50,"framesOver50":0,"scrollY":35255,"cards":498,"domNodes":14543,"heapMb":23}
+[perf:final-cd94c160-r4] search 1,000: 1-result median 118 ms (262/118/114), 0-result median 49 ms (51/49/45); keystroke p50 40 / p95 48 ms
+[perf:final-cd94c160-r4] scroll 10,000: {"frames":107,"p50":16.7,"p95":50,"max":67,"framesOver50":5,"scrollY":35527,"cards":80,"domNodes":2511,"heapMb":13}
+[perf:final-cd94c160-r4] search 10,000: 1-result median 147 ms (201/147/112), 0-result median 116 ms (143/116/94); keystroke p50 40 / p95 48 ms
+[perf:final-cd94c160-r4] wrote /tmp/notelikeus-phase4-perf/perf/perf-final-cd94c160-r4.json; ok=true
+run final-cd94c160-r4 exit=0 loadavg_before=10.07 10.12 9.62 loadavg_after=10.14 10.10 9.63 at=2026-12-20T19:18:24+01:00
+[perf:baseline-0ad1445e-r4] cold start 0 notes: runs 176/183/88 ms, median 176 ms; cards 0, heap 13 MB; seed write 15 ms
+[perf:baseline-0ad1445e-r4] cold start 10 notes: runs 160/120/168 ms, median 160 ms; cards 10, heap 15 MB; seed write 48 ms
+[perf:baseline-0ad1445e-r4] cold start 100 notes: runs 190/177/159 ms, median 177 ms; cards 78, heap 18 MB; seed write 119 ms
+[perf:baseline-0ad1445e-r4] cold start 1000 notes: runs 204/202/226 ms, median 204 ms; cards 78, heap 26 MB; seed write 228 ms
+[perf:baseline-0ad1445e-r4] cold start 10000 notes: runs 882/902/879 ms, median 882 ms; cards 78, heap 65 MB; seed write 1299 ms
+[perf:baseline-0ad1445e-r4] editor open: short 323 ms, 2,000-line 61 ms; typing long: input→paint p50 24 / p95 32 ms, handler p50 9.7 / p95 16.7 ms (45 keys)
+[perf:baseline-0ad1445e-r4] toolbar: {"toolbar":{"top":68,"bottom":118,"left":192,"right":480},"scrollport":{"top":127,"bottom":800},"hasToolbarBand":true,"visibleTextBlocks":23,"textBlocksUnderToolbar":0,"position":"static","toolbarInsideScrollport":false,"boldClickToPaintMs":22,"boldPressedAfterClick":"true"}
+[perf:baseline-0ad1445e-r4] persistence: autosave after last key 1081 ms; marker after reload true; reopen long note 354 ms
+[perf:baseline-0ad1445e-r4] scroll 1,000: {"frames":104,"p50":16.7,"p95":33.4,"max":67,"framesOver50":1,"scrollY":35255,"cards":498,"domNodes":14543,"heapMb":22}
+[perf:baseline-0ad1445e-r4] search 1,000: 1-result median 159 ms (263/159/122), 0-result median 49 ms (49/50/46); keystroke p50 24 / p95 32 ms
+[perf:baseline-0ad1445e-r4] scroll 10,000: {"frames":108,"p50":16.7,"p95":33.3,"max":50,"framesOver50":1,"scrollY":35527,"cards":80,"domNodes":2511,"heapMb":12}
+[perf:baseline-0ad1445e-r4] search 10,000: 1-result median 101 ms (141/101/57), 0-result median 98 ms (98/99/81); keystroke p50 40 / p95 48 ms
+[perf:baseline-0ad1445e-r4] wrote /tmp/notelikeus-phase4-perf/perf/perf-baseline-0ad1445e-r4.json; ok=true
+run baseline-0ad1445e-r4 exit=0 loadavg_before=10.14 10.10 9.63 loadavg_after=9.66 10.04 9.63 at=2026-12-20T19:18:54+01:00
+--- pair 5 (order: baseline-first) loadavg=9.66 10.04 9.63 ---
+[perf:baseline-0ad1445e-r5] cold start 0 notes: runs 88/81/81 ms, median 81 ms; cards 0, heap 14 MB; seed write 7 ms
+[perf:baseline-0ad1445e-r5] cold start 10 notes: runs 107/97/81 ms, median 97 ms; cards 10, heap 15 MB; seed write 50 ms
+[perf:baseline-0ad1445e-r5] cold start 100 notes: runs 113/100/96 ms, median 100 ms; cards 78, heap 18 MB; seed write 75 ms
+[perf:baseline-0ad1445e-r5] cold start 1000 notes: runs 157/143/151 ms, median 151 ms; cards 78, heap 26 MB; seed write 151 ms
+[perf:baseline-0ad1445e-r5] cold start 10000 notes: runs 685/694/701 ms, median 694 ms; cards 78, heap 65 MB; seed write 895 ms
+[perf:baseline-0ad1445e-r5] editor open: short 326 ms, 2,000-line 59 ms; typing long: input→paint p50 24 / p95 32 ms, handler p50 9.2 / p95 15.7 ms (46 keys)
+[perf:baseline-0ad1445e-r5] toolbar: {"toolbar":{"top":68,"bottom":118,"left":192,"right":480},"scrollport":{"top":127,"bottom":800},"hasToolbarBand":true,"visibleTextBlocks":23,"textBlocksUnderToolbar":0,"position":"static","toolbarInsideScrollport":false,"boldClickToPaintMs":20,"boldPressedAfterClick":"true"}
+[perf:baseline-0ad1445e-r5] persistence: autosave after last key 1066 ms; marker after reload true; reopen long note 350 ms
+[perf:baseline-0ad1445e-r5] scroll 1,000: {"frames":107,"p50":16.7,"p95":33.3,"max":33,"framesOver50":0,"scrollY":35255,"cards":498,"domNodes":14543,"heapMb":22}
+[perf:baseline-0ad1445e-r5] search 1,000: 1-result median 106 ms (195/106/103), 0-result median 42 ms (43/42/38); keystroke p50 24 / p95 32 ms
+[perf:baseline-0ad1445e-r5] scroll 10,000: {"frames":107,"p50":16.7,"p95":33.3,"max":33,"framesOver50":0,"scrollY":35527,"cards":80,"domNodes":2511,"heapMb":12}
+[perf:baseline-0ad1445e-r5] search 10,000: 1-result median 103 ms (140/103/100), 0-result median 87 ms (98/87/79); keystroke p50 40 / p95 48 ms
+[perf:baseline-0ad1445e-r5] wrote /tmp/notelikeus-phase4-perf/perf/perf-baseline-0ad1445e-r5.json; ok=true
+run baseline-0ad1445e-r5 exit=0 loadavg_before=9.66 10.04 9.63 loadavg_after=7.87 9.59 9.49 at=2026-12-20T19:19:20+01:00
+[perf:final-cd94c160-r5] cold start 0 notes: runs 91/55/74 ms, median 74 ms; cards 0, heap 13 MB; seed write 7 ms
+[perf:final-cd94c160-r5] cold start 10 notes: runs 93/81/81 ms, median 81 ms; cards 10, heap 15 MB; seed write 41 ms
+[perf:final-cd94c160-r5] cold start 100 notes: runs 115/107/102 ms, median 107 ms; cards 78, heap 20 MB; seed write 69 ms
+[perf:final-cd94c160-r5] cold start 1000 notes: runs 187/158/162 ms, median 162 ms; cards 78, heap 26 MB; seed write 152 ms
+[perf:final-cd94c160-r5] cold start 10000 notes: runs 733/677/674 ms, median 677 ms; cards 78, heap 65 MB; seed write 938 ms
+[perf:final-cd94c160-r5] editor open: short 327 ms, 2,000-line 61 ms; typing long: input→paint p50 16 / p95 24 ms, handler p50 9.4 / p95 18 ms (24 keys)
+[perf:final-cd94c160-r5] toolbar: {"toolbar":{"top":68,"bottom":118,"left":192,"right":480},"scrollport":{"top":127,"bottom":800},"hasToolbarBand":true,"visibleTextBlocks":23,"textBlocksUnderToolbar":0,"position":"static","toolbarInsideScrollport":false,"boldClickToPaintMs":23,"boldPressedAfterClick":"true"}
+[perf:final-cd94c160-r5] persistence: autosave after last key 1063 ms; marker after reload true; reopen long note 353 ms
+[perf:final-cd94c160-r5] scroll 1,000: {"frames":107,"p50":16.7,"p95":33.3,"max":33,"framesOver50":0,"scrollY":35255,"cards":498,"domNodes":14543,"heapMb":22}
+[perf:final-cd94c160-r5] search 1,000: 1-result median 122 ms (185/122/101), 0-result median 40 ms (45/39/40); keystroke p50 24 / p95 32 ms
+[perf:final-cd94c160-r5] scroll 10,000: {"frames":108,"p50":16.7,"p95":33.3,"max":33,"framesOver50":0,"scrollY":35527,"cards":80,"domNodes":2511,"heapMb":13}
+[perf:final-cd94c160-r5] search 10,000: 1-result median 90 ms (141/90/59), 0-result median 86 ms (97/86/86); keystroke p50 24 / p95 32 ms
+[perf:final-cd94c160-r5] wrote /tmp/notelikeus-phase4-perf/perf/perf-final-cd94c160-r5.json; ok=true
+run final-cd94c160-r5 exit=0 loadavg_before=7.72 9.53 9.47 loadavg_after=6.63 9.13 9.34 at=2026-12-20T19:19:46+01:00
+PERF_DONE 2026-12-20T19:19:46+01:00 rounds=5 fails=0 loadavg=6.63 9.13 9.34

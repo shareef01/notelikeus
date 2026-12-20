@@ -1,0 +1,38 @@
+=== cleanup 2026-12-20T20:57:44+01:00 ===
+killed listener port 4173 pid=27324
+no listener port 4174
+no listener port 4280
+no listener port 4286
+killed listener port 8796 pid=63544
+--- supabase stop:
+WARN: auth.email.enable_signup is deprecated and will be removed in v4, use auth.email.enabled instead.
+WARN: auth.sms.enable_signup is deprecated and will be removed in v4, use auth.sms.enabled instead.
+Stopping containers...
+Stopped supabase local development setup.
+A new version of Supabase CLI is available: v3.7.0 (currently installed v3.4.0)
+We recommend updating regularly for new features and bug fixes: https://supabase.com/docs/guides/cli/getting-started#updating-the-supabase-cli
+supabase stop exit=0
+--- remove volumes:
+Error response from daemon: get supabase_db_notelikeus-p4qa: no such volume
+Error response from daemon: get supabase_edge_runtime_notelikeus-p4qa: no such volume
+Error response from daemon: get supabase_storage_notelikeus-p4qa: no such volume
+volume rm exit=1
+--- post-stop verification 2026-12-20T20:58:20+01:00 ---
+p4qa containers: 0
+p4qa volumes: 0
+ports 4173/4174/4280/4286/8796/62325/62326/58325-7/8787: 0
+adb: 31071FDH2007WT	device  
+owner DB: exited started=2026-12-20T12:47:54.057428033Z finished=2026-12-20T12:48:10.818458195Z
+owner 54325 listener: 0
+
+=== FINAL verification 2026-12-20T20:59:55+01:00 ===
+p4qa containers: 0
+p4qa volumes: 0
+p4qa networks: 0
+ports 4173/4174/4280/4286/8796/62320-62329/58320-58330/8787-8791: 0
+adb devices: 31071FDH2007WT	device 
+qemu/emulator procs: 0
+wrangler/workerd procs: 0; gradle daemons: 0
+owner DB: exited started=2026-12-20T12:47:54.057428033Z finished=2026-12-20T12:48:10.818458195Z
+owner 54325 listener: 0
+owner volumes present: 1

@@ -114,8 +114,13 @@ CI runs a required subset of these: Rust gates, web lint/typecheck/unit/coverage
 workflow-invariant tests (`node --test scripts/ops/ci-workflow-invariants.test.mjs` in the Web
 build), Worker tests, Playwright end-to-end tests against a local Supabase, and Android/Kotlin
 gates. `npm run test:audit-ui` (the full light/dark/reflow accessibility matrix) is **not** run by
-any workflow — run it locally when changing UI; see `docs/audits/2026-12-20-phase3/CI_SUPPLY_CHAIN_REVIEW.md`.
-Required checks on `main` gate merges.
+any workflow — run it locally when changing UI; see `docs/audits/2026-12-20-phase4/CI_SUPPLY_CHAIN_REVIEW.md`.
+Required checks on `main` gate merges. **Tooling pins (Phase 4):** run `npm ci` at the repository
+root before any `npx --no-install wrangler` deploy/staging command (Wrangler is pinned to `4.173.1`
+in `package.json`/lock and `wranglerVersion`); Rust commands use the `1.100.0` toolchain from
+`rust-toolchain.toml`. The Rust `release` job now requires its `test`/`audit` jobs and checks out
+the release tag; Rust and Android tag releases attest their checksums/SBOM subjects (see
+`docs/DEPLOYMENT_RUNBOOK.md` and `docs/SECURITY_AUTOMATION.md`).
 
 ## Security and privacy: what it does and does not do
 

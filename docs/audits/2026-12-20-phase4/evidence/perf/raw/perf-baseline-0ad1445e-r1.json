@@ -1,0 +1,176 @@
+{
+  "label": "baseline-0ad1445e-r1",
+  "url": "http://127.0.0.1:4181",
+  "startedAt": "2026-12-20T18:15:00.716Z",
+  "metrics": {
+    "coldStart": {
+      "0": {
+        "seedMs": 8,
+        "runs": [
+          55,
+          77,
+          81
+        ],
+        "medianMs": 77,
+        "cardsMounted": 0,
+        "heapMb": 13
+      },
+      "10": {
+        "seedMs": 41,
+        "runs": [
+          106,
+          81,
+          98
+        ],
+        "medianMs": 98,
+        "cardsMounted": 10,
+        "heapMb": 14
+      },
+      "100": {
+        "seedMs": 89,
+        "runs": [
+          120,
+          112,
+          104
+        ],
+        "medianMs": 112,
+        "cardsMounted": 78,
+        "heapMb": 18
+      },
+      "1000": {
+        "seedMs": 161,
+        "runs": [
+          168,
+          160,
+          185
+        ],
+        "medianMs": 168,
+        "cardsMounted": 78,
+        "heapMb": 26
+      },
+      "10000": {
+        "seedMs": 1428,
+        "runs": [
+          699,
+          761,
+          683
+        ],
+        "medianMs": 699,
+        "cardsMounted": 78,
+        "heapMb": 65
+      }
+    },
+    "editor": {
+      "openShort": 324,
+      "openLong": 62,
+      "typingLong": {
+        "keys": 46,
+        "median": 24,
+        "p95": 32,
+        "processingMedian": 10.3,
+        "processingP95": 15.9
+      },
+      "toolbar": {
+        "toolbar": {
+          "top": 68,
+          "bottom": 118,
+          "left": 192,
+          "right": 480
+        },
+        "scrollport": {
+          "top": 127,
+          "bottom": 800
+        },
+        "hasToolbarBand": true,
+        "visibleTextBlocks": 23,
+        "textBlocksUnderToolbar": 0,
+        "position": "static",
+        "toolbarInsideScrollport": false,
+        "boldClickToPaintMs": 21,
+        "boldPressedAfterClick": "true"
+      },
+      "persistence": {
+        "autosaveAfterLastKeyMs": 1094,
+        "markerPersistedAfterReload": true,
+        "reopenLongNoteMs": 357
+      },
+      "singleWriteMs": 1.6
+    },
+    "scroll": {
+      "1000": {
+        "frames": 105,
+        "p50": 16.7,
+        "p95": 33.4,
+        "max": 50,
+        "framesOver50": 0,
+        "scrollY": 35255,
+        "cards": 498,
+        "domNodes": 14543,
+        "heapMb": 22
+      },
+      "10000": {
+        "frames": 107,
+        "p50": 16.7,
+        "p95": 49.9,
+        "max": 67,
+        "framesOver50": 4,
+        "scrollY": 35527,
+        "cards": 80,
+        "domNodes": 2511,
+        "heapMb": 30
+      }
+    },
+    "search": {
+      "1000": {
+        "oneResultMedian": 105,
+        "oneResultRuns": [
+          203,
+          105,
+          98
+        ],
+        "zeroResultMedian": 44,
+        "zeroResultRuns": [
+          54,
+          41,
+          44
+        ],
+        "keystrokeP50": 24,
+        "keystrokeP95": 32,
+        "keystrokeSamples": 32
+      },
+      "10000": {
+        "oneResultMedian": 93,
+        "oneResultRuns": [
+          174,
+          93,
+          87
+        ],
+        "zeroResultMedian": 120,
+        "zeroResultRuns": [
+          125,
+          103,
+          120
+        ],
+        "keystrokeP50": 40,
+        "keystrokeP95": 48,
+        "keystrokeSamples": 32
+      }
+    }
+  },
+  "notes": [
+    "cold start 0 notes: runs 55/77/81 ms, median 77 ms; cards 0, heap 13 MB; seed write 8 ms",
+    "cold start 10 notes: runs 106/81/98 ms, median 98 ms; cards 10, heap 14 MB; seed write 41 ms",
+    "cold start 100 notes: runs 120/112/104 ms, median 112 ms; cards 78, heap 18 MB; seed write 89 ms",
+    "cold start 1000 notes: runs 168/160/185 ms, median 168 ms; cards 78, heap 26 MB; seed write 161 ms",
+    "cold start 10000 notes: runs 699/761/683 ms, median 699 ms; cards 78, heap 65 MB; seed write 1428 ms",
+    "editor open: short 324 ms, 2,000-line 62 ms; typing long: input→paint p50 24 / p95 32 ms, handler p50 10.3 / p95 15.9 ms (46 keys)",
+    "toolbar: {\"toolbar\":{\"top\":68,\"bottom\":118,\"left\":192,\"right\":480},\"scrollport\":{\"top\":127,\"bottom\":800},\"hasToolbarBand\":true,\"visibleTextBlocks\":23,\"textBlocksUnderToolbar\":0,\"position\":\"static\",\"toolbarInsideScrollport\":false,\"boldClickToPaintMs\":21,\"boldPressedAfterClick\":\"true\"}",
+    "persistence: autosave after last key 1094 ms; marker after reload true; reopen long note 357 ms",
+    "scroll 1,000: {\"frames\":105,\"p50\":16.7,\"p95\":33.4,\"max\":50,\"framesOver50\":0,\"scrollY\":35255,\"cards\":498,\"domNodes\":14543,\"heapMb\":22}",
+    "search 1,000: 1-result median 105 ms (203/105/98), 0-result median 44 ms (54/41/44); keystroke p50 24 / p95 32 ms",
+    "scroll 10,000: {\"frames\":107,\"p50\":16.7,\"p95\":49.9,\"max\":67,\"framesOver50\":4,\"scrollY\":35527,\"cards\":80,\"domNodes\":2511,\"heapMb\":30}",
+    "search 10,000: 1-result median 93 ms (174/93/87), 0-result median 120 ms (125/103/120); keystroke p50 40 / p95 48 ms"
+  ],
+  "ok": true,
+  "finishedAt": "2026-12-20T18:15:34.883Z"
+}

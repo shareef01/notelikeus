@@ -1,0 +1,75 @@
+synthetic owners created: owner=160ba81a-bd7b-4169-a9a3-1c91e144649e other=c981e089-19fc-4796-8d24-4f62fe5635a3 max=135f603a-4167-4511-8107-7b3b743af026
+ok   missing bearer is rejected 401 before anything
+ok   garbage bearer is rejected 401
+ok   disallowed MIME (text/plain) is rejected 415
+ok   disallowed MIME (text/plain) creates no row
+ok   disallowed MIME (image/svg+xml) is rejected 415
+ok   disallowed MIME (image/svg+xml) creates no row
+ok   owner v2 PUT with IMAGE/PNG; charset=binary accepted
+ok   PUT response objectKey is bearer-derived
+ok   PUT response reports real body length and normalized MIME
+ok   v2 row exists provisional before note commit (committed=false)
+ok   provisional v2 upload is not listed yet
+ok   committed row owner is the bearer user (not a caller-supplied owner)
+ok   committed row stores normalized MIME and real bytes
+ok   committed row object key is namespaced to bearer owner
+ok   row committed after note commit
+ok   committed attachment listed
+ok   owner GET returns 200
+ok   GET bytes match upload
+ok   GET Content-Type normalized
+ok   GET X-Content-SHA256 matches stored hash
+ok   another account GET of owner attachment is 404
+ok   other account PUT into owner note 2 is refused 403
+ok   cross-owner PUT creates no row
+ok   cross-owner PUT creates no R2 object under other namespace
+ok   cross-owner PUT leaves owner note 2 attachment count 0
+ok   identical retry of committed attachment is 200
+ok   identical retry reports alreadyUploaded
+ok   different bytes under committed id are refused 409
+ok   different bytes under a new id are accepted 200
+ok   two committed rows on note 1
+ok   empty body is refused (not 2xx) and creates no row
+ok   1-byte upload accepted 200
+ok   1-byte row stores size 1
+ok   exactly 10 MiB upload accepted 200
+ok   exactly 10 MiB row stores full size
+ok   10 MiB + 1 byte upload rejected 413
+ok   oversize upload creates no row
+ok   partial fixture: stray bytes written directly to R2 without a DB row
+ok   retry after bytes-without-row recovers 200
+ok   recovered row exists
+ok   recovered attachment downloads 200
+ok   recovered attachment bytes match
+ok   repair fixture: committed object removed directly from R2
+ok   retry repairs live row with missing object (200)
+ok   repaired object downloads 200
+ok   repaired object bytes match
+ok   repair does not duplicate the row
+ok   DELETE accepted 200
+ok   DELETE reports deleted+confirmed
+ok   deleted row is soft-deleted, claimed and object-confirmed
+ok   deleted attachment GET is 404
+ok   deleted attachment object removed from R2
+ok   repeated DELETE is idempotent 200
+ok   re-upload of retired attachment id is 409
+ok   cross-owner DELETE is 404
+ok   cross-owner DELETE left owner object intact
+ok   quota-relevant stored bytes exclude the confirmed-deleted attachment
+ok   direct old 7-arg RPC as authenticated is denied (401/403)
+ok   direct old 6-arg RPC as authenticated is denied (401/403)
+ok   direct worker RPC as authenticated is denied (401/403)
+ok   direct worker RPC as anon is denied (401/403)
+ok   direct RPC denials created no rows
+ok   service_role direct trusted RPC accepted
+ok   service_role trusted row has explicit owner, normalized MIME and size
+ok   service_role trusted RPC rejects object key outside owner namespace
+ok   bad-key trusted RPC created no row
+owner attachment rows after matrix: 6
+ok   other account still has zero attachment rows
+cleanup owner: DELETE /v1/account -> 200
+cleanup other: DELETE /v1/account -> 200
+cleanup max: DELETE /v1/account -> 200
+cleanup: synthetic auth users remaining = 0
+
+Worker/DB trust matrix: 67/67 checks passed, 0 failure(s)

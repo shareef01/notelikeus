@@ -1,0 +1,12 @@
+=== snapshot 2026-12-20T20:24:02+01:00 ===
+auth.users=1
+notes=0
+note_attachments=0
+account_deletion_requests=0
+worker PUT /v2/attachments = 0
+worker GET /v1/attachments = 0
+worker DELETE /v1/attachments = 0
+worker auth/account lines = 0
+R2 object blobs = 0
+p4a-a-2021@example.com
+notes=0

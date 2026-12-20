@@ -1,0 +1,70 @@
+=== seed dirty fixture (12 unrelated rows)
+seed EXIT=0
+=== fingerprint before
+ unrelated_rows |      unrelated_fingerprint       
+----------------+----------------------------------
+             12 | e848ea2555f02629dd235312b4db24ab
+(1 row)
+
+ total_rows 
+------------
+         12
+(1 row)
+
+=== dirty scoped test (helper + account deletion)
+scoped EXIT=0
+Files=2, Tests=33,  4 wallclock secs ( 0.02 usr  0.01 sys +  0.02 cusr  0.01 csys =  0.06 CPU)
+Result: PASS
+=== full dirty pgTAP (47 files / 614 tests expected)
+full-dirty EXIT=0
+/mnt/dev-data/archive/notelikeus-p4bt/workdir/supabase/tests/database/notelikeus_table_privileges.test.sql .......................... ok
+/mnt/dev-data/archive/notelikeus-p4bt/workdir/supabase/tests/database/notelikeus_tombstone_clear_revoked.test.sql ................... ok
+/mnt/dev-data/archive/notelikeus-p4bt/workdir/supabase/tests/database/notelikeus_unreferenced_attachment_report.test.sql ............ ok
+All tests successful.
+Files=47, Tests=614,  9 wallclock secs ( 0.27 usr  0.11 sys +  0.43 cusr  0.31 csys =  1.12 CPU)
+Result: PASS
+A new version of Supabase CLI is available: v3.7.0 (currently installed v3.4.0)
+We recommend updating regularly for new features and bug fixes: https://supabase.com/docs/guides/cli/getting-started#updating-the-supabase-cli
+=== fingerprint after single+full
+ unrelated_rows |      unrelated_fingerprint       
+----------------+----------------------------------
+             12 | e848ea2555f02629dd235312b4db24ab
+(1 row)
+
+ total_rows 
+------------
+         12
+(1 row)
+
+=== helper guard checks (negative inputs + positive control)
+helper-guards EXIT=0
+psql:/mnt/dev-data/archive/notelikeus-p4bt/scripts/helper_guard_checks.sql:43: NOTICE:  empty list -> claim_next_pending_account_deletion needs at least one fixture owner
+psql:/mnt/dev-data/archive/notelikeus-p4bt/scripts/helper_guard_checks.sql:43: NOTICE:  null list -> claim_next_pending_account_deletion needs at least one fixture owner
+psql:/mnt/dev-data/archive/notelikeus-p4bt/scripts/helper_guard_checks.sql:43: NOTICE:  null element -> claim_next_pending_account_deletion owner list must not contain null
+psql:/mnt/dev-data/archive/notelikeus-p4bt/scripts/helper_guard_checks.sql:43: NOTICE:  non-pending owner -> claim_next_pending_account_deletion did not reach a fixture owner in 26 claims
+psql:/mnt/dev-data/archive/notelikeus-p4bt/scripts/helper_guard_checks.sql:43: NOTICE:  pending owner positive -> 11111111-1111-4111-8111-111111111101
+=== save current list_pending_account_deletions definition
+=== negative control A: pre-DB-03 no-rotation body (expect helper cap failure)
+broken-rotation EXIT=1 (expect non-zero)
+psql:/mnt/dev-data/archive/notelikeus-p4bt/workdir/supabase/tests/database/notelikeus_account_deletion.test.sql:221: ERROR:  claim_next_pending_account_deletion did not reach a fixture owner in 30 claims
+CONTEXT:  PL/pgSQL function tests.claim_next_pending_account_deletion(uuid[]) line 40 at RAISE
+Result: FAIL
+=== negative control B: rotation but order by requested_at only (expect test 27 failure)
+broken-order EXIT=1 (expect non-zero)
+Result: FAIL
+=== restore check: scoped test green again
+restored-scoped EXIT=0
+Files=2, Tests=33,  3 wallclock secs ( 0.03 usr  0.01 sys +  0.01 cusr  0.01 csys =  0.06 CPU)
+Result: PASS
+=== fingerprint after negative controls
+ unrelated_rows |      unrelated_fingerprint       
+----------------+----------------------------------
+             12 | e848ea2555f02629dd235312b4db24ab
+(1 row)
+
+ total_rows 
+------------
+         12
+(1 row)
+
+OBS6 DONE

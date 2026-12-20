@@ -1,0 +1,18 @@
+[new-worker-reversed-db] PUT -> HTTP 200 {"objectKey":"owners/a151c3ad-5ea2-4c8f-ae88-2aa8c1286aa1/notes/7/smoke-att","sizeBytes":100,"mimeType":"image/png"}
+[new-worker-reversed-db] DB row count=1 meta=100|image/png|a151c3ad-5ea2-4c8f-ae88-2aa8c1286aa1
+[new-worker-reversed-db] R2 object present=true
+ok   new-worker-reversed-db: upload accepted 200
+ok   new-worker-reversed-db: response carries real size and normalized MIME
+ok   new-worker-reversed-db: DB row has real bytes, MIME and owner
+ok   new-worker-reversed-db: GET returns 200 with identical bytes
+ok   new-worker-reversed-db: identical retry is 200 alreadyUploaded
+ok   new-worker-reversed-db: different bytes under same id is 409
+ok   new-worker-reversed-db: cross-owner GET is 404
+ok   new-worker-reversed-db: cross-owner DELETE is 404
+ok   new-worker-reversed-db: DELETE accepted 200 confirmed
+ok   new-worker-reversed-db: GET after delete is 404
+ok   new-worker-reversed-db: re-upload of retired id is 409
+[new-worker-reversed-db] cleanup owner: DELETE /v1/account -> 200
+[new-worker-reversed-db] cleanup other: DELETE /v1/account -> 200
+
+[new-worker-reversed-db] Worker smoke: 11/11 passed, 0 failure(s)

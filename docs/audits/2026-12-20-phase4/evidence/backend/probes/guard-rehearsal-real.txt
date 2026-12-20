@@ -1,0 +1,89 @@
+=== Worker-first migration guard rehearsal (REAL pending state)
+workdir=/mnt/dev-data/archive/notelikeus-p4bt/workdir
+MODE=old DB 45 migrations (through 20261220000000); pending=[20261220010000 20261220020000]; expected=[20261220010000 20261220020000]
+migration-list snapshot:
+  
+    
+     Local            | Local DB         | Time (UTC)            
+    ------------------|------------------|-----------------------
+     `20250902000000` | `20250902000000` | `2025-09-02 00:00:00` 
+     `20250902010000` | `20250902010000` | `2025-09-02 01:00:00` 
+     `20250902020000` | `20250902020000` | `2025-09-02 02:00:00` 
+     `20250902030000` | `20250902030000` | `2025-09-02 03:00:00` 
+     `20250902040000` | `20250902040000` | `2025-09-02 04:00:00` 
+     `20250902050000` | `20250902050000` | `2025-09-02 05:00:00` 
+     `20250902060000` | `20250902060000` | `2025-09-02 06:00:00` 
+     `20250904000000` | `20250904000000` | `2025-09-04 00:00:00` 
+     `20250904010000` | `20250904010000` | `2025-09-04 01:00:00` 
+     `20260905000000` | `20260905000000` | `2026-09-05 00:00:00` 
+     `20260906000000` | `20260906000000` | `2026-09-06 00:00:00` 
+     `20260906010000` | `20260906010000` | `2026-09-06 01:00:00` 
+     `20260906120000` | `20260906120000` | `2026-09-06 12:00:00` 
+     `20260906130000` | `20260906130000` | `2026-09-06 13:00:00` 
+     `20260906140000` | `20260906140000` | `2026-09-06 14:00:00` 
+     `20260906150000` | `20260906150000` | `2026-09-06 15:00:00` 
+     `20260906160000` | `20260906160000` | `2026-09-06 16:00:00` 
+     `20260907120000` | `20260907120000` | `2026-09-07 12:00:00` 
+     `20260907130000` | `20260907130000` | `2026-09-07 13:00:00` 
+     `20260907140000` | `20260907140000` | `2026-09-07 14:00:00` 
+     `20260907150000` | `20260907150000` | `2026-09-07 15:00:00` 
+     `20260908120000` | `20260908120000` | `2026-09-08 12:00:00` 
+     `20260908130000` | `20260908130000` | `2026-09-08 13:00:00` 
+     `20260910000000` | `20260910000000` | `2026-09-10 00:00:00` 
+     `20261012000000` | `20261012000000` | `2026-10-12 00:00:00` 
+     `20261012010000` | `20261012010000` | `2026-10-12 01:00:00` 
+     `20261015000000` | `20261015000000` | `2026-10-15 00:00:00` 
+     `20261016000000` | `20261016000000` | `2026-10-16 00:00:00` 
+     `20261017000000` | `20261017000000` | `2026-10-17 00:00:00` 
+     `20261018000000` | `20261018000000` | `2026-10-18 00:00:00` 
+     `20261019000000` | `20261019000000` | `2026-10-19 00:00:00` 
+     `20261020000000` | `20261020000000` | `2026-10-20 00:00:00` 
+     `20261102000000` | `20261102000000` | `2026-11-02 00:00:00` 
+     `20261102010000` | `20261102010000` | `2026-11-02 01:00:00` 
+     `20261103000000` | `20261103000000` | `2026-11-03 00:00:00` 
+     `20261104000000` | `20261104000000` | `2026-11-04 00:00:00` 
+     `20261105000000` | `20261105000000` | `2026-11-05 00:00:00` 
+     `20261106000000` | `20261106000000` | `2026-11-06 00:00:00` 
+     `20261115000000` | `20261115000000` | `2026-11-15 00:00:00` 
+     `20261124000000` | `20261124000000` | `2026-11-24 00:00:00` 
+     `20261130000000` | `20261130000000` | `2026-11-30 00:00:00` 
+     `20261211000000` | `20261211000000` | `2026-12-11 00:00:00` 
+     `20261214000000` | `20261214000000` | `2026-12-14 00:00:00` 
+     `20261215000000` | `20261215000000` | `2026-12-15 00:00:00` 
+     `20261220000000` | `20261220000000` | `2026-12-20 00:00:00` 
+     `20261220010000` | ` `              | `2026-12-20 01:00:00` 
+     `20261220020000` | ` `              | `2026-12-20 02:00:00` 
+  
+
+ok: real pending set matches expected pair (20261220010000 20261220020000)
+
+ok: normal deploy with 2 pending migrations fails (denial) (exit 1, expected fail)
+    ::error::Not applied to the hosted database yet: 20261220010000 20261220020000. Run the Supabase CI workflow (deploy) first, then re-run this deploy.
+ok: exact pending pair accepted with --allow (Worker-first positive) (exit 0, expected pass)
+    ::warning::Worker-first deploy acknowledged: 20261220010000 20261220020000 intentionally not applied yet. Deploy this Worker, verify the old-schema fallback and the service-role secret, then apply the migration(s) with Supabase CI before relying on trusted fin
+ok: --allow= exact pending pair accepted (exit 0, expected pass)
+    ::warning::Worker-first deploy acknowledged: 20261220010000 20261220020000 intentionally not applied yet. Deploy this Worker, verify the old-schema fallback and the service-role secret, then apply the migration(s) with Supabase CI before relying on trusted fin
+ok: backticked/spaced exact pair accepted (exit 0, expected pass)
+    ::warning::Worker-first deploy acknowledged: 20261220010000 20261220020000 intentionally not applied yet. Deploy this Worker, verify the old-schema fallback and the service-role secret, then apply the migration(s) with Supabase CI before relying on trusted fin
+ok: missing second pending version rejected (exit 1, expected fail)
+    ::error::--allow must name exactly the pending migrations. Pending: 20261220010000 20261220020000; allowed: 20261220010000; not allowed: 20261220020000; not pending: none.
+ok: missing first pending version rejected (exit 1, expected fail)
+    ::error::--allow must name exactly the pending migrations. Pending: 20261220010000 20261220020000; allowed: 20261220020000; not allowed: 20261220010000; not pending: none.
+ok: extra already-applied 20261220000000 rejected (not pending) (exit 1, expected fail)
+    ::error::--allow must name exactly the pending migrations. Pending: 20261220010000 20261220020000; allowed: 20261220000000 20261220010000 20261220020000; not allowed: none; not pending: 20261220000000.
+ok: full three-version allowlist set flagged as not pending (exit 1, expected fail)
+    ::error::--allow must name exactly the pending migrations. Pending: 20261220010000 20261220020000; allowed: 20261220000000 20261220010000 20261220020000; not allowed: none; not pending: 20261220000000.
+ok: non-compatible extra version rejected (exit 1, expected fail)
+    ::error::--allow must name exactly the pending migrations. Pending: 20261220010000 20261220020000; allowed: 20261220010000 20261220020000 20261220030000; not allowed: none; not pending: 20261220030000.
+ok: empty --allow list rejected (exit 2, expected fail)
+    ::error::--allow was given without any migration version.
+ok: malformed version rejected (exit 2, expected fail)
+    ::error::--allow names an invalid migration version: '2026122001000'
+ok: duplicate allowed version rejected (exit 2, expected fail)
+    ::error::--allow lists 20261220010000 more than once.
+ok: unknown argument rejected (exit 2, expected fail)
+    ::error::Unknown argument: --bogus
+ok: synthetic non-compatible pending migration rejected despite exact --allow (exit 1, expected fail)
+    ::error::--allow cannot acknowledge 20261220030000: only 20261220000000 20261220010000 20261220020000 are Worker-first compatible. Apply the other pending migrations before deploying the Worker.
+
+Guard rehearsal (real pending): 0 failure(s)

@@ -1,0 +1,742 @@
+=== DB EXPLAIN bench 2026-12-20T19:20:15+01:00 target=127.0.0.1:58325 ===
+Timing is on.
+BEGIN
+Time: 0.276 ms
+=== setup: benchmark users ===
+INSERT 0 3
+Time: 2.404 ms
+ begin_sync_mutation 
+---------------------
+ 
+(1 row)
+
+Time: 0.387 ms
+INSERT 0 1000
+Time: 108.459 ms
+INSERT 0 10000
+Time: 1724.649 ms (00:01.725)
+INSERT 0 200
+Time: 9.721 ms
+INSERT 0 500
+Time: 18.110 ms
+ end_sync_mutation 
+-------------------
+ 
+(1 row)
+
+Time: 0.420 ms
+=== seeded: notes per bench user ===
+               owner_id               | notes | head_revision 
+--------------------------------------+-------+---------------
+ 00000000-0000-4000-8000-0000000a0010 |  1000 |         11008
+ 00000000-0000-4000-8000-0000000a0020 | 10000 |         21008
+(2 rows)
+
+Time: 3.585 ms
+ tombstones_10k 
+----------------
+            200
+(1 row)
+
+Time: 0.472 ms
+ attachments_10k 
+-----------------
+             500
+(1 row)
+
+Time: 0.438 ms
+ notes_total_size 
+------------------
+ 4552 kB
+(1 row)
+
+Time: 0.497 ms
+=== [bench0] fetch_snapshot_page notes (empty account) x3 ===
+SET
+Time: 1.798 ms
+                               claims_bench0                                
+----------------------------------------------------------------------------
+ {"sub" : "00000000-0000-4000-8000-0000000a0000", "role" : "authenticated"}
+(1 row)
+
+Time: 0.381 ms
+                                     QUERY PLAN                                      
+-------------------------------------------------------------------------------------
+ Result  (cost=0.00..0.26 rows=1 width=32) (actual time=2.346..2.348 rows=1 loops=1)
+   Buffers: shared hit=370
+ Planning Time: 0.021 ms
+ Execution Time: 2.373 ms
+(4 rows)
+
+Time: 3.469 ms
+                                     QUERY PLAN                                      
+-------------------------------------------------------------------------------------
+ Result  (cost=0.00..0.26 rows=1 width=32) (actual time=0.741..0.744 rows=1 loops=1)
+   Buffers: shared hit=12
+ Planning Time: 0.019 ms
+ Execution Time: 0.767 ms
+(4 rows)
+
+Time: 1.193 ms
+                                     QUERY PLAN                                      
+-------------------------------------------------------------------------------------
+ Result  (cost=0.00..0.26 rows=1 width=32) (actual time=0.922..0.925 rows=1 loops=1)
+   Buffers: shared hit=16
+ Planning Time: 0.025 ms
+ Execution Time: 0.945 ms
+(4 rows)
+
+Time: 1.435 ms
+                                     QUERY PLAN                                      
+-------------------------------------------------------------------------------------
+ Result  (cost=0.00..0.26 rows=1 width=32) (actual time=0.497..0.499 rows=1 loops=1)
+   Buffers: shared hit=123
+ Planning Time: 0.017 ms
+ Execution Time: 0.519 ms
+(4 rows)
+
+Time: 0.936 ms
+RESET
+Time: 0.207 ms
+=== [bench1k] fetch_snapshot_page notes page1 x3 ===
+SET
+Time: 0.105 ms
+                               claims_bench1k                               
+----------------------------------------------------------------------------
+ {"sub" : "00000000-0000-4000-8000-0000000a0010", "role" : "authenticated"}
+(1 row)
+
+Time: 0.165 ms
+                                      QUERY PLAN                                       
+---------------------------------------------------------------------------------------
+ Result  (cost=0.00..0.26 rows=1 width=32) (actual time=21.993..21.996 rows=1 loops=1)
+   Buffers: shared hit=93
+ Planning Time: 0.007 ms
+ Execution Time: 22.015 ms
+(4 rows)
+
+Time: 22.328 ms
+                                      QUERY PLAN                                       
+---------------------------------------------------------------------------------------
+ Result  (cost=0.00..0.26 rows=1 width=32) (actual time=18.658..18.661 rows=1 loops=1)
+   Buffers: shared hit=87
+ Planning Time: 0.023 ms
+ Execution Time: 18.688 ms
+(4 rows)
+
+Time: 19.102 ms
+                                      QUERY PLAN                                       
+---------------------------------------------------------------------------------------
+ Result  (cost=0.00..0.26 rows=1 width=32) (actual time=18.760..18.763 rows=1 loops=1)
+   Buffers: shared hit=87
+ Planning Time: 0.020 ms
+ Execution Time: 18.800 ms
+(4 rows)
+
+Time: 19.185 ms
+=== [bench1k] fetch_snapshot_page notes page2 (after 500) x2 ===
+                                      QUERY PLAN                                       
+---------------------------------------------------------------------------------------
+ Result  (cost=0.00..0.26 rows=1 width=32) (actual time=17.042..17.045 rows=1 loops=1)
+   Buffers: shared hit=259
+ Planning Time: 0.031 ms
+ Execution Time: 17.072 ms
+(4 rows)
+
+Time: 17.472 ms
+                                      QUERY PLAN                                       
+---------------------------------------------------------------------------------------
+ Result  (cost=0.00..0.26 rows=1 width=32) (actual time=15.807..15.810 rows=1 loops=1)
+   Buffers: shared hit=259
+ Planning Time: 0.061 ms
+ Execution Time: 15.833 ms
+(4 rows)
+
+Time: 16.263 ms
+=== [bench1k] pull_changes(0,100) x3 ===
+                                      QUERY PLAN                                       
+---------------------------------------------------------------------------------------
+ Result  (cost=0.00..0.26 rows=1 width=32) (actual time=16.772..16.775 rows=1 loops=1)
+   Buffers: shared hit=43
+ Planning Time: 0.032 ms
+ Execution Time: 16.800 ms
+(4 rows)
+
+Time: 17.168 ms
+                                      QUERY PLAN                                       
+---------------------------------------------------------------------------------------
+ Result  (cost=0.00..0.26 rows=1 width=32) (actual time=16.760..16.762 rows=1 loops=1)
+   Buffers: shared hit=43
+ Planning Time: 0.026 ms
+ Execution Time: 16.785 ms
+(4 rows)
+
+Time: 17.138 ms
+                                      QUERY PLAN                                       
+---------------------------------------------------------------------------------------
+ Result  (cost=0.00..0.26 rows=1 width=32) (actual time=16.719..16.722 rows=1 loops=1)
+   Buffers: shared hit=43
+ Planning Time: 0.025 ms
+ Execution Time: 16.744 ms
+(4 rows)
+
+Time: 17.115 ms
+=== [bench1k] fetch_full_snapshot x2 ===
+                                      QUERY PLAN                                       
+---------------------------------------------------------------------------------------
+ Result  (cost=0.00..0.26 rows=1 width=32) (actual time=27.717..27.721 rows=1 loops=1)
+   Buffers: shared hit=79
+ Planning Time: 0.021 ms
+ Execution Time: 27.770 ms
+(4 rows)
+
+Time: 28.327 ms
+                                      QUERY PLAN                                       
+---------------------------------------------------------------------------------------
+ Result  (cost=0.00..0.26 rows=1 width=32) (actual time=26.644..26.664 rows=1 loops=1)
+   Buffers: shared hit=79
+ Planning Time: 0.024 ms
+ Execution Time: 26.693 ms
+(4 rows)
+
+Time: 27.140 ms
+=== [bench1k] direct notes query (RLS): page by note_id x3 ===
+                                                                                                         QUERY PLAN                                                                                                          
+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=145.50..145.51 rows=1 width=96) (actual time=4.562..6.423 rows=500 loops=1)
+   Buffers: shared hit=36
+   InitPlan 1
+     ->  Result  (cost=0.00..0.03 rows=1 width=16) (actual time=0.003..0.007 rows=1 loops=1)
+   ->  Sort  (cost=145.47..145.47 rows=1 width=96) (actual time=4.560..5.187 rows=500 loops=1)
+         Sort Key: n.note_id
+         Sort Method: quicksort  Memory: 282kB
+         Buffers: shared hit=36
+         ->  Bitmap Heap Scan on notes n  (cost=4.68..145.46 rows=1 width=96) (actual time=0.059..2.369 rows=1000 loops=1)
+               Recheck Cond: (owner_id = (InitPlan 1).col1)
+               Filter: (owner_id = (COALESCE(NULLIF(current_setting('request.jwt.claim.sub'::text, true), ''::text), ((NULLIF(current_setting('request.jwt.claims'::text, true), ''::text))::jsonb ->> 'sub'::text)))::uuid)
+               Heap Blocks: exact=30
+               Buffers: shared hit=36
+               ->  Bitmap Index Scan on notes_owner_local_id_idx  (cost=0.00..4.67 rows=52 width=0) (actual time=0.044..0.046 rows=1000 loops=1)
+                     Index Cond: (owner_id = (InitPlan 1).col1)
+                     Buffers: shared hit=6
+ Planning Time: 0.153 ms
+ Execution Time: 7.107 ms
+(18 rows)
+
+Time: 8.330 ms
+                                                                                                         QUERY PLAN                                                                                                          
+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=145.50..145.51 rows=1 width=96) (actual time=4.484..6.350 rows=500 loops=1)
+   Buffers: shared hit=36
+   InitPlan 1
+     ->  Result  (cost=0.00..0.03 rows=1 width=16) (actual time=0.003..0.006 rows=1 loops=1)
+   ->  Sort  (cost=145.47..145.47 rows=1 width=96) (actual time=4.482..5.109 rows=500 loops=1)
+         Sort Key: n.note_id
+         Sort Method: quicksort  Memory: 282kB
+         Buffers: shared hit=36
+         ->  Bitmap Heap Scan on notes n  (cost=4.68..145.46 rows=1 width=96) (actual time=0.055..2.383 rows=1000 loops=1)
+               Recheck Cond: (owner_id = (InitPlan 1).col1)
+               Filter: (owner_id = (COALESCE(NULLIF(current_setting('request.jwt.claim.sub'::text, true), ''::text), ((NULLIF(current_setting('request.jwt.claims'::text, true), ''::text))::jsonb ->> 'sub'::text)))::uuid)
+               Heap Blocks: exact=30
+               Buffers: shared hit=36
+               ->  Bitmap Index Scan on notes_owner_local_id_idx  (cost=0.00..4.67 rows=52 width=0) (actual time=0.043..0.044 rows=1000 loops=1)
+                     Index Cond: (owner_id = (InitPlan 1).col1)
+                     Buffers: shared hit=6
+ Planning Time: 0.154 ms
+ Execution Time: 7.018 ms
+(18 rows)
+
+Time: 7.687 ms
+                                                                                                      QUERY PLAN                                                                                                       
+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Aggregate  (cost=145.49..145.50 rows=1 width=8) (actual time=3.607..3.617 rows=1 loops=1)
+   Buffers: shared hit=36
+   InitPlan 1
+     ->  Result  (cost=0.00..0.03 rows=1 width=16) (actual time=0.003..0.006 rows=1 loops=1)
+   ->  Bitmap Heap Scan on notes n  (cost=4.68..145.46 rows=1 width=0) (actual time=0.056..2.375 rows=1000 loops=1)
+         Recheck Cond: (owner_id = (InitPlan 1).col1)
+         Filter: (owner_id = (COALESCE(NULLIF(current_setting('request.jwt.claim.sub'::text, true), ''::text), ((NULLIF(current_setting('request.jwt.claims'::text, true), ''::text))::jsonb ->> 'sub'::text)))::uuid)
+         Heap Blocks: exact=30
+         Buffers: shared hit=36
+         ->  Bitmap Index Scan on notes_owner_local_id_idx  (cost=0.00..4.67 rows=52 width=0) (actual time=0.043..0.044 rows=1000 loops=1)
+               Index Cond: (owner_id = (InitPlan 1).col1)
+               Buffers: shared hit=6
+ Planning Time: 0.149 ms
+ Execution Time: 3.660 ms
+(14 rows)
+
+Time: 4.297 ms
+=== [bench1k] apply_note_change update note 42 (rolled back via savepoint) x3 ===
+Time: 0.583 ms
+SAVEPOINT
+Time: 0.195 ms
+                                     QUERY PLAN                                      
+-------------------------------------------------------------------------------------
+ Result  (cost=0.00..0.26 rows=1 width=32) (actual time=2.836..2.838 rows=1 loops=1)
+   Buffers: shared hit=184
+ Planning Time: 0.033 ms
+ Execution Time: 2.861 ms
+(4 rows)
+
+Time: 3.394 ms
+ROLLBACK
+Time: 0.230 ms
+SAVEPOINT
+Time: 0.096 ms
+                                     QUERY PLAN                                      
+-------------------------------------------------------------------------------------
+ Result  (cost=0.00..0.26 rows=1 width=32) (actual time=0.898..0.901 rows=1 loops=1)
+   Buffers: shared hit=58
+ Planning Time: 0.030 ms
+ Execution Time: 0.921 ms
+(4 rows)
+
+Time: 1.251 ms
+ROLLBACK
+Time: 0.211 ms
+SAVEPOINT
+Time: 0.135 ms
+                                     QUERY PLAN                                      
+-------------------------------------------------------------------------------------
+ Result  (cost=0.00..0.26 rows=1 width=32) (actual time=0.963..0.966 rows=1 loops=1)
+   Buffers: shared hit=58
+ Planning Time: 0.033 ms
+ Execution Time: 0.988 ms
+(4 rows)
+
+Time: 1.370 ms
+ROLLBACK
+Time: 0.180 ms
+=== [bench1k] apply_note_change insert note 1000 (rolled back via savepoint) x3 ===
+SAVEPOINT
+Time: 0.152 ms
+                                     QUERY PLAN                                      
+-------------------------------------------------------------------------------------
+ Result  (cost=0.00..0.26 rows=1 width=32) (actual time=0.979..0.986 rows=1 loops=1)
+   Buffers: shared hit=45
+ Planning Time: 0.028 ms
+ Execution Time: 1.006 ms
+(4 rows)
+
+Time: 1.456 ms
+ROLLBACK
+Time: 0.205 ms
+SAVEPOINT
+Time: 0.142 ms
+                                     QUERY PLAN                                      
+-------------------------------------------------------------------------------------
+ Result  (cost=0.00..0.26 rows=1 width=32) (actual time=0.718..0.721 rows=1 loops=1)
+   Buffers: shared hit=47
+ Planning Time: 0.024 ms
+ Execution Time: 0.743 ms
+(4 rows)
+
+Time: 1.131 ms
+ROLLBACK
+Time: 0.169 ms
+SAVEPOINT
+Time: 0.092 ms
+                                     QUERY PLAN                                      
+-------------------------------------------------------------------------------------
+ Result  (cost=0.00..0.26 rows=1 width=32) (actual time=0.748..0.750 rows=1 loops=1)
+   Buffers: shared hit=47
+ Planning Time: 0.021 ms
+ Execution Time: 0.770 ms
+(4 rows)
+
+Time: 1.060 ms
+ROLLBACK
+Time: 0.221 ms
+=== [bench1k] apply_note_delete note 999 (rolled back via savepoint) x2 ===
+Time: 0.430 ms
+SAVEPOINT
+Time: 0.205 ms
+                                     QUERY PLAN                                      
+-------------------------------------------------------------------------------------
+ Result  (cost=0.00..0.26 rows=1 width=32) (actual time=1.771..1.774 rows=1 loops=1)
+   Buffers: shared hit=72
+ Planning Time: 0.025 ms
+ Execution Time: 1.795 ms
+(4 rows)
+
+Time: 2.273 ms
+ROLLBACK
+Time: 0.152 ms
+SAVEPOINT
+Time: 0.107 ms
+                                     QUERY PLAN                                      
+-------------------------------------------------------------------------------------
+ Result  (cost=0.00..0.26 rows=1 width=32) (actual time=0.966..0.968 rows=1 loops=1)
+   Buffers: shared hit=56
+ Planning Time: 0.023 ms
+ Execution Time: 0.989 ms
+(4 rows)
+
+Time: 1.261 ms
+ROLLBACK
+Time: 0.151 ms
+RESET
+Time: 0.131 ms
+=== [bench10k] fetch_snapshot_page notes page1 x3 ===
+SET
+Time: 0.113 ms
+                              claims_bench10k                               
+----------------------------------------------------------------------------
+ {"sub" : "00000000-0000-4000-8000-0000000a0020", "role" : "authenticated"}
+(1 row)
+
+Time: 0.172 ms
+                                      QUERY PLAN                                       
+---------------------------------------------------------------------------------------
+ Result  (cost=0.00..0.26 rows=1 width=32) (actual time=19.799..19.801 rows=1 loops=1)
+   Buffers: shared hit=481
+ Planning Time: 0.010 ms
+ Execution Time: 19.820 ms
+(4 rows)
+
+Time: 20.126 ms
+                                      QUERY PLAN                                       
+---------------------------------------------------------------------------------------
+ Result  (cost=0.00..0.26 rows=1 width=32) (actual time=18.942..18.944 rows=1 loops=1)
+   Buffers: shared hit=481
+ Planning Time: 0.020 ms
+ Execution Time: 18.970 ms
+(4 rows)
+
+Time: 19.370 ms
+                                      QUERY PLAN                                       
+---------------------------------------------------------------------------------------
+ Result  (cost=0.00..0.26 rows=1 width=32) (actual time=19.105..19.107 rows=1 loops=1)
+   Buffers: shared hit=481
+ Planning Time: 0.023 ms
+ Execution Time: 19.135 ms
+(4 rows)
+
+Time: 19.575 ms
+=== [bench10k] fetch_snapshot_page notes mid-page (after 5000) x3 ===
+                                      QUERY PLAN                                       
+---------------------------------------------------------------------------------------
+ Result  (cost=0.00..0.26 rows=1 width=32) (actual time=19.435..19.438 rows=1 loops=1)
+   Buffers: shared hit=1453
+ Planning Time: 0.033 ms
+ Execution Time: 19.468 ms
+(4 rows)
+
+Time: 19.907 ms
+                                      QUERY PLAN                                       
+---------------------------------------------------------------------------------------
+ Result  (cost=0.00..0.26 rows=1 width=32) (actual time=18.051..18.054 rows=1 loops=1)
+   Buffers: shared hit=1453
+ Planning Time: 0.018 ms
+ Execution Time: 18.081 ms
+(4 rows)
+
+Time: 18.430 ms
+                                      QUERY PLAN                                       
+---------------------------------------------------------------------------------------
+ Result  (cost=0.00..0.26 rows=1 width=32) (actual time=17.963..17.966 rows=1 loops=1)
+   Buffers: shared hit=1453
+ Planning Time: 0.021 ms
+ Execution Time: 17.992 ms
+(4 rows)
+
+Time: 18.424 ms
+=== [bench10k] fetch_snapshot_page tombstones x3 ===
+                                     QUERY PLAN                                      
+-------------------------------------------------------------------------------------
+ Result  (cost=0.00..0.26 rows=1 width=32) (actual time=4.237..4.240 rows=1 loops=1)
+   Buffers: shared hit=367
+ Planning Time: 0.020 ms
+ Execution Time: 4.264 ms
+(4 rows)
+
+Time: 4.610 ms
+                                     QUERY PLAN                                      
+-------------------------------------------------------------------------------------
+ Result  (cost=0.00..0.26 rows=1 width=32) (actual time=3.969..3.972 rows=1 loops=1)
+   Buffers: shared hit=367
+ Planning Time: 0.023 ms
+ Execution Time: 3.997 ms
+(4 rows)
+
+Time: 4.372 ms
+                                     QUERY PLAN                                      
+-------------------------------------------------------------------------------------
+ Result  (cost=0.00..0.26 rows=1 width=32) (actual time=4.300..4.302 rows=1 loops=1)
+   Buffers: shared hit=367
+ Planning Time: 0.017 ms
+ Execution Time: 4.326 ms
+(4 rows)
+
+Time: 4.731 ms
+=== [bench10k] pull_changes(0,100) x3 ===
+                                       QUERY PLAN                                        
+-----------------------------------------------------------------------------------------
+ Result  (cost=0.00..0.26 rows=1 width=32) (actual time=182.597..182.601 rows=1 loops=1)
+   Buffers: shared hit=357, temp read=624 written=624
+ Planning Time: 0.022 ms
+ Execution Time: 182.624 ms
+(4 rows)
+
+Time: 183.031 ms
+                                       QUERY PLAN                                        
+-----------------------------------------------------------------------------------------
+ Result  (cost=0.00..0.26 rows=1 width=32) (actual time=165.203..165.206 rows=1 loops=1)
+   Buffers: shared hit=357, temp read=624 written=624
+ Planning Time: 0.027 ms
+ Execution Time: 165.230 ms
+(4 rows)
+
+Time: 165.745 ms
+                                       QUERY PLAN                                        
+-----------------------------------------------------------------------------------------
+ Result  (cost=0.00..0.26 rows=1 width=32) (actual time=163.832..163.835 rows=1 loops=1)
+   Buffers: shared hit=357, temp read=624 written=624
+ Planning Time: 0.024 ms
+ Execution Time: 163.859 ms
+(4 rows)
+
+Time: 164.436 ms
+=== [bench10k] pull_changes(tail,100) x3 ===
+Time: 12.200 ms
+                                     QUERY PLAN                                      
+-------------------------------------------------------------------------------------
+ Result  (cost=0.00..0.26 rows=1 width=32) (actual time=5.344..5.346 rows=1 loops=1)
+   Buffers: shared hit=15
+ Planning Time: 0.029 ms
+ Execution Time: 5.368 ms
+(4 rows)
+
+Time: 5.819 ms
+                                     QUERY PLAN                                      
+-------------------------------------------------------------------------------------
+ Result  (cost=0.00..0.26 rows=1 width=32) (actual time=4.479..4.481 rows=1 loops=1)
+   Buffers: shared hit=15
+ Planning Time: 0.033 ms
+ Execution Time: 4.501 ms
+(4 rows)
+
+Time: 4.937 ms
+                                     QUERY PLAN                                      
+-------------------------------------------------------------------------------------
+ Result  (cost=0.00..0.26 rows=1 width=32) (actual time=4.563..4.566 rows=1 loops=1)
+   Buffers: shared hit=15
+ Planning Time: 0.016 ms
+ Execution Time: 4.584 ms
+(4 rows)
+
+Time: 5.018 ms
+=== [bench10k] get_sync_generation x3 ===
+                                     QUERY PLAN                                      
+-------------------------------------------------------------------------------------
+ Result  (cost=0.00..0.26 rows=1 width=32) (actual time=0.279..0.281 rows=1 loops=1)
+   Buffers: shared hit=2
+ Planning Time: 0.015 ms
+ Execution Time: 0.299 ms
+(4 rows)
+
+Time: 0.694 ms
+                                     QUERY PLAN                                      
+-------------------------------------------------------------------------------------
+ Result  (cost=0.00..0.26 rows=1 width=32) (actual time=0.114..0.116 rows=1 loops=1)
+   Buffers: shared hit=2
+ Planning Time: 0.006 ms
+ Execution Time: 0.132 ms
+(4 rows)
+
+Time: 0.334 ms
+                                     QUERY PLAN                                      
+-------------------------------------------------------------------------------------
+ Result  (cost=0.00..0.26 rows=1 width=32) (actual time=0.104..0.106 rows=1 loops=1)
+   Buffers: shared hit=2
+ Planning Time: 0.006 ms
+ Execution Time: 0.121 ms
+(4 rows)
+
+Time: 0.317 ms
+=== [bench10k] list_user_attachments x3 ===
+                                     QUERY PLAN                                      
+-------------------------------------------------------------------------------------
+ Result  (cost=0.00..0.26 rows=1 width=32) (actual time=3.727..3.729 rows=1 loops=1)
+   Buffers: shared hit=106
+ Planning Time: 0.006 ms
+ Execution Time: 3.747 ms
+(4 rows)
+
+Time: 4.083 ms
+                                     QUERY PLAN                                      
+-------------------------------------------------------------------------------------
+ Result  (cost=0.00..0.26 rows=1 width=32) (actual time=3.746..3.749 rows=1 loops=1)
+   Buffers: shared hit=106
+ Planning Time: 0.030 ms
+ Execution Time: 3.777 ms
+(4 rows)
+
+Time: 4.273 ms
+                                     QUERY PLAN                                      
+-------------------------------------------------------------------------------------
+ Result  (cost=0.00..0.26 rows=1 width=32) (actual time=3.674..3.676 rows=1 loops=1)
+   Buffers: shared hit=106
+ Planning Time: 0.017 ms
+ Execution Time: 3.698 ms
+(4 rows)
+
+Time: 4.174 ms
+=== [bench10k] list_pending_deleted_attachments x2 ===
+                                     QUERY PLAN                                      
+-------------------------------------------------------------------------------------
+ Result  (cost=0.00..0.26 rows=1 width=32) (actual time=0.576..0.578 rows=1 loops=1)
+   Buffers: shared hit=121
+ Planning Time: 0.016 ms
+ Execution Time: 0.601 ms
+(4 rows)
+
+Time: 1.107 ms
+                                     QUERY PLAN                                      
+-------------------------------------------------------------------------------------
+ Result  (cost=0.00..0.26 rows=1 width=32) (actual time=0.576..0.579 rows=1 loops=1)
+   Buffers: shared hit=104
+ Planning Time: 0.017 ms
+ Execution Time: 0.601 ms
+(4 rows)
+
+Time: 0.905 ms
+=== [bench10k] fetch_full_snapshot (legacy fallback) x2 ===
+                                       QUERY PLAN                                        
+-----------------------------------------------------------------------------------------
+ Result  (cost=0.00..0.26 rows=1 width=32) (actual time=271.786..271.789 rows=1 loops=1)
+   Buffers: shared hit=704
+ Planning Time: 0.009 ms
+ Execution Time: 271.812 ms
+(4 rows)
+
+Time: 272.218 ms
+                                       QUERY PLAN                                        
+-----------------------------------------------------------------------------------------
+ Result  (cost=0.00..0.26 rows=1 width=32) (actual time=285.099..285.105 rows=1 loops=1)
+   Buffers: shared hit=704
+ Planning Time: 0.021 ms
+ Execution Time: 285.140 ms
+(4 rows)
+
+Time: 285.611 ms
+=== [bench10k] direct notes query (RLS): page by note_id x3 ===
+                                                                                                         QUERY PLAN                                                                                                          
+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=145.50..145.51 rows=1 width=96) (actual time=44.547..46.431 rows=500 loops=1)
+   Buffers: shared hit=347
+   InitPlan 1
+     ->  Result  (cost=0.00..0.03 rows=1 width=16) (actual time=0.004..0.007 rows=1 loops=1)
+   ->  Sort  (cost=145.47..145.47 rows=1 width=96) (actual time=44.544..45.191 rows=500 loops=1)
+         Sort Key: n.note_id
+         Sort Method: top-N heapsort  Memory: 166kB
+         Buffers: shared hit=347
+         ->  Bitmap Heap Scan on notes n  (cost=4.68..145.46 rows=1 width=96) (actual time=0.390..28.276 rows=10000 loops=1)
+               Recheck Cond: (owner_id = (InitPlan 1).col1)
+               Filter: (owner_id = (COALESCE(NULLIF(current_setting('request.jwt.claim.sub'::text, true), ''::text), ((NULLIF(current_setting('request.jwt.claims'::text, true), ''::text))::jsonb ->> 'sub'::text)))::uuid)
+               Heap Blocks: exact=295
+               Buffers: shared hit=347
+               ->  Bitmap Index Scan on notes_owner_local_id_idx  (cost=0.00..4.67 rows=52 width=0) (actual time=0.353..0.354 rows=10000 loops=1)
+                     Index Cond: (owner_id = (InitPlan 1).col1)
+                     Buffers: shared hit=52
+ Planning Time: 0.196 ms
+ Execution Time: 47.176 ms
+(18 rows)
+
+Time: 48.003 ms
+                                                                                                         QUERY PLAN                                                                                                          
+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=145.50..145.51 rows=1 width=96) (actual time=41.893..43.781 rows=500 loops=1)
+   Buffers: shared hit=347
+   InitPlan 1
+     ->  Result  (cost=0.00..0.03 rows=1 width=16) (actual time=0.004..0.008 rows=1 loops=1)
+   ->  Sort  (cost=145.47..145.47 rows=1 width=96) (actual time=41.888..42.529 rows=500 loops=1)
+         Sort Key: n.note_id
+         Sort Method: top-N heapsort  Memory: 166kB
+         Buffers: shared hit=347
+         ->  Bitmap Heap Scan on notes n  (cost=4.68..145.46 rows=1 width=96) (actual time=0.382..26.457 rows=10000 loops=1)
+               Recheck Cond: (owner_id = (InitPlan 1).col1)
+               Filter: (owner_id = (COALESCE(NULLIF(current_setting('request.jwt.claim.sub'::text, true), ''::text), ((NULLIF(current_setting('request.jwt.claims'::text, true), ''::text))::jsonb ->> 'sub'::text)))::uuid)
+               Heap Blocks: exact=295
+               Buffers: shared hit=347
+               ->  Bitmap Index Scan on notes_owner_local_id_idx  (cost=0.00..4.67 rows=52 width=0) (actual time=0.344..0.347 rows=10000 loops=1)
+                     Index Cond: (owner_id = (InitPlan 1).col1)
+                     Buffers: shared hit=52
+ Planning Time: 0.190 ms
+ Execution Time: 44.445 ms
+(18 rows)
+
+Time: 45.174 ms
+                                                                                                      QUERY PLAN                                                                                                       
+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Aggregate  (cost=145.49..145.50 rows=1 width=8) (actual time=36.238..36.249 rows=1 loops=1)
+   Buffers: shared hit=347
+   InitPlan 1
+     ->  Result  (cost=0.00..0.03 rows=1 width=16) (actual time=0.004..0.007 rows=1 loops=1)
+   ->  Bitmap Heap Scan on notes n  (cost=4.68..145.46 rows=1 width=0) (actual time=0.366..23.440 rows=10000 loops=1)
+         Recheck Cond: (owner_id = (InitPlan 1).col1)
+         Filter: (owner_id = (COALESCE(NULLIF(current_setting('request.jwt.claim.sub'::text, true), ''::text), ((NULLIF(current_setting('request.jwt.claims'::text, true), ''::text))::jsonb ->> 'sub'::text)))::uuid)
+         Heap Blocks: exact=295
+         Buffers: shared hit=347
+         ->  Bitmap Index Scan on notes_owner_local_id_idx  (cost=0.00..4.67 rows=52 width=0) (actual time=0.330..0.332 rows=10000 loops=1)
+               Index Cond: (owner_id = (InitPlan 1).col1)
+               Buffers: shared hit=52
+ Planning Time: 0.195 ms
+ Execution Time: 36.299 ms
+(14 rows)
+
+Time: 36.979 ms
+=== [bench10k] apply_note_change update note 42 (rolled back via savepoint) x3 ===
+Time: 0.690 ms
+SAVEPOINT
+Time: 0.172 ms
+                                     QUERY PLAN                                      
+-------------------------------------------------------------------------------------
+ Result  (cost=0.00..0.26 rows=1 width=32) (actual time=0.956..0.959 rows=1 loops=1)
+   Buffers: shared hit=110
+ Planning Time: 0.027 ms
+ Execution Time: 0.981 ms
+(4 rows)
+
+Time: 1.326 ms
+ROLLBACK
+Time: 0.133 ms
+SAVEPOINT
+Time: 0.087 ms
+                                     QUERY PLAN                                      
+-------------------------------------------------------------------------------------
+ Result  (cost=0.00..0.26 rows=1 width=32) (actual time=0.924..0.927 rows=1 loops=1)
+   Buffers: shared hit=113
+ Planning Time: 0.019 ms
+ Execution Time: 0.945 ms
+(4 rows)
+
+Time: 1.254 ms
+ROLLBACK
+Time: 0.158 ms
+SAVEPOINT
+Time: 0.141 ms
+                                     QUERY PLAN                                      
+-------------------------------------------------------------------------------------
+ Result  (cost=0.00..0.26 rows=1 width=32) (actual time=1.101..1.103 rows=1 loops=1)
+   Buffers: shared hit=113
+ Planning Time: 0.020 ms
+ Execution Time: 1.123 ms
+(4 rows)
+
+Time: 1.508 ms
+ROLLBACK
+Time: 0.136 ms
+RESET
+Time: 0.117 ms
+ROLLBACK
+Time: 0.985 ms
+=== post-rollback: benchmark users must not exist ===
+ benchmark_users_after_rollback 
+--------------------------------
+                              0
+(1 row)
+
+Time: 0.614 ms
+psql_exit=0
+=== finished 2026-12-20T19:20:18+01:00 ===

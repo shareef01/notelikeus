@@ -1,0 +1,30 @@
+# Fresh Android merged-manifest release-policy verification (security-p4) — 2026-12-20T19:17:27+01:00 at HEAD d34fda76
+# Built by android-p4 gate run at 19:17 (shared repo); cached intermediates verified for benchmark.
+
+===== androidApp/build/intermediates/merged_manifest/debug/processDebugMainManifest/AndroidManifest.xml
+mtime: 2026-12-20 19:17:09.122776550 +0100
+sha256: 737457e7a78b3d6c0a04cfd8f4d3df003ff9c21efe06d3ccbe74161d11cf10c6
+58:        android:debuggable="true"
+64:        android:networkSecurityConfig="@xml/network_security_config"
+===== androidApp/build/intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml
+mtime: 2026-12-20 19:17:09.122776550 +0100
+sha256: 46ed822ca278d555e782833d01779a10a03aefdeba048285bc8a6afe41e8f002
+  (no networkSecurityConfig / usesCleartextTraffic / debuggable)
+===== androidApp/build/intermediates/merged_manifest/benchmark/processBenchmarkMainManifest/AndroidManifest.xml
+mtime: 2026-12-18 04:18:21.499487779 +0100
+sha256: 72f2c70ca7cec2863f255e04eda73f5703a33ca84d2435db9198a16e02b802a6
+  (no networkSecurityConfig / usesCleartextTraffic / debuggable)
+===== androidApp/build/intermediates/merged_manifests/debug/processDebugManifest/AndroidManifest.xml
+mtime: 2026-12-20 19:17:09.720735799 +0100
+sha256: 737457e7a78b3d6c0a04cfd8f4d3df003ff9c21efe06d3ccbe74161d11cf10c6
+58:        android:debuggable="true"
+64:        android:networkSecurityConfig="@xml/network_security_config"
+===== androidApp/build/intermediates/merged_manifests/release/processReleaseManifest/AndroidManifest.xml
+mtime: 2026-12-20 19:17:09.720735799 +0100
+sha256: 46ed822ca278d555e782833d01779a10a03aefdeba048285bc8a6afe41e8f002
+  (no networkSecurityConfig / usesCleartextTraffic / debuggable)
+
+## source diff proof
+androidApp/src/main, androidApp/build.gradle.kts, composeApp/build.gradle.kts changed in 6ea1073e..HEAD: 0 files
+network_security_config resource in main source set: absent
+debug overlay files: androidApp/src/debug/AndroidManifest.xml androidApp/src/debug/res/xml/network_security_config.xml 

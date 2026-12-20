@@ -1,0 +1,12 @@
+BEGIN
+psql:/mnt/dev-data/archive/notelikeus-p4bt/scripts/db04_boundary_probe.sql:2: ERROR:  schema "tests" does not exist
+LINE 1: select tests.create_supabase_user('db04_probe@notelikeus.tes...
+               ^
+psql:/mnt/dev-data/archive/notelikeus-p4bt/scripts/db04_boundary_probe.sql:3: ERROR:  current transaction is aborted, commands ignored until end of transaction block
+psql:/mnt/dev-data/archive/notelikeus-p4bt/scripts/db04_boundary_probe.sql:4: ERROR:  current transaction is aborted, commands ignored until end of transaction block
+psql:/mnt/dev-data/archive/notelikeus-p4bt/scripts/db04_boundary_probe.sql:5: ERROR:  current transaction is aborted, commands ignored until end of transaction block
+psql:/mnt/dev-data/archive/notelikeus-p4bt/scripts/db04_boundary_probe.sql:6: ERROR:  current transaction is aborted, commands ignored until end of transaction block
+Pager usage is off.
+psql:/mnt/dev-data/archive/notelikeus-p4bt/scripts/db04_boundary_probe.sql:13: ERROR:  current transaction is aborted, commands ignored until end of transaction block
+psql:/mnt/dev-data/archive/notelikeus-p4bt/scripts/db04_boundary_probe.sql:16: ERROR:  current transaction is aborted, commands ignored until end of transaction block
+ROLLBACK

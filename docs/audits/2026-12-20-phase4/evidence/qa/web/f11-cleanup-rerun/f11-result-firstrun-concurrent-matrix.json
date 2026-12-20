@@ -1,0 +1,239 @@
+{
+  "ok": false,
+  "startedAt": "2026-12-20T19:46:52.905Z",
+  "base": "http://127.0.0.1:4173",
+  "lanes": [
+    {
+      "name": "A",
+      "desc": "clear-failure-retry",
+      "ok": false,
+      "error": "locator.waitFor: Timeout 30000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByRole('alert').filter({ hasText: 'This account was deleted, but its saved copy could not be removed from this browser. Retry to finish removing it.' }) to be visible\u001b[22m\n\n    at /tmp/notelikeus-phase4-qa/scripts/qa3-f11-cleanup.mjs:256:63\n    at async runLane (/tmp/notelikeus-phase4-qa/scripts/qa3-f11-cleanup.mjs:226:9)\n    at async file:///tmp/notelikeus-phase4-qa/scripts/qa3-f11-cleanup.mjs:239:3",
+      "ms": 37034
+    },
+    {
+      "name": "B",
+      "desc": "pending-attachment-failure",
+      "ok": true,
+      "ms": 7449
+    },
+    {
+      "name": "C",
+      "desc": "reload-resume-pending",
+      "ok": true,
+      "ms": 7157
+    },
+    {
+      "name": "D",
+      "desc": "A-to-B-during-cleanup",
+      "ok": false,
+      "ms": 25177
+    },
+    {
+      "name": "E",
+      "desc": "gate-failure-retry",
+      "ok": true,
+      "ms": 9670
+    }
+  ],
+  "checks": [
+    {
+      "lane": "A",
+      "name": "device 2 holds a local copy of A notes before deletion",
+      "passed": true,
+      "detail": "{\"notes\":1,\"pending\":0}"
+    },
+    {
+      "lane": "A",
+      "name": "account A deleted from auth + cloud (device 1)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "lane": "A",
+      "name": "cloud rows removed for A (notes/attachments)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "lane": "B",
+      "name": "staged-attachment clear failure shows the same recoverable blocking alert",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "lane": "B",
+      "name": "notes are hidden while staged attachments remain uncleaned",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "lane": "B",
+      "name": "pending marker persists for A after the attachment-clear failure",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "lane": "B",
+      "name": "note rows were cleared before the attachment failure (resumable progress)",
+      "passed": true,
+      "detail": "{\"notes\":0,\"pending\":0}"
+    },
+    {
+      "lane": "B",
+      "name": "Retry completes the remaining cleanup and signs out",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "lane": "C",
+      "name": "first cleanup failure leaves alert + pending marker",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "lane": "C",
+      "name": "reload with a pending cleanup finishes it and signs out instead of loading A notes",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "lane": "C",
+      "name": "no raw account_deleted error or blocking alert after resumed cleanup",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "lane": "C",
+      "name": "resumed cleanup removes A local rows and clears the marker",
+      "passed": true,
+      "detail": "marker=null local={\"notes\":0,\"pending\":0}"
+    },
+    {
+      "lane": "C",
+      "name": "QA3-03: success notice shown on the resumed cleanup and visible on the gate",
+      "passed": true,
+      "detail": "toast=true inText=true"
+    },
+    {
+      "lane": "C",
+      "name": "QA3-03: success notice appears exactly once (no duplicate toast)",
+      "passed": true,
+      "detail": "occurrences=1"
+    },
+    {
+      "lane": "C",
+      "name": "QA3-03: no pending/failed inline gate notice remains after successful sweep",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "lane": "E",
+      "name": "first cleanup failure leaves pending marker before reload",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "lane": "E",
+      "name": "QA3-03: failed reload-time cleanup shows an inline alert on the auth gate",
+      "passed": true,
+      "detail": "role=alert text=This account was deleted, but its saved copy could not be removed from this brow"
+    },
+    {
+      "lane": "E",
+      "name": "QA3-03: failure shown once on the gate (no duplicate failure toast)",
+      "passed": true,
+      "detail": "occurrences=1"
+    },
+    {
+      "lane": "E",
+      "name": "QA3-03: actionable Retry button is offered on the gate",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "lane": "E",
+      "name": "failed reload-time cleanup keeps A hidden and the durable marker queued",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "lane": "E",
+      "name": "failed cleanup leaves A rows in IndexedDB (hidden, not lost)",
+      "passed": true,
+      "detail": "{\"notes\":1,\"pending\":0}"
+    },
+    {
+      "lane": "E",
+      "name": "Retry on the gate completes the cleanup: marker and A rows removed, still signed out",
+      "passed": true,
+      "detail": "marker=null local={\"notes\":0,\"pending\":0}"
+    },
+    {
+      "lane": "E",
+      "name": "QA3-03: Retry outcome shows the success notice exactly once",
+      "passed": true,
+      "detail": "occurrences=1"
+    },
+    {
+      "lane": "E",
+      "name": "alert cleared after successful gate Retry",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "lane": "D",
+      "name": "second tab in the same browser starts signed in as A",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "lane": "D",
+      "name": "tab 1 recorded A pending marker and started the delayed owner clear",
+      "passed": false,
+      "detail": ""
+    },
+    {
+      "lane": "D",
+      "name": "tab 2 signed out of A and created/signed in account B",
+      "passed": true,
+      "detail": "autoSignedOut=true"
+    },
+    {
+      "lane": "D",
+      "name": "tab 2 (B) remains signed in with B notes after A cleanup finishes",
+      "passed": true,
+      "detail": "auth=true B=true A=false"
+    },
+    {
+      "lane": "D",
+      "name": "tab 2 (B) shows no A deletion notice or blocking error",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "lane": "D",
+      "name": "tab 2 reload keeps B signed in with B notes (B session untouched)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "lane": "D",
+      "name": "A rows removed under A only; B rows intact; A marker cleared",
+      "passed": true,
+      "detail": "A={\"notes\":0,\"pending\":0} B={\"notes\":1,\"pending\":0} marker=null"
+    },
+    {
+      "lane": "D",
+      "name": "B cloud rows still belong to B only",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "lane": "D",
+      "name": "tab 1 never shows the deleted A note",
+      "passed": true,
+      "detail": "tab1HasA=false tab1HasB=true"
+    }
+  ],
+  "finishedAt": "2026-12-20T19:48:19.877Z"
+}

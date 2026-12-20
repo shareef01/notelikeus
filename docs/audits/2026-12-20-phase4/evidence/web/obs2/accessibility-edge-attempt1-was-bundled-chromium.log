@@ -1,0 +1,25 @@
+
+Running 22 tests using 1 worker
+
+(node:860688) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   1 [edge] › e2e/accessibility.spec.ts:31:1 › the entry screen has no WCAG violations (6.2s)
+  ✓   2 [edge] › e2e/accessibility.spec.ts:38:1 › the notes grid has no WCAG violations (2.9s)
+  ✓   3 [edge] › e2e/accessibility.spec.ts:45:1 › the editor has no WCAG violations (1.8s)
+  ✓   4 [edge] › e2e/accessibility.spec.ts:52:1 › the checklist editor has no WCAG violations (2.2s)
+  ✓   5 [edge] › e2e/accessibility.spec.ts:60:1 › the editor options sheet has no WCAG violations (2.4s)
+  ✓   6 [edge] › e2e/accessibility.spec.ts:69:1 › the note title and body expose accessible names, not just placeholders (1.5s)
+  -   7 [edge] › e2e/accessibility.spec.ts:81:1 › the editor layout menu follows the keyboard contract its roles promise
+  ✓   8 [edge] › e2e/accessibility.spec.ts:135:1 › the editor dialog traps focus and Escape returns to the grid (1.4s)
+  ✓   9 [edge] › e2e/accessibility.spec.ts:148:1 › the labels manager has no WCAG violations (2.1s)
+  ✓  10 [edge] › e2e/accessibility.spec.ts:165:1 › the sync diagnostics report is reachable by keyboard and has no WCAG violations (2.3s)
+  -  11 [edge] › e2e/accessibility.spec.ts:186:1 › forced colors keep selected controls and note-colour swatches distinguishable
+(node:863056) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  12 [mobile-edge] › e2e/accessibility.spec.ts:31:1 › the entry screen has no WCAG violations (857ms)
+  ✓  13 [mobile-edge] › e2e/accessibility.spec.ts:38:1 › the notes grid has no WCAG violations (2.2s)
+  ✓  14 [mobile-edge] › e2e/accessibility.spec.ts:45:1 › the editor has no WCAG violations (1.7s)
+  ✓  15 [mobile-edge] › e2e/accessibility.spec.ts:52:1 › the checklist editor has no WCAG violations (2.5s)
+  ✓  16 [mobile-edge] › e2e/accessibility.spec.ts:60:1 › the editor options sheet has no WCAG violations (2.5s)
+  ✓  17 [mobile-edge] › e2e/accessibility.spec.ts:69:1 › the note title and body expose accessible names, not just placeholders (1.5s)
+  -  18 [mobile-edge] › e2e/accessibility.spec.ts:81:1 › the editor layout menu follows the keyboard contract its roles promise

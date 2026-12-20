@@ -1,0 +1,16 @@
+# security-p4 post-commit guard tests at 3dca6918 2026-12-20T19:08:49+01:00
+## bash scripts/ops/require-migrations-applied.test.sh
+ok: --allow when nothing is pending
+ok: --allow with a malformed version
+ok: --allow with an empty list
+ok: --allow with a duplicate version
+ok: --allow with an unknown argument
+ok: --allow cannot acknowledge a non-Worker-first migration
+## node --test scripts/ops/attachments-worker-deploy.test.mjs
+ℹ tests 8
+ℹ pass 8
+ℹ fail 0
+## node --test scripts/ops/ci-workflow-invariants.test.mjs
+ℹ tests 28
+ℹ pass 28
+ℹ fail 0

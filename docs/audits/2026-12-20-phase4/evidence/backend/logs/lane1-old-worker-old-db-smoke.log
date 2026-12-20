@@ -1,0 +1,18 @@
+[old-worker-old-db] PUT -> HTTP 200 {"objectKey":"owners/95f640d0-1cc4-400b-b839-6161b58d21d5/notes/7/smoke-att","sizeBytes":100,"mimeType":"image/png"}
+[old-worker-old-db] DB row count=1 meta=100|image/png|95f640d0-1cc4-400b-b839-6161b58d21d5
+[old-worker-old-db] R2 object present=true
+ok   old-worker-old-db: upload accepted 200
+ok   old-worker-old-db: response carries real size and normalized MIME
+ok   old-worker-old-db: DB row has real bytes, MIME and owner
+ok   old-worker-old-db: GET returns 200 with identical bytes
+ok   old-worker-old-db: identical retry is 200 alreadyUploaded
+ok   old-worker-old-db: different bytes under same id is 409
+ok   old-worker-old-db: cross-owner GET is 404
+ok   old-worker-old-db: cross-owner DELETE is 404
+ok   old-worker-old-db: DELETE accepted 200 confirmed
+ok   old-worker-old-db: GET after delete is 404
+ok   old-worker-old-db: re-upload of retired id is 409
+[old-worker-old-db] cleanup owner: DELETE /v1/account -> 200
+[old-worker-old-db] cleanup other: DELETE /v1/account -> 200
+
+[old-worker-old-db] Worker smoke: 11/11 passed, 0 failure(s)

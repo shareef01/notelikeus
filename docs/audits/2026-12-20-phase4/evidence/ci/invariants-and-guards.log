@@ -1,0 +1,105 @@
+# CI-P4 local verification — 2026-12-20T18:04:39Z
+# Worktree: cd94c1609b0bb8442ef079f244e45b1df4448bbd + uncommitted Phase 4 CI changes
+# Node: v24.22.3, npm: 11.19.1
+
+## node --test scripts/ops/ci-workflow-invariants.test.mjs
+✔ every third-party action is pinned to a full commit SHA and no workflow uses pull_request_target (6.347354ms)
+✔ every workflow scopes its top-level token to read (or narrower) and never write-all (0.954876ms)
+✔ android.yml: the Kotlin-input filter runs on shared scripts, locks, contracts and its own workflow (225.50971ms)
+✔ desktop.yml: the Kotlin-input filter runs on shared scripts, locks, contracts and its own workflow (229.344997ms)
+✔ codeql.yml: the Kotlin-input filter runs on shared scripts, locks, contracts and its own workflow (233.583132ms)
+✔ supabase.yml: the database filter covers migrations, every ops script and the root lockfile (142.260495ms)
+✔ attachments-worker.yml: the Worker filter covers the Worker, its deploy test and every script the deploy runs (162.332651ms)
+✔ account-deletion-e2e.yml: the e2e filter covers the e2e script, Supabase, the Worker and the start helper (107.518229ms)
+✔ desktop-rust.yml: rust and native-live inputs are selected separately on PRs (246.724896ms)
+✔ desktop-rust.yml: pushes with no usable base commit fail open and run every Rust job (14.987261ms)
+✔ non-pull-request events always run the path-filtered workflows (58.456947ms)
+✔ android.yml: required-checks fails closed unless changes succeeded and the work passed or was skipped for run=false (39.722399ms)
+✔ desktop.yml: required-checks fails closed unless changes succeeded and the work passed or was skipped for run=false (43.508937ms)
+✔ supabase.yml: database-tests-gate fails closed unless changes succeeded and the work passed or was skipped for run=false (53.183828ms)
+✔ attachments-worker.yml: verify-gate fails closed unless changes succeeded and the work passed or was skipped for run=false (44.677528ms)
+✔ account-deletion-e2e.yml: e2e-gate fails closed unless changes succeeded and the work passed or was skipped for run=false (39.571052ms)
+✔ required-check names are provided by gate jobs that always run, and the gate names match branch protection (18.077547ms)
+✔ codeql: the required java-kotlin check cannot be skipped by a failed changes job (0.570398ms)
+✔ android.yml: tag guard runs before signing/build and again in the release job (0.76763ms)
+✔ android.yml: signing material, backend secrets and release uploads are tag-only (0.946355ms)
+✔ android.yml: the tag-only release job has the provenance permissions and attests the APK and AAB (0.957739ms)
+✔ desktop-rust.yml: the publishing job is dispatch-from-main only with pinned version, migration guard, attestation and write scope (1.051327ms)
+✔ only publishing jobs receive id-token/attestations or contents write, and those jobs are gated (4.299734ms)
+✔ desktop-rust.yml: release is gated on test and audit, and the gates check out the released tag (1.462415ms)
+✔ desktop-rust.yml: native-live runs the notelikeus-app live tests and fails on a skip (0.483584ms)
+✔ rust toolchain: rust-toolchain.toml pins an exact toolchain and every Rust job installs it (1.415133ms)
+✔ wrangler: one exact version is pinned in manifests, locks and every action/CLI invocation (11.629272ms)
+✔ no pull-request-triggered job can read repository secrets without a dispatch/tag/main/workflow_run gate (3.265798ms)
+ℹ tests 28
+ℹ suites 0
+ℹ pass 28
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1780.927323
+exit=0
+
+## node --test scripts/ops/require-release-version.test.mjs scripts/ops/attachments-worker-deploy.test.mjs scripts/ops/write-kotlin-staging-properties.test.mjs
+✔ accepts a publishable key and the legacy anon JWT (0.525628ms)
+✔ refuses a legacy service_role JWT and passes the anon JWT (0.594213ms)
+✔ merges without dropping oauth secret or adding allow-production (0.749122ms)
+✔ mergeLocalProperties updates in place and appends missing keys (0.337056ms)
+ℹ tests 23
+ℹ suites 0
+ℹ pass 23
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 375.693188
+
+## bash scripts/ops/require-migrations-applied.test.sh
+ok: every migration applied
+ok: a local migration not applied
+ok: a remote-only migration is not this check's concern
+ok: versions in backticks (Supabase CLI 2.120)
+ok: a backticked migration not applied
+ok: an unreadable listing
+ok: an empty listing
+ok: --allow naming the exact pending migration
+ok: --allow naming both exact pending migrations
+ok: --allow with spaces and backticks is normalised
+ok: --allow= form works
+ok: --allow missing a pending migration
+ok: --allow naming a migration that is not pending
+ok: --allow when nothing is pending
+ok: --allow with a malformed version
+ok: --allow with an empty list
+ok: --allow with a duplicate version
+ok: --allow with an unknown argument
+ok: --allow cannot acknowledge a non-Worker-first migration
+exit=0
+
+## bash scripts/ops/retry-supabase-start.test.sh
+ok   - a port that stays held fails
+ok   - the stack is stopped before each retry
+ok   - a registry rate limit recovers
+ok   - it recovered on the second attempt
+All checks passed.
+exit=0
+
+## bash scripts/ops/retry-on-connect.test.sh
+ok   - an opted-in timeout is retried
+ok   - a timeout takes the command's children with it
+ok   - the command's own exit code survives
+All checks passed.
+exit=0
+
+## bash scripts/ops/setup-staging.test.sh
+ok   - production project ref is refused
+ok   - production project ref: no network call
+ok   - production URL is refused
+ok   - production Worker name is refused
+ok   - production Worker name: no network call
+ok   - production bucket is refused
+ok   - bucket is not checked when Cloudflare is skipped
+ok   - a separate project with the defaults passes (dry run)
+ok   - defaults name the staging Worker and bucket
+exit=0

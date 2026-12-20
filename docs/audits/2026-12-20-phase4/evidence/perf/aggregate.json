@@ -1,0 +1,1869 @@
+{
+  "rounds": 5,
+  "baselineLabel": "baseline-0ad1445e",
+  "finalLabel": "final-cd94c160",
+  "rows": [
+    {
+      "key": "cold0",
+      "baselineRuns": [
+        77,
+        69,
+        92,
+        176,
+        81
+      ],
+      "finalRuns": [
+        80,
+        81,
+        120,
+        98,
+        74
+      ],
+      "baselineMedian": 81,
+      "baselineRange": [
+        69,
+        176
+      ],
+      "finalMedian": 81,
+      "finalRange": [
+        74,
+        120
+      ],
+      "medianDelta": 0,
+      "medianPct": 0,
+      "pairDeltas": [
+        3,
+        12,
+        28,
+        -78,
+        -7
+      ],
+      "pairsFinalHigher": 3,
+      "pairsFinalLower": 2
+    },
+    {
+      "key": "cold0.heapMb",
+      "baselineRuns": [
+        13,
+        12,
+        14,
+        13,
+        14
+      ],
+      "finalRuns": [
+        12,
+        14,
+        14,
+        14,
+        13
+      ],
+      "baselineMedian": 13,
+      "baselineRange": [
+        12,
+        14
+      ],
+      "finalMedian": 14,
+      "finalRange": [
+        12,
+        14
+      ],
+      "medianDelta": 1,
+      "medianPct": 7.7,
+      "pairDeltas": [
+        -1,
+        2,
+        0,
+        1,
+        -1
+      ],
+      "pairsFinalHigher": 2,
+      "pairsFinalLower": 2
+    },
+    {
+      "key": "cold10",
+      "baselineRuns": [
+        98,
+        96,
+        98,
+        160,
+        97
+      ],
+      "finalRuns": [
+        98,
+        81,
+        146,
+        114,
+        81
+      ],
+      "baselineMedian": 98,
+      "baselineRange": [
+        96,
+        160
+      ],
+      "finalMedian": 98,
+      "finalRange": [
+        81,
+        146
+      ],
+      "medianDelta": 0,
+      "medianPct": 0,
+      "pairDeltas": [
+        0,
+        -15,
+        48,
+        -46,
+        -16
+      ],
+      "pairsFinalHigher": 1,
+      "pairsFinalLower": 3
+    },
+    {
+      "key": "cold10.heapMb",
+      "baselineRuns": [
+        14,
+        15,
+        15,
+        15,
+        15
+      ],
+      "finalRuns": [
+        15,
+        15,
+        15,
+        15,
+        15
+      ],
+      "baselineMedian": 15,
+      "baselineRange": [
+        14,
+        15
+      ],
+      "finalMedian": 15,
+      "finalRange": [
+        15,
+        15
+      ],
+      "medianDelta": 0,
+      "medianPct": 0,
+      "pairDeltas": [
+        1,
+        0,
+        0,
+        0,
+        0
+      ],
+      "pairsFinalHigher": 1,
+      "pairsFinalLower": 0
+    },
+    {
+      "key": "cold100",
+      "baselineRuns": [
+        112,
+        97,
+        110,
+        177,
+        100
+      ],
+      "finalRuns": [
+        99,
+        113,
+        148,
+        125,
+        107
+      ],
+      "baselineMedian": 110,
+      "baselineRange": [
+        97,
+        177
+      ],
+      "finalMedian": 113,
+      "finalRange": [
+        99,
+        148
+      ],
+      "medianDelta": 3,
+      "medianPct": 2.7,
+      "pairDeltas": [
+        -13,
+        16,
+        38,
+        -52,
+        7
+      ],
+      "pairsFinalHigher": 3,
+      "pairsFinalLower": 2
+    },
+    {
+      "key": "cold100.heapMb",
+      "baselineRuns": [
+        18,
+        18,
+        20,
+        18,
+        18
+      ],
+      "finalRuns": [
+        20,
+        20,
+        20,
+        18,
+        20
+      ],
+      "baselineMedian": 18,
+      "baselineRange": [
+        18,
+        20
+      ],
+      "finalMedian": 20,
+      "finalRange": [
+        18,
+        20
+      ],
+      "medianDelta": 2,
+      "medianPct": 11.1,
+      "pairDeltas": [
+        2,
+        2,
+        0,
+        0,
+        2
+      ],
+      "pairsFinalHigher": 3,
+      "pairsFinalLower": 0
+    },
+    {
+      "key": "cold1000",
+      "baselineRuns": [
+        168,
+        153,
+        172,
+        204,
+        151
+      ],
+      "finalRuns": [
+        159,
+        160,
+        290,
+        183,
+        162
+      ],
+      "baselineMedian": 168,
+      "baselineRange": [
+        151,
+        204
+      ],
+      "finalMedian": 162,
+      "finalRange": [
+        159,
+        290
+      ],
+      "medianDelta": -6,
+      "medianPct": -3.6,
+      "pairDeltas": [
+        -9,
+        7,
+        118,
+        -21,
+        11
+      ],
+      "pairsFinalHigher": 3,
+      "pairsFinalLower": 2
+    },
+    {
+      "key": "cold1000.heapMb",
+      "baselineRuns": [
+        26,
+        26,
+        26,
+        26,
+        26
+      ],
+      "finalRuns": [
+        26,
+        26,
+        26,
+        26,
+        26
+      ],
+      "baselineMedian": 26,
+      "baselineRange": [
+        26,
+        26
+      ],
+      "finalMedian": 26,
+      "finalRange": [
+        26,
+        26
+      ],
+      "medianDelta": 0,
+      "medianPct": 0,
+      "pairDeltas": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "pairsFinalHigher": 0,
+      "pairsFinalLower": 0
+    },
+    {
+      "key": "cold10000",
+      "baselineRuns": [
+        699,
+        715,
+        714,
+        882,
+        694
+      ],
+      "finalRuns": [
+        696,
+        679,
+        1143,
+        779,
+        677
+      ],
+      "baselineMedian": 714,
+      "baselineRange": [
+        694,
+        882
+      ],
+      "finalMedian": 696,
+      "finalRange": [
+        677,
+        1143
+      ],
+      "medianDelta": -18,
+      "medianPct": -2.5,
+      "pairDeltas": [
+        -3,
+        -36,
+        429,
+        -103,
+        -17
+      ],
+      "pairsFinalHigher": 1,
+      "pairsFinalLower": 4
+    },
+    {
+      "key": "cold10000.heapMb",
+      "baselineRuns": [
+        65,
+        65,
+        65,
+        65,
+        65
+      ],
+      "finalRuns": [
+        65,
+        65,
+        65,
+        61,
+        65
+      ],
+      "baselineMedian": 65,
+      "baselineRange": [
+        65,
+        65
+      ],
+      "finalMedian": 65,
+      "finalRange": [
+        61,
+        65
+      ],
+      "medianDelta": 0,
+      "medianPct": 0,
+      "pairDeltas": [
+        0,
+        0,
+        0,
+        -4,
+        0
+      ],
+      "pairsFinalHigher": 0,
+      "pairsFinalLower": 1
+    },
+    {
+      "key": "openShort",
+      "baselineRuns": [
+        324,
+        325,
+        329,
+        323,
+        326
+      ],
+      "finalRuns": [
+        331,
+        326,
+        345,
+        332,
+        327
+      ],
+      "baselineMedian": 325,
+      "baselineRange": [
+        323,
+        329
+      ],
+      "finalMedian": 331,
+      "finalRange": [
+        326,
+        345
+      ],
+      "medianDelta": 6,
+      "medianPct": 1.8,
+      "pairDeltas": [
+        7,
+        1,
+        16,
+        9,
+        1
+      ],
+      "pairsFinalHigher": 5,
+      "pairsFinalLower": 0
+    },
+    {
+      "key": "openLong",
+      "baselineRuns": [
+        62,
+        65,
+        65,
+        61,
+        59
+      ],
+      "finalRuns": [
+        63,
+        64,
+        97,
+        81,
+        61
+      ],
+      "baselineMedian": 62,
+      "baselineRange": [
+        59,
+        65
+      ],
+      "finalMedian": 64,
+      "finalRange": [
+        61,
+        97
+      ],
+      "medianDelta": 2,
+      "medianPct": 3.2,
+      "pairDeltas": [
+        1,
+        -1,
+        32,
+        20,
+        2
+      ],
+      "pairsFinalHigher": 4,
+      "pairsFinalLower": 1
+    },
+    {
+      "key": "typing.p50",
+      "baselineRuns": [
+        24,
+        24,
+        40,
+        24,
+        24
+      ],
+      "finalRuns": [
+        24,
+        16,
+        16,
+        16,
+        16
+      ],
+      "baselineMedian": 24,
+      "baselineRange": [
+        24,
+        40
+      ],
+      "finalMedian": 16,
+      "finalRange": [
+        16,
+        24
+      ],
+      "medianDelta": -8,
+      "medianPct": -33.3,
+      "pairDeltas": [
+        0,
+        -8,
+        -24,
+        -8,
+        -8
+      ],
+      "pairsFinalHigher": 0,
+      "pairsFinalLower": 4
+    },
+    {
+      "key": "typing.p95",
+      "baselineRuns": [
+        32,
+        32,
+        48,
+        32,
+        32
+      ],
+      "finalRuns": [
+        32,
+        24,
+        32,
+        32,
+        24
+      ],
+      "baselineMedian": 32,
+      "baselineRange": [
+        32,
+        48
+      ],
+      "finalMedian": 32,
+      "finalRange": [
+        24,
+        32
+      ],
+      "medianDelta": 0,
+      "medianPct": 0,
+      "pairDeltas": [
+        0,
+        -8,
+        -16,
+        0,
+        -8
+      ],
+      "pairsFinalHigher": 0,
+      "pairsFinalLower": 3
+    },
+    {
+      "key": "typing.handlerP50",
+      "baselineRuns": [
+        10.3,
+        9.7,
+        9.5,
+        9.7,
+        9.2
+      ],
+      "finalRuns": [
+        9.4,
+        9.4,
+        10.9,
+        10.7,
+        9.4
+      ],
+      "baselineMedian": 9.7,
+      "baselineRange": [
+        9.2,
+        10.3
+      ],
+      "finalMedian": 9.4,
+      "finalRange": [
+        9.4,
+        10.9
+      ],
+      "medianDelta": -0.3,
+      "medianPct": -3.1,
+      "pairDeltas": [
+        -0.9000000000000004,
+        -0.29999999999999893,
+        1.4000000000000004,
+        1,
+        0.20000000000000107
+      ],
+      "pairsFinalHigher": 3,
+      "pairsFinalLower": 2
+    },
+    {
+      "key": "typing.handlerP95",
+      "baselineRuns": [
+        15.9,
+        16.4,
+        15.5,
+        16.7,
+        15.7
+      ],
+      "finalRuns": [
+        18.5,
+        17,
+        24.9,
+        25.1,
+        18
+      ],
+      "baselineMedian": 15.9,
+      "baselineRange": [
+        15.5,
+        16.7
+      ],
+      "finalMedian": 18.5,
+      "finalRange": [
+        17,
+        25.1
+      ],
+      "medianDelta": 2.6,
+      "medianPct": 16.4,
+      "pairDeltas": [
+        2.5999999999999996,
+        0.6000000000000014,
+        9.399999999999999,
+        8.400000000000002,
+        2.3000000000000007
+      ],
+      "pairsFinalHigher": 5,
+      "pairsFinalLower": 0
+    },
+    {
+      "key": "toolbar.textBlocksUnderToolbar",
+      "baselineRuns": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "finalRuns": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "baselineMedian": 0,
+      "baselineRange": [
+        0,
+        0
+      ],
+      "finalMedian": 0,
+      "finalRange": [
+        0,
+        0
+      ],
+      "medianDelta": 0,
+      "medianPct": null,
+      "pairDeltas": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "pairsFinalHigher": 0,
+      "pairsFinalLower": 0
+    },
+    {
+      "key": "toolbar.top",
+      "baselineRuns": [
+        68,
+        68,
+        68,
+        68,
+        68
+      ],
+      "finalRuns": [
+        68,
+        68,
+        68,
+        68,
+        68
+      ],
+      "baselineMedian": 68,
+      "baselineRange": [
+        68,
+        68
+      ],
+      "finalMedian": 68,
+      "finalRange": [
+        68,
+        68
+      ],
+      "medianDelta": 0,
+      "medianPct": 0,
+      "pairDeltas": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "pairsFinalHigher": 0,
+      "pairsFinalLower": 0
+    },
+    {
+      "key": "toolbar.bottom",
+      "baselineRuns": [
+        118,
+        118,
+        118,
+        118,
+        118
+      ],
+      "finalRuns": [
+        118,
+        118,
+        118,
+        118,
+        118
+      ],
+      "baselineMedian": 118,
+      "baselineRange": [
+        118,
+        118
+      ],
+      "finalMedian": 118,
+      "finalRange": [
+        118,
+        118
+      ],
+      "medianDelta": 0,
+      "medianPct": 0,
+      "pairDeltas": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "pairsFinalHigher": 0,
+      "pairsFinalLower": 0
+    },
+    {
+      "key": "scrollport.top",
+      "baselineRuns": [
+        127,
+        127,
+        127,
+        127,
+        127
+      ],
+      "finalRuns": [
+        127,
+        127,
+        127,
+        127,
+        127
+      ],
+      "baselineMedian": 127,
+      "baselineRange": [
+        127,
+        127
+      ],
+      "finalMedian": 127,
+      "finalRange": [
+        127,
+        127
+      ],
+      "medianDelta": 0,
+      "medianPct": 0,
+      "pairDeltas": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "pairsFinalHigher": 0,
+      "pairsFinalLower": 0
+    },
+    {
+      "key": "toolbar.hasBand",
+      "baselineRuns": [
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "finalRuns": [
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "baselineMedian": 1,
+      "baselineRange": [
+        1,
+        1
+      ],
+      "finalMedian": 1,
+      "finalRange": [
+        1,
+        1
+      ],
+      "medianDelta": 0,
+      "medianPct": 0,
+      "pairDeltas": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "pairsFinalHigher": 0,
+      "pairsFinalLower": 0
+    },
+    {
+      "key": "toolbar.insideScrollport",
+      "baselineRuns": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "finalRuns": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "baselineMedian": 0,
+      "baselineRange": [
+        0,
+        0
+      ],
+      "finalMedian": 0,
+      "finalRange": [
+        0,
+        0
+      ],
+      "medianDelta": 0,
+      "medianPct": null,
+      "pairDeltas": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "pairsFinalHigher": 0,
+      "pairsFinalLower": 0
+    },
+    {
+      "key": "boldClickToPaint",
+      "baselineRuns": [
+        21,
+        22,
+        18,
+        22,
+        20
+      ],
+      "finalRuns": [
+        19,
+        21,
+        21,
+        19,
+        23
+      ],
+      "baselineMedian": 21,
+      "baselineRange": [
+        18,
+        22
+      ],
+      "finalMedian": 21,
+      "finalRange": [
+        19,
+        23
+      ],
+      "medianDelta": 0,
+      "medianPct": 0,
+      "pairDeltas": [
+        -2,
+        -1,
+        3,
+        -3,
+        3
+      ],
+      "pairsFinalHigher": 2,
+      "pairsFinalLower": 3
+    },
+    {
+      "key": "autosaveMs",
+      "baselineRuns": [
+        1094,
+        1065,
+        1063,
+        1081,
+        1066
+      ],
+      "finalRuns": [
+        1067,
+        1059,
+        1071,
+        1065,
+        1063
+      ],
+      "baselineMedian": 1066,
+      "baselineRange": [
+        1063,
+        1094
+      ],
+      "finalMedian": 1065,
+      "finalRange": [
+        1059,
+        1071
+      ],
+      "medianDelta": -1,
+      "medianPct": -0.1,
+      "pairDeltas": [
+        -27,
+        -6,
+        8,
+        -16,
+        -3
+      ],
+      "pairsFinalHigher": 1,
+      "pairsFinalLower": 4
+    },
+    {
+      "key": "reopenLongMs",
+      "baselineRuns": [
+        357,
+        357,
+        353,
+        354,
+        350
+      ],
+      "finalRuns": [
+        367,
+        351,
+        359,
+        354,
+        353
+      ],
+      "baselineMedian": 354,
+      "baselineRange": [
+        350,
+        357
+      ],
+      "finalMedian": 354,
+      "finalRange": [
+        351,
+        367
+      ],
+      "medianDelta": 0,
+      "medianPct": 0,
+      "pairDeltas": [
+        10,
+        -6,
+        6,
+        0,
+        3
+      ],
+      "pairsFinalHigher": 3,
+      "pairsFinalLower": 1
+    },
+    {
+      "key": "markerPersisted",
+      "baselineRuns": [
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "finalRuns": [
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "baselineMedian": 1,
+      "baselineRange": [
+        1,
+        1
+      ],
+      "finalMedian": 1,
+      "finalRange": [
+        1,
+        1
+      ],
+      "medianDelta": 0,
+      "medianPct": 0,
+      "pairDeltas": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "pairsFinalHigher": 0,
+      "pairsFinalLower": 0
+    },
+    {
+      "key": "singleWriteMs",
+      "baselineRuns": [
+        1.6,
+        1.7,
+        3.2,
+        2,
+        3.3
+      ],
+      "finalRuns": [
+        2.2,
+        2.6,
+        2.2,
+        1.8,
+        1.8
+      ],
+      "baselineMedian": 2,
+      "baselineRange": [
+        1.6,
+        3.3
+      ],
+      "finalMedian": 2.2,
+      "finalRange": [
+        1.8,
+        2.6
+      ],
+      "medianDelta": 0.2,
+      "medianPct": 10,
+      "pairDeltas": [
+        0.6000000000000001,
+        0.9000000000000001,
+        -1,
+        -0.19999999999999996,
+        -1.4999999999999998
+      ],
+      "pairsFinalHigher": 2,
+      "pairsFinalLower": 3
+    },
+    {
+      "key": "scroll1000.p50",
+      "baselineRuns": [
+        16.7,
+        16.7,
+        16.7,
+        16.7,
+        16.7
+      ],
+      "finalRuns": [
+        16.7,
+        16.7,
+        16.7,
+        16.7,
+        16.7
+      ],
+      "baselineMedian": 16.7,
+      "baselineRange": [
+        16.7,
+        16.7
+      ],
+      "finalMedian": 16.7,
+      "finalRange": [
+        16.7,
+        16.7
+      ],
+      "medianDelta": 0,
+      "medianPct": 0,
+      "pairDeltas": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "pairsFinalHigher": 0,
+      "pairsFinalLower": 0
+    },
+    {
+      "key": "scroll1000.p95",
+      "baselineRuns": [
+        33.4,
+        33.3,
+        33.4,
+        33.4,
+        33.3
+      ],
+      "finalRuns": [
+        33.4,
+        33.3,
+        49.9,
+        33.4,
+        33.3
+      ],
+      "baselineMedian": 33.4,
+      "baselineRange": [
+        33.3,
+        33.4
+      ],
+      "finalMedian": 33.4,
+      "finalRange": [
+        33.3,
+        49.9
+      ],
+      "medianDelta": 0,
+      "medianPct": 0,
+      "pairDeltas": [
+        0,
+        0,
+        16.5,
+        0,
+        0
+      ],
+      "pairsFinalHigher": 1,
+      "pairsFinalLower": 0
+    },
+    {
+      "key": "scroll1000.max",
+      "baselineRuns": [
+        50,
+        50,
+        50,
+        67,
+        33
+      ],
+      "finalRuns": [
+        50,
+        33,
+        50,
+        50,
+        33
+      ],
+      "baselineMedian": 50,
+      "baselineRange": [
+        33,
+        67
+      ],
+      "finalMedian": 50,
+      "finalRange": [
+        33,
+        50
+      ],
+      "medianDelta": 0,
+      "medianPct": 0,
+      "pairDeltas": [
+        0,
+        -17,
+        0,
+        -17,
+        0
+      ],
+      "pairsFinalHigher": 0,
+      "pairsFinalLower": 2
+    },
+    {
+      "key": "scroll1000.framesOver50",
+      "baselineRuns": [
+        0,
+        0,
+        1,
+        1,
+        0
+      ],
+      "finalRuns": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "baselineMedian": 0,
+      "baselineRange": [
+        0,
+        1
+      ],
+      "finalMedian": 0,
+      "finalRange": [
+        0,
+        0
+      ],
+      "medianDelta": 0,
+      "medianPct": null,
+      "pairDeltas": [
+        0,
+        0,
+        -1,
+        -1,
+        0
+      ],
+      "pairsFinalHigher": 0,
+      "pairsFinalLower": 2
+    },
+    {
+      "key": "scroll1000.cards",
+      "baselineRuns": [
+        498,
+        498,
+        498,
+        498,
+        498
+      ],
+      "finalRuns": [
+        498,
+        498,
+        498,
+        498,
+        498
+      ],
+      "baselineMedian": 498,
+      "baselineRange": [
+        498,
+        498
+      ],
+      "finalMedian": 498,
+      "finalRange": [
+        498,
+        498
+      ],
+      "medianDelta": 0,
+      "medianPct": 0,
+      "pairDeltas": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "pairsFinalHigher": 0,
+      "pairsFinalLower": 0
+    },
+    {
+      "key": "scroll1000.domNodes",
+      "baselineRuns": [
+        14543,
+        14543,
+        14543,
+        14543,
+        14543
+      ],
+      "finalRuns": [
+        14543,
+        14543,
+        14543,
+        14543,
+        14543
+      ],
+      "baselineMedian": 14543,
+      "baselineRange": [
+        14543,
+        14543
+      ],
+      "finalMedian": 14543,
+      "finalRange": [
+        14543,
+        14543
+      ],
+      "medianDelta": 0,
+      "medianPct": 0,
+      "pairDeltas": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "pairsFinalHigher": 0,
+      "pairsFinalLower": 0
+    },
+    {
+      "key": "scroll1000.heapMb",
+      "baselineRuns": [
+        22,
+        22,
+        22,
+        22,
+        22
+      ],
+      "finalRuns": [
+        22,
+        22,
+        22,
+        23,
+        22
+      ],
+      "baselineMedian": 22,
+      "baselineRange": [
+        22,
+        22
+      ],
+      "finalMedian": 22,
+      "finalRange": [
+        22,
+        23
+      ],
+      "medianDelta": 0,
+      "medianPct": 0,
+      "pairDeltas": [
+        0,
+        0,
+        0,
+        1,
+        0
+      ],
+      "pairsFinalHigher": 1,
+      "pairsFinalLower": 0
+    },
+    {
+      "key": "search1000.oneResultMedian",
+      "baselineRuns": [
+        105,
+        120,
+        124,
+        159,
+        106
+      ],
+      "finalRuns": [
+        138,
+        101,
+        168,
+        118,
+        122
+      ],
+      "baselineMedian": 120,
+      "baselineRange": [
+        105,
+        159
+      ],
+      "finalMedian": 122,
+      "finalRange": [
+        101,
+        168
+      ],
+      "medianDelta": 2,
+      "medianPct": 1.7,
+      "pairDeltas": [
+        33,
+        -19,
+        44,
+        -41,
+        16
+      ],
+      "pairsFinalHigher": 3,
+      "pairsFinalLower": 2
+    },
+    {
+      "key": "search1000.zeroResultMedian",
+      "baselineRuns": [
+        44,
+        42,
+        50,
+        49,
+        42
+      ],
+      "finalRuns": [
+        45,
+        42,
+        60,
+        49,
+        40
+      ],
+      "baselineMedian": 44,
+      "baselineRange": [
+        42,
+        50
+      ],
+      "finalMedian": 45,
+      "finalRange": [
+        40,
+        60
+      ],
+      "medianDelta": 1,
+      "medianPct": 2.3,
+      "pairDeltas": [
+        1,
+        0,
+        10,
+        0,
+        -2
+      ],
+      "pairsFinalHigher": 2,
+      "pairsFinalLower": 1
+    },
+    {
+      "key": "search1000.keystrokeP50",
+      "baselineRuns": [
+        24,
+        16,
+        40,
+        24,
+        24
+      ],
+      "finalRuns": [
+        40,
+        24,
+        24,
+        40,
+        24
+      ],
+      "baselineMedian": 24,
+      "baselineRange": [
+        16,
+        40
+      ],
+      "finalMedian": 24,
+      "finalRange": [
+        24,
+        40
+      ],
+      "medianDelta": 0,
+      "medianPct": 0,
+      "pairDeltas": [
+        16,
+        8,
+        -16,
+        16,
+        0
+      ],
+      "pairsFinalHigher": 3,
+      "pairsFinalLower": 1
+    },
+    {
+      "key": "search1000.keystrokeP95",
+      "baselineRuns": [
+        32,
+        24,
+        48,
+        32,
+        32
+      ],
+      "finalRuns": [
+        48,
+        32,
+        56,
+        48,
+        32
+      ],
+      "baselineMedian": 32,
+      "baselineRange": [
+        24,
+        48
+      ],
+      "finalMedian": 48,
+      "finalRange": [
+        32,
+        56
+      ],
+      "medianDelta": 16,
+      "medianPct": 50,
+      "pairDeltas": [
+        16,
+        8,
+        8,
+        16,
+        0
+      ],
+      "pairsFinalHigher": 4,
+      "pairsFinalLower": 0
+    },
+    {
+      "key": "scroll10000.p50",
+      "baselineRuns": [
+        16.7,
+        16.7,
+        16.7,
+        16.7,
+        16.7
+      ],
+      "finalRuns": [
+        16.7,
+        16.7,
+        16.7,
+        16.7,
+        16.7
+      ],
+      "baselineMedian": 16.7,
+      "baselineRange": [
+        16.7,
+        16.7
+      ],
+      "finalMedian": 16.7,
+      "finalRange": [
+        16.7,
+        16.7
+      ],
+      "medianDelta": 0,
+      "medianPct": 0,
+      "pairDeltas": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "pairsFinalHigher": 0,
+      "pairsFinalLower": 0
+    },
+    {
+      "key": "scroll10000.p95",
+      "baselineRuns": [
+        49.9,
+        33.4,
+        33.4,
+        33.3,
+        33.3
+      ],
+      "finalRuns": [
+        33.3,
+        33.3,
+        50,
+        50,
+        33.3
+      ],
+      "baselineMedian": 33.4,
+      "baselineRange": [
+        33.3,
+        49.9
+      ],
+      "finalMedian": 33.3,
+      "finalRange": [
+        33.3,
+        50
+      ],
+      "medianDelta": -0.1,
+      "medianPct": -0.3,
+      "pairDeltas": [
+        -16.6,
+        -0.10000000000000142,
+        16.6,
+        16.700000000000003,
+        0
+      ],
+      "pairsFinalHigher": 2,
+      "pairsFinalLower": 2
+    },
+    {
+      "key": "scroll10000.max",
+      "baselineRuns": [
+        67,
+        50,
+        50,
+        50,
+        33
+      ],
+      "finalRuns": [
+        33,
+        50,
+        67,
+        67,
+        33
+      ],
+      "baselineMedian": 50,
+      "baselineRange": [
+        33,
+        67
+      ],
+      "finalMedian": 50,
+      "finalRange": [
+        33,
+        67
+      ],
+      "medianDelta": 0,
+      "medianPct": 0,
+      "pairDeltas": [
+        -34,
+        0,
+        17,
+        17,
+        0
+      ],
+      "pairsFinalHigher": 2,
+      "pairsFinalLower": 1
+    },
+    {
+      "key": "scroll10000.framesOver50",
+      "baselineRuns": [
+        4,
+        1,
+        1,
+        1,
+        0
+      ],
+      "finalRuns": [
+        0,
+        0,
+        4,
+        5,
+        0
+      ],
+      "baselineMedian": 1,
+      "baselineRange": [
+        0,
+        4
+      ],
+      "finalMedian": 0,
+      "finalRange": [
+        0,
+        5
+      ],
+      "medianDelta": -1,
+      "medianPct": -100,
+      "pairDeltas": [
+        -4,
+        -1,
+        3,
+        4,
+        0
+      ],
+      "pairsFinalHigher": 2,
+      "pairsFinalLower": 2
+    },
+    {
+      "key": "scroll10000.cards",
+      "baselineRuns": [
+        80,
+        80,
+        80,
+        80,
+        80
+      ],
+      "finalRuns": [
+        80,
+        80,
+        80,
+        80,
+        80
+      ],
+      "baselineMedian": 80,
+      "baselineRange": [
+        80,
+        80
+      ],
+      "finalMedian": 80,
+      "finalRange": [
+        80,
+        80
+      ],
+      "medianDelta": 0,
+      "medianPct": 0,
+      "pairDeltas": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "pairsFinalHigher": 0,
+      "pairsFinalLower": 0
+    },
+    {
+      "key": "scroll10000.domNodes",
+      "baselineRuns": [
+        2511,
+        2511,
+        2511,
+        2511,
+        2511
+      ],
+      "finalRuns": [
+        2511,
+        2511,
+        2511,
+        2511,
+        2511
+      ],
+      "baselineMedian": 2511,
+      "baselineRange": [
+        2511,
+        2511
+      ],
+      "finalMedian": 2511,
+      "finalRange": [
+        2511,
+        2511
+      ],
+      "medianDelta": 0,
+      "medianPct": 0,
+      "pairDeltas": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "pairsFinalHigher": 0,
+      "pairsFinalLower": 0
+    },
+    {
+      "key": "scroll10000.heapMb",
+      "baselineRuns": [
+        30,
+        13,
+        12,
+        12,
+        12
+      ],
+      "finalRuns": [
+        30,
+        13,
+        13,
+        13,
+        13
+      ],
+      "baselineMedian": 12,
+      "baselineRange": [
+        12,
+        30
+      ],
+      "finalMedian": 13,
+      "finalRange": [
+        13,
+        30
+      ],
+      "medianDelta": 1,
+      "medianPct": 8.3,
+      "pairDeltas": [
+        0,
+        0,
+        1,
+        1,
+        1
+      ],
+      "pairsFinalHigher": 3,
+      "pairsFinalLower": 0
+    },
+    {
+      "key": "search10000.oneResultMedian",
+      "baselineRuns": [
+        93,
+        99,
+        80,
+        101,
+        103
+      ],
+      "finalRuns": [
+        113,
+        102,
+        104,
+        147,
+        90
+      ],
+      "baselineMedian": 99,
+      "baselineRange": [
+        80,
+        103
+      ],
+      "finalMedian": 104,
+      "finalRange": [
+        90,
+        147
+      ],
+      "medianDelta": 5,
+      "medianPct": 5.1,
+      "pairDeltas": [
+        20,
+        3,
+        24,
+        46,
+        -13
+      ],
+      "pairsFinalHigher": 4,
+      "pairsFinalLower": 1
+    },
+    {
+      "key": "search10000.zeroResultMedian",
+      "baselineRuns": [
+        120,
+        97,
+        112,
+        98,
+        87
+      ],
+      "finalRuns": [
+        88,
+        84,
+        97,
+        116,
+        86
+      ],
+      "baselineMedian": 98,
+      "baselineRange": [
+        87,
+        120
+      ],
+      "finalMedian": 88,
+      "finalRange": [
+        84,
+        116
+      ],
+      "medianDelta": -10,
+      "medianPct": -10.2,
+      "pairDeltas": [
+        -32,
+        -13,
+        -15,
+        18,
+        -1
+      ],
+      "pairsFinalHigher": 1,
+      "pairsFinalLower": 4
+    },
+    {
+      "key": "search10000.keystrokeP50",
+      "baselineRuns": [
+        40,
+        40,
+        40,
+        40,
+        40
+      ],
+      "finalRuns": [
+        40,
+        40,
+        32,
+        40,
+        24
+      ],
+      "baselineMedian": 40,
+      "baselineRange": [
+        40,
+        40
+      ],
+      "finalMedian": 40,
+      "finalRange": [
+        24,
+        40
+      ],
+      "medianDelta": 0,
+      "medianPct": 0,
+      "pairDeltas": [
+        0,
+        0,
+        -8,
+        0,
+        -16
+      ],
+      "pairsFinalHigher": 0,
+      "pairsFinalLower": 2
+    },
+    {
+      "key": "search10000.keystrokeP95",
+      "baselineRuns": [
+        48,
+        48,
+        48,
+        48,
+        48
+      ],
+      "finalRuns": [
+        48,
+        48,
+        48,
+        48,
+        32
+      ],
+      "baselineMedian": 48,
+      "baselineRange": [
+        48,
+        48
+      ],
+      "finalMedian": 48,
+      "finalRange": [
+        32,
+        48
+      ],
+      "medianDelta": 0,
+      "medianPct": 0,
+      "pairDeltas": [
+        0,
+        0,
+        0,
+        0,
+        -16
+      ],
+      "pairsFinalHigher": 0,
+      "pairsFinalLower": 1
+    }
+  ]
+}

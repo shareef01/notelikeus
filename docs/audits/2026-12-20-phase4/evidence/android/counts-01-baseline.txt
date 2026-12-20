@@ -1,0 +1,7 @@
+=== snapshot 2026-12-20T20:15:40+01:00 ===
+auth.users=0
+worker PUT /v2/attachments = 0
+worker GET /v1/attachments = 0
+worker DELETE /v1/attachments = 0
+worker auth/account lines = 0
+R2 object blobs = 0

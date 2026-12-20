@@ -1,0 +1,9 @@
+migrations=47 max=20261220020000
+last5=20261214000000,20261215000000,20261220000000,20261220010000,20261220020000
+worker_rpc=1
+core=1
+old7_auth=false old7_svc=true old7_anon=false
+old6_auth=false old6_svc=true old6_anon=false
+worker_rpc_auth=false worker_rpc_anon=false worker_rpc_svc=true
+queue=0
+users=0

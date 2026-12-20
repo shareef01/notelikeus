@@ -1,0 +1,96 @@
+verified_at=2026-12-20T20:47:10+01:00
+repo=/home/shareef01/Development/Projects/Active/Notelikeus
+branch=audit/2026-12-20-phase4
+code_sha=530ef2a5a6a898998f72f766e3b2bbdca386be5f
+code_tree=56ce47ffd1800cb47fac37e1504de3df90abecbf
+main_head=530ef2a5a6a898998f72f766e3b2bbdca386be5f
+--- git log (baseline .. code) ---
+530ef2a5 android: resolve the guest adoption controller for MainViewModel
+632f12ed test(android): use an IOException cause in the diagnostic chain fixture
+d34fda76 test(android): build the diagnostic cause chain with constructors
+a44e1ece desktop: keep the New note FAB clear of card details at narrow widths
+3dca6918 android: dedupe sanitized diagnostics by throwable identity
+81871b40 ci: pin Wrangler and Rust toolchain and close release gates
+870ed898 android: close departing-alarm sweep, sanitize F12 logs and scope debug cleartext config
+cd94c160 web: show deleted-account cleanup status and Retry on the sign-in gate
+--- changed files baseline..code ---
+ .github/workflows/account-deletion-e2e.yml         |    4 +-
+ .github/workflows/android.yml                      |   16 +-
+ .github/workflows/attachments-worker.yml           |    5 +
+ .github/workflows/cloudflare-pages.yml             |    2 +
+ .github/workflows/desktop-rust.yml                 |  119 +-
+ androidApp/src/debug/AndroidManifest.xml           |   11 +
+ .../src/debug/res/xml/network_security_config.xml  |   25 +
+ .../aus/notelikeus/DebugCleartextOverlayTest.kt    |  109 +
+ .../data/guest/GuestAdoptionCoordinatorTest.kt     |  166 ++
+ .../data/guest/GuestAdoptionTestSupport.kt         |    3 +
+ .../aus/notelikeus/di/MainViewModelWiringTest.kt   |   35 +-
+ .../ui/main/CloudSyncControllerFailureLogTest.kt   |  249 +++
+ .../data/guest/GuestAdoptionCoordinator.kt         |   61 +-
+ .../kotlin/com/aus/notelikeus/di/Koin.kt           |    8 +-
+ .../aus/notelikeus/ui/main/CloudSyncController.kt  |   33 +-
+ .../crates/nlk-native/tests/fab_geometry.rs        |  273 +++
+ desktop-rust/crates/nlk-native/ui/app.slint        |   25 +-
+ package-lock.json                                  | 2362 +++++++++++++++++++-
+ package.json                                       |    3 +-
+ rust-toolchain.toml                                |   14 +
+ scripts/ops/account-deletion-e2e.mjs               |    4 +-
+ scripts/ops/ci-workflow-invariants.test.mjs        |  202 +-
+ scripts/ops/deploy-staging-pages.mjs               |    3 +
+ scripts/ops/setup-staging.sh                       |   23 +-
+ web/package.json                                   |    2 +-
+ web/src/App.deletedAccountGate.test.tsx            |  260 +++
+ web/src/App.tsx                                    |   18 +-
+ .../hooks/usePendingDeletedAccountCleanup.test.tsx |  101 +-
+ web/src/hooks/usePendingDeletedAccountCleanup.ts   |   80 +-
+ .../notes/notesSyncService.deletedAccount.test.ts  |   56 +
+ web/src/lib/notes/notesSyncService.ts              |   42 +-
+ .../AuthScreen.deletedAccountCleanup.test.tsx      |  114 +
+ web/src/screens/AuthScreen.tsx                     |   52 +-
+ 33 files changed, 4268 insertions(+), 212 deletions(-)
+--- docs vs code separation ---
+non_docs_files (33):
+.github/workflows/account-deletion-e2e.yml
+.github/workflows/android.yml
+.github/workflows/attachments-worker.yml
+.github/workflows/cloudflare-pages.yml
+.github/workflows/desktop-rust.yml
+androidApp/src/debug/AndroidManifest.xml
+androidApp/src/debug/res/xml/network_security_config.xml
+androidApp/src/test/kotlin/com/aus/notelikeus/DebugCleartextOverlayTest.kt
+composeApp/src/androidUnitTest/kotlin/com/aus/notelikeus/data/guest/GuestAdoptionCoordinatorTest.kt
+composeApp/src/androidUnitTest/kotlin/com/aus/notelikeus/data/guest/GuestAdoptionTestSupport.kt
+composeApp/src/androidUnitTest/kotlin/com/aus/notelikeus/di/MainViewModelWiringTest.kt
+composeApp/src/androidUnitTest/kotlin/com/aus/notelikeus/ui/main/CloudSyncControllerFailureLogTest.kt
+composeApp/src/commonMain/kotlin/com/aus/notelikeus/data/guest/GuestAdoptionCoordinator.kt
+composeApp/src/commonMain/kotlin/com/aus/notelikeus/di/Koin.kt
+composeApp/src/commonMain/kotlin/com/aus/notelikeus/ui/main/CloudSyncController.kt
+desktop-rust/crates/nlk-native/tests/fab_geometry.rs
+desktop-rust/crates/nlk-native/ui/app.slint
+package-lock.json
+package.json
+rust-toolchain.toml
+scripts/ops/account-deletion-e2e.mjs
+scripts/ops/ci-workflow-invariants.test.mjs
+scripts/ops/deploy-staging-pages.mjs
+scripts/ops/setup-staging.sh
+web/package.json
+web/src/App.deletedAccountGate.test.tsx
+web/src/App.tsx
+web/src/hooks/usePendingDeletedAccountCleanup.test.tsx
+web/src/hooks/usePendingDeletedAccountCleanup.ts
+web/src/lib/notes/notesSyncService.deletedAccount.test.ts
+web/src/lib/notes/notesSyncService.ts
+web/src/screens/AuthScreen.deletedAccountCleanup.test.tsx
+web/src/screens/AuthScreen.tsx
+docs_in_code_commit (0):
+web_tree_at_code=456783c24873b67c5e9eb8a5f480fdfa8d41f8a6
+web_diff_cd94c160_to_code=0 lines
+--- main worktree status ---
+ M CHANGELOG.md
+ M README.md
+ M docs/DECISIONS.md
+ M docs/DEPLOYMENT_RUNBOOK.md
+ M docs/SECURITY_AUTOMATION.md
+?? .audit/
+?? docs/audits/2026-12-20-phase4/

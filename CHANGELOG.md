@@ -6,6 +6,38 @@ All notable changes to Notelikeus are documented here.
 
 ### Changed
 
+- **Phase 4 release-gate closure and hardening.**
+  - The web sign-in gate now shows deleted-account cleanup status and an actionable **Retry**
+    (pending/running inline status; failure inline alert with exact copy; success shown once), and
+    mounts `ToastHost` on the gate so a resumed cleanup on reload is visible (QA3-03 / G-P3-03).
+  - Android: the departing account's pending alarm/notification cleanup is swept at the end of
+    every guest/account transition (`finishTransition`), `failureDiagnostic` logcat output is
+    limited to a bounded class chain with no raw throwable/message/path/token, and the debug-only
+    cleartext network security config is restricted to four local QA hosts (release/benchmark
+    manifests carry neither config nor `usesCleartextTraffic`) — closes QA3-02, G-P3-02, G-P3-05.
+  - Rust/Slint: the notes view reserves an 88 px FAB-safe right gutter (112 px combined inset in
+    column math, including list density; bottom padding 24 px in notes) so the New note FAB no
+    longer covers card timestamps/details at 640×480 and other reviewed sizes; covered by the new
+    headless `fab_geometry` regression test (D-12).
+  - CI: Wrangler is pinned exactly to `4.173.1` (root package/lock, `wranglerVersion` on all four
+    actions, `npx --no-install` everywhere); `rust-toolchain.toml` pins Rust `1.100.0`; the Rust
+    `release` job requires `test` + `audit` success, checks out the release tag, and attests the
+    zip + `.sha256` + `.cdx.json`; Android tag releases generate/attest `.sha256` sidecars; the two
+    app live tests run in `native-live` with a strict no-skip guard. Workflow invariants 28/28.
+  - Backend rollout gap closed by rehearsal: clean 45-migration old DB, old/new Worker on old DB
+    (11/11 each, one-time fallback warning), real Worker-first `migration up` to 47, old Worker
+    refused on migrated DB (403/no row/R2 orphan), reversal → new-Worker fallback 11/11 + old
+    Worker 11/11, recovery to 47/trusted, pgTAP 47/614 clean+dirty, OBS-6 negative controls.
+  - WebKit/mobile-Safari (Playwright WebKit 27.2) and real Edge 155/mobile-edge were run in user
+    space for accessibility labels + gate-notice runtime (each 18 passed/4 skipped and 17/17);
+    no real Safari/iOS, system Edge channel, physical device or screen reader was used.
+  - Windows runtime remains **NOT QUALIFIED/BLOCKED** (no Windows host); D-12 visual/DPI pass on
+    real Windows still required. Phase 4 reports live under `docs/audits/2026-12-20-phase4/` and
+    the release verdict remains **HOLD** pending owner decisions (Android release prerequisites,
+    detekt disposition, backend production rollout, Windows qualification, SBOM/approval/tag
+    protection, and two Low pre-existing residuals).
+
+### Changed (earlier Phase 3 entries)
 - **Android reminders and their notifications/deep links are bound to the owner that armed them.**
   A departing account's alarm/notification can no longer open another owner's note that reuses the
   same id; pending departures are recorded durably and swept before the library is exposed or on

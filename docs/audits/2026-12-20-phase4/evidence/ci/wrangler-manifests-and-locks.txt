@@ -1,0 +1,68 @@
+# Wrangler pin — manifests and lockfiles (2026-12-20T18:05:33Z)
+
+## package.json diff
+diff --git a/package.json b/package.json
+index c941f38a..8d735704 100644
+--- a/package.json
++++ b/package.json
+@@ -29,6 +29,7 @@
+     "test:pages-bundle-secrets": "node --test web/scripts/bundleSecrets.test.mjs"
+   },
+   "devDependencies": {
+-    "supabase": "^3.5.0"
++    "supabase": "^3.5.0",
++    "wrangler": "4.173.1"
+   }
+ }
+## workers/attachments/package.json diff (unchanged: Worker resolves the root install via npx ancestor lookup)
+## web/package.json diff
+diff --git a/web/package.json b/web/package.json
+index 8252d701..2f6cfec2 100644
+--- a/web/package.json
++++ b/web/package.json
+@@ -17,7 +17,7 @@
+     "lint": "oxlint",
+     "test": "npm run test:tooling && vitest run",
+     "test:coverage": "npm run test:tooling && vitest run --coverage",
+-    "deploy:pages": "npm run lint && npm test && npm run build && node scripts/verifyPagesArtifacts.mjs --deployable && npx wrangler pages deploy dist --project-name=notelikeus --branch=main",
++    "deploy:pages": "npm run lint && npm test && npm run build && node scripts/verifyPagesArtifacts.mjs --deployable && npx --no-install wrangler pages deploy dist --project-name=notelikeus --branch=main",
+     "test:e2e": "node scripts/assertLocalSupabaseE2e.mjs && npm run e2e:run --",
+     "test:audit-ui": "vite build --mode e2e --outDir dist-e2e && playwright test dialog-a11y.spec.ts reflow.spec.ts palette-contrast.spec.ts touch-targets.spec.ts typography.spec.ts --config playwright.audit.config.ts",
+     "e2e:run": "vite build --mode e2e --outDir dist-e2e && playwright test",
+
+## package-lock.json semantic diff (old /tmp copy vs new)
+old packages: 15 new: 151 added: 136 changed/removed: 0
+changed/removed:
+added (first 100):
+  node_modules/@cloudflare/kv-asset-handler 0.5.1
+  node_modules/@cloudflare/unenv-preset 2.16.2
+  node_modules/@cloudflare/workerd-darwin-64 1.20261208.1
+  node_modules/@cloudflare/workerd-darwin-arm64 1.20261208.1
+  node_modules/@cloudflare/workerd-linux-64 1.20261208.1
+
+## package-lock.json stat
+ package-lock.json | 2362 ++++++++++++++++++++++++++++++++++++++++++++++++++---
+ 1 file changed, 2250 insertions(+), 112 deletions(-)
+
+## wrangler lock entries
+{
+  "devDependencies": {
+    "supabase": "^3.5.0",
+    "wrangler": "4.173.1"
+  },
+  "version": "4.173.1",
+  "resolved": "https://registry.npmjs.org/wrangler/-/wrangler-4.173.1.tgz",
+  "integrity": "sha512-WwpS4hocm3HRYjjDPGlJ7ZXy5yot+jbcZ+9KFMpCORPEdWo/0ptqdcDaHffHn3kxewMA80NAq1tqCBbhN2w1/A==",
+  "engines": {
+    "node": ">=22.19.0"
+  }
+}
+
+## worker lock unchanged (no wrangler entry; root install is the single pin)
+0
+
+## all wrangler-action wranglerVersion sites
+.github/workflows/attachments-worker.yml:344:          wranglerVersion: "4.173.1"
+.github/workflows/attachments-worker.yml:357:          wranglerVersion: "4.173.1"
+.github/workflows/cloudflare-pages.yml:132:          wranglerVersion: "4.173.1"
+.github/workflows/cloudflare-pages.yml:244:          wranglerVersion: "4.173.1"

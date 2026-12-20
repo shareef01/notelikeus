@@ -1,0 +1,19 @@
+Pager usage is off.
+== after temporary reversal: trusted RPC/core absent?
+ worker_rpc_count 
+------------------
+                0
+(1 row)
+
+ core_count 
+------------
+          0
+(1 row)
+
+== legacy finalizer ACLs after reversal (authenticated restored, service_role revoked)
+           proname            |                                                                     args                                                                      |                      acl                       | auth_exec | svc_exec | anon_exec 
+------------------------------+-----------------------------------------------------------------------------------------------------------------------------------------------+------------------------------------------------+-----------+----------+-----------
+ finalize_note_attachment_put | p_note_id text, p_attachment_id text, p_object_key text, p_mime_type text, p_size_bytes bigint, p_attachment_type text                        | {postgres=X/postgres,authenticated=X/postgres} | t         | f        | f
+ finalize_note_attachment_put | p_note_id text, p_attachment_id text, p_object_key text, p_mime_type text, p_size_bytes bigint, p_provisional boolean, p_attachment_type text | {postgres=X/postgres,authenticated=X/postgres} | t         | f        | f
+(2 rows)
+

@@ -1,0 +1,6 @@
+emulator launcher pid=13111 (waiting for boot)
+boot_completed=1 at 2026-12-20T20:13:36+01:00
+adb: List of devices attached
+adb: emulator-5554	device
+adb: 
+emulator ready 2026-12-20T20:13:40+01:00

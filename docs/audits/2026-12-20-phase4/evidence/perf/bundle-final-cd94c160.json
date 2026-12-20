@@ -1,0 +1,225 @@
+{
+  "label": "final-cd94c160",
+  "root": "final-dist",
+  "fileCount": 104,
+  "total": {
+    "raw": 2370591,
+    "gz": 1334042,
+    "br": 1272063
+  },
+  "js": {
+    "count": 38,
+    "raw": 1350113,
+    "gz": 417098,
+    "br": 356574
+  },
+  "css": {
+    "count": 1,
+    "raw": 105442,
+    "gz": 16807,
+    "br": 13552
+  },
+  "fonts": {
+    "count": 56,
+    "raw": 892928,
+    "gz": 892084,
+    "br": 892928
+  },
+  "images": {
+    "count": 3,
+    "raw": 2874,
+    "gz": 704,
+    "br": 2560
+  },
+  "html": {
+    "count": 3,
+    "raw": 17433,
+    "gz": 6505,
+    "br": 5148
+  },
+  "other": {
+    "count": 3,
+    "raw": 1801,
+    "gz": 844,
+    "br": 1301
+  },
+  "swJs": {
+    "raw": 26818,
+    "gz": 8635,
+    "br": 7747
+  },
+  "topJs": [
+    {
+      "path": "assets/EditorScreen-Cx2nUJMx.js",
+      "raw": 473180,
+      "gz": 147660,
+      "br": 125020
+    },
+    {
+      "path": "assets/main-CS8ok2C7.js",
+      "raw": 242692,
+      "gz": 72816,
+      "br": 60755
+    },
+    {
+      "path": "assets/supabase-Dk1Qpa_5.js",
+      "raw": 218895,
+      "gz": 56183,
+      "br": 47536
+    },
+    {
+      "path": "assets/react-vendor-3TXWmzc3.js",
+      "raw": 218230,
+      "gz": 67277,
+      "br": 57976
+    },
+    {
+      "path": "assets/bootstrap-CeSvpbni.js",
+      "raw": 43508,
+      "gz": 13600,
+      "br": 12241
+    },
+    {
+      "path": "assets/notesLocalRepository-CCaTo5mg.js",
+      "raw": 29186,
+      "gz": 10039,
+      "br": 9021
+    },
+    {
+      "path": "sw.js",
+      "raw": 26818,
+      "gz": 8635,
+      "br": 7747
+    },
+    {
+      "path": "assets/supabaseRemoteNotesDataSource-DuK32mzS.js",
+      "raw": 19423,
+      "gz": 6607,
+      "br": 6025
+    },
+    {
+      "path": "assets/colors-edNuDIqV.js",
+      "raw": 11604,
+      "gz": 4844,
+      "br": 4433
+    },
+    {
+      "path": "assets/AuthScreen-BY3eFG-J.js",
+      "raw": 9565,
+      "gz": 3144,
+      "br": 2754
+    },
+    {
+      "path": "assets/LabelsScreen-reYICm1c.js",
+      "raw": 7697,
+      "gz": 2966,
+      "br": 2667
+    },
+    {
+      "path": "assets/workbox-window.prod.es5-Bd17z0YL.js",
+      "raw": 5653,
+      "gz": 2199,
+      "br": 1950
+    }
+  ],
+  "topCss": [
+    {
+      "path": "assets/main-DkRn7MJr.css",
+      "raw": 105442,
+      "gz": 16807,
+      "br": 13552
+    }
+  ],
+  "topAll": [
+    {
+      "path": "assets/EditorScreen-Cx2nUJMx.js",
+      "raw": 473180,
+      "gz": 147660,
+      "br": 125020
+    },
+    {
+      "path": "assets/main-CS8ok2C7.js",
+      "raw": 242692,
+      "gz": 72816,
+      "br": 60755
+    },
+    {
+      "path": "assets/supabase-Dk1Qpa_5.js",
+      "raw": 218895,
+      "gz": 56183,
+      "br": 47536
+    },
+    {
+      "path": "assets/react-vendor-3TXWmzc3.js",
+      "raw": 218230,
+      "gz": 67277,
+      "br": 57976
+    },
+    {
+      "path": "assets/main-DkRn7MJr.css",
+      "raw": 105442,
+      "gz": 16807,
+      "br": 13552
+    },
+    {
+      "path": "assets/inter-latin-ext-600-normal-CIVaiw4L.woff",
+      "raw": 48668,
+      "gz": 48541,
+      "br": 48668
+    },
+    {
+      "path": "assets/inter-latin-ext-700-normal-TidjK2hL.woff",
+      "raw": 48632,
+      "gz": 48436,
+      "br": 48632
+    },
+    {
+      "path": "assets/inter-latin-ext-500-normal-BxGbmqWO.woff",
+      "raw": 48492,
+      "gz": 48374,
+      "br": 48492
+    },
+    {
+      "path": "assets/inter-latin-ext-400-normal-77YHD8bZ.woff",
+      "raw": 47560,
+      "gz": 47458,
+      "br": 47560
+    },
+    {
+      "path": "assets/bootstrap-CeSvpbni.js",
+      "raw": 43508,
+      "gz": 13600,
+      "br": 12241
+    },
+    {
+      "path": "assets/inter-latin-ext-600-normal-D2bJ5OIk.woff2",
+      "raw": 36260,
+      "gz": 36281,
+      "br": 36260
+    },
+    {
+      "path": "assets/inter-latin-ext-700-normal-Ca8adRJv.woff2",
+      "raw": 36244,
+      "gz": 36262,
+      "br": 36244
+    },
+    {
+      "path": "assets/inter-latin-ext-500-normal-CV4jyFjo.woff2",
+      "raw": 36024,
+      "gz": 36053,
+      "br": 36024
+    },
+    {
+      "path": "assets/inter-latin-ext-400-normal-C1nco2VV.woff2",
+      "raw": 35000,
+      "gz": 35026,
+      "br": 35000
+    },
+    {
+      "path": "assets/inter-latin-700-normal-BLAVimhd.woff",
+      "raw": 31320,
+      "gz": 31206,
+      "br": 31320
+    }
+  ]
+}

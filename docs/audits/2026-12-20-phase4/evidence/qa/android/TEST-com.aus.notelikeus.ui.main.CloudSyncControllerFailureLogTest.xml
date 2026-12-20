@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.aus.notelikeus.ui.main.CloudSyncControllerFailureLogTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-12-20T18:20:19.639Z" hostname="shareef01-Lenovo-Legion-5-15ARH05H" time="0.44">
+  <properties/>
+  <testcase name="failureDiagnostic reports class chain only and stays bounded" classname="com.aus.notelikeus.ui.main.CloudSyncControllerFailureLogTest" time="0.042"/>
+  <testcase name="request-code failure logs sanitized diagnostics" classname="com.aus.notelikeus.ui.main.CloudSyncControllerFailureLogTest" time="0.337"/>
+  <testcase name="resume uploads failure logs sanitized diagnostics" classname="com.aus.notelikeus.ui.main.CloudSyncControllerFailureLogTest" time="0.005"/>
+  <testcase name="sign-out failure logs sanitized diagnostics for ordinary and delete-cloud paths" classname="com.aus.notelikeus.ui.main.CloudSyncControllerFailureLogTest" time="0.007"/>
+  <testcase name="debug password sign-in failure logs sanitized diagnostics" classname="com.aus.notelikeus.ui.main.CloudSyncControllerFailureLogTest" time="0.004"/>
+  <testcase name="guest adoption dialog failure logs sanitized diagnostics" classname="com.aus.notelikeus.ui.main.CloudSyncControllerFailureLogTest" time="0.026"/>
+  <testcase name="guest adoption sign-in block logs category only and never the exception message" classname="com.aus.notelikeus.ui.main.CloudSyncControllerFailureLogTest" time="0.005"/>
+  <testcase name="code sign-in failure logs class chain without raw message, cause, path or token" classname="com.aus.notelikeus.ui.main.CloudSyncControllerFailureLogTest" time="0.006"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
