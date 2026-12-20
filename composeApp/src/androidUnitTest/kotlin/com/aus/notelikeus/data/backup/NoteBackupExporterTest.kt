@@ -1,5 +1,6 @@
 package com.aus.notelikeus.data.backup
 
+import com.aus.notelikeus.data.guest.GuestAdoptionBlocking
 import com.aus.notelikeus.domain.model.Label
 import com.aus.notelikeus.domain.model.Note
 import com.aus.notelikeus.domain.repository.NoteRepository
@@ -7,10 +8,12 @@ import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertThrows
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -22,6 +25,17 @@ class NoteBackupExporterTest {
 
     private val repository = mockk<NoteRepository>()
     private val exporter = NoteBackupExporter(repository, "Notelikeus", "1.0.0")
+
+    @Test
+    fun `refuses to export while the adoption gate has not settled`() {
+        GuestAdoptionBlocking.install(null)
+        GuestAdoptionBlocking.requireInstall()
+        try {
+            assertThrows(IllegalStateException::class.java) { runBlocking { exporter.createJson() } }
+        } finally {
+            GuestAdoptionBlocking.install(null)
+        }
+    }
 
     @Test
     fun `createJson includes notes and labels`() = runTest {

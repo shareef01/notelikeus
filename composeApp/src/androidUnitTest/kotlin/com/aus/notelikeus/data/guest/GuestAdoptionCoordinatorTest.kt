@@ -841,4 +841,173 @@ class GuestAdoptionCoordinatorTest {
                 assertEquals(1, assertNotNull(h.coordinator.offer.value).notes)
             }
         }
+
+    @Test
+    fun `same-uid restore crash after guest rows are live re-parks them and restores A's sealed work`() =
+        runTest(timeout = 60.seconds) {
+            harness().use { h ->
+                h.coordinator.recoverOnStartup(null)
+                h.seedLiveNote(id = 1L, title = "Guest note", timestamp = 2_000L)
+                h.uid = "alice"
+                assertTrue(h.coordinator.onSignedIn("alice").isSuccess)
+                h.coordinator.dismissGuestAdoptionOffer()
+                h.seedLiveNote(id = 500L, title = "Alice offline", timestamp = 500L)
+
+                h.coordinator.prepareSignOut("alice", keepLocalWork = true)
+                h.uid = null
+                h.store.failStateSave = { state -> state.intent == null }
+                assertFailsWith<IllegalStateException> { h.coordinator.completeSignOut("alice") }
+
+                // Crash state: restore rows and epoch complete, owner marker not persisted. Guest
+                // rows are live, nothing is parked, and A's sealed note is armed.
+                assertEquals(GuestTransitionIntent.RESTORE, h.store.state.intent?.kind)
+                assertEquals(listOf("Guest note"), h.db.noteDao.getAllNotesForBackup().map { it.note.title })
+                assertTrue(h.db.guestLibraryDao.isParkedLibraryEmpty())
+                assertFalse(h.syncCoordinator.isolationIncomplete)
+                val armedSeal = h.sealedStore.all().single()
+                assertEquals("alice", armedSeal.ownerUid)
+                assertTrue(armedSeal.armed)
+                assertTrue(armedSeal.payload.contains("Alice offline"))
+
+                // Relaunch while the same account session is still present.
+                h.store.failStateSave = null
+                h.uid = "alice"
+                h.buildCoordinator()
+                h.coordinator.recoverOnStartup("alice")
+
+                // Guest rows are re-parked, not adopted; A's seal was restored (consumed), never
+                // discarded; owner is Account(A) with the undecided guest set offered.
+                assertEquals(GuestLiveOwner.Account("alice"), h.store.state.owner)
+                assertNull(h.store.state.intent)
+                assertEquals(listOf("Alice offline"), h.db.noteDao.getAllNotesForBackup().map { it.note.title })
+                assertEquals(listOf("Guest note"), h.db.guestLibraryDao.getParkedNotes().map { it.row.title })
+                assertTrue(h.sealedStore.all().isEmpty(), "A's seal was consumed by the restore, not discarded")
+                val offer = assertNotNull(h.coordinator.offer.value)
+                assertEquals(1, offer.notes)
+                assertEquals("alice", offer.accountUid)
+                assertFalse(h.coordinator.syncAllowed("alice"), "account sync waits for the offer choice")
+            }
+        }
+
+    @Test
+    fun `same-uid restore crash with incomplete isolation and live guest rows keeps A's seal`() =
+        runTest(timeout = 60.seconds) {
+            harness().use { h ->
+                h.coordinator.recoverOnStartup(null)
+                h.seedLiveNote(id = 1L, title = "Guest note", timestamp = 2_000L)
+                h.uid = "alice"
+                assertTrue(h.coordinator.onSignedIn("alice").isSuccess)
+                h.coordinator.dismissGuestAdoptionOffer()
+                h.seedLiveNote(id = 500L, title = "Alice offline", timestamp = 500L)
+
+                h.coordinator.prepareSignOut("alice", keepLocalWork = true)
+                h.uid = null
+                h.syncCoordinator.failComplete = true
+                assertFailsWith<IllegalStateException> { h.coordinator.completeSignOut("alice") }
+
+                // Crash state: guest rows are live and A's seal is armed, but the epoch completion
+                // never landed.
+                assertTrue(h.syncCoordinator.isolationIncomplete)
+                assertEquals(GuestTransitionIntent.RESTORE, h.store.state.intent?.kind)
+                assertEquals(listOf("Guest note"), h.db.noteDao.getAllNotesForBackup().map { it.note.title })
+                assertTrue(h.db.guestLibraryDao.isParkedLibraryEmpty())
+                assertTrue(h.sealedStore.all().single().armed)
+
+                h.uid = "alice"
+                h.buildCoordinator()
+                h.coordinator.recoverOnStartup("alice")
+
+                assertFalse(h.syncCoordinator.isolationIncomplete)
+                assertEquals(GuestLiveOwner.Account("alice"), h.store.state.owner)
+                assertNull(h.store.state.intent)
+                assertEquals(listOf("Alice offline"), h.db.noteDao.getAllNotesForBackup().map { it.note.title })
+                assertEquals(listOf("Guest note"), h.db.guestLibraryDao.getParkedNotes().map { it.row.title })
+                assertTrue(h.sealedStore.all().isEmpty(), "A's seal was restored, not discarded")
+                assertEquals(1, assertNotNull(h.coordinator.offer.value).notes)
+            }
+        }
+
+    @Test
+    fun `a stale worker cannot switch accounts with a uid that disagrees with the session`() =
+        runTest(timeout = 60.seconds) {
+            harness().use { h ->
+                h.coordinator.recoverOnStartup(null)
+                h.seedLiveNote(id = 1L, title = "Guest note", timestamp = 2_000L)
+                h.uid = "alice"
+                assertTrue(h.coordinator.onSignedIn("alice").isSuccess)
+                h.coordinator.dismissGuestAdoptionOffer()
+                h.seedLiveNote(id = 500L, title = "Alice offline", timestamp = 500L)
+
+                // Actual session is alice; a stale SyncWorker carries bob's uid.
+                assertFalse(h.coordinator.ensureReadyForSession("bob"))
+
+                assertEquals(GuestLiveOwner.Account("alice"), h.store.state.owner)
+                assertEquals(listOf("Alice offline"), h.db.noteDao.getAllNotesForBackup().map { it.note.title })
+                assertTrue(h.sealedStore.all().isEmpty(), "no account boundary may be crossed by a stale worker")
+                assertNull(h.coordinator.offer.value, "bob must not be offered alice's parked guest notes")
+                assertTrue(h.coordinator.ensureReadyForSession("alice"))
+            }
+        }
+
+    @Test
+    fun `restored sealed work is queued for upload once resolve settles`() = runTest(timeout = 60.seconds) {
+        harness().use { h ->
+            h.coordinator.recoverOnStartup(null)
+            h.uid = "alice"
+            assertTrue(h.coordinator.onSignedIn("alice").isSuccess)
+            h.seedLiveNote(id = 500L, title = "Alice offline", timestamp = 500L)
+
+            h.coordinator.prepareSignOut("alice", keepLocalWork = true)
+            h.uid = null
+            h.coordinator.completeSignOut("alice")
+            assertTrue(h.sealedStore.all().single().payload.contains("Alice offline"))
+            assertTrue(h.syncCoordinator.uploads.isEmpty())
+
+            h.uid = "alice"
+            assertTrue(h.coordinator.onSignedIn("alice").isSuccess)
+            assertNull(h.coordinator.offer.value)
+            assertEquals(listOf("Alice offline"), h.db.noteDao.getAllNotesForBackup().map { it.note.title })
+            assertTrue(h.coordinator.syncAllowed("alice"))
+            assertEquals(
+                listOf(500L),
+                h.syncCoordinator.uploads,
+                "the restored unsynced note must be queued now the transition gate is open",
+            )
+            val (queuedIds, token) = h.scheduledImports.single()
+            assertEquals(listOf(500L), queuedIds)
+            assertEquals("alice", token.initiatingUid)
+            assertEquals(LocalCommitGate.currentGeneration(), token.generation)
+        }
+    }
+
+    @Test
+    fun `restored sealed work waits for the guest offer choice and uploads afterwards`() =
+        runTest(timeout = 60.seconds) {
+            harness().use { h ->
+                h.coordinator.recoverOnStartup(null)
+                h.seedLiveNote(id = 1L, title = "Guest note", timestamp = 2_000L)
+                h.uid = "alice"
+                assertTrue(h.coordinator.onSignedIn("alice").isSuccess)
+                h.coordinator.dismissGuestAdoptionOffer()
+                h.seedLiveNote(id = 500L, title = "Alice offline", timestamp = 500L)
+
+                h.coordinator.prepareSignOut("alice", keepLocalWork = true)
+                h.uid = null
+                h.coordinator.completeSignOut("alice")
+
+                h.uid = "alice"
+                assertTrue(h.coordinator.onSignedIn("alice").isSuccess)
+                val offer = assertNotNull(h.coordinator.offer.value)
+                assertEquals(1, offer.notes)
+                assertEquals(listOf("Alice offline"), h.db.noteDao.getAllNotesForBackup().map { it.note.title })
+                assertTrue(h.syncCoordinator.uploads.isEmpty(), "uploads wait while the guest offer is pending")
+
+                // "Not now" opens the gate; the follow-up sync readiness check flushes the deferred
+                // upload with the token captured at restore time.
+                h.coordinator.dismissGuestAdoptionOffer()
+                assertTrue(h.coordinator.ensureReadyForSession("alice"))
+                assertEquals(listOf(500L), h.syncCoordinator.uploads)
+                assertEquals("alice", h.scheduledImports.single().second.initiatingUid)
+            }
+        }
 }

@@ -120,10 +120,33 @@ object GuestAdoptionBlocking {
     @Volatile
     private var check: (() -> Boolean)? = null
 
+    @Volatile
+    private var required = false
+
+    /**
+     * Marks this process as one where the adoption gate must fail closed until a coordinator
+     * installs its check. Android's Application calls this before any widget, boot or reminder
+     * receiver can read the live tables; desktop/common tests that never install a coordinator keep
+     * the open default.
+     */
+    fun requireInstall() {
+        required = true
+    }
+
     fun install(check: (() -> Boolean)?) {
         this.check = check
+        // Uninstalling is a test-only reset; clear the Android startup requirement with it so a
+        // later test that intentionally runs without a coordinator is not blocked.
+        if (check == null) required = false
     }
 
     /** Fails closed when the installed check throws: a broken gate must not look open. */
-    fun isBlocking(): Boolean = runCatching { check?.invoke() ?: false }.getOrDefault(true)
+    fun isBlocking(): Boolean = runCatching { check?.invoke() ?: required }.getOrDefault(true)
+
+    /** Fails closed a user-facing operation (e.g. backup export) while the gate is closed. */
+    fun requireSettled(operation: String) {
+        check(!isBlocking()) {
+            "$operation is unavailable until the local library has finished opening; restart the app or retry."
+        }
+    }
 }

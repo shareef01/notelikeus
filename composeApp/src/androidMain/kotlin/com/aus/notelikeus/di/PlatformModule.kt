@@ -397,7 +397,10 @@ actual val platformModule = module {
      */
     single {
         DiagnosticsCollector(
-            loadNotes = { get<NoteRepository>().getAllNotesForBackup() },
+            loadNotes = {
+                if (GuestAdoptionBlocking.isBlocking()) emptyList()
+                else get<NoteRepository>().getAllNotesForBackup()
+            },
             syncStateStore = get(),
             staging = get(),
             ownerIdProvider = { get<CloudSessionManager>().getCurrentAccount().userId },

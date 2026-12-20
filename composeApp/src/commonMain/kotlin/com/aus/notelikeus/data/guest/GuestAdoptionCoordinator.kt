@@ -126,6 +126,13 @@ internal class GuestAdoptionCoordinator(
     @Volatile
     private var unattributedArchiveNotes: Int = 0
 
+    /**
+     * Restored account notes whose uploads were deferred because resolve's transition gate was
+     * still closed (or an undecided guest offer is blocking account sync). Cleared when scheduled,
+     * on the next resolve, or when a transition leaves the account.
+     */
+    private var deferredRestoredUploads: SignedOutAccountVault.RestoredLibrary? = null
+
     /** Not-now dismissals are per process and per guest set: the next sign-in asks again. */
     private var dismissedOfferKey: String? = null
 
@@ -183,6 +190,7 @@ internal class GuestAdoptionCoordinator(
                 )
             }
             _offer.value = null
+            flushDeferredRestoredUploads()
         }
     }
 
@@ -252,6 +260,7 @@ internal class GuestAdoptionCoordinator(
             }
             val token = capturedToken ?: LocalCommitGate.captureCoherent { sessionUidProvider() }
             bestEffort("queue imported note uploads") { scheduleImportedNotes(commit.newNoteIds, token) }
+            flushDeferredRestoredUploads()
             bestEffort("refresh widget") { widgetManager.refreshWidgets() }
             GuestImportResult(
                 notesImported = commit.notesImported,
@@ -265,6 +274,7 @@ internal class GuestAdoptionCoordinator(
 
     override suspend fun recoverOnStartup(currentUid: String?) {
         resolve(currentUid ?: sessionUidProvider(), resetDismissed = true)
+        flushDeferredRestoredUploads()
     }
 
     override suspend fun onSignedIn(uid: String): Result<Unit> = runCatching {
@@ -272,6 +282,7 @@ internal class GuestAdoptionCoordinator(
         // action) is not a new sign-in: keep a Not-now dismissal for this session.
         val sameAccount = initialized && liveOwner == GuestLiveOwner.Account(uid)
         resolve(uid, resetDismissed = !sameAccount)
+        flushDeferredRestoredUploads()
     }
 
     override suspend fun ensureReadyForSession(uid: String?): Boolean {
@@ -279,10 +290,19 @@ internal class GuestAdoptionCoordinator(
             if (needsSignedOutResolve()) {
                 runCatching { resolve(null, resetDismissed = false) }
             }
+            deferredRestoredUploads = null
+            return false
+        }
+        val actualUid = sessionUidProvider()
+        if (actualUid != uid) {
+            // A stale caller (e.g. an already-running SyncWorker for another account) must never
+            // move the live library to the uid named in its payload. Only the real session may
+            // decide ownership; the caller will refuse its work once it sees the mismatch.
+            AppLog.warn(TAG, "Refusing guest-library readiness for $uid while session is ${actualUid ?: "signed out"}")
             return false
         }
         val needsResolve = !initialized || intentPending || failClosed || transitionInFlight ||
-            liveOwner != GuestLiveOwner.Account(uid) || sessionUidProvider() != uid
+            liveOwner != GuestLiveOwner.Account(uid)
         if (needsResolve) {
             val result = runCatching { resolve(uid, resetDismissed = false) }
             if (result.isFailure) {
@@ -290,6 +310,7 @@ internal class GuestAdoptionCoordinator(
                 return false
             }
         }
+        flushDeferredRestoredUploads()
         return syncAllowed(uid)
     }
 
@@ -306,6 +327,7 @@ internal class GuestAdoptionCoordinator(
             }
             val loaded = store.loadState()
             val next = loaded.copy(intent = GuestTransitionIntent.restore(uid, parkedCount, keepLocalWork))
+            deferredRestoredUploads = null
             settled = false
             try {
                 persistState(next)
@@ -334,6 +356,7 @@ internal class GuestAdoptionCoordinator(
 
     override suspend fun completeSignOut(uid: String) {
         workMutex.withLock {
+            deferredRestoredUploads = null
             transitionInFlight = true
             settled = false
             try {
@@ -375,6 +398,7 @@ internal class GuestAdoptionCoordinator(
     private suspend fun resolve(currentUid: String?, resetDismissed: Boolean) {
         workMutex.withLock {
             if (resetDismissed) dismissedOfferKey = null
+            val previousDeferred = deferredRestoredUploads
             transitionInFlight = true
             settled = false
             try {
@@ -390,10 +414,19 @@ internal class GuestAdoptionCoordinator(
                 // account-owned local write and must not be blocked by our own commit quarantine.
                 settled = true
                 failClosed = false
-                if (owner is GuestLiveOwner.Account && currentUid == owner.uid) {
+                val restored = if (owner is GuestLiveOwner.Account && currentUid == owner.uid) {
                     restoreSealedWork(owner.uid)
+                } else {
+                    null
                 }
                 updateOffer(state, currentUid)
+                // Queue restored uploads only once the transition has fully settled and no offer
+                // is blocking the session; the wrappers call flush after transitionInFlight clears.
+                deferredRestoredUploads = when {
+                    restored != null -> restored
+                    owner is GuestLiveOwner.Account && currentUid == owner.uid -> previousDeferred
+                    else -> null
+                }
                 reconcileReminders(owner)
                 bestEffort("refresh widget") { widgetManager.refreshWidgets() }
                 liveOwner = owner
@@ -407,6 +440,7 @@ internal class GuestAdoptionCoordinator(
                 initialized = false
                 intentPending = true
                 settled = false
+                deferredRestoredUploads = null
                 liveOwner = GuestLiveOwner.Unknown
                 _offer.value = null
                 AppLog.warn(TAG, "Guest library resolution failed closed", failure)
@@ -737,6 +771,7 @@ internal class GuestAdoptionCoordinator(
         toUid: String,
         state: GuestAdoptionState,
     ): GuestAdoptionState {
+        deferredRestoredUploads = null
         settled = false
         val departingIds = rows.liveNoteIds()
         // First seal, before the intent or the boundary — but ONLY while A's rows are still live.
@@ -950,31 +985,23 @@ internal class GuestAdoptionCoordinator(
         val parked = rows.snapshotParked()
         val guestNoteCount = intent.guestNoteCount
         val guestRowsAreLive = parked.noteCount == 0 && guestNoteCount > 0 && rows.hasLiveRows()
+        if (guestRowsAreLive) {
+            // The restore had already moved the guest rows into the live tables (the epoch may or
+            // may not have completed) and the owner marker was never persisted. Treat the live rows
+            // as guest again: re-park them, keep this account's armed seal, settle Account(uid), and
+            // let resolve restore the account's work and offer the guest set. Falling through here
+            // would discard the seal and adopt guest rows into the account without consent.
+            return parkGuestFor(currentUid, state)
+        }
         if (incomplete) {
-            val departingIds = rows.liveNoteIds()
             val liveEmpty = !rows.hasLiveRows()
-            val keepSealed = !guestRowsAreLive && liveEmpty && intent.keepWork && guestNoteCount == 0
+            val keepSealed = liveEmpty && intent.keepWork && guestNoteCount == 0
             LocalCommitGate.isolate {
-                if (guestRowsAreLive) {
-                    syncCoordinator.clearPending()
-                    syncStateStore.setSignOutPending(false)
-                    syncStateStore.clear()
-                    clearAccountScopedPreferences()
-                    clearInMemoryState()
-                } else {
-                    // Keep the live library the account still owns; only finish the boundary.
-                    syncCoordinator.clearPending()
-                    syncStateStore.setSignOutPending(false)
-                    if (keepSealed) vault.armAll()
-                }
+                // Keep the live library the account still owns; only finish the boundary.
+                syncCoordinator.clearPending()
+                syncStateStore.setSignOutPending(false)
+                if (keepSealed) vault.armAll()
                 syncCoordinator.completeDatasetIsolation()
-            }
-            if (guestRowsAreLive) {
-                bestEffort("cancel departing alarms") { cancelAlarms(departingIds) }
-                val next = state.copy(intent = null).withOwner(GuestLiveOwner.Guest)
-                persistState(next)
-                settled = true
-                return next
             }
         }
         val liveEmpty = !rows.hasLiveRows()
@@ -1302,13 +1329,28 @@ internal class GuestAdoptionCoordinator(
 
     // ---- owner, offer and reminder helpers ----------------------------------------------------
 
-    private suspend fun restoreSealedWork(uid: String) {
+    private suspend fun restoreSealedWork(uid: String): SignedOutAccountVault.RestoredLibrary? {
         try {
-            vault.restore(uid)
+            return vault.restoreLibrary(uid)
         } catch (failure: CancellationException) {
             throw failure
         } catch (failure: Exception) {
             AppLog.warn(TAG, "Could not restore sealed work for $uid; it stays sealed for retry", failure)
+            return null
+        }
+    }
+
+    /**
+     * Schedules any restored sealed notes' uploads once the transition has settled and the sync
+     * gate is open. While a guest offer is undecided the pending ids stay here; the Not-now / Keep /
+     * Import paths call this again, and `ensureReadyForSession` flushes before a sync proceeds.
+     */
+    private suspend fun flushDeferredRestoredUploads() {
+        val restored = deferredRestoredUploads ?: return
+        if (!syncAllowed(sessionUidProvider())) return
+        deferredRestoredUploads = null
+        bestEffort("queue restored note uploads") {
+            scheduleImportedNotes(restored.noteIds, restored.token)
         }
     }
 

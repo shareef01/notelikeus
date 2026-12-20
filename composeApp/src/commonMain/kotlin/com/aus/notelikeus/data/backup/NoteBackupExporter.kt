@@ -2,6 +2,7 @@ package com.aus.notelikeus.data.backup
 
 import com.aus.notelikeus.domain.model.Note
 import com.aus.notelikeus.domain.repository.NoteRepository
+import com.aus.notelikeus.data.guest.GuestAdoptionBlocking
 import com.aus.notelikeus.util.DateUtils
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -19,6 +20,7 @@ class NoteBackupExporter(
     }
 
     suspend fun createJson(): String {
+        GuestAdoptionBlocking.requireSettled("Backup export")
         val notes = repository.getAllNotesForBackup()
         check(notes.size <= NoteBackupImporter.MAX_BACKUP_NOTES) {
             "Cannot export backup: library has ${notes.size} notes " +

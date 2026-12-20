@@ -24,6 +24,7 @@ import com.aus.notelikeus.domain.model.AttachmentPlacement
 import com.aus.notelikeus.domain.model.Note
 import com.aus.notelikeus.domain.platform.PlatformWidgetManager
 import com.aus.notelikeus.domain.platform.ReminderManager
+import com.aus.notelikeus.domain.platform.ScheduleOutcome
 import com.aus.notelikeus.domain.repository.LocalCommitToken
 import com.aus.notelikeus.domain.repository.UnsyncedWork
 import com.aus.notelikeus.util.DateUtils
@@ -177,7 +178,16 @@ internal class RecordingWidgetManager : PlatformWidgetManager {
     }
 }
 
-internal class FailableSyncCoordinator : RecordingSyncCoordinator() {
+internal class FailableSyncCoordinator(
+    /**
+     * Mirrors `CloudNoteSyncCoordinator.scheduleForOrigin`: production refuses account work while
+     * the adoption gate is closed (transition in flight, resolve not finished, offer pending), so
+     * lanes that ask "was this upload actually queued?" exercise that refusal rather than a fake
+     * that always accepts.
+     */
+    private val gateProvider: () -> AccountSyncGate? = { null },
+    private val sessionUidProvider: () -> String? = { null },
+) : RecordingSyncCoordinator() {
     var failBegin = false
     var failComplete = false
 
@@ -196,6 +206,17 @@ internal class FailableSyncCoordinator : RecordingSyncCoordinator() {
         }
         super.completeDatasetIsolation()
     }
+
+    override suspend fun scheduleUploadFromAction(
+        noteId: Long,
+        origin: LocalCommitToken,
+    ): ScheduleOutcome {
+        val gate = gateProvider()
+        if (gate != null && !gate.syncAllowed(sessionUidProvider())) {
+            return ScheduleOutcome.RefusedStaleOrigin
+        }
+        return super.scheduleUploadFromAction(noteId, origin)
+    }
 }
 
 internal class GuestAdoptionHarness(
@@ -209,13 +230,16 @@ internal class GuestAdoptionHarness(
         .build()
     val store = TestGuestAdoptionStore()
     val syncState = FakeNoteSyncStateStore()
-    val syncCoordinator = FailableSyncCoordinator()
+    var uid: String? = initialUid
+    val syncCoordinator = FailableSyncCoordinator(
+        gateProvider = { coordinator },
+        sessionUidProvider = { uid },
+    )
     val sealedStore = InMemorySealedAccountStore()
     val reminder = RecordingReminderManager()
     val widget = RecordingWidgetManager()
     val staging = TestStagingStore()
     val localStorage = TestLocalStorage()
-    var uid: String? = initialUid
     val scheduledImports = mutableListOf<Pair<List<Long>, LocalCommitToken>>()
     var importScheduler: (suspend (List<Long>, LocalCommitToken) -> Unit)? = null
 
@@ -263,7 +287,12 @@ internal class GuestAdoptionHarness(
         clearInMemoryState = { staging.clearCache() },
         clearStagingCache = { staging.clearCache() },
         scheduleImportedNotes = { ids, token ->
-            importScheduler?.invoke(ids, token) ?: scheduledImports.add(ids to token)
+            importScheduler?.invoke(ids, token) ?: run {
+                scheduledImports.add(ids to token)
+                // Mirror production's NoteRepositoryImpl.finalizeImportedNotes: queue each note
+                // through the coordinator's fenced schedule path, which the gate can refuse.
+                ids.forEach { id -> syncCoordinator.scheduleUploadFromAction(id, token) }
+            }
         },
         now = { NOW },
     ).also { coordinator = it }

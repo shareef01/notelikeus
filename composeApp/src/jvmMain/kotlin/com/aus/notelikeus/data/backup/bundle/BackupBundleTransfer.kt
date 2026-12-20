@@ -202,6 +202,7 @@ class BackupBundleTransfer(
      * reads differ, so a download is repeated rather than parked in an unencrypted temp file.
      */
     override suspend fun exportBundle(sink: okio.Sink, mode: BundleExportMode): BundleExportOutcome {
+        com.aus.notelikeus.data.guest.GuestAdoptionBlocking.requireSettled("Backup export")
         val notes = repository.getAllNotesForBackup()
         val document = json.parseToJsonElement(exporter.createJson()).jsonObject
         val download = if (mode == BundleExportMode.Complete) openCloudDownloader() else null

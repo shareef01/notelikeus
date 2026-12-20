@@ -4,6 +4,7 @@ import com.aus.notelikeus.data.guest.UnattributedGuestArchive
 import com.aus.notelikeus.domain.model.Label
 import com.aus.notelikeus.domain.model.Note
 import com.aus.notelikeus.domain.repository.LocalCommitResult
+import com.aus.notelikeus.domain.repository.LocalCommitToken
 import com.aus.notelikeus.domain.repository.NoteRepository
 import com.aus.notelikeus.domain.repository.UnsyncedWork
 import com.aus.notelikeus.util.DateUtils
@@ -51,6 +52,11 @@ class SignedOutAccountVault(
     /** What the cloud has not confirmed; `NoteSyncEngine.unsyncedWork`. A function to avoid a cycle. */
     private val unsyncedWork: suspend () -> UnsyncedWork,
 ) {
+    /** Notes restored into the live tables, and the generation token that authorised them. */
+    data class RestoredLibrary(
+        val noteIds: List<Long>,
+        val token: LocalCommitToken,
+    )
     /**
      * Seals the device's library for [ownerUid] if it holds unsynced work, and drops any older copy
      * if it holds none.
@@ -136,7 +142,23 @@ class SignedOutAccountVault(
      *   moved on while this ran (the library then stays sealed for the next attempt)
      */
     suspend fun restore(ownerUid: String): Int {
-        val sealed = restorable(ownerUid) ?: return 0
+        val restored = restoreLibrary(ownerUid) ?: return 0
+        // Reminders, widget, and an upload for each note. A note the cloud already has at this
+        // version loses the tie to the cloud and is not sent again, so this re-sends only what is
+        // unsynced.
+        noteRepository.finalizeImportedNotes(restored.noteIds, restored.token)
+        return restored.noteIds.size
+    }
+
+    /**
+     * Restores the sealed notes and returns their ids + token, without queueing uploads yet.
+     *
+     * The guest-adoption coordinator uses this because a sign-in restore happens while its sync
+     * gate is still closed; it queues the uploads itself once the transition has settled and no
+     * undecided guest offer is blocking the session. Other callers can keep using [restore].
+     */
+    suspend fun restoreLibrary(ownerUid: String): RestoredLibrary? {
+        val sealed = restorable(ownerUid) ?: return null
         val library = json.decodeFromString(SealedLibrary.serializer(), sealed.payload)
         val token = LocalCommitGate.capture(ownerUid)
         val restored = LocalCommitGate.commit(token) {
@@ -165,12 +187,9 @@ class SignedOutAccountVault(
         }
         val ids = when (restored) {
             is LocalCommitResult.Applied -> restored.value
-            LocalCommitResult.StaleGeneration -> return 0
+            LocalCommitResult.StaleGeneration -> return null
         }
-        // Reminders, widget, and an upload for each note. A note the cloud already has at this version
-        // loses the tie to the cloud and is not sent again, so this re-sends only what is unsynced.
-        noteRepository.finalizeImportedNotes(ids, token)
-        return ids.size
+        return RestoredLibrary(ids, token)
     }
 
     private suspend fun restorable(ownerUid: String): SealedAccount? =
