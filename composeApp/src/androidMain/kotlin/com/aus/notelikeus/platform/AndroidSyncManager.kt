@@ -13,6 +13,8 @@ import com.aus.notelikeus.domain.repository.UnsyncedWork
 import com.aus.notelikeus.ui.main.CloudAccount
 import com.aus.notelikeus.ui.main.CloudSyncEvent
 import com.aus.notelikeus.ui.main.CloudSyncStatus
+import com.aus.notelikeus.util.AppLog
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import com.aus.notelikeus.data.sync.LocalCommitGate
@@ -32,6 +34,17 @@ class AndroidSyncManager(
     /** Timestamps the accepted request; injected so tests stay deterministic. */
     private val now: () -> Long = { System.currentTimeMillis() },
 ) : SyncManager {
+    /**
+     * Re-arms the alarms for reminders that are now stored on this device. A reminder is synced as
+     * a note field, but an OS alarm is not: one set on another device arrives here only as data,
+     * and a download can delete, archive or clear the note an existing alarm was set for. Called
+     * after a download that succeeded; failures here must not turn a finished sync into an error.
+     *
+     * Wired by the platform module after construction (the same pattern NoteRepositoryImpl's
+     * hooks use), so tests that have no reminders need not pass anything.
+     */
+    var rescheduleReminderAlarms: suspend () -> Unit = {}
+
     private val accountLifecycle = Mutex()
 
     private fun captureAccount() = LocalCommitGate.captureCoherent { sessionManager.getCurrentAccount().userId }
@@ -179,6 +192,7 @@ class AndroidSyncManager(
 
     override suspend fun downloadNotes() {
         isolateIncomingSession()
+        var downloaded = false
         runSync({
             CloudSyncEvent.Downloaded(
                 it,
@@ -186,7 +200,22 @@ class AndroidSyncManager(
                 syncEngine.takeEditsKeptFromDeletedNotes(),
             )
         }) {
-            syncEngine.downloadAllNotes()
+            syncEngine.downloadAllNotes().also { downloaded = it.isSuccess }
+        }
+        if (downloaded) {
+            try {
+                rescheduleReminderAlarms()
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (error: Exception) {
+                // The notes are downloaded and reconciled; a reminder alarm that could not be
+                // re-armed is retried at the next launch or download, so do not fail the sync.
+                AppLog.warn(
+                    "AndroidSyncManager",
+                    "Could not re-arm reminder alarms after download",
+                    error,
+                )
+            }
         }
     }
 

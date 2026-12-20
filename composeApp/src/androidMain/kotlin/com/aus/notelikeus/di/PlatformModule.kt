@@ -4,6 +4,7 @@ import com.aus.notelikeus.data.local.NOTELIKEUS_DATABASE_VERSION
 import com.aus.notelikeus.domain.diagnostics.DiagnosticsCollector
 import com.aus.notelikeus.domain.repository.NoteRepository
 import com.aus.notelikeus.data.ReminderScheduler
+import com.aus.notelikeus.data.ReminderAlarmReconciler
 import com.aus.notelikeus.data.local.DatabaseEncryptionOutcome
 import com.aus.notelikeus.data.local.DatabaseKeyManager
 import com.aus.notelikeus.data.local.DatabaseMigrations
@@ -121,6 +122,7 @@ actual val platformModule = module {
     single { get<NotelikeusDatabase>().labelDao }
     
     single<ReminderManager> { ReminderScheduler(get()) }
+    single { ReminderAlarmReconciler(get(), get()) }
     single<PlatformWidgetManager> { AndroidWidgetManager(get()) }
     
     single { DatabaseKeyManager(get()) }
@@ -358,7 +360,19 @@ actual val platformModule = module {
         )
     }
 
-    single<SyncManager> { AndroidSyncManager(get(), get(), get(), get(), get()) }
+    single<SyncManager> {
+        AndroidSyncManager(
+            sessionManager = get(),
+            syncEngine = get(),
+            isolator = get(),
+            cloudWipeCoordinator = get(),
+            accountDeletion = get(),
+        ).apply {
+            rescheduleReminderAlarms = {
+                get<ReminderAlarmReconciler>().scheduleActiveReminders()
+            }
+        }
+    }
     single<com.aus.notelikeus.domain.platform.NetworkMonitor> {
         com.aus.notelikeus.platform.AndroidNetworkMonitor(get())
     }

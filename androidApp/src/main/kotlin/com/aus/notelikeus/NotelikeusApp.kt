@@ -19,10 +19,12 @@ import com.aus.notelikeus.data.local.warmUp
 import com.aus.notelikeus.data.remote.CloudSessionManager
 import com.aus.notelikeus.data.remote.NotificationChannels
 import com.aus.notelikeus.data.remote.ReconciliationSyncWorker
+import com.aus.notelikeus.data.ReminderAlarmReconciler
 import com.aus.notelikeus.data.sync.DatasetEpochAuthority
 import com.aus.notelikeus.data.sync.LocalAccountIsolator
 import com.aus.notelikeus.ui.navigation.InternalNavigationToken
 import com.aus.notelikeus.di.initKoin
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -160,6 +162,16 @@ class NotelikeusApp : Application(), Configuration.Provider, AppFunctionConfigur
             koin.get<LocalAccountIsolator>().recoverIncompleteIsolationIfAny(
                 currentUserId = koin.get<CloudSessionManager>().getCurrentAccount().userId,
             )
+            // A reminder syncs as a note field, but AlarmManager does not sync and forgets alarms
+            // when the app is force-stopped. Re-arm future reminders from the stored notes at every
+            // launch; a reminder whose time already passed while the app was stopped is not replayed
+            // here (delivery-state semantics remain open, AND-R2/AND-R3). A failure here must not hold the
+            // UI back or fail startup.
+            runCatching { koin.get<ReminderAlarmReconciler>().scheduleActiveReminders() }
+                .onFailure { error ->
+                    if (error is CancellationException) throw error
+                    Log.w("NotelikeusApp", "Could not restore reminder alarms", error)
+                }
             AppStartup.markReady()
             NotificationChannels.createReminderChannel(this@NotelikeusApp)
             scheduleReconciliationSync()
