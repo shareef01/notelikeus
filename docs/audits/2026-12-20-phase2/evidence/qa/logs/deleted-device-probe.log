@@ -1,0 +1,67 @@
+device2 sees note before deletion: yes
+device1 deleted account and is at auth gate
+--- device2 after reload (8s) ---
+{
+  "url": "http://127.0.0.1:4173/",
+  "authEmailVisible": false,
+  "cardVisible": true,
+  "headings": [
+    "Views",
+    "Manage",
+    "Notes",
+    "Deleted account note 1797773987880"
+  ],
+  "bodyText": [
+    "Notelikeus",
+    "Capture what matters",
+    "Notes",
+    "1",
+    "Archive",
+    "Trash",
+    "VIEWS",
+    "Reminders",
+    "Unfinished",
+    "Unlabelled",
+    "1",
+    "MANAGE",
+    "Edit labels",
+    "Settings",
+    "Collapse",
+    "D",
+    "SIGNED IN",
+    "delprobe-1797773985630@example.com",
+    "Sign out",
+    "Ctrl K",
+    "D",
+    "Manual",
+    "Filters",
+    "Notes",
+    "account_deleted: this Notelikeus account was deleted."
+  ],
+  "notes": [
+    "Deleted account note 1797773987880"
+  ],
+  "syncError": "account_deleted: this Notelikeus account was deleted.",
+  "status": "ready",
+  "toast": null
+}
+--- device2 network ---
+400 POST /rest/v1/rpc/fetch_snapshot_page
+--- device2 console ---
+[d2 error] Failed to load resource: the server responded with a status of 400 (Bad Request)
+--- device2 after synthetic visibilitychange + 4s ---
+{
+  "authEmailVisible": true,
+  "headings": [
+    "Welcome to Notelikeus"
+  ],
+  "notes": []
+}
+--- device2 network after visibility ---
+400 POST /rest/v1/rpc/fetch_snapshot_page
+400 POST /rest/v1/rpc/fetch_snapshot_page
+403 POST /auth/v1/logout?scope=local
+--- device2 console after visibility ---
+[d2 error] Failed to load resource: the server responded with a status of 400 (Bad Request)
+[d2 error] Failed to load resource: the server responded with a status of 400 (Bad Request)
+[d2 error] Failed to load resource: the server responded with a status of 403 (Forbidden)

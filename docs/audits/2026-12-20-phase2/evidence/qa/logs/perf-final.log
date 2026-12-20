@@ -1,0 +1,13 @@
+[perf:final-df6d8233] cold start 0 notes: runs 102/98/98 ms, median 98 ms; cards 0, heap 14 MB; seed write 9 ms
+[perf:final-df6d8233] cold start 10 notes: runs 116/82/97 ms, median 97 ms; cards 10, heap 14 MB; seed write 44 ms
+[perf:final-df6d8233] cold start 100 notes: runs 151/115/124 ms, median 124 ms; cards 78, heap 18 MB; seed write 78 ms
+[perf:final-df6d8233] cold start 1000 notes: runs 212/183/164 ms, median 183 ms; cards 78, heap 26 MB; seed write 185 ms
+[perf:final-df6d8233] cold start 10000 notes: runs 738/724/657 ms, median 724 ms; cards 78, heap 65 MB; seed write 1015 ms
+[perf:final-df6d8233] editor open: short 329 ms, 2,000-line 80 ms; typing long: input→paint p50 24 / p95 32 ms, handler p50 10.8 / p95 18.2 ms (46 keys)
+[perf:final-df6d8233] toolbar: {"toolbar":{"top":68,"bottom":118,"left":192,"right":480},"scrollport":{"top":127,"bottom":800},"hasToolbarBand":true,"visibleTextBlocks":23,"textBlocksUnderToolbar":0,"position":"static","toolbarInsideScrollport":false,"boldClickToPaintMs":18,"boldPressedAfterClick":"true"}
+[perf:final-df6d8233] persistence: autosave after last key 1063 ms; marker after reload true; reopen long note 357 ms
+[perf:final-df6d8233] scroll 1,000: {"frames":101,"p50":16.7,"p95":33.4,"max":50,"framesOver50":0,"scrollY":34055,"cards":498,"domNodes":14543,"heapMb":22}
+[perf:final-df6d8233] search 1,000: 1-result median 132 ms (238/132/113), 0-result median 40 ms (53/39/40); keystroke p50 24 / p95 32 ms
+[perf:final-df6d8233] scroll 10,000: {"frames":108,"p50":16.7,"p95":33.3,"max":33,"framesOver50":0,"scrollY":35527,"cards":80,"domNodes":2511,"heapMb":30}
+[perf:final-df6d8233] search 10,000: 1-result median 102 ms (142/102/99), 0-result median 75 ms (88/75/75); keystroke p50 40 / p95 48 ms
+[perf:final-df6d8233] wrote /tmp/notelikeus-phase2-qa/perf/perf-final-df6d8233.json; ok=true

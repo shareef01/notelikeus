@@ -18,7 +18,7 @@ account, and syncs across devices when you sign in without ever silently overwri
 - **Notes, checklists and labels** with pinning, colours, archive and trash, plus search with operators (`label:`, `is:pinned`, `before:`) and saved filters.
 - **Rich text** (bold, italic, links, lists) and **images**, stored on the device first and uploaded later.
 - **Reminders** through system alarms on Android, the tray on Windows and the service worker on the web.
-- **Offline without an account.** "Continue without an account" keeps everything in the browser or on the device. Signing in later adds sync; on the web and native Windows you choose whether notes written offline come with you, while Android currently uploads them automatically (see [guest adoption](docs/GUEST_ADOPTION.md)).
+- **Offline without an account.** "Continue without an account" keeps everything in the browser or on the device. Signing in later adds sync; on web, Android and native Windows you choose whether notes written offline come with you (see [guest adoption](docs/GUEST_ADOPTION.md)).
 - **Encrypted storage on the device**: AES-256-GCM sealed storage wrapped with Windows DPAPI on the native Rust Windows client (`%APPDATA%\NotelikeusRust`), SQLCipher (key in the Android Keystore or Windows DPAPI) on Kotlin clients, and WebCrypto AES-GCM in IndexedDB on the web.
 - **Backups** you can move between platforms: a `.nlkbak` archive with images, or plain JSON.
 - **Account deletion** from every client, which also removes the account's images from storage.

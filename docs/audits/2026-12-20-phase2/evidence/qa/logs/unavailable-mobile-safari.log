@@ -1,0 +1,72 @@
+=== unavailable-project probe mobile-safari 2026-12-20T15:25:27+01:00 ===
+
+Running 2 tests using 1 worker
+
+(node:395983) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  1 [mobile-safari] › e2e/app-boot.spec.ts:27:1 › the app boots and replaces the loading splash (7ms)
+(node:396208) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  2 [mobile-safari] › e2e/app-boot.spec.ts:38:1 › the signed-out app reaches an interactive state (11ms)
+
+
+  1) [mobile-safari] › e2e/app-boot.spec.ts:27:1 › the app boots and replaces the loading splash ───
+
+    Error: browserType.launch: 
+    ╔══════════════════════════════════════════════════════╗
+    ║ Host system is missing dependencies to run browsers. ║
+    ║ Please install them with the following command:      ║
+    ║                                                      ║
+    ║     sudo npx playwright install-deps                 ║
+    ║                                                      ║
+    ║ Alternatively, use apt:                              ║
+    ║     sudo apt-get install libevent-2.1-7t64\          ║
+    ║         libavif16\                                   ║
+    ║         libmanette-0.2-0\                            ║
+    ║         gstreamer1.0-libav                           ║
+    ║                                                      ║
+    ║ <3 Playwright Team                                   ║
+    ╚══════════════════════════════════════════════════════╝
+
+    Error Context: ../../../../../../../tmp/notelikeus-phase2-qa/test-results-final/unavailable-mobile-safari/app-boot-the-app-boots-and-replaces-the-loading-splash-mobile-safari/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../../../../../../../tmp/notelikeus-phase2-qa/test-results-final/unavailable-mobile-safari/app-boot-the-app-boots-and-replaces-the-loading-splash-mobile-safari/trace.zip
+    Usage:
+
+        npx playwright show-trace ../../../../../../../tmp/notelikeus-phase2-qa/test-results-final/unavailable-mobile-safari/app-boot-the-app-boots-and-replaces-the-loading-splash-mobile-safari/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2) [mobile-safari] › e2e/app-boot.spec.ts:38:1 › the signed-out app reaches an interactive state ─
+
+    Error: browserType.launch: 
+    ╔══════════════════════════════════════════════════════╗
+    ║ Host system is missing dependencies to run browsers. ║
+    ║ Please install them with the following command:      ║
+    ║                                                      ║
+    ║     sudo npx playwright install-deps                 ║
+    ║                                                      ║
+    ║ Alternatively, use apt:                              ║
+    ║     sudo apt-get install libevent-2.1-7t64\          ║
+    ║         libavif16\                                   ║
+    ║         libmanette-0.2-0\                            ║
+    ║         gstreamer1.0-libav                           ║
+    ║                                                      ║
+    ║ <3 Playwright Team                                   ║
+    ╚══════════════════════════════════════════════════════╝
+
+    Error Context: ../../../../../../../tmp/notelikeus-phase2-qa/test-results-final/unavailable-mobile-safari/app-boot-the-signed-out-app-reaches-an-interactive-state-mobile-safari/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../../../../../../../tmp/notelikeus-phase2-qa/test-results-final/unavailable-mobile-safari/app-boot-the-signed-out-app-reaches-an-interactive-state-mobile-safari/trace.zip
+    Usage:
+
+        npx playwright show-trace ../../../../../../../tmp/notelikeus-phase2-qa/test-results-final/unavailable-mobile-safari/app-boot-the-signed-out-app-reaches-an-interactive-state-mobile-safari/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2 failed
+    [mobile-safari] › e2e/app-boot.spec.ts:27:1 › the app boots and replaces the loading splash ────
+    [mobile-safari] › e2e/app-boot.spec.ts:38:1 › the signed-out app reaches an interactive state ──
+PROBE_EXIT_mobile-safari=1

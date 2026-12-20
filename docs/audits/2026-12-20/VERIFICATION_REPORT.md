@@ -1,5 +1,9 @@
 # Verification report — 2026-12-20
 
+> **Phase 2 update (2026-12-20):** Historical Phase 1 verification at `4f4b2e6f`. Phase 2 commands,
+> independent QA results and platform limits are in
+> [`../2026-12-20-phase2/VERIFICATION_REPORT.md`](../2026-12-20-phase2/VERIFICATION_REPORT.md).
+
 Commands were run from `/home/shareef01/Development/Projects/Active/Notelikeus` unless noted. Results
 are the actual outputs recorded during this pass. Nothing was deployed or pushed.
 

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.aus.notelikeus.data.backup.NoteBackupExporterTest" tests="9" skipped="0" failures="0" errors="0" timestamp="2026-12-20T14:29:07.733Z" hostname="shareef01-Lenovo-Legion-5-15ARH05H" time="21.429">
+  <properties/>
+  <testcase name="createJson rejects note with content exceeding MAX_CONTENT_CHARS" classname="com.aus.notelikeus.data.backup.NoteBackupExporterTest" time="17.176"/>
+  <testcase name="refuses to export while the adoption gate has not settled" classname="com.aus.notelikeus.data.backup.NoteBackupExporterTest" time="0.147"/>
+  <testcase name="Phase A1 Parameterized Note-Count Boundary (5000, 5001, 24999, 25000 accepted, 25001 rejected)" classname="com.aus.notelikeus.data.backup.NoteBackupExporterTest" time="0.739"/>
+  <testcase name="createJson accounts for multibyte UTF-8 characters and emojis (Matrix E)" classname="com.aus.notelikeus.data.backup.NoteBackupExporterTest" time="0.083"/>
+  <testcase name="createJson includes notes and labels" classname="com.aus.notelikeus.data.backup.NoteBackupExporterTest" time="0.446"/>
+  <testcase name="createJson omits attachments" classname="com.aus.notelikeus.data.backup.NoteBackupExporterTest" time="0.059"/>
+  <testcase name="createJson rejects note with title exceeding MAX_FIELD_CHARS" classname="com.aus.notelikeus.data.backup.NoteBackupExporterTest" time="0.074"/>
+  <testcase name="createJson rejects library whose serialized bytes exceed MAX_BACKUP_CHARS (Matrix D)" classname="com.aus.notelikeus.data.backup.NoteBackupExporterTest" time="0.344"/>
+  <testcase name="createJson rejects note with checklist items exceeding MAX_NOTE_CHECKLIST" classname="com.aus.notelikeus.data.backup.NoteBackupExporterTest" time="0.087"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[WARNING: A Java agent has been loaded dynamically (/mnt/dev-data/archive/gradle-cache/caches/modules-2/files-2.1/net.bytebuddy/byte-buddy-agent/1.18.2/62f38a6faf7f069d661b79a07d566f504b0b20c4/byte-buddy-agent-1.18.2.jar)
+WARNING: If a serviceability tool is in use, please run with -XX:+EnableDynamicAgentLoading to hide this warning
+WARNING: If a serviceability tool is not in use, please run with -Djdk.instrument.traceUsage for more information
+WARNING: Dynamic loading of agents will be disallowed by default in a future release
+]]></system-err>
+</testsuite>

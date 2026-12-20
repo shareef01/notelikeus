@@ -1,0 +1,19 @@
+
+Running 12 tests using 1 worker
+
+(node:431124) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   1 [mobile-chrome] › e2e/ui-ux-surfaces.spec.ts:7:1 › theme options show keyboard focus in forced colors (832ms)
+  ✓   2 [mobile-chrome] › e2e/ui-ux-surfaces.spec.ts:19:1 › conflict dialog actions remain reachable at 200% text size (1.1s)
+  ✓   3 [mobile-chrome] › e2e/ui-ux-surfaces.spec.ts:32:5 › cloud-wipe has readable, usable narrow actions in light (1.4s)
+  ✓   4 [mobile-chrome] › e2e/ui-ux-surfaces.spec.ts:32:5 › settings has readable, usable narrow actions in light (1.8s)
+  ✓   5 [mobile-chrome] › e2e/ui-ux-surfaces.spec.ts:32:5 › cloud-wipe has readable, usable narrow actions in dark (1.5s)
+  ✓   6 [mobile-chrome] › e2e/ui-ux-surfaces.spec.ts:32:5 › settings has readable, usable narrow actions in dark (2.0s)
+  ✓   7 [mobile-chrome] › e2e/ui-ux-surfaces.spec.ts:57:3 › conflict comparison keeps every action reachable at 320x568 (914ms)
+  ✓   8 [mobile-chrome] › e2e/ui-ux-surfaces.spec.ts:70:3 › incomplete account backup keeps confirmation reachable at 320x568 (1.0s)
+  ✓   9 [mobile-chrome] › e2e/ui-ux-surfaces.spec.ts:86:3 › long confirmation remains scrollable at 320x568 (932ms)
+  ✓  10 [mobile-chrome] › e2e/ui-ux-surfaces.spec.ts:57:3 › conflict comparison keeps every action reachable at 720x450 (858ms)
+  ✓  11 [mobile-chrome] › e2e/ui-ux-surfaces.spec.ts:70:3 › incomplete account backup keeps confirmation reachable at 720x450 (852ms)
+  ✓  12 [mobile-chrome] › e2e/ui-ux-surfaces.spec.ts:86:3 › long confirmation remains scrollable at 720x450 (878ms)
+
+  12 passed (15.1s)

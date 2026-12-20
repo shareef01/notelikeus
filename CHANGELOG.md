@@ -6,6 +6,26 @@ All notable changes to Notelikeus are documented here.
 
 ### Changed
 
+- **Android asks what to do with guest notes at sign-in.** Signing in no longer uploads the device's
+  guest notes and staged pictures to whichever account signs in. The account opens with its own
+  notes while the guest library is parked locally, and a dialog offers **Import guest notes**,
+  **Keep separate** or **Not now** (the safe default for Back, Escape and dismissal). Import copies
+  notes, labels, checklists, reminders and pictures as new account notes in one local transaction;
+  Keep separate leaves them on the device only; Not now asks again next time. A decision is
+  remembered per account and guest set, and interrupted park/restore/switch transitions recover
+  from durable intent. See [GUEST_ADOPTION.md](docs/GUEST_ADOPTION.md).
+- **The web editor's formatting toolbar sits above the note instead of covering it.** The toolbar
+  is now its own row between the header and the scrolling writing area, so no line can scroll
+  behind it at 320, 390, 640, 1280 or 1440 px, in light, dark, AMOLED or forced-colors themes. The
+  six controls stay on one row at 320 px. Also on the web: the card preview collapses blank lines,
+  the Compact view is named for what it does, Archive/Trash are named on phones, empty notes no
+  longer stretch to push the checklist cue below the fold, and several small controls have 44 px
+  touch targets.
+- **The legacy Kotlin Windows desktop app is frozen and unsupported** (ARCH-01 recommendation;
+  owner approval still required for removing its target and CI checks). The Rust client remains the
+  supported Windows app. The current Compose 1.13.0 / Material3 1.12.0-alpha03 pairing is recorded
+  as a known mismatch in `gradle/libs.versions.toml` and `docs/DECISIONS.md`; no version was bumped
+  without cached artifacts and verification checksums.
 - **Arabic and other right-to-left notes align to their content on every client.** The Windows app
   now aligns note titles, previews, checklist rows, the editor and conflict review from the text's
   first strong character, like the web and Android. Android and the web already did; Android also
@@ -29,6 +49,22 @@ All notable changes to Notelikeus are documented here.
 
 ### Fixed
 
+- **A failed Android save no longer loses the Retry/Discard prompt.** The prompt was keyed on the
+  same flag that Retry/Discard cleared, so the Discard choice could disappear before it could be
+  answered and Back never left the editor. Prompt handling is now event-keyed, Discard has its own
+  one-time navigation guard, and a write landing from the bottom bar closes the prompt.
+- **A failed Android sign-out cleanup is reported instead of crashing.** If local isolation fails
+  after the session has ended, the screen still leaves the account, says cleanup is pending, hides
+  the old library, and finishes from the durable marker on the next start.
+- **A device that reloads after its account was deleted elsewhere now signs out and clears its
+  copy immediately**, instead of showing the deleted account's notes until a tab refocus or online
+  event. The raw `account_deleted:` server message is no longer shown as a sync error.
+- **Attachment metadata, size and MIME type are now written only by the Worker.** The database
+  finalizer rejects direct user-token calls; the Worker sends the real byte count and normalised
+  content type from a service-role-only RPC, preserving the note-write/quota lock order and all
+  provisional/commit/quota rules. Finalize-vs-delete and concurrent-quota races now run in CI, and
+  `pull_changes` normalises null/short page limits. Worker-first rollout, service-role precondition
+  and rollback order are in [DEPLOYMENT_RUNBOOK.md](docs/DEPLOYMENT_RUNBOOK.md).
 - **Enter in a note title no longer sends the first keystrokes of the body back into the title**
   (web). Focus now moves to the body synchronously; before, the first key could land in the title
   or split the text between the two fields.
@@ -52,11 +88,11 @@ All notable changes to Notelikeus are documented here.
 
 ### Documentation
 
-- Corrected current-status claims: Android still uploads guest notes at sign-in without an
-  Import / Keep separate / Not now prompt (P1, [GUEST_ADOPTION.md](docs/GUEST_ADOPTION.md)); the
-  legacy Kotlin Windows desktop app was last released in 2.9.0 and is unsupported; the Rust client
-  is the supported Windows app; the Tauri experiment is gone. Historical audit and remediation
-  documents now say they are snapshots.
+- Android guest adoption is now implemented (JVM/Robolectric verified; device qualification and
+  exact evidence in [the Phase 2 audit](docs/audits/2026-12-20-phase2/)). The legacy Kotlin Windows
+  desktop app was last released in 2.9.0 and remains unsupported; the Rust client is the supported
+  Windows app; the Tauri experiment is gone. Historical audit and remediation documents now say
+  they are snapshots.
 
 ## [2.10.1] — 2026-12-15
 

@@ -1,0 +1,28 @@
+[navigated] http://127.0.0.1:4180/
+[worker started] http://127.0.0.1:4180/sw.js
+[page console] info [PWA] App ready to work offline.
+[navigated] http://127.0.0.1:4180/
+after reload: controlled = true
+meta before: a
+flipped to B; calling update
+[worker started] http://127.0.0.1:4180/sw.js
+update: {"ok":true,"ms":50}
+[worker closed] http://127.0.0.1:4180/sw.js
+t=500ms {"error":"Error: page.evaluate: Execution context was destroyed, most likely because of a navigation"}
+[navigated] http://127.0.0.1:4180/
+t=1000ms {"meta":"b","installing":null,"waiting":null,"active":"activated","caches":["workbox-precache-v2-http://127.0.0.1:4180/","notelikeus-reminders"]}
+t=1500ms {"meta":"b","installing":null,"waiting":null,"active":"activated","caches":["workbox-precache-v2-http://127.0.0.1:4180/","notelikeus-reminders"]}
+t=2000ms {"meta":"b","installing":null,"waiting":null,"active":"activated","caches":["workbox-precache-v2-http://127.0.0.1:4180/","notelikeus-reminders"]}
+t=2500ms {"meta":"b","installing":null,"waiting":null,"active":"activated","caches":["workbox-precache-v2-http://127.0.0.1:4180/","notelikeus-reminders"]}
+t=3000ms {"meta":"b","installing":null,"waiting":null,"active":"activated","caches":["workbox-precache-v2-http://127.0.0.1:4180/","notelikeus-reminders"]}
+t=3500ms {"meta":"b","installing":null,"waiting":null,"active":"activated","caches":["workbox-precache-v2-http://127.0.0.1:4180/","notelikeus-reminders"]}
+t=4000ms {"meta":"b","installing":null,"waiting":null,"active":"activated","caches":["workbox-precache-v2-http://127.0.0.1:4180/","notelikeus-reminders"]}
+t=4500ms {"meta":"b","installing":null,"waiting":null,"active":"activated","caches":["workbox-precache-v2-http://127.0.0.1:4180/","notelikeus-reminders"]}
+t=5000ms {"meta":"b","installing":null,"waiting":null,"active":"activated","caches":["workbox-precache-v2-http://127.0.0.1:4180/","notelikeus-reminders"]}
+t=5500ms {"meta":"b","installing":null,"waiting":null,"active":"activated","caches":["workbox-precache-v2-http://127.0.0.1:4180/","notelikeus-reminders"]}
+t=6000ms {"meta":"b","installing":null,"waiting":null,"active":"activated","caches":["workbox-precache-v2-http://127.0.0.1:4180/","notelikeus-reminders"]}
+t=6500ms {"meta":"b","installing":null,"waiting":null,"active":"activated","caches":["workbox-precache-v2-http://127.0.0.1:4180/","notelikeus-reminders"]}
+t=7000ms {"meta":"b","installing":null,"waiting":null,"active":"activated","caches":["workbox-precache-v2-http://127.0.0.1:4180/","notelikeus-reminders"]}
+t=7500ms {"meta":"b","installing":null,"waiting":null,"active":"activated","caches":["workbox-precache-v2-http://127.0.0.1:4180/","notelikeus-reminders"]}
+t=8000ms {"meta":"b","installing":null,"waiting":null,"active":"activated","caches":["workbox-precache-v2-http://127.0.0.1:4180/","notelikeus-reminders"]}
+[worker closed] http://127.0.0.1:4180/sw.js

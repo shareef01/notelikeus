@@ -1,0 +1,240 @@
+WARN: auth.email.enable_signup is deprecated and will be removed in v4, use auth.email.enabled instead.
+WARN: auth.sms.enable_signup is deprecated and will be removed in v4, use auth.sms.enabled instead.
+v1.88.0: Pulling from supabase/storage-api
+17.11.0.011: Pulling from supabase/postgres
+v16.5: Pulling from supabase/postgrest
+5e9b4a97f639: Pulling fs layer
+11b39a85f74d: Pulling fs layer
+8723e05bc5d1: Pulling fs layer
+700f3c7e4900: Pulling fs layer
+e61110e8b813: Pulling fs layer
+116b938e6fea: Pulling fs layer
+9189885b3a15: Pulling fs layer
+2494e486a0db: Pulling fs layer
+e88edff1f614: Pulling fs layer
+899df17c904d: Pulling fs layer
+d8e253ef67b9: Pulling fs layer
+66bb894609f3: Pulling fs layer
+56ea60c3285d: Pulling fs layer
+b84a28ae748f: Pulling fs layer
+75b6b2138ef1: Pulling fs layer
+d95912ec0f74: Pulling fs layer
+23d6765d9b5d: Pulling fs layer
+6dd5cd681040: Pulling fs layer
+6e6e9712c4a2: Pulling fs layer
+bd456b109cb5: Pulling fs layer
+cd31fa8d2cb6: Pulling fs layer
+8c8f0158fedc: Pulling fs layer
+b85f1557bd38: Pulling fs layer
+d647725a4a5e: Pulling fs layer
+99a3a923cf1a: Pulling fs layer
+e759012dbcb6: Pulling fs layer
+28977ec79506: Pulling fs layer
+2088859c1a58: Pulling fs layer
+f2ba4e98874d: Pulling fs layer
+7b229517ed22: Pulling fs layer
+9acba1e45411: Pulling fs layer
+e6974051c57c: Pulling fs layer
+e912fb529733: Pulling fs layer
+46f115b2e1ef: Pulling fs layer
+fab7ead19d67: Pulling fs layer
+f619468d158f: Pulling fs layer
+e731957ed974: Pulling fs layer
+b4b189956e81: Pulling fs layer
+1753b60eceec: Pulling fs layer
+0a80a606a88a: Pulling fs layer
+68a23a9813b8: Pulling fs layer
+af98c4c3b820: Pulling fs layer
+e61110e8b813: Download complete
+2494e486a0db: Download complete
+46f115b2e1ef: Download complete
+116b938e6fea: Download complete
+9189885b3a15: Download complete
+44136fa355b3: Already exists
+e88edff1f614: Download complete
+d8e253ef67b9: Download complete
+44136fa355b3: Already exists
+cd31fa8d2cb6: Download complete
+56ea60c3285d: Download complete
+700f3c7e4900: Download complete
+23d6765d9b5d: Download complete
+899df17c904d: Download complete
+b84a28ae748f: Download complete
+11b39a85f74d: Download complete
+75b6b2138ef1: Download complete
+6e6e9712c4a2: Download complete
+d95912ec0f74: Download complete
+6dd5cd681040: Download complete
+bd456b109cb5: Download complete
+28977ec79506: Download complete
+2088859c1a58: Download complete
+8c8f0158fedc: Download complete
+e759012dbcb6: Download complete
+99a3a923cf1a: Download complete
+b85f1557bd38: Download complete
+d647725a4a5e: Download complete
+9acba1e45411: Download complete
+68a23a9813b8: Download complete
+b4b189956e81: Download complete
+fab7ead19d67: Download complete
+f619468d158f: Download complete
+0a80a606a88a: Download complete
+97551fce384a: Download complete
+51e3c4e91f27: Download complete
+66bb894609f3: Download complete
+5e9b4a97f639: Download complete
+5e9b4a97f639: Pull complete
+700f3c7e4900: Pull complete
+66bb894609f3: Pull complete
+1753b60eceec: Download complete
+7b229517ed22: Download complete
+7b229517ed22: Pull complete
+af98c4c3b820: Download complete
+f2ba4e98874d: Download complete
+f2ba4e98874d: Pull complete
+Digest: sha256:1347d7552b88f17832912c06afbf7c43209af6eeeb60834b04aae12c9bd9d5cc
+Status: Downloaded newer image for public.ecr.aws/supabase/postgrest:v16.5
+public.ecr.aws/supabase/postgrest:v16.5
+e912fb529733: Download complete
+e731957ed974: Download complete
+e731957ed974: Pull complete
+46f115b2e1ef: Pull complete
+e6974051c57c: Download complete
+e6974051c57c: Pull complete
+68a23a9813b8: Pull complete
+fab7ead19d67: Pull complete
+f619468d158f: Pull complete
+b4b189956e81: Pull complete
+af98c4c3b820: Pull complete
+8723e05bc5d1: Download complete
+e912fb529733: Pull complete
+9acba1e45411: Pull complete
+9acba1e45411: Pull complete
+0a80a606a88a: Pull complete
+1753b60eceec: Pull complete
+Digest: sha256:dd4a100612635a8eb0d64387ddc38769fb30eb3ddd9b411d0fe3121e1cb223b3
+Status: Downloaded newer image for public.ecr.aws/supabase/storage-api:v1.88.0
+public.ecr.aws/supabase/storage-api:v1.88.0
+8723e05bc5d1: Pull complete
+e61110e8b813: Pull complete
+2494e486a0db: Pull complete
+2088859c1a58: Pull complete
+116b938e6fea: Pull complete
+e88edff1f614: Pull complete
+56ea60c3285d: Pull complete
+899df17c904d: Pull complete
+11b39a85f74d: Pull complete
+6e6e9712c4a2: Pull complete
+d95912ec0f74: Pull complete
+9189885b3a15: Pull complete
+d8e253ef67b9: Pull complete
+b84a28ae748f: Pull complete
+6dd5cd681040: Pull complete
+8c8f0158fedc: Pull complete
+99a3a923cf1a: Pull complete
+b85f1557bd38: Pull complete
+cd31fa8d2cb6: Pull complete
+23d6765d9b5d: Pull complete
+75b6b2138ef1: Pull complete
+bd456b109cb5: Pull complete
+28977ec79506: Pull complete
+e759012dbcb6: Pull complete
+d647725a4a5e: Pull complete
+Digest: sha256:7bd84e6a1d5322c7b864b9751873a0ac50f48df3f20a776e88114eadb2948fc0
+Status: Downloaded newer image for public.ecr.aws/supabase/postgres:17.11.0.011
+public.ecr.aws/supabase/postgres:17.11.0.011
+Starting database...
+Initialising schema...
+Seeding globals from roles.sql...
+Applying migration 20250902000000_notelikeus_sync_schema.sql...
+Applying migration 20250902010000_sync_mutation_guard.sql...
+Applying migration 20250902020000_firebase_uid_mapping.sql...
+Applying migration 20250902030000_realtime_publication.sql...
+Applying migration 20250902040000_note_attachments.sql...
+Applying migration 20250902050000_list_user_attachments.sql...
+Applying migration 20250902060000_delete_all_user_cloud_data.sql...
+Applying migration 20250904000000_mapping_and_attachment_guards.sql...
+Applying migration 20250904010000_verified_firebase_uid_link.sql...
+Applying migration 20260905000000_remove_firebase_compatibility.sql...
+Applying migration 20260906000000_fetch_full_snapshot_scalar.sql...
+Applying migration 20260906010000_rls_initplan.sql...
+Applying migration 20260906120000_restore_payload_and_lookup.sql...
+Applying migration 20260906130000_attachment_authorization.sql...
+Applying migration 20260906140000_restore_clears_attachment_deletes.sql...
+Applying migration 20260906150000_orphan_attachment_sweep.sql...
+Applying migration 20260906160000_attachment_preflight_and_finalize.sql...
+Applying migration 20260907120000_attachment_put_idempotency.sql...
+Applying migration 20260907130000_cloud_wipe_attachment_lifecycle.sql...
+Applying migration 20260907140000_attachment_purge_claim.sql...
+Applying migration 20260907150000_attachment_quota_serialization.sql...
+Applying migration 20260908120000_attachment_delete_claim.sql...
+Applying migration 20260908130000_attachment_delete_is_terminal.sql...
+Applying migration 20260910000000_attachment_commitment.sql...
+Applying migration 20261012000000_provisional_attachment_sweep.sql...
+Applying migration 20261012010000_unreferenced_attachment_report.sql...
+Applying migration 20261015000000_provisional_sweep_longer_grace.sql...
+Applying migration 20261016000000_restore_stranded_provisional_attachments.sql...
+Applying migration 20261017000000_refuse_password_sign_in_hook.sql...
+Applying migration 20261018000000_account_wipe_generation.sql...
+Applying migration 20261019000000_internal_guard_schema.sql...
+Applying migration 20261020000000_restore_revision_fence.sql...
+Applying migration 20261102000000_owner_write_order_and_stored_quota.sql...
+Applying migration 20261102010000_account_deletion.sql...
+Applying migration 20261103000000_attachment_rows_outlive_their_objects.sql...
+Applying migration 20261104000000_destructive_actions_require_recent_sign_in.sql...
+Applying migration 20261105000000_account_note_limits.sql...
+Applying migration 20261106000000_paged_snapshot.sql...
+Applying migration 20261115000000_rotate_account_deletion_sweep.sql...
+Applying migration 20261124000000_attachment_placements.sql...
+Applying migration 20261130000000_revoke_unused_table_privileges.sql...
+Applying migration 20261211000000_attachment_content_claims.sql...
+Applying migration 20261214000000_attachment_content_claims_prune.sql...
+Applying migration 20261215000000_revoke_clear_note_tombstone.sql...
+Applying migration 20261220000000_attachment_finalize_note_write_lock.sql...
+Seeding data from supabase/seed.sql...
+Starting containers...
+Waiting for health checks...
+Started supabase local development setup.
+
+╭──────────────────────────────────╮
+│ 🔧 Development Tools             │
+├─────────┬────────────────────────┤
+│ Mailpit │ http://127.0.0.1:55324 │
+╰─────────┴────────────────────────╯
+
+╭─────────────────────────────────────────────────╮
+│ 🌐 APIs                                         │
+├─────────────┬───────────────────────────────────┤
+│ Project URL │ http://127.0.0.1:55326            │
+│ REST        │ http://127.0.0.1:55326/rest/v1    │
+│ GraphQL     │ http://127.0.0.1:55326/graphql/v1 │
+╰─────────────┴───────────────────────────────────╯
+
+╭───────────────────────────────────────────────────────────────╮
+│ ⛁ Database                                                    │
+├─────┬─────────────────────────────────────────────────────────┤
+│ URL │ postgresql://postgres:postgres@127.0.0.1:55325/postgres │
+╰─────┴─────────────────────────────────────────────────────────╯
+
+╭──────────────────────────────────────────────────────────────╮
+│ 🔑 Authentication Keys                                       │
+├─────────────┬────────────────────────────────────────────────┤
+│ Publishable │ sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH │
+│ Secret      │ sb_secret_<redacted-local-stack-key>      │
+╰─────────────┴────────────────────────────────────────────────╯
+
+╭───────────────────────────────────────────────────────────────────────────────╮
+│ 📦 Storage (S3)                                                               │
+├────────────┬──────────────────────────────────────────────────────────────────┤
+│ URL        │ http://127.0.0.1:55326/storage/v1/s3                             │
+│ Access Key │ 625729a08b95bf1b7ff351a663f3a23c                                 │
+│ Secret Key │ 850181e4652dd023b7a98c58ae0d2d34bd487ee0cc3254aed6eda37307425907 │
+│ Region     │ local                                                            │
+╰────────────┴──────────────────────────────────────────────────────────────────╯
+Local dev security notice
+All services bind to 0.0.0.0 (network-accessible, not just localhost)
+API keys and JWT secrets are shared defaults. Do not use in production
+Studio, pgMeta (/pg/*), and analytics have no authentication
+
+A new version of Supabase CLI is available: v3.7.0 (currently installed v3.0.0)
+We recommend updating regularly for new features and bug fixes: https://supabase.com/docs/guides/cli/getting-started#updating-the-supabase-cli

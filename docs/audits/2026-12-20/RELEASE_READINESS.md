@@ -1,5 +1,9 @@
 # Release readiness — 2026-12-20
 
+> **Phase 2 update (2026-12-20):** Historical Phase 1 verdict at `4f4b2e6f`. The current per-platform
+> verdict, owner decisions and release gates after Phase 2 are in
+> [`../2026-12-20-phase2/RELEASE_READINESS.md`](../2026-12-20-phase2/RELEASE_READINESS.md).
+
 **Verdict: not production-ready for a release as a whole.** The web and database changes are
 individually deployable after CI; Android must not claim guest-adoption parity until G-1 is closed;
 Windows changes are not runtime-verified; the legacy Kotlin desktop client needs an owner decision.

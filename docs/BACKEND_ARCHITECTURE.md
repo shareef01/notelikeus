@@ -10,10 +10,10 @@ Supabase Auth is the only cloud identity provider.
 - Web: `@supabase/supabase-js` PKCE session, email one-time-code sign-in, optional email/password in dev/e2e only.
 - Android / Desktop: `SupabaseSessionManager` signing in with an emailed one-time code: `POST /auth/v1/otp` (`create_user: true`, so the first sign-in creates the account), then `POST /auth/v1/verify` (`type: email`) with the code the user types in. Session persistence is platform-specific (EncryptedSharedPreferences / DPAPI file).
 - Guest mode remains local-only (`__guest__` namespace). No anonymous Supabase user is created. An
-  account switch moves nothing. What happens to guest notes at sign-in differs by client: web and
-  native Rust Windows ask before importing; Android and the legacy Kotlin Windows desktop still
-  move the device's notes into the account automatically on the first sign-in (see "Guest notes
-  and sign-in" below and [`GUEST_ADOPTION.md`](GUEST_ADOPTION.md)).
+  account switch moves nothing. What happens to guest notes at sign-in: web, Android and native
+  Rust Windows ask before importing; the legacy Kotlin Windows desktop still moves the device's
+  notes into the account automatically (see "Guest notes and sign-in" below and
+  [`GUEST_ADOPTION.md`](GUEST_ADOPTION.md)).
 
 Cloud ownership is `auth.uid()` (Supabase UUID). There is no Firebase UID mapping.
 
@@ -36,12 +36,18 @@ while the device stays a guest. What happens at sign-in differs by client:
 - **Web** copies the guest notes and their staged images into the account, and so uploads them, only
   when the sign-in was started from an active guest session (`adoptGuestNotes.ts`, one-shot intent
   signal). Guest data left by someone else on a shared browser is not adopted by a direct sign-in.
-- **Android and legacy Kotlin Windows** keep the device's notes and upload them on the first sign-in
-  on that device (`LocalAccountIsolator`: isolation happens only when a *different* account was
-  merged before).
+- **Android** asks: after sign-in a modal offers *Import guest notes* / *Keep separate* / *Not now*
+  (default focus and dismiss = Not now). Sign-in first parks guest rows out of the live library, so
+  authentication alone uploads nothing; account sync is gated while an offer is pending. Import uses
+  new note ids, remaps labels and pictures, and clears the parked copy in one local transaction;
+  Keep separate leaves guest bytes under `__guest__`; Not now records nothing and asks again.
+  Crash-recoverable intents cover park/restore/switch, and an ambiguous populated legacy library is
+  archived fail-closed rather than exposed (`data/guest/`, `AndroidSyncManager`, `SyncWorker`).
 - **Native Rust Windows** asks: after sign-in a dialog offers *Import guest notes* or *Keep
   separate* (or *Not now*). Nothing moves or uploads until Import; the guest copies are removed only
   after the account's copy is durable.
+- **Legacy Kotlin Windows desktop (Compose MSI)** still moves the device's notes into the account
+  automatically; it is frozen/unsupported (ARCH-01) and was last released in 2.9.0.
 
 The contract all clients should meet, and each client's status against it, is in
 [`GUEST_ADOPTION.md`](GUEST_ADOPTION.md).

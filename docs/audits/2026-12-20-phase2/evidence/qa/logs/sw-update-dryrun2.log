@@ -1,0 +1,35 @@
+ok   builds differ (sw.js hash) — b1a41cdf5282 vs eed51800125d
+[sw] navigated http://127.0.0.1:4180/ at 1797772464068
+[sw-worker] started http://127.0.0.1:4180/sw.js
+ok   starts on build A under service worker control — meta=a, controlled=true
+[sw] build A loaded and controlled by service worker
+[sw] navigated http://127.0.0.1:4180/ at 1797772464648
+[sw] navigated http://127.0.0.1:4180/ at 1797772466631
+[sw] navigated http://127.0.0.1:4180/ at 1797772466635
+[sw] saved note created on build A
+[sw] navigated http://127.0.0.1:4180/ at 1797772467866
+[sw] typed unsaved marker inside the 1 s autosave window: UNSAVED-1797772468720-marker
+[sw] server flipped to build B
+[sw-worker] started http://127.0.0.1:4180/sw.js
+[sw] waiting for build b (1 ms): {"url":"http://127.0.0.1:4180/","meta":"a","controller":"http://127.0.0.1:4180/sw.js","installing":null,"waiting":null,"active":{"state":"activated","script":"http://127.0.0.1:4180/sw.js"},"caches":["workbox-precache-v2-http://127.0.0.1:4180/","notelikeus-reminders"]}
+[sw] registration.update() settled: {"ok":true,"updateReturnedMs":12}
+[sw] waiting for build b (2047 ms): {"url":"http://127.0.0.1:4180/","meta":"a","controller":"http://127.0.0.1:4180/sw.js","installing":null,"waiting":null,"active":{"state":"activated","script":"http://127.0.0.1:4180/sw.js"},"caches":["workbox-precache-v2-http://127.0.0.1:4180/","notelikeus-reminders"]}
+[sw] waiting for build b (4091 ms): {"url":"http://127.0.0.1:4180/","meta":"a","controller":"http://127.0.0.1:4180/sw.js","installing":null,"waiting":null,"active":{"state":"activated","script":"http://127.0.0.1:4180/sw.js"},"caches":["workbox-precache-v2-http://127.0.0.1:4180/","notelikeus-reminders"]}
+[sw] waiting for build b (6136 ms): {"url":"http://127.0.0.1:4180/","meta":"a","controller":"http://127.0.0.1:4180/sw.js","installing":null,"waiting":null,"active":{"state":"activated","script":"http://127.0.0.1:4180/sw.js"},"caches":["workbox-precache-v2-http://127.0.0.1:4180/","notelikeus-reminders"]}
+[sw] waiting for build b (8179 ms): {"url":"http://127.0.0.1:4180/","meta":"a","controller":"http://127.0.0.1:4180/sw.js","installing":null,"waiting":null,"active":{"state":"activated","script":"http://127.0.0.1:4180/sw.js"},"caches":["workbox-precache-v2-http://127.0.0.1:4180/","notelikeus-reminders"]}
+[sw] waiting for build b (10219 ms): {"url":"http://127.0.0.1:4180/","meta":"a","controller":"http://127.0.0.1:4180/sw.js","installing":null,"waiting":null,"active":{"state":"activated","script":"http://127.0.0.1:4180/sw.js"},"caches":["workbox-precache-v2-http://127.0.0.1:4180/","notelikeus-reminders"]}
+[sw] waiting for build b (12262 ms): {"url":"http://127.0.0.1:4180/","meta":"a","controller":"http://127.0.0.1:4180/sw.js","installing":null,"waiting":null,"active":{"state":"activated","script":"http://127.0.0.1:4180/sw.js"},"caches":["workbox-precache-v2-http://127.0.0.1:4180/","notelikeus-reminders"]}
+[sw] waiting for build b (14307 ms): {"url":"http://127.0.0.1:4180/","meta":"a","controller":"http://127.0.0.1:4180/sw.js","installing":null,"waiting":null,"active":{"state":"activated","script":"http://127.0.0.1:4180/sw.js"},"caches":["workbox-precache-v2-http://127.0.0.1:4180/","notelikeus-reminders"]}
+[sw] waiting for build b (16347 ms): {"url":"http://127.0.0.1:4180/","meta":"a","controller":"http://127.0.0.1:4180/sw.js","installing":null,"waiting":null,"active":{"state":"activated","script":"http://127.0.0.1:4180/sw.js"},"caches":["workbox-precache-v2-http://127.0.0.1:4180/","notelikeus-reminders"]}
+[sw] waiting for build b (18396 ms): {"url":"http://127.0.0.1:4180/","meta":"a","controller":"http://127.0.0.1:4180/sw.js","installing":null,"waiting":null,"active":{"state":"activated","script":"http://127.0.0.1:4180/sw.js"},"caches":["workbox-precache-v2-http://127.0.0.1:4180/","notelikeus-reminders"]}
+[sw] waiting for build b (20444 ms): {"url":"http://127.0.0.1:4180/","meta":"a","controller":"http://127.0.0.1:4180/sw.js","installing":null,"waiting":null,"active":{"state":"activated","script":"http://127.0.0.1:4180/sw.js"},"caches":["workbox-precache-v2-http://127.0.0.1:4180/","notelikeus-reminders"]}
+[sw] waiting for build b (22489 ms): {"url":"http://127.0.0.1:4180/","meta":"a","controller":"http://127.0.0.1:4180/sw.js","installing":null,"waiting":null,"active":{"state":"activated","script":"http://127.0.0.1:4180/sw.js"},"caches":["workbox-precache-v2-http://127.0.0.1:4180/","notelikeus-reminders"]}
+[sw] waiting for build b (24537 ms): {"url":"http://127.0.0.1:4180/","meta":"a","controller":"http://127.0.0.1:4180/sw.js","installing":null,"waiting":null,"active":{"state":"activated","script":"http://127.0.0.1:4180/sw.js"},"caches":["workbox-precache-v2-http://127.0.0.1:4180/","notelikeus-reminders"]}
+[sw] waiting for build b (26612 ms): {"url":"http://127.0.0.1:4180/","meta":"a","controller":"http://127.0.0.1:4180/sw.js","installing":null,"waiting":null,"active":{"state":"activated","script":"http://127.0.0.1:4180/sw.js"},"caches":["workbox-precache-v2-http://127.0.0.1:4180/","notelikeus-reminders"]}
+[sw] waiting for build b (28659 ms): {"url":"http://127.0.0.1:4180/","meta":"a","controller":"http://127.0.0.1:4180/sw.js","installing":null,"waiting":null,"active":{"state":"activated","script":"http://127.0.0.1:4180/sw.js"},"caches":["workbox-precache-v2-http://127.0.0.1:4180/","notelikeus-reminders"]}
+[sw] final diagnostics: {"url":"http://127.0.0.1:4180/","meta":"a","controller":"http://127.0.0.1:4180/sw.js","installing":null,"waiting":null,"active":{"state":"activated","script":"http://127.0.0.1:4180/sw.js"},"caches":["workbox-precache-v2-http://127.0.0.1:4180/","notelikeus-reminders"]}
+[sw] ERROR Error: build b did not load within 30000 ms
+    at waitForBuild (file:///tmp/notelikeus-phase2-qa/scripts/sw-update-test.mjs:68:9)
+    at async file:///tmp/notelikeus-phase2-qa/scripts/sw-update-test.mjs:167:20
+
+SW update test: 2/2 checks passed; ok=false

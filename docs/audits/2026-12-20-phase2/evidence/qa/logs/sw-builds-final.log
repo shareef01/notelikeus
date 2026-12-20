@@ -1,0 +1,9 @@
+=== prepare sw builds final 2026-12-20T15:12:22+01:00 ===
+building a from 15f7bf55 (15f7bf5572da692cca44ffc5f936f911e77fc2e1)
+building b from 15f7bf55 (15f7bf5572da692cca44ffc5f936f911e77fc2e1)
+built A and B at 15f7bf55; current -> dist-a
+b8487a13541ecb9ea046093e5f30761db029f2576fae16108276731b2652ebc4  /tmp/notelikeus-phase2-qa/sw-builds/dist-a/sw.js
+ebfd8e36ddba76718dee6669f5085d412d8cf73c7d9ff014c3ee27cd9300b6a3  /tmp/notelikeus-phase2-qa/sw-builds/dist-b/sw.js
+108e9206e27b52d051180fa4a8d41064a89c1747c77cd2c7ab4ae4d877197281  /tmp/notelikeus-phase2-qa/sw-builds/dist-a/index.html
+79eb16c26de65d48ca202d73cbfdaea785d503612238720c973c9e280e86f5c3  /tmp/notelikeus-phase2-qa/sw-builds/dist-b/index.html
+SW_BUILD_EXIT=0

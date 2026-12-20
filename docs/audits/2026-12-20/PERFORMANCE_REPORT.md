@@ -1,5 +1,10 @@
 # Performance report — 2026-12-20
 
+> **Phase 2 update (2026-12-20):** Phase 1 performance measurements remain the reference for the
+> unchanged web paths. Phase 2 D-03/P3 web changes and the deleted-account fix were re-measured by
+> independent QA on the final build; results are in
+> [`../2026-12-20-phase2/VERIFICATION_REPORT.md`](../2026-12-20-phase2/VERIFICATION_REPORT.md).
+
 No performance optimization was justified or made in this pass: the measured web paths remain
 within the documented budgets, and Android/Windows were not in a position to benchmark safely on
 this host. This report records the independent measurements taken, the prior reference numbers,

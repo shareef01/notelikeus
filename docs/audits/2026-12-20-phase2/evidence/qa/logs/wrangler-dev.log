@@ -1,0 +1,36 @@
+
+ ⛅️ wrangler 4.173.1
+────────────────────
+Using secrets defined in .dev.vars
+Your Worker has access to the following bindings:
+Binding                                                         Resource                  Mode
+env.ATTACHMENTS_BUCKET (notelikeus-attachments-dev)             R2 Bucket                 local
+env.SUPABASE_URL ("http://127.0.0.1:55326")                     Environment Variable      local
+env.SUPABASE_ANON_KEY ("(hidden)")                              Secret                    local
+env.SUPABASE_SERVICE_ROLE_KEY ("(hidden)")                      Secret                    local
+
+⎔ Starting local server...
+[wrangler:info] Ready on http://127.0.0.1:8787
+[wrangler:info] GET /v1/account 405 Method Not Allowed (49ms)
+[wrangler:info] GET /v1/account 405 Method Not Allowed (6ms)
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1m[Worker] Rate limiting is off: no ATTACHMENT_RATE_LIMITER binding is configured[0m
+
+
+[wrangler:info] PUT /v1/attachments/1/image-1 200 OK (252ms)
+[wrangler:info] PUT /v1/attachments/1/image-1 200 OK (145ms)
+[wrangler:info] PUT /v1/attachments/1/image-1 200 OK (193ms)
+[wrangler:info] DELETE /v1/account 200 OK (354ms)
+[wrangler:info] PUT /v1/attachments/1/image-1 401 Unauthorized (19ms)
+[wrangler:info] DELETE /v1/account 401 Unauthorized (12ms)
+[Sweep] Unreferenced attachment objects {
+  scanned: 3,
+  unreferenced: 0,
+  unreferencedBytes: 0,
+  truncated: false,
+  startAfter: 'owners/63'
+}
+[wrangler:info] GET /__scheduled 200 OK (18ms)
+[wrangler:info] GET /v1/attachments/1/image-1 200 OK (39ms)
+[wrangler:info] PUT /v2/attachments/1797772283158294/83362f79-13e4-417e-897a-81a21c478c72 200 OK (564ms)
+[wrangler:info] PUT /v2/attachments/1797772283158294/83362f79-13e4-417e-897a-81a21c478c72 200 OK (117ms)
+[wrangler:info] GET /v1/attachments/1797772283158294/83362f79-13e4-417e-897a-81a21c478c72 200 OK (24ms)

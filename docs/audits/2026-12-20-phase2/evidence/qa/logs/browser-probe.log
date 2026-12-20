@@ -1,0 +1,18 @@
+{
+  "chromium": {
+    "ok": true,
+    "version": "158.0.8127.18"
+  },
+  "firefox": {
+    "ok": true,
+    "version": "159.0"
+  },
+  "webkit": {
+    "ok": false,
+    "error": "Error: browserType.launch: \n╔══════════════════════════════════════════════════════╗\n║ Host system is missing dependencies to run browsers. ║\n║ Please install them with the following command:      ║\n║                                                      ║\n║     sudo npx playwright install-deps      "
+  },
+  "edge": {
+    "ok": false,
+    "error": "Error: browserType.launch: Chromium distribution 'msedge' is not found at /opt/microsoft/msedge/msedge\nRun \"npx playwright install msedge\""
+  }
+}

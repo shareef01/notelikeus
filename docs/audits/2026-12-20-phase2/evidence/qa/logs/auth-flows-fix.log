@@ -1,0 +1,31 @@
+ok   account A created on the isolated stack — 70249450-f29b-42b9-8c0d-6894fa72f60b
+ok   device 1 note reached the cloud
+[flow] device 1: account A + first note synced
+ok   device 2 signs in to A and pulls the first note — Device one note 1797776627363
+ok   device 2 note reached the cloud — notes=2
+ok   device 1 sees the device 2 note without a reload (realtime/pull)
+[flow] cross-device sync checked: live
+ok   account B created on the isolated stack — 18eec7a0-afc6-462f-93e2-3c6248cf5b40
+ok   account B starts empty and cannot see A notes
+ok   database: B owns no rows of A (notes/attachments/tombstones)
+ok   B note stored under B only
+ok   device 2 (A) does not show B note
+[flow] account isolation checked
+ok   signed-in attachment uploaded through the local Worker — PUT 200
+ok   database: account A has one attachment row on the note — [{"attachment_id":"e9ff82a6-e7f4-43b5-9773-d17793852fcb","note_id":"1797776630960546","deleted_at":null,"mime_type":"image/png","size_bytes":498}]
+ok   device 2 downloads and renders the same image bytes — width=192 sha=fa7b67710283
+[flow] signed-in attachment checked
+ok   signed-in complete backup downloaded as a zip bundle — 2203 bytes
+ok   backup restores the signed-in note into a fresh guest session — Import 2 notes as new notes?They're added alongside what's already here, so importing this file again will create anothe
+ok   restored backup image bytes match the uploaded picture — fa7b67710283
+[flow] signed-in backup/restore checked
+ok   delete button arms only after typing DELETE
+ok   deletion: auth user A is gone
+ok   deletion: no rows remain for A in notes/tombstones/attachments/sync_meta/account_sync_state — before attachments=1; after={"notes":0,"note_tombstones":0,"note_attachments":0,"sync_meta":0,"account_sync_state":0}
+ok   deletion: bystander account B still exists
+ok   deletion: bystander B notes/attachments unchanged
+ok   deletion: bystander device still shows B note
+ok   deletion: device 2 holding the old session is signed out on sync and no longer shows A notes — signedOut=true, A-notes=0
+[flow] account deletion UI flow checked
+
+Auth flows: 23/23 checks passed; ok=true

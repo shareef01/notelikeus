@@ -1,0 +1,20 @@
+=== worker lifecycle E2E 2026-12-20T14:08:28+01:00 HEAD=4f4b2e6f5595f48810fe7f87f614258a8e1ee306 ===
+ok 1 - two disposable authenticated accounts with the same note ID; R2 starts empty
+[Worker] Rate limiting is off: no ATTACHMENT_RATE_LIMITER binding is configured
+ok 2 - v1 identical-byte retry is already uploaded; downloaded bytes and hash header match
+ok 3 - another account initially cannot download or list the attachment
+ok 4 - the same note and attachment IDs resolve to separate objects for separate accounts
+ok 5 - race-1: concurrent v2 PUTs with different bytes yield one 200 and one content-conflict 409
+ok 6 - race-2: concurrent v2 PUTs with different bytes yield one 200 and one content-conflict 409
+ok 7 - race-3: concurrent v2 PUTs with different bytes yield one 200 and one content-conflict 409
+ok 8 - race-4: concurrent v2 PUTs with different bytes yield one 200 and one content-conflict 409
+ok 9 - note commit publishes v2 winners; their download hashes match and the other account sees only its own object
+ok 10 - same-id: deletion confirmed, bytes removed, and the retired ID cannot be reused
+ok 11 - race-1: deletion confirmed, bytes removed, and the retired ID cannot be reused
+ok 12 - race-2: deletion confirmed, bytes removed, and the retired ID cannot be reused
+ok 13 - race-3: deletion confirmed, bytes removed, and the retired ID cannot be reused
+ok 14 - race-4: deletion confirmed, bytes removed, and the retired ID cannot be reused
+ok 15 - owner deletion leaves only the other account’s original bytes and listing intact
+ok 16 - both disposable Auth users removed (verified by local Auth readback)
+Attachment lifecycle: 16 checks passed (local Supabase + emulated R2).
+LIFECYCLE_EXIT=0

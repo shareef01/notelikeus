@@ -66,7 +66,7 @@ Android's notification never shows the note's text.
 | Sync (Supabase, revision-checked) | Optional | Optional | Optional | Optional |
 | When it syncs | After edits, on opening and reconnecting, and in the background (WorkManager) | After edits, at start and every 2 minutes | After edits (retried with backoff) and at start | After edits, on reconnecting, and live through Supabase Realtime |
 | Conflict copies with side-by-side review | ✓ | ✓ | ✓ | ✓ |
-| Guest notes at sign-in | *Moves into the account automatically; no prompt yet* | *Asks: Import / Keep separate / Not now* | *Moves into the account automatically* | *Asks: Import / Keep separate / Not now* |
+| Guest notes at sign-in | *Asks: Import / Keep separate / Not now* | *Asks: Import / Keep separate / Not now* | *Moves into the account automatically (legacy; frozen)* | *Asks: Import / Keep separate / Not now* |
 | Bot protection on sign-in codes (Turnstile) | In-app page | Browser handshake | Browser handshake | Turnstile widget |
 | Sign out (this device only) | ✓ | ✓ | ✓ | ✓ |
 | Delete cloud data, then re-upload or start fresh | ✓ | ✓ | ✓ | ✓ |

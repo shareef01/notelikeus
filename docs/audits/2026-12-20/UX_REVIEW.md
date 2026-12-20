@@ -1,5 +1,10 @@
 # UX and design review — 2026-12-20
 
+> **Phase 2 update (2026-12-20):** Historical Phase 1 design review. D-03 and the actionable P3 web
+> items were implemented in Phase 2 (`15f7bf55`); before/after measurements, remaining D-06/V-06/
+> D-12/V-02/F5 decisions and the QA2-01 deleted-account fix are in
+> [`../2026-12-20-phase2/UX_REVIEW.md`](../2026-12-20-phase2/UX_REVIEW.md).
+
 **Runtime scope:** web (Chromium headless, guest mode, synthetic notes only) at 320×640, 375×812,
 390×844, 430×932, 768×1024, 1024×768, 1280×720, 1440×900, 1920×1080 in light, dark and true black,
 plus forced-colors emulation. Android and Windows were reviewed from current source and dated

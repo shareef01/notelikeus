@@ -1,0 +1,46 @@
+=== unavailable-project probe mobile-edge 2026-12-20T15:25:34+01:00 ===
+
+Running 2 tests using 1 worker
+
+(node:396859) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  1 [mobile-edge] › e2e/app-boot.spec.ts:27:1 › the app boots and replaces the loading splash (7ms)
+(node:396876) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  2 [mobile-edge] › e2e/app-boot.spec.ts:38:1 › the signed-out app reaches an interactive state (11ms)
+
+
+  1) [mobile-edge] › e2e/app-boot.spec.ts:27:1 › the app boots and replaces the loading splash ─────
+
+    Error: browserType.launch: Chromium distribution 'msedge' is not found at /opt/microsoft/msedge/msedge
+    Run "npx playwright install msedge"
+
+    Error Context: ../../../../../../../tmp/notelikeus-phase2-qa/test-results-final/unavailable-mobile-edge/app-boot-the-app-boots-and-replaces-the-loading-splash-mobile-edge/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../../../../../../../tmp/notelikeus-phase2-qa/test-results-final/unavailable-mobile-edge/app-boot-the-app-boots-and-replaces-the-loading-splash-mobile-edge/trace.zip
+    Usage:
+
+        npx playwright show-trace ../../../../../../../tmp/notelikeus-phase2-qa/test-results-final/unavailable-mobile-edge/app-boot-the-app-boots-and-replaces-the-loading-splash-mobile-edge/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2) [mobile-edge] › e2e/app-boot.spec.ts:38:1 › the signed-out app reaches an interactive state ───
+
+    Error: browserType.launch: Chromium distribution 'msedge' is not found at /opt/microsoft/msedge/msedge
+    Run "npx playwright install msedge"
+
+    Error Context: ../../../../../../../tmp/notelikeus-phase2-qa/test-results-final/unavailable-mobile-edge/app-boot-the-signed-out-app-reaches-an-interactive-state-mobile-edge/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../../../../../../../tmp/notelikeus-phase2-qa/test-results-final/unavailable-mobile-edge/app-boot-the-signed-out-app-reaches-an-interactive-state-mobile-edge/trace.zip
+    Usage:
+
+        npx playwright show-trace ../../../../../../../tmp/notelikeus-phase2-qa/test-results-final/unavailable-mobile-edge/app-boot-the-signed-out-app-reaches-an-interactive-state-mobile-edge/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2 failed
+    [mobile-edge] › e2e/app-boot.spec.ts:27:1 › the app boots and replaces the loading splash ──────
+    [mobile-edge] › e2e/app-boot.spec.ts:38:1 › the signed-out app reaches an interactive state ────
+PROBE_EXIT_mobile-edge=1

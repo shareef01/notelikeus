@@ -1,0 +1,1097 @@
+[
+  {
+    "label": "after",
+    "theme": "light",
+    "forcedColors": false,
+    "viewport": {
+      "name": "320x640",
+      "width": 320,
+      "height": 640
+    },
+    "scrollport": {
+      "x": 0,
+      "y": 127,
+      "left": 0,
+      "top": 127,
+      "bottom": 640,
+      "right": 320,
+      "width": 320,
+      "height": 513
+    },
+    "toolbar": {
+      "x": 20,
+      "y": 68,
+      "left": 20,
+      "top": 68,
+      "bottom": 118,
+      "right": 300,
+      "width": 280,
+      "height": 50
+    },
+    "toolbarBand": {
+      "x": 0,
+      "y": 60,
+      "left": 0,
+      "top": 60,
+      "bottom": 127,
+      "right": 320,
+      "width": 320,
+      "height": 67
+    },
+    "toolbarInsideScrollport": false,
+    "bandAdjoinsScrollport": {
+      "gap": 0,
+      "adjoins": true
+    },
+    "top": {
+      "overlap": {
+        "coveredLines": [],
+        "maxCoveredFraction": 0
+      },
+      "title": {
+        "x": 20,
+        "y": 143,
+        "left": 20,
+        "top": 143,
+        "bottom": 237,
+        "right": 300,
+        "width": 280,
+        "height": 94
+      },
+      "firstLine": {
+        "top": 257,
+        "bottom": 277,
+        "left": 20,
+        "right": 296.81,
+        "text": "Paragraph 1: The quick brown fox"
+      },
+      "bodyTop": 253
+    },
+    "scrolled": {
+      "scrollTop": 267,
+      "overlap": {
+        "coveredLines": [],
+        "maxCoveredFraction": 0
+      },
+      "titleOverlap": null,
+      "visibleLines": 14,
+      "hiddenLineCount": 0
+    },
+    "worstOverlap": {
+      "scrollTop": 0,
+      "maxCoveredFraction": 0,
+      "coveredLines": []
+    },
+    "end": {
+      "scrollTop": 2067,
+      "maxScrollTop": 2067,
+      "lastLine": {
+        "top": 510.5,
+        "bottom": 530.5,
+        "left": 20,
+        "right": 206.97,
+        "text": "several viewport sizes."
+      },
+      "bottomBar": {
+        "x": 0,
+        "y": 575,
+        "left": 0,
+        "top": 575,
+        "bottom": 640,
+        "right": 320,
+        "width": 320,
+        "height": 65
+      },
+      "lastLineClearOfBottomBar": true,
+      "toolbarOverlap": {
+        "coveredLines": [],
+        "maxCoveredFraction": 0
+      },
+      "caret": {
+        "top": 523.5,
+        "bottom": 543.5,
+        "left": 206.953125,
+        "right": 206.953125
+      },
+      "caretObscured": false
+    },
+    "formatting": {
+      "selectedWord": {
+        "paragraphTop": 216.25,
+        "word": "quick"
+      },
+      "beforeOverlap": {
+        "coveredLines": [],
+        "maxCoveredFraction": 0
+      },
+      "boldBox": {
+        "x": 25,
+        "y": 73,
+        "width": 40,
+        "height": 40
+      },
+      "afterFormat": {
+        "strongText": "quick",
+        "selectionText": "quick",
+        "boldPressed": "true",
+        "activeLabel": "Note body",
+        "bodyContainsFocus": true,
+        "bodyTextStillHasQuick": true
+      },
+      "afterOverlap": {
+        "coveredLines": [],
+        "maxCoveredFraction": 0
+      },
+      "undoState": {
+        "strongCount": 0,
+        "hasQuick": true
+      },
+      "boldPressedAfterUndo": "false"
+    },
+    "reach": {
+      "toolbar": {
+        "x": 20,
+        "y": 68,
+        "right": 300,
+        "bottom": 118,
+        "width": 280,
+        "height": 50
+      },
+      "buttons": [
+        {
+          "name": "Bold",
+          "x": 25,
+          "y": 73,
+          "right": 65,
+          "bottom": 113,
+          "inViewport": true,
+          "visible": true
+        },
+        {
+          "name": "Italic",
+          "x": 69,
+          "y": 73,
+          "right": 109,
+          "bottom": 113,
+          "inViewport": true,
+          "visible": true
+        },
+        {
+          "name": "Link",
+          "x": 113,
+          "y": 73,
+          "right": 153,
+          "bottom": 113,
+          "inViewport": true,
+          "visible": true
+        },
+        {
+          "name": "Bullet list",
+          "x": 162,
+          "y": 73,
+          "right": 202,
+          "bottom": 113,
+          "inViewport": true,
+          "visible": true
+        },
+        {
+          "name": "Checklist",
+          "x": 206,
+          "y": 73,
+          "right": 246,
+          "bottom": 113,
+          "inViewport": true,
+          "visible": true
+        },
+        {
+          "name": "Add image",
+          "x": 255,
+          "y": 73,
+          "right": 295,
+          "bottom": 113,
+          "inViewport": true,
+          "visible": true
+        }
+      ],
+      "allInViewport": true,
+      "horizontalOverflow": 0
+    },
+    "consoleErrors": []
+  },
+  {
+    "label": "after",
+    "theme": "light",
+    "forcedColors": false,
+    "viewport": {
+      "name": "390x844",
+      "width": 390,
+      "height": 844
+    },
+    "scrollport": {
+      "x": 0,
+      "y": 127,
+      "left": 0,
+      "top": 127,
+      "bottom": 844,
+      "right": 390,
+      "width": 390,
+      "height": 717
+    },
+    "toolbar": {
+      "x": 20,
+      "y": 68,
+      "left": 20,
+      "top": 68,
+      "bottom": 118,
+      "right": 300,
+      "width": 280,
+      "height": 50
+    },
+    "toolbarBand": {
+      "x": 0,
+      "y": 60,
+      "left": 0,
+      "top": 60,
+      "bottom": 127,
+      "right": 390,
+      "width": 390,
+      "height": 67
+    },
+    "toolbarInsideScrollport": false,
+    "bandAdjoinsScrollport": {
+      "gap": 0,
+      "adjoins": true
+    },
+    "top": {
+      "overlap": {
+        "coveredLines": [],
+        "maxCoveredFraction": 0
+      },
+      "title": {
+        "x": 20,
+        "y": 143,
+        "left": 20,
+        "top": 143,
+        "bottom": 205,
+        "right": 370,
+        "width": 350,
+        "height": 62
+      },
+      "firstLine": {
+        "top": 225,
+        "bottom": 245,
+        "left": 20,
+        "right": 350.33,
+        "text": "Paragraph 1: The quick brown fox jumps"
+      },
+      "bodyTop": 221
+    },
+    "scrolled": {
+      "scrollTop": 205,
+      "overlap": {
+        "coveredLines": [],
+        "maxCoveredFraction": 0
+      },
+      "titleOverlap": null,
+      "visibleLines": 18,
+      "hiddenLineCount": 0
+    },
+    "worstOverlap": {
+      "scrollTop": 0,
+      "maxCoveredFraction": 0,
+      "coveredLines": []
+    },
+    "end": {
+      "scrollTop": 1355,
+      "maxScrollTop": 1355,
+      "lastLine": {
+        "top": 714.5,
+        "bottom": 734.5,
+        "left": 20,
+        "right": 293.89,
+        "text": "audited at several viewport sizes."
+      },
+      "bottomBar": {
+        "x": 0,
+        "y": 779,
+        "left": 0,
+        "top": 779,
+        "bottom": 844,
+        "right": 390,
+        "width": 390,
+        "height": 65
+      },
+      "lastLineClearOfBottomBar": true,
+      "toolbarOverlap": {
+        "coveredLines": [],
+        "maxCoveredFraction": 0
+      },
+      "caret": {
+        "top": 727.5,
+        "bottom": 747.5,
+        "left": 293.875,
+        "right": 293.875
+      },
+      "caretObscured": false
+    },
+    "formatting": {
+      "selectedWord": {
+        "paragraphTop": 217,
+        "word": "quick"
+      },
+      "beforeOverlap": {
+        "coveredLines": [],
+        "maxCoveredFraction": 0
+      },
+      "boldBox": {
+        "x": 25,
+        "y": 73,
+        "width": 40,
+        "height": 40
+      },
+      "afterFormat": {
+        "strongText": "quick",
+        "selectionText": "quick",
+        "boldPressed": "true",
+        "activeLabel": "Note body",
+        "bodyContainsFocus": true,
+        "bodyTextStillHasQuick": true
+      },
+      "afterOverlap": {
+        "coveredLines": [],
+        "maxCoveredFraction": 0
+      },
+      "undoState": {
+        "strongCount": 0,
+        "hasQuick": true
+      },
+      "boldPressedAfterUndo": "false"
+    },
+    "reach": {
+      "toolbar": {
+        "x": 20,
+        "y": 68,
+        "right": 300,
+        "bottom": 118,
+        "width": 280,
+        "height": 50
+      },
+      "buttons": [
+        {
+          "name": "Bold",
+          "x": 25,
+          "y": 73,
+          "right": 65,
+          "bottom": 113,
+          "inViewport": true,
+          "visible": true
+        },
+        {
+          "name": "Italic",
+          "x": 69,
+          "y": 73,
+          "right": 109,
+          "bottom": 113,
+          "inViewport": true,
+          "visible": true
+        },
+        {
+          "name": "Link",
+          "x": 113,
+          "y": 73,
+          "right": 153,
+          "bottom": 113,
+          "inViewport": true,
+          "visible": true
+        },
+        {
+          "name": "Bullet list",
+          "x": 162,
+          "y": 73,
+          "right": 202,
+          "bottom": 113,
+          "inViewport": true,
+          "visible": true
+        },
+        {
+          "name": "Checklist",
+          "x": 206,
+          "y": 73,
+          "right": 246,
+          "bottom": 113,
+          "inViewport": true,
+          "visible": true
+        },
+        {
+          "name": "Add image",
+          "x": 255,
+          "y": 73,
+          "right": 295,
+          "bottom": 113,
+          "inViewport": true,
+          "visible": true
+        }
+      ],
+      "allInViewport": true,
+      "horizontalOverflow": 0
+    },
+    "consoleErrors": []
+  },
+  {
+    "label": "after",
+    "theme": "light",
+    "forcedColors": false,
+    "viewport": {
+      "name": "640x450",
+      "width": 640,
+      "height": 450
+    },
+    "scrollport": {
+      "x": 0,
+      "y": 127,
+      "left": 0,
+      "top": 127,
+      "bottom": 450,
+      "right": 640,
+      "width": 640,
+      "height": 323
+    },
+    "toolbar": {
+      "x": 20,
+      "y": 68,
+      "left": 20,
+      "top": 68,
+      "bottom": 118,
+      "right": 308,
+      "width": 288,
+      "height": 50
+    },
+    "toolbarBand": {
+      "x": 0,
+      "y": 60,
+      "left": 0,
+      "top": 60,
+      "bottom": 127,
+      "right": 640,
+      "width": 640,
+      "height": 67
+    },
+    "toolbarInsideScrollport": false,
+    "bandAdjoinsScrollport": {
+      "gap": 0,
+      "adjoins": true
+    },
+    "top": {
+      "overlap": {
+        "coveredLines": [],
+        "maxCoveredFraction": 0
+      },
+      "title": {
+        "x": 20,
+        "y": 147,
+        "left": 20,
+        "top": 147,
+        "bottom": 181,
+        "right": 620,
+        "width": 600,
+        "height": 34
+      },
+      "firstLine": {
+        "top": 202,
+        "bottom": 223,
+        "left": 20,
+        "right": 613.03,
+        "text": "Paragraph 1: The quick brown fox jumps over the lazy dog while the"
+      },
+      "bodyTop": 197
+    },
+    "scrolled": {
+      "scrollTop": 157,
+      "overlap": {
+        "coveredLines": [],
+        "maxCoveredFraction": 0
+      },
+      "titleOverlap": null,
+      "visibleLines": 7,
+      "hiddenLineCount": 0
+    },
+    "worstOverlap": {
+      "scrollTop": 0,
+      "maxCoveredFraction": 0,
+      "coveredLines": []
+    },
+    "end": {
+      "scrollTop": 1332,
+      "maxScrollTop": 1332,
+      "lastLine": {
+        "top": 319,
+        "bottom": 340,
+        "left": 20,
+        "right": 454.59,
+        "text": "the app is being audited at several viewport sizes."
+      },
+      "bottomBar": {
+        "x": 0,
+        "y": 385,
+        "left": 0,
+        "top": 385,
+        "bottom": 450,
+        "right": 640,
+        "width": 640,
+        "height": 65
+      },
+      "lastLineClearOfBottomBar": true,
+      "toolbarOverlap": {
+        "coveredLines": [],
+        "maxCoveredFraction": 0
+      },
+      "caret": {
+        "top": 333,
+        "bottom": 354,
+        "left": 454.578125,
+        "right": 454.578125
+      },
+      "caretObscured": false
+    },
+    "formatting": {
+      "selectedWord": {
+        "paragraphTop": 218.5,
+        "word": "quick"
+      },
+      "beforeOverlap": {
+        "coveredLines": [],
+        "maxCoveredFraction": 0
+      },
+      "boldBox": {
+        "x": 25,
+        "y": 73,
+        "width": 40,
+        "height": 40
+      },
+      "afterFormat": {
+        "strongText": "quick",
+        "selectionText": "quick",
+        "boldPressed": "true",
+        "activeLabel": "Note body",
+        "bodyContainsFocus": true,
+        "bodyTextStillHasQuick": true
+      },
+      "afterOverlap": {
+        "coveredLines": [],
+        "maxCoveredFraction": 0
+      },
+      "undoState": {
+        "strongCount": 0,
+        "hasQuick": true
+      },
+      "boldPressedAfterUndo": "false"
+    },
+    "reach": {
+      "toolbar": {
+        "x": 20,
+        "y": 68,
+        "right": 308,
+        "bottom": 118,
+        "width": 288,
+        "height": 50
+      },
+      "buttons": [
+        {
+          "name": "Bold",
+          "x": 25,
+          "y": 73,
+          "right": 65,
+          "bottom": 113,
+          "inViewport": true,
+          "visible": true
+        },
+        {
+          "name": "Italic",
+          "x": 69,
+          "y": 73,
+          "right": 109,
+          "bottom": 113,
+          "inViewport": true,
+          "visible": true
+        },
+        {
+          "name": "Link",
+          "x": 113,
+          "y": 73,
+          "right": 153,
+          "bottom": 113,
+          "inViewport": true,
+          "visible": true
+        },
+        {
+          "name": "Bullet list",
+          "x": 166,
+          "y": 73,
+          "right": 206,
+          "bottom": 113,
+          "inViewport": true,
+          "visible": true
+        },
+        {
+          "name": "Checklist",
+          "x": 210,
+          "y": 73,
+          "right": 250,
+          "bottom": 113,
+          "inViewport": true,
+          "visible": true
+        },
+        {
+          "name": "Add image",
+          "x": 263,
+          "y": 73,
+          "right": 303,
+          "bottom": 113,
+          "inViewport": true,
+          "visible": true
+        }
+      ],
+      "allInViewport": true,
+      "horizontalOverflow": 0
+    },
+    "consoleErrors": []
+  },
+  {
+    "label": "after",
+    "theme": "light",
+    "forcedColors": false,
+    "viewport": {
+      "name": "1280x720",
+      "width": 1280,
+      "height": 720
+    },
+    "scrollport": {
+      "x": 0,
+      "y": 127,
+      "left": 0,
+      "top": 127,
+      "bottom": 720,
+      "right": 1280,
+      "width": 1280,
+      "height": 593
+    },
+    "toolbar": {
+      "x": 192,
+      "y": 68,
+      "left": 192,
+      "top": 68,
+      "bottom": 118,
+      "right": 480,
+      "width": 288,
+      "height": 50
+    },
+    "toolbarBand": {
+      "x": 0,
+      "y": 60,
+      "left": 0,
+      "top": 60,
+      "bottom": 127,
+      "right": 1280,
+      "width": 1280,
+      "height": 67
+    },
+    "toolbarInsideScrollport": false,
+    "bandAdjoinsScrollport": {
+      "gap": 0,
+      "adjoins": true
+    },
+    "top": {
+      "overlap": {
+        "coveredLines": [],
+        "maxCoveredFraction": 0
+      },
+      "title": {
+        "x": 192,
+        "y": 147,
+        "left": 192,
+        "top": 147,
+        "bottom": 181,
+        "right": 1088,
+        "width": 896,
+        "height": 34
+      },
+      "firstLine": {
+        "top": 202,
+        "bottom": 223,
+        "left": 192,
+        "right": 1054.92,
+        "text": "Paragraph 1: The quick brown fox jumps over the lazy dog while the app is being audited at several"
+      },
+      "bodyTop": 197
+    },
+    "scrolled": {
+      "scrollTop": 157,
+      "overlap": {
+        "coveredLines": [],
+        "maxCoveredFraction": 0
+      },
+      "titleOverlap": null,
+      "visibleLines": 13,
+      "hiddenLineCount": 0
+    },
+    "worstOverlap": {
+      "scrollTop": 0,
+      "maxCoveredFraction": 0,
+      "coveredLines": []
+    },
+    "end": {
+      "scrollTop": 1062,
+      "maxScrollTop": 1062,
+      "lastLine": {
+        "top": 589,
+        "bottom": 610,
+        "left": 192,
+        "right": 323.36,
+        "text": "viewport sizes."
+      },
+      "bottomBar": {
+        "x": 0,
+        "y": 655,
+        "left": 0,
+        "top": 655,
+        "bottom": 720,
+        "right": 1280,
+        "width": 1280,
+        "height": 65
+      },
+      "lastLineClearOfBottomBar": true,
+      "toolbarOverlap": {
+        "coveredLines": [],
+        "maxCoveredFraction": 0
+      },
+      "caret": {
+        "top": 603,
+        "bottom": 624,
+        "left": 323.34375,
+        "right": 323.34375
+      },
+      "caretObscured": false
+    },
+    "formatting": {
+      "selectedWord": {
+        "paragraphTop": 218.5,
+        "word": "quick"
+      },
+      "beforeOverlap": {
+        "coveredLines": [],
+        "maxCoveredFraction": 0
+      },
+      "boldBox": {
+        "x": 197,
+        "y": 73,
+        "width": 40,
+        "height": 40
+      },
+      "afterFormat": {
+        "strongText": "quick",
+        "selectionText": "quick",
+        "boldPressed": "true",
+        "activeLabel": "Note body",
+        "bodyContainsFocus": true,
+        "bodyTextStillHasQuick": true
+      },
+      "afterOverlap": {
+        "coveredLines": [],
+        "maxCoveredFraction": 0
+      },
+      "undoState": {
+        "strongCount": 0,
+        "hasQuick": true
+      },
+      "boldPressedAfterUndo": "false"
+    },
+    "reach": {
+      "toolbar": {
+        "x": 192,
+        "y": 68,
+        "right": 480,
+        "bottom": 118,
+        "width": 288,
+        "height": 50
+      },
+      "buttons": [
+        {
+          "name": "Bold",
+          "x": 197,
+          "y": 73,
+          "right": 237,
+          "bottom": 113,
+          "inViewport": true,
+          "visible": true
+        },
+        {
+          "name": "Italic",
+          "x": 241,
+          "y": 73,
+          "right": 281,
+          "bottom": 113,
+          "inViewport": true,
+          "visible": true
+        },
+        {
+          "name": "Link",
+          "x": 285,
+          "y": 73,
+          "right": 325,
+          "bottom": 113,
+          "inViewport": true,
+          "visible": true
+        },
+        {
+          "name": "Bullet list",
+          "x": 338,
+          "y": 73,
+          "right": 378,
+          "bottom": 113,
+          "inViewport": true,
+          "visible": true
+        },
+        {
+          "name": "Checklist",
+          "x": 382,
+          "y": 73,
+          "right": 422,
+          "bottom": 113,
+          "inViewport": true,
+          "visible": true
+        },
+        {
+          "name": "Add image",
+          "x": 435,
+          "y": 73,
+          "right": 475,
+          "bottom": 113,
+          "inViewport": true,
+          "visible": true
+        }
+      ],
+      "allInViewport": true,
+      "horizontalOverflow": 0
+    },
+    "consoleErrors": []
+  },
+  {
+    "label": "after",
+    "theme": "light",
+    "forcedColors": false,
+    "viewport": {
+      "name": "1440x900",
+      "width": 1440,
+      "height": 900
+    },
+    "scrollport": {
+      "x": 0,
+      "y": 127,
+      "left": 0,
+      "top": 127,
+      "bottom": 900,
+      "right": 1440,
+      "width": 1440,
+      "height": 773
+    },
+    "toolbar": {
+      "x": 272,
+      "y": 68,
+      "left": 272,
+      "top": 68,
+      "bottom": 118,
+      "right": 560,
+      "width": 288,
+      "height": 50
+    },
+    "toolbarBand": {
+      "x": 0,
+      "y": 60,
+      "left": 0,
+      "top": 60,
+      "bottom": 127,
+      "right": 1440,
+      "width": 1440,
+      "height": 67
+    },
+    "toolbarInsideScrollport": false,
+    "bandAdjoinsScrollport": {
+      "gap": 0,
+      "adjoins": true
+    },
+    "top": {
+      "overlap": {
+        "coveredLines": [],
+        "maxCoveredFraction": 0
+      },
+      "title": {
+        "x": 272,
+        "y": 147,
+        "left": 272,
+        "top": 147,
+        "bottom": 181,
+        "right": 1168,
+        "width": 896,
+        "height": 34
+      },
+      "firstLine": {
+        "top": 202,
+        "bottom": 223,
+        "left": 272,
+        "right": 1134.92,
+        "text": "Paragraph 1: The quick brown fox jumps over the lazy dog while the app is being audited at several"
+      },
+      "bodyTop": 197
+    },
+    "scrolled": {
+      "scrollTop": 157,
+      "overlap": {
+        "coveredLines": [],
+        "maxCoveredFraction": 0
+      },
+      "titleOverlap": null,
+      "visibleLines": 17,
+      "hiddenLineCount": 0
+    },
+    "worstOverlap": {
+      "scrollTop": 0,
+      "maxCoveredFraction": 0,
+      "coveredLines": []
+    },
+    "end": {
+      "scrollTop": 882,
+      "maxScrollTop": 882,
+      "lastLine": {
+        "top": 769,
+        "bottom": 790,
+        "left": 272,
+        "right": 403.36,
+        "text": "viewport sizes."
+      },
+      "bottomBar": {
+        "x": 0,
+        "y": 835,
+        "left": 0,
+        "top": 835,
+        "bottom": 900,
+        "right": 1440,
+        "width": 1440,
+        "height": 65
+      },
+      "lastLineClearOfBottomBar": true,
+      "toolbarOverlap": {
+        "coveredLines": [],
+        "maxCoveredFraction": 0
+      },
+      "caret": {
+        "top": 783,
+        "bottom": 804,
+        "left": 403.34375,
+        "right": 403.34375
+      },
+      "caretObscured": false
+    },
+    "formatting": {
+      "selectedWord": {
+        "paragraphTop": 218.5,
+        "word": "quick"
+      },
+      "beforeOverlap": {
+        "coveredLines": [],
+        "maxCoveredFraction": 0
+      },
+      "boldBox": {
+        "x": 277,
+        "y": 73,
+        "width": 40,
+        "height": 40
+      },
+      "afterFormat": {
+        "strongText": "quick",
+        "selectionText": "quick",
+        "boldPressed": "true",
+        "activeLabel": "Note body",
+        "bodyContainsFocus": true,
+        "bodyTextStillHasQuick": true
+      },
+      "afterOverlap": {
+        "coveredLines": [],
+        "maxCoveredFraction": 0
+      },
+      "undoState": {
+        "strongCount": 0,
+        "hasQuick": true
+      },
+      "boldPressedAfterUndo": "false"
+    },
+    "reach": {
+      "toolbar": {
+        "x": 272,
+        "y": 68,
+        "right": 560,
+        "bottom": 118,
+        "width": 288,
+        "height": 50
+      },
+      "buttons": [
+        {
+          "name": "Bold",
+          "x": 277,
+          "y": 73,
+          "right": 317,
+          "bottom": 113,
+          "inViewport": true,
+          "visible": true
+        },
+        {
+          "name": "Italic",
+          "x": 321,
+          "y": 73,
+          "right": 361,
+          "bottom": 113,
+          "inViewport": true,
+          "visible": true
+        },
+        {
+          "name": "Link",
+          "x": 365,
+          "y": 73,
+          "right": 405,
+          "bottom": 113,
+          "inViewport": true,
+          "visible": true
+        },
+        {
+          "name": "Bullet list",
+          "x": 418,
+          "y": 73,
+          "right": 458,
+          "bottom": 113,
+          "inViewport": true,
+          "visible": true
+        },
+        {
+          "name": "Checklist",
+          "x": 462,
+          "y": 73,
+          "right": 502,
+          "bottom": 113,
+          "inViewport": true,
+          "visible": true
+        },
+        {
+          "name": "Add image",
+          "x": 515,
+          "y": 73,
+          "right": 555,
+          "bottom": 113,
+          "inViewport": true,
+          "visible": true
+        }
+      ],
+      "allInViewport": true,
+      "horizontalOverflow": 0
+    },
+    "consoleErrors": []
+  }
+]

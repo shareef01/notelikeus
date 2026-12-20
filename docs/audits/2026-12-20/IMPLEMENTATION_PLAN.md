@@ -1,5 +1,9 @@
 # Implementation ledger — 2026-12-20
 
+> **Phase 2 update (2026-12-20):** Historical Phase 1 ledger (starting HEAD `ae327d80`, final
+> `4f4b2e6f`). Phase 2 continuation, status changes and new evidence are in
+> [`../2026-12-20-phase2/CLOSURE_LEDGER.md`](../2026-12-20-phase2/CLOSURE_LEDGER.md).
+
 Branch `audit/2026-12-20-comprehensive`, starting HEAD `ae327d80`. Every row records owner, status,
 acceptance criteria and the verification actually run. "Unverified" is stated where a platform
 could not be executed.

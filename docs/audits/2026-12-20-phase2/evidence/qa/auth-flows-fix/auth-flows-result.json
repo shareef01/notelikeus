@@ -1,0 +1,162 @@
+{
+  "ok": true,
+  "startedAt": "2026-12-20T14:23:47.363Z",
+  "base": "http://127.0.0.1:4175",
+  "emailA": "qa2-flow-a-1797776627363@example.com",
+  "emailB": "qa2-flow-b-1797776627363@example.com",
+  "image": {
+    "path": "/home/shareef01/Development/Projects/Active/Notelikeus/web/public/icons/icon-192.png",
+    "sha256": "fa7b677102839b46cfe9a70f71c0d8cab538c8fbdf9a25c530e6156042bcea82"
+  },
+  "checks": [
+    {
+      "name": "account A created on the isolated stack",
+      "passed": true,
+      "detail": "70249450-f29b-42b9-8c0d-6894fa72f60b"
+    },
+    {
+      "name": "device 1 note reached the cloud",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "device 2 signs in to A and pulls the first note",
+      "passed": true,
+      "detail": "Device one note 1797776627363"
+    },
+    {
+      "name": "device 2 note reached the cloud",
+      "passed": true,
+      "detail": "notes=2"
+    },
+    {
+      "name": "device 1 sees the device 2 note without a reload (realtime/pull)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "account B created on the isolated stack",
+      "passed": true,
+      "detail": "18eec7a0-afc6-462f-93e2-3c6248cf5b40"
+    },
+    {
+      "name": "account B starts empty and cannot see A notes",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "database: B owns no rows of A (notes/attachments/tombstones)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "B note stored under B only",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "device 2 (A) does not show B note",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "signed-in attachment uploaded through the local Worker",
+      "passed": true,
+      "detail": "PUT 200"
+    },
+    {
+      "name": "database: account A has one attachment row on the note",
+      "passed": true,
+      "detail": "[{\"attachment_id\":\"e9ff82a6-e7f4-43b5-9773-d17793852fcb\",\"note_id\":\"1797776630960546\",\"deleted_at\":null,\"mime_type\":\"image/png\",\"size_bytes\":498}]"
+    },
+    {
+      "name": "device 2 downloads and renders the same image bytes",
+      "passed": true,
+      "detail": "width=192 sha=fa7b67710283"
+    },
+    {
+      "name": "signed-in complete backup downloaded as a zip bundle",
+      "passed": true,
+      "detail": "2203 bytes"
+    },
+    {
+      "name": "backup restores the signed-in note into a fresh guest session",
+      "passed": true,
+      "detail": "Import 2 notes as new notes?They're added alongside what's already here, so importing this file again will create anothe"
+    },
+    {
+      "name": "restored backup image bytes match the uploaded picture",
+      "passed": true,
+      "detail": "fa7b67710283"
+    },
+    {
+      "name": "delete button arms only after typing DELETE",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deletion: auth user A is gone",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deletion: no rows remain for A in notes/tombstones/attachments/sync_meta/account_sync_state",
+      "passed": true,
+      "detail": "before attachments=1; after={\"notes\":0,\"note_tombstones\":0,\"note_attachments\":0,\"sync_meta\":0,\"account_sync_state\":0}"
+    },
+    {
+      "name": "deletion: bystander account B still exists",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deletion: bystander B notes/attachments unchanged",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deletion: bystander device still shows B note",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "deletion: device 2 holding the old session is signed out on sync and no longer shows A notes",
+      "passed": true,
+      "detail": "signedOut=true, A-notes=0"
+    }
+  ],
+  "observations": [],
+  "steps": [
+    {
+      "at": "2026-12-20T14:23:51.961Z",
+      "name": "device 1: account A + first note synced",
+      "detail": ""
+    },
+    {
+      "at": "2026-12-20T14:23:54.965Z",
+      "name": "cross-device sync checked",
+      "detail": "live"
+    },
+    {
+      "at": "2026-12-20T14:23:58.473Z",
+      "name": "account isolation checked",
+      "detail": ""
+    },
+    {
+      "at": "2026-12-20T14:24:03.120Z",
+      "name": "signed-in attachment checked",
+      "detail": ""
+    },
+    {
+      "at": "2026-12-20T14:24:05.812Z",
+      "name": "signed-in backup/restore checked",
+      "detail": ""
+    },
+    {
+      "at": "2026-12-20T14:24:08.251Z",
+      "name": "account deletion UI flow checked",
+      "detail": ""
+    }
+  ],
+  "finishedAt": "2026-12-20T14:24:08.380Z"
+}

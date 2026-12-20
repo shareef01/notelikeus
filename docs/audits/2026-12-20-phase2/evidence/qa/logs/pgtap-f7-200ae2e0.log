@@ -1,0 +1,75 @@
+=== pgTAP with 200ae2e0 F7 test on QA stack 2026-12-20T15:29:25+01:00 HEAD=200ae2e00ec2285bf18e867c508278d3afa16c8b ===
+WARN: auth.email.enable_signup is deprecated and will be removed in v4, use auth.email.enabled instead.
+WARN: auth.sms.enable_signup is deprecated and will be removed in v4, use auth.sms.enabled instead.
+Target: local stack (127.0.0.1:55325)
+psql:/tmp/notelikeus-phase2-qa/workdir/supabase/tests/database/000-setup-test-helpers.sql:4: NOTICE:  extension "pgtap" already exists, skipping
+psql:/tmp/notelikeus-phase2-qa/workdir/supabase/tests/database/000-setup-test-helpers.sql:6: NOTICE:  schema "tests" already exists, skipping
+psql:/tmp/notelikeus-phase2-qa/workdir/supabase/tests/database/000-setup-test-helpers.sql:7: NOTICE:  schema "test_overrides" already exists, skipping
+/tmp/notelikeus-phase2-qa/workdir/supabase/tests/database/000-setup-test-helpers.sql .................................... ok
+/tmp/notelikeus-phase2-qa/workdir/supabase/tests/database/notelikeus_account_deletion.test.sql .......................... 
+# Failed test 26: "the oldest unattempted request is selected first"
+#         have: b40ed750-d5a3-469f-90ac-431aad1eef5d
+#         want: 717569af-b529-4bbd-af4d-de156df404cc
+# Failed test 27: "a pending older request does not block an unattempted one"
+#         have: fb83f042-4e15-417f-abe3-d78f328464fb
+#         want: 9af0b724-ce6e-4bf0-8008-92d1fa68f005
+# Failed test 28: "an unfinished request is retried after the other request gets a turn"
+#         have: 4e322559-e342-4afc-b5e7-4754bf5abdb9
+#         want: 717569af-b529-4bbd-af4d-de156df404cc
+# Looks like you failed 3 tests of 32
+Failed 3/32 subtests 
+/tmp/notelikeus-phase2-qa/workdir/supabase/tests/database/notelikeus_account_note_limits.test.sql ....................... ok
+/tmp/notelikeus-phase2-qa/workdir/supabase/tests/database/notelikeus_account_wipe_generation.test.sql ................... ok
+/tmp/notelikeus-phase2-qa/workdir/supabase/tests/database/notelikeus_attachment_authorization.test.sql .................. ok
+/tmp/notelikeus-phase2-qa/workdir/supabase/tests/database/notelikeus_attachment_commitment.test.sql ..................... ok
+/tmp/notelikeus-phase2-qa/workdir/supabase/tests/database/notelikeus_attachment_content_claims.test.sql ................. ok
+/tmp/notelikeus-phase2-qa/workdir/supabase/tests/database/notelikeus_attachment_delete_claim.test.sql ................... ok
+/tmp/notelikeus-phase2-qa/workdir/supabase/tests/database/notelikeus_attachment_delete_concurrency.test.sql ............. ok
+/tmp/notelikeus-phase2-qa/workdir/supabase/tests/database/notelikeus_attachment_delete_terminal.test.sql ................ ok
+/tmp/notelikeus-phase2-qa/workdir/supabase/tests/database/notelikeus_attachment_finalize_order.test.sql ................. ok
+/tmp/notelikeus-phase2-qa/workdir/supabase/tests/database/notelikeus_attachment_placements.test.sql ..................... ok
+/tmp/notelikeus-phase2-qa/workdir/supabase/tests/database/notelikeus_attachment_preflight_finalize.test.sql ............. ok
+/tmp/notelikeus-phase2-qa/workdir/supabase/tests/database/notelikeus_attachment_purge_claim.test.sql .................... ok
+/tmp/notelikeus-phase2-qa/workdir/supabase/tests/database/notelikeus_attachment_put_idempotency.test.sql ................ ok
+/tmp/notelikeus-phase2-qa/workdir/supabase/tests/database/notelikeus_attachment_rows_outlive_objects.test.sql ........... ok
+/tmp/notelikeus-phase2-qa/workdir/supabase/tests/database/notelikeus_attachment_worker_finalize.test.sql ................ ok
+/tmp/notelikeus-phase2-qa/workdir/supabase/tests/database/notelikeus_cloud_wipe_attachments.test.sql .................... ok
+/tmp/notelikeus-phase2-qa/workdir/supabase/tests/database/notelikeus_delete_all_user_cloud_data.test.sql ................ ok
+/tmp/notelikeus-phase2-qa/workdir/supabase/tests/database/notelikeus_fetch_full_snapshot.test.sql ....................... ok
+/tmp/notelikeus-phase2-qa/workdir/supabase/tests/database/notelikeus_internal_guard_schema.test.sql ..................... ok
+/tmp/notelikeus-phase2-qa/workdir/supabase/tests/database/notelikeus_list_user_attachments.test.sql ..................... ok
+/tmp/notelikeus-phase2-qa/workdir/supabase/tests/database/notelikeus_lookup_note_revision.test.sql ...................... ok
+/tmp/notelikeus-phase2-qa/workdir/supabase/tests/database/notelikeus_mapping_attachment_guards.test.sql ................. ok
+/tmp/notelikeus-phase2-qa/workdir/supabase/tests/database/notelikeus_multi_client_conflicts.test.sql .................... ok
+/tmp/notelikeus-phase2-qa/workdir/supabase/tests/database/notelikeus_no_firebase_compat.test.sql ........................ ok
+/tmp/notelikeus-phase2-qa/workdir/supabase/tests/database/notelikeus_note_attachments.test.sql .......................... ok
+/tmp/notelikeus-phase2-qa/workdir/supabase/tests/database/notelikeus_note_occ_null_base_revision.test.sql ............... ok
+/tmp/notelikeus-phase2-qa/workdir/supabase/tests/database/notelikeus_orphan_attachment_sweep.test.sql ................... ok
+/tmp/notelikeus-phase2-qa/workdir/supabase/tests/database/notelikeus_owner_write_order_and_quota.test.sql ............... ok
+/tmp/notelikeus-phase2-qa/workdir/supabase/tests/database/notelikeus_paged_snapshot.test.sql ............................ ok
+/tmp/notelikeus-phase2-qa/workdir/supabase/tests/database/notelikeus_payload_limits.test.sql ............................ ok
+/tmp/notelikeus-phase2-qa/workdir/supabase/tests/database/notelikeus_provisional_attachment_sweep.test.sql .............. ok
+/tmp/notelikeus-phase2-qa/workdir/supabase/tests/database/notelikeus_pull_changes_limits.test.sql ....................... ok
+/tmp/notelikeus-phase2-qa/workdir/supabase/tests/database/notelikeus_realtime_publication.test.sql ...................... ok
+/tmp/notelikeus-phase2-qa/workdir/supabase/tests/database/notelikeus_recent_sign_in.test.sql ............................ ok
+/tmp/notelikeus-phase2-qa/workdir/supabase/tests/database/notelikeus_refuse_password_sign_in.test.sql ................... ok
+/tmp/notelikeus-phase2-qa/workdir/supabase/tests/database/notelikeus_restore_attachments.test.sql ....................... ok
+/tmp/notelikeus-phase2-qa/workdir/supabase/tests/database/notelikeus_restore_note.test.sql .............................. ok
+/tmp/notelikeus-phase2-qa/workdir/supabase/tests/database/notelikeus_restore_stranded_provisional_attachments.test.sql .. ok
+/tmp/notelikeus-phase2-qa/workdir/supabase/tests/database/notelikeus_rls.test.sql ....................................... ok
+/tmp/notelikeus-phase2-qa/workdir/supabase/tests/database/notelikeus_rls_initplan.test.sql .............................. ok
+/tmp/notelikeus-phase2-qa/workdir/supabase/tests/database/notelikeus_sync.test.sql ...................................... ok
+/tmp/notelikeus-phase2-qa/workdir/supabase/tests/database/notelikeus_sync_protocol.test.sql ............................. ok
+/tmp/notelikeus-phase2-qa/workdir/supabase/tests/database/notelikeus_table_privileges.test.sql .......................... ok
+/tmp/notelikeus-phase2-qa/workdir/supabase/tests/database/notelikeus_tombstone_clear_revoked.test.sql ................... ok
+/tmp/notelikeus-phase2-qa/workdir/supabase/tests/database/notelikeus_unreferenced_attachment_report.test.sql ............ ok
+
+Test Summary Report
+-------------------
+/tmp/notelikeus-phase2-qa/workdir/supabase/tests/database/notelikeus_account_deletion.test.sql                        (Wstat: 0 Tests: 32 Failed: 3)
+  Failed tests:  26-28
+Files=47, Tests=614, 11 wallclock secs ( 0.38 usr  0.13 sys +  0.55 cusr  0.43 csys =  1.49 CPU)
+Result: FAIL
+error running container: exit 1
+Try rerunning the command with --debug to troubleshoot the error.
+PGTAP_F7_EXIT=1

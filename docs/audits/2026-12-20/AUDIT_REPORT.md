@@ -1,5 +1,14 @@
 # Notelikeus engineering, product and UX audit — 2026-12-20
 
+> **Phase 2 update (2026-12-20):** This file is the historical Phase 1 snapshot at HEAD `4f4b2e6f`.
+> Phase 2 work continued from that HEAD and is recorded in
+> [`../2026-12-20-phase2/`](../2026-12-20-phase2/): AND-G1 and AND-S1 are implemented in `efd33351`,
+> AND-S2 is confirmed and fixed in `ef3f8564`, DB-02/03/04 are implemented in `9c15b795`, D-03/P3
+> web items and a deleted-account reload fix are in `15f7bf55`, and ARCH-03/05/07/10 and the ARCH-01
+> freeze memo are in `17988cb1`. The closure ledger is
+> [`../2026-12-20-phase2/CLOSURE_LEDGER.md`](../2026-12-20-phase2/CLOSURE_LEDGER.md). Where this
+> snapshot and the Phase 2 ledger differ, the Phase 2 ledger is current.
+
 **Branch:** `audit/2026-12-20-comprehensive`
 **Starting HEAD:** `ae327d80` (local `audit/android-reliability`, 7 commits over `f46b3232` = origin/main)
 **Production reference:** not contacted or changed. No deploy, release, tag, push or hosted migration was

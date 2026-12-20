@@ -1,0 +1,90 @@
+
+ ⛅️ wrangler 4.173.1 (update available 4.176.0)
+───────────────────────────────────────────────
+Using secrets defined in .dev.vars
+Your Worker has access to the following bindings:
+Binding                                                         Resource                  Mode
+env.ATTACHMENTS_BUCKET (notelikeus-attachments-dev)             R2 Bucket                 local
+env.SUPABASE_URL ("http://127.0.0.1:55326")                     Environment Variable      local
+env.SUPABASE_ANON_KEY ("(hidden)")                              Secret                    local
+env.SUPABASE_SERVICE_ROLE_KEY ("(hidden)")                      Secret                    local
+
+⎔ Starting local server...
+[wrangler:info] Ready on http://0.0.0.0:8787
+[wrangler:info] - http://127.0.0.1:8787
+[wrangler:info] - http://192.168.2.174:8787
+[wrangler:info] - http://172.19.0.1:8787
+[wrangler:info] GET /v1/account 405 Method Not Allowed (53ms)
+[wrangler:info] GET /v1/account 405 Method Not Allowed (120ms)
+[wrangler:info] OPTIONS /v2/attachments/1797776213675267/9f8b0a23-1482-4288-a217-556ccd694901 204 No Content (197ms)
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1m[Worker] Rate limiting is off: no ATTACHMENT_RATE_LIMITER binding is configured[0m
+
+
+[wrangler:info] PUT /v2/attachments/1797776213675267/9f8b0a23-1482-4288-a217-556ccd694901 200 OK (624ms)
+[wrangler:info] OPTIONS /v1/attachments/1797776213675267/9f8b0a23-1482-4288-a217-556ccd694901 204 No Content (10ms)
+[wrangler:info] GET /v1/attachments/1797776213675267/9f8b0a23-1482-4288-a217-556ccd694901 200 OK (32ms)
+[wrangler:info] OPTIONS /v1/attachments/1797776213675267/9f8b0a23-1482-4288-a217-556ccd694901 204 No Content (9ms)
+[wrangler:info] GET /v1/attachments/1797776213675267/9f8b0a23-1482-4288-a217-556ccd694901 200 OK (26ms)
+[wrangler:info] GET /v1/attachments/1797776213675267/9f8b0a23-1482-4288-a217-556ccd694901 200 OK (44ms)
+[wrangler:info] GET /v1/attachments/1797776213675267/9f8b0a23-1482-4288-a217-556ccd694901 200 OK (38ms)
+[wrangler:info] GET /v1/attachments/1797776213675267/9f8b0a23-1482-4288-a217-556ccd694901 200 OK (32ms)
+[wrangler:info] OPTIONS /v1/account 204 No Content (7ms)
+[wrangler:info] DELETE /v1/account 200 OK (2155ms)
+[wrangler:info] OPTIONS /v1/attachments/1797776213675267/9f8b0a23-1482-4288-a217-556ccd694901 204 No Content (12ms)
+[wrangler:info] GET /v1/attachments/1797776213675267/9f8b0a23-1482-4288-a217-556ccd694901 401 Unauthorized (9ms)
+[wrangler:info] OPTIONS /v2/attachments/1797776341336076/63d06a79-6b70-4e29-ba94-9a00b42aa03c 204 No Content (5ms)
+[wrangler:info] PUT /v2/attachments/1797776341336076/63d06a79-6b70-4e29-ba94-9a00b42aa03c 200 OK (282ms)
+[wrangler:info] OPTIONS /v1/attachments/1797776341336076/63d06a79-6b70-4e29-ba94-9a00b42aa03c 204 No Content (5ms)
+[wrangler:info] GET /v1/attachments/1797776341336076/63d06a79-6b70-4e29-ba94-9a00b42aa03c 200 OK (25ms)
+[wrangler:info] OPTIONS /v1/attachments/1797776341336076/63d06a79-6b70-4e29-ba94-9a00b42aa03c 204 No Content (5ms)
+[wrangler:info] GET /v1/attachments/1797776341336076/63d06a79-6b70-4e29-ba94-9a00b42aa03c 200 OK (14ms)
+[wrangler:info] GET /v1/attachments/1797776341336076/63d06a79-6b70-4e29-ba94-9a00b42aa03c 200 OK (21ms)
+[wrangler:info] GET /v1/attachments/1797776341336076/63d06a79-6b70-4e29-ba94-9a00b42aa03c 200 OK (18ms)
+[wrangler:info] GET /v1/attachments/1797776341336076/63d06a79-6b70-4e29-ba94-9a00b42aa03c 200 OK (23ms)
+[wrangler:info] OPTIONS /v1/account 204 No Content (7ms)
+[wrangler:info] DELETE /v1/account 200 OK (134ms)
+[wrangler:info] OPTIONS /v1/attachments/1797776341336076/63d06a79-6b70-4e29-ba94-9a00b42aa03c 204 No Content (5ms)
+[wrangler:info] GET /v1/attachments/1797776341336076/63d06a79-6b70-4e29-ba94-9a00b42aa03c 401 Unauthorized (6ms)
+[wrangler:info] OPTIONS /v2/attachments/1797776630960546/e9ff82a6-e7f4-43b5-9773-d17793852fcb 204 No Content (183ms)
+[wrangler:info] PUT /v2/attachments/1797776630960546/e9ff82a6-e7f4-43b5-9773-d17793852fcb 200 OK (393ms)
+[wrangler:info] OPTIONS /v1/attachments/1797776630960546/e9ff82a6-e7f4-43b5-9773-d17793852fcb 204 No Content (11ms)
+[wrangler:info] GET /v1/attachments/1797776630960546/e9ff82a6-e7f4-43b5-9773-d17793852fcb 200 OK (73ms)
+[wrangler:info] OPTIONS /v1/attachments/1797776630960546/e9ff82a6-e7f4-43b5-9773-d17793852fcb 204 No Content (21ms)
+[wrangler:info] GET /v1/attachments/1797776630960546/e9ff82a6-e7f4-43b5-9773-d17793852fcb 200 OK (36ms)
+[wrangler:info] GET /v1/attachments/1797776630960546/e9ff82a6-e7f4-43b5-9773-d17793852fcb 200 OK (38ms)
+[wrangler:info] GET /v1/attachments/1797776630960546/e9ff82a6-e7f4-43b5-9773-d17793852fcb 200 OK (51ms)
+[wrangler:info] GET /v1/attachments/1797776630960546/e9ff82a6-e7f4-43b5-9773-d17793852fcb 200 OK (49ms)
+[wrangler:info] OPTIONS /v1/account 204 No Content (13ms)
+[wrangler:info] DELETE /v1/account 200 OK (211ms)
+[wrangler:info] PUT /v2/attachments/1797776908029311/0e83402d-32b5-403d-94f4-dad2ffac490d 200 OK (698ms)
+[wrangler:info] PUT /v2/attachments/1797776908029311/0e83402d-32b5-403d-94f4-dad2ffac490d 200 OK (120ms)
+[wrangler:info] GET /v1/attachments/1797776908029311/0e83402d-32b5-403d-94f4-dad2ffac490d 200 OK (16ms)
+[wrangler:info] PUT /v2/attachments/1797777011326006/ac6901dd-b96d-400e-b8fb-412dc2ae2b5d 200 OK (462ms)
+[wrangler:info] OPTIONS /v2/attachments/1797777011326006/ac6901dd-b96d-400e-b8fb-412dc2ae2b5d 204 No Content (5ms)
+[wrangler:info] PUT /v2/attachments/1797777011326006/ac6901dd-b96d-400e-b8fb-412dc2ae2b5d 200 OK (153ms)
+[wrangler:info] OPTIONS /v1/attachments/1797777011326006/ac6901dd-b96d-400e-b8fb-412dc2ae2b5d 204 No Content (6ms)
+[wrangler:info] GET /v1/attachments/1797777011326006/ac6901dd-b96d-400e-b8fb-412dc2ae2b5d 200 OK (15ms)
+[wrangler:info] PUT /v2/attachments/1797777016203853/8be9584d-7294-415b-89d0-e17d114b0a7b 200 OK (358ms)
+[wrangler:info] OPTIONS /v2/attachments/1797777016203853/8be9584d-7294-415b-89d0-e17d114b0a7b 204 No Content (9ms)
+[wrangler:info] PUT /v2/attachments/1797777016203853/8be9584d-7294-415b-89d0-e17d114b0a7b 200 OK (120ms)
+[wrangler:info] OPTIONS /v1/attachments/1797777016203853/8be9584d-7294-415b-89d0-e17d114b0a7b 204 No Content (4ms)
+[wrangler:info] GET /v1/attachments/1797777016203853/8be9584d-7294-415b-89d0-e17d114b0a7b 200 OK (20ms)
+[wrangler:info] PUT /v2/attachments/1797777273450910/d100c03d-f993-4e68-953d-a6f6e846e3d1 200 OK (350ms)
+[wrangler:info] PUT /v2/attachments/1797777273450910/d100c03d-f993-4e68-953d-a6f6e846e3d1 200 OK (103ms)
+[wrangler:info] GET /v1/attachments/1797777273450910/d100c03d-f993-4e68-953d-a6f6e846e3d1 200 OK (25ms)
+[wrangler:info] PUT /v2/attachments/1797777524289741/804d34de-738d-4af0-8f8d-c7a8d6e50039 200 OK (391ms)
+[wrangler:info] PUT /v2/attachments/1797777524289741/804d34de-738d-4af0-8f8d-c7a8d6e50039 200 OK (106ms)
+[wrangler:info] GET /v1/attachments/1797777524289741/804d34de-738d-4af0-8f8d-c7a8d6e50039 200 OK (29ms)
+[wrangler:info] PUT /v2/attachments/1797777528789075/586969f5-a789-4661-8489-0a1a5fbc5eb3 200 OK (362ms)
+[wrangler:info] PUT /v2/attachments/1797777528789075/586969f5-a789-4661-8489-0a1a5fbc5eb3 200 OK (101ms)
+[wrangler:info] GET /v1/attachments/1797777528789075/586969f5-a789-4661-8489-0a1a5fbc5eb3 200 OK (21ms)
+[wrangler:info] PUT /v2/attachments/1797777543147961/b403b5fc-c71e-4957-b9f7-e634fe400f92 200 OK (264ms)
+[wrangler:info] OPTIONS /v2/attachments/1797777543147961/b403b5fc-c71e-4957-b9f7-e634fe400f92 204 No Content (19ms)
+[wrangler:info] PUT /v2/attachments/1797777543147961/b403b5fc-c71e-4957-b9f7-e634fe400f92 200 OK (103ms)
+[wrangler:info] PUT /v2/attachments/1797777544271158/221eb6f7-f01b-489e-bc70-44132a06073c 200 OK (549ms)
+[wrangler:info] OPTIONS /v1/attachments/1797777543147961/b403b5fc-c71e-4957-b9f7-e634fe400f92 204 No Content (7ms)
+[wrangler:info] GET /v1/attachments/1797777543147961/b403b5fc-c71e-4957-b9f7-e634fe400f92 200 OK (19ms)
+[wrangler:info] OPTIONS /v2/attachments/1797777544271158/221eb6f7-f01b-489e-bc70-44132a06073c 204 No Content (6ms)
+[wrangler:info] PUT /v2/attachments/1797777544271158/221eb6f7-f01b-489e-bc70-44132a06073c 200 OK (101ms)
+[wrangler:info] OPTIONS /v1/attachments/1797777544271158/221eb6f7-f01b-489e-bc70-44132a06073c 204 No Content (7ms)
+[wrangler:info] GET /v1/attachments/1797777544271158/221eb6f7-f01b-489e-bc70-44132a06073c 200 OK (16ms)

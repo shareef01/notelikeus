@@ -1,0 +1,6 @@
+3:35:31 PM [vite] (client) Re-optimizing dependencies because lockfile has changed
+
+  VITE v8.4.1   e2e   ready in 413 ms
+
+  ➜  Local:   http://127.0.0.1:4174/
+3:35:37 PM [vite] (client) hmr update /src/styles/globals.css

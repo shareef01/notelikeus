@@ -128,11 +128,13 @@ Run `attachments-worker.yml` from `main` (Actions → *Attachments Worker CI* �
 - `rate_limit_requests` / `rate_limit_period`: leave the defaults (600 per 60 seconds) unless
   changing the limit on purpose. `0` removes Worker-level throttling.
 - `allow_pending_migrations`: only for the Worker-first DB-02 rollout below. Type the exact pending
-  migration version(s), comma-separated; leave empty for a normal migration-first deploy.
+  migration version(s), comma-separated; leave empty for a normal migration-first deploy. Only the
+  Worker-first-compatible versions (`20261220000000`, `20261220010000`, `20261220020000`) may be
+  acknowledged; any other pending migration must be applied first.
 
 The job refuses to deploy if a committed migration is not applied. It then writes `wrangler.toml`
-(gitignored: it carries the account id and bucket), deploys, uploads `SUPABASE_SERVICE_ROLE_KEY` as
-a Worker secret, and checks that the hourly cleanup sweep is configured.
+(gitignored: it carries the account id and bucket), deploys, and uploads `SUPABASE_ANON_KEY` and
+`SUPABASE_SERVICE_ROLE_KEY` as Worker secrets.
 
 `SUPABASE_SERVICE_ROLE_KEY` is required and the deploy job now fails early when it is absent:
 without it account deletion answers 503, deleted attachments never release their quota, the sweeps
@@ -274,6 +276,15 @@ typing still inside the one-second autosave delay is lost.
 
 `android.yml` builds the signed APK and AAB, runs the unit and instrumented tests, and creates the
 GitHub release `vX.Y.Z` with both files and generated notes.
+
+Both the build and release jobs run `scripts/ops/require-release-version.mjs`; the tag must equal
+`v` + `notelikeus.versionName`, so bump `versionName` and `versionCode` together before tagging.
+The tag-only release job now also writes a GitHub build-provenance attestation for the APK/AAB
+(requires repository attestation support; the step fails closed if unavailable). Verify a download
+with `gh attestation verify <file>.apk --repo shareef01/notelikeus`. No SBOM is attached to the
+Android release yet; dependency submission remains repo-level. The release job still has no
+`environment: production` reviewer gate — tag protection is the control unless the owner adds one.
+The legacy Kotlin Compose MSI is not released (§8.2).
 
 **Verify:** the release exists with an `.apk` and an `.aab`; install the APK over the previous
 version on a device and confirm notes are still there and a sync completes.

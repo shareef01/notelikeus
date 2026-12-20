@@ -1,0 +1,10 @@
+ok   builds differ (sw.js hash) — b1a41cdf5282 vs eed51800125d
+ok   starts on build A under service worker control — meta=a, controlled=true
+[sw] build A loaded and controlled by service worker
+[sw] saved note created on build A
+[sw] typed unsaved marker inside the 1 s autosave window: UNSAVED-1797772417714-marker
+[sw] ERROR Error: build b did not load within 30000 ms
+    at waitForBuild (file:///tmp/notelikeus-phase2-qa/scripts/sw-update-test.mjs:43:9)
+    at async file:///tmp/notelikeus-phase2-qa/scripts/sw-update-test.mjs:135:20
+
+SW update test: 2/2 checks passed; ok=false
