@@ -1,5 +1,9 @@
 # Phase 4 closure ledger
 
+> **Historical audit snapshot.** Findings and statuses below are as closed by the audit; the
+> authorized 2.10.2 release execution that followed is recorded in
+> [RELEASE_EXECUTION.md](RELEASE_EXECUTION.md).
+
 Finding IDs from Phase 1/2/3 are authoritative and preserved; new Phase 4 IDs use `P4-*`
 (implementation), `P4-QA-*` (QA) and `P4-SEC-*` (security review). Final code SHA
 `530ef2a5a6a898998f72f766e3b2bbdca386be5f` (8 commits, `6ea1073e..530ef2a5`; parent `632f12ed` is the

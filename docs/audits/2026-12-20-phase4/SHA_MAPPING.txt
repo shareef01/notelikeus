@@ -1,0 +1,22 @@
+4f97490b07de6b0cb387dac8afd6e4c85a923d09 -> 453ec7e9ff911839956d4837802441ca98e7ec2b  docs: record Phase 2 implementation, independent review and qualification
+bcc491e233a48e2eb08773f53358685a4443f494 -> 9e6d2cf7cacac808b9d844d5ba9bf1543f48c99a  docs: finalize Phase 2 review verdict after clean pgTAP pass
+84477c5cb57d433fa79e10c4a2cb3b69a9b627fd -> c3597c93b89afb612d4af4a152aa783ecf8fa49e  web: make deleted-account cleanup owner-scoped, fail-closed and retryable
+426f4e73ff6d9223535b8f156674a9f58f347631 -> f43cb4e2cdef27f8f776e8db58b31385dc390005  test: isolate account-deletion queue assertions from unrelated rows
+a40cb5099187a44f1bfadab274ce450871cf9529 -> 7fa5919906a36514d8c6c26a3a923a5439af447d  ci: close CodeQL required-check bypass and align Worker Node types
+644aa0f2b9e0482dffea02fad7461b13f4df3bb9 -> 6e3d13cfe1f41c864731656bdb3bd2602021f86a  web: reload first-visit tabs when a waiting service worker activates
+ed5d4d96efb023f279725840978f999e377c2808 -> b728cee7c1a98edb0be2185c0670ae6f9c17b2e0  android: bind reminders to their owner and localize cloud failure text
+377287fad6ca9eb5e0e261f1f70ee238cefb5782 -> ece1105a3e3d04feea8951f1c2663a2221a7dc13  test(rust): align live guest-adoption expectation and retry UI temp cleanup
+0ad1445e453a8171ca02e559c5db320ba8d6bca9 -> 2827975b1073403873ae6c0a55ffcead8285b2d9  web: finish deleted-account cleanup, fix account-switch hint and labels accessibility
+6ea1073e9e866a41691ea894ea7e56140d6248d3 -> 42e2c3e41574adf4666f15dcdb0d76cecac26eb4  docs: record Phase 3 qualification, independent review and release readiness
+cd94c1609b0bb8442ef079f244e45b1df4448bbd -> aa643d843c59a60fc1f54df06b3367d4f5a5aa1d  web: show deleted-account cleanup status and Retry on the sign-in gate
+870ed898ac9ae2c7e9a4a48b2c3e267287a76acc -> 0d49fb61420d9c9b22802ca87c2d509eae6ffec9  android: close departing-alarm sweep, sanitize F12 logs and scope debug cleartext config
+81871b4070b789595c463b1a9c58cdb437fea7fd -> b4a42bbd309bb482eea6cf5044980f2c245f248b  ci: pin Wrangler and Rust toolchain and close release gates
+3dca69182322b8131b911b5baef13cd7a8402e11 -> 2397f00caa39ec36f7a87ca0b4954aa568358ddb  android: dedupe sanitized diagnostics by throwable identity
+a44e1ece8f40f999266cf4cab60dc7c4cb6d1455 -> b9182b411958d31372b13d6dfff3dec07014b1ce  desktop: keep the New note FAB clear of card details at narrow widths
+d34fda76672c346d1832341488017e0582e0cbbb -> 265faa6cd3d27ff363760f4ac749ac0e7f484a3c  test(android): build the diagnostic cause chain with constructors
+632f12ed34ab5e8f3a88ac1d212d2689b47d8f82 -> 45329eefb141b7e91437696c725e09a2e4876960  test(android): use an IOException cause in the diagnostic chain fixture
+530ef2a5a6a898998f72f766e3b2bbdca386be5f -> 5f133e602b977b6fbe5b5225e3904e4eab6f9ce7  android: resolve the guest adoption controller for MainViewModel
+b5e63f31cc2a6af3eb32728eefd46587f05b80b8 -> 83481666217f8bde967fd8449029b9c7b56eb720  docs: record Phase 4 closure, qualification and release readiness
+13ffd148da07eb907d62402ba7fc92c7e92a702f -> 86ce3c5212e2020af4da67ade74e6454dbac3f25  android: surface restored guest notes and clear detekt findings
+316f2d83bdf152c1e68a82f27e990829a85d20f4 -> 9722a389c5a336f6ef069189f320839d092afd5f  ci: publish prerelease tags as GitHub pre-releases
+42dc4ea2290e41e1fdd7f1ff324cda378f368b92 -> f2a0263894ba0ee62d30d596961421b6bab2d28a  chore(release): 2.10.2 beta 1
