@@ -205,24 +205,29 @@ fun widgetMainActivityIntent(
     noteId: Long? = null,
     createNote: Boolean = false,
     ownerBinding: String? = null,
-): Intent = Intent().apply {
-    setClassName(context, "com.aus.notelikeus.MainActivity")
-    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+): Intent {
+    // Build the explicit intent without `apply`: CodeQL's implicit-PendingIntent query does not
+    // follow the receiver through a Kotlin `apply` lambda, so it treated this explicit intent as
+    // implicit and reported the notification PendingIntent as a high-severity finding.
+    val intent = Intent()
+    intent.setClassName(context, "com.aus.notelikeus.MainActivity")
+    intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
     when {
         noteId != null -> {
-            data = android.net.Uri.parse("notelikeus://editor/$noteId")
-            putExtra("noteId", noteId)
+            intent.data = android.net.Uri.parse("notelikeus://editor/$noteId")
+            intent.putExtra("noteId", noteId)
             val binding = ownerBinding ?: if (GuestAdoptionBlocking.ownerBindingActive()) {
                 GuestAdoptionBlocking.currentOwnerKey()
             } else {
                 null
             }
-            if (binding != null) putExtra(EXTRA_OWNER_BINDING, binding)
+            if (binding != null) intent.putExtra(EXTRA_OWNER_BINDING, binding)
         }
         createNote -> {
-            data = android.net.Uri.parse("notelikeus://editor/new")
-            putExtra("createNote", true)
+            intent.data = android.net.Uri.parse("notelikeus://editor/new")
+            intent.putExtra("createNote", true)
         }
     }
-    markInternalNavigation()
+    intent.markInternalNavigation()
+    return intent
 }
