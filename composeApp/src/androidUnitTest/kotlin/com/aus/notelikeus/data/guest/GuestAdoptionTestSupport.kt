@@ -155,6 +155,8 @@ internal class TestLocalStorage : AttachmentLocalStorage {
 
 internal class RecordingReminderManager : ReminderManager {
     val scheduled = mutableListOf<Pair<Long, Long>>()
+    /** Owner key that was live when each reminder was armed; pins owner-binding at arm time. */
+    val scheduledOwnerKeys = mutableListOf<Pair<String?, Long>>()
     val cancelled = mutableListOf<Long>()
     val cancelledNotifications = mutableListOf<Long>()
     val cancelAttempts = mutableListOf<Long>()
@@ -165,6 +167,7 @@ internal class RecordingReminderManager : ReminderManager {
 
     override fun scheduleReminder(noteId: Long, timestamp: Long) {
         scheduled += noteId to timestamp
+        scheduledOwnerKeys += GuestAdoptionBlocking.currentOwnerKey() to noteId
     }
 
     override fun cancelReminder(noteId: Long) {

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Debug-only QA overlay (QA3-02): lets a locally built debug APK reach a disposable HTTP stack
+  on the emulator/QA host. It is NOT merged into release: androidApp/src/main/AndroidManifest.xml
+  keeps Android 9+ default HTTPS-only policy and the release build never sees this file or its
+  XML resource. The cleartext allowance itself lives in src/debug/res/xml/network_security_config.xml
+  and is restricted to local QA hosts; everything else stays cleartext-blocked.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application android:networkSecurityConfig="@xml/network_security_config" />
+</manifest>

@@ -1070,6 +1070,10 @@ class GuestAdoptionCoordinatorTest {
                 assertEquals(GuestLiveOwner.Account("bob"), h.store.state.owner)
                 assertTrue(h.reminder.cancelled.isEmpty(), "the failed cancel must stay durable")
                 assertTrue(
+                    h.reminder.cancelAttempts.contains(5L),
+                    "the switch must attempt Alice's cancellation immediately; only the failure is retried",
+                )
+                assertTrue(
                     h.store.state.pendingAlarmCleanups.any {
                         it.departingOwner == "alice" && it.noteIds.contains(5L)
                     },
@@ -1149,6 +1153,14 @@ class GuestAdoptionCoordinatorTest {
                     h.reminder.scheduled.any { it.first == 1L },
                     "the restored guest reminder is armed for the guest owner",
                 )
+                assertTrue(
+                    h.reminder.scheduledOwnerKeys.contains("guest" to 1L),
+                    "the restored guest reminder must be armed under the guest owner key, not the departing account",
+                )
+                assertFalse(
+                    h.reminder.scheduledOwnerKeys.any { it.first == "alice" && it.second == 1L },
+                    "arming under the departing account key would make the delivery gate reject it",
+                )
                 assertTrue(h.store.state.pendingAlarmCleanups.isEmpty())
             }
         }
@@ -1178,6 +1190,160 @@ class GuestAdoptionCoordinatorTest {
                     "the account's own reminder is armed after recovery cleared the intent",
                 )
                 assertTrue(h.store.state.pendingAlarmCleanups.isEmpty())
+            }
+        }
+
+    // ---- G-P3-02: departing alarms swept before the transition returns -------------------------
+
+    /**
+     * Bob has a sealed reminder for note id 5; Alice is live with a reminder for the same note id.
+     * An in-place A->B switch must cancel Alice's alarm AND notification immediately (before
+     * ensureReadyForSession returns), leave Bob's own same-id alarm/notification untouched, and
+     * arm Bob's restored reminder. Previously the pending cleanup was recorded after resolve()'s
+     * sweep point and only cleared on the next resolve/startup.
+     */
+    @Test
+    fun `in-place A to B switch cancels A alarm and notification immediately and keeps B same-id reminder`() =
+        runTest(timeout = 60.seconds) {
+            harness().use { h ->
+                h.coordinator.recoverOnStartup(null)
+                // Build Bob's sealed account library first: note id 5 with an active reminder.
+                h.uid = "bob"
+                assertTrue(h.coordinator.onSignedIn("bob").isSuccess)
+                h.seedLiveNote(
+                    id = 5L,
+                    title = "Bob reminder",
+                    reminderTimestamp = GuestAdoptionHarness.NOW + 6_000L,
+                )
+                h.coordinator.prepareSignOut("bob", keepLocalWork = true)
+                h.uid = null
+                h.coordinator.completeSignOut("bob")
+                assertEquals(GuestLiveOwner.Guest, h.store.state.owner)
+                assertTrue(h.sealedStore.all().any { it.ownerUid == "bob" && it.payload.contains("Bob reminder") })
+
+                // Alice is live with the same note id and an active reminder.
+                h.uid = "alice"
+                assertTrue(h.coordinator.onSignedIn("alice").isSuccess)
+                h.seedLiveNote(
+                    id = 5L,
+                    title = "Alice reminder",
+                    reminderTimestamp = GuestAdoptionHarness.NOW + 5_000L,
+                )
+                assertEquals("alice", GuestAdoptionBlocking.currentOwnerKey())
+                h.reminder.cancelled.clear()
+                h.reminder.cancelledNotifications.clear()
+                h.reminder.cancelledByOwner.clear()
+                h.reminder.cancelledNotificationsByOwner.clear()
+                h.reminder.scheduled.clear()
+
+                // Session switches directly to Bob (no sign-out): the in-place A->B path.
+                h.uid = "bob"
+                assertTrue(h.coordinator.ensureReadyForSession("bob"))
+
+                assertEquals(GuestLiveOwner.Account("bob"), h.store.state.owner)
+                assertEquals("bob", GuestAdoptionBlocking.currentOwnerKey())
+                assertTrue(
+                    h.reminder.cancelledByOwner.contains("alice" to 5L),
+                    "Alice's departing alarm must be cancelled before the switch returns",
+                )
+                assertTrue(
+                    h.reminder.cancelledNotificationsByOwner.contains("alice" to 5L),
+                    "Alice's departing notification must be cancelled before the switch returns",
+                )
+                assertFalse(
+                    h.reminder.cancelledByOwner.any { it.first == "bob" && it.second == 5L },
+                    "Bob's same-id alarm belongs to the current owner and must survive",
+                )
+                assertFalse(
+                    h.reminder.cancelledNotificationsByOwner.any { it.first == "bob" && it.second == 5L },
+                    "Bob's same-id notification belongs to the current owner and must survive",
+                )
+                assertTrue(
+                    h.reminder.scheduled.any { it.first == 5L },
+                    "Bob's restored same-id reminder must be re-armed",
+                )
+                assertTrue(
+                    h.reminder.scheduledOwnerKeys.contains("bob" to 5L),
+                    "Bob's same-id reminder must be armed under Bob's owner key",
+                )
+                assertTrue(h.store.state.pendingAlarmCleanups.isEmpty())
+                assertEquals(
+                    listOf("Bob reminder"),
+                    h.db.noteDao.getAllNotesForBackup().map { it.note.title },
+                )
+            }
+        }
+
+    /**
+     * Recovery counterpart: the switch committed its rows/epoch and crashed before the settled
+     * owner marker landed. Restarting as Bob must sweep Alice's persisted departing ids and keep/
+     * re-arm Bob's own same-id reminder.
+     */
+    @Test
+    fun `switch recovery cancels departing A alarm and notification and keeps B same-id reminder`() =
+        runTest(timeout = 60.seconds) {
+            harness().use { h ->
+                h.coordinator.recoverOnStartup(null)
+                h.uid = "bob"
+                assertTrue(h.coordinator.onSignedIn("bob").isSuccess)
+                h.seedLiveNote(
+                    id = 5L,
+                    title = "Bob reminder",
+                    reminderTimestamp = GuestAdoptionHarness.NOW + 6_000L,
+                )
+                h.coordinator.prepareSignOut("bob", keepLocalWork = true)
+                h.uid = null
+                h.coordinator.completeSignOut("bob")
+
+                h.uid = "alice"
+                assertTrue(h.coordinator.onSignedIn("alice").isSuccess)
+                h.seedLiveNote(
+                    id = 5L,
+                    title = "Alice reminder",
+                    reminderTimestamp = GuestAdoptionHarness.NOW + 5_000L,
+                )
+                h.reminder.cancelled.clear()
+                h.reminder.cancelledNotifications.clear()
+                h.reminder.cancelledByOwner.clear()
+                h.reminder.cancelledNotificationsByOwner.clear()
+                h.reminder.scheduled.clear()
+
+                // Crash after the switch's rows/epoch commit, before the settled B owner marker.
+                h.store.failStateSave = { state -> state.intent == null }
+                h.uid = "bob"
+                assertTrue(h.coordinator.onSignedIn("bob").isFailure)
+                assertEquals(GuestTransitionIntent.SWITCH, h.store.state.intent?.kind)
+                assertTrue(
+                    h.store.state.pendingAlarmCleanups.any {
+                        it.departingOwner == "alice" && it.noteIds.contains(5L)
+                    },
+                    "the switch intent must have persisted Alice's departing ids before the crash",
+                )
+                assertTrue(h.db.noteDao.getAllNotesForBackup().isEmpty(), "Alice's rows were already wiped")
+
+                h.store.failStateSave = null
+                h.buildCoordinator()
+                h.uid = "bob"
+                h.coordinator.recoverOnStartup("bob")
+
+                assertEquals(GuestLiveOwner.Account("bob"), h.store.state.owner)
+                assertEquals("bob", GuestAdoptionBlocking.currentOwnerKey())
+                assertTrue(h.reminder.cancelledByOwner.contains("alice" to 5L))
+                assertTrue(h.reminder.cancelledNotificationsByOwner.contains("alice" to 5L))
+                assertFalse(
+                    h.reminder.cancelledByOwner.any { it.first == "bob" && it.second == 5L },
+                    "Bob's same-id alarm must survive the recovery sweep",
+                )
+                assertTrue(h.reminder.scheduled.any { it.first == 5L })
+                assertTrue(
+                    h.reminder.scheduledOwnerKeys.contains("bob" to 5L),
+                    "Bob's restored same-id reminder must be armed under Bob's owner key after recovery",
+                )
+                assertTrue(h.store.state.pendingAlarmCleanups.isEmpty())
+                assertEquals(
+                    listOf("Bob reminder"),
+                    h.db.noteDao.getAllNotesForBackup().map { it.note.title },
+                )
             }
         }
 }

@@ -782,9 +782,7 @@ internal class GuestAdoptionCoordinator(
         val after = withIntent.copy(intent = null).withOwner(GuestLiveOwner.Account(accountUid))
         persistState(after)
         settled = true
-        bestEffort("reconcile reminders") { reconcileReminders(GuestLiveOwner.Account(accountUid)) }
-        bestEffort("refresh widget") { widgetManager.refreshWidgets() }
-        return after
+        return finishTransition(after, GuestLiveOwner.Account(accountUid))
     }
 
     private suspend fun switchAccount(
@@ -828,9 +826,10 @@ internal class GuestAdoptionCoordinator(
         val after = withIntent.copy(intent = null).withOwner(GuestLiveOwner.Account(toUid))
         persistState(after)
         settled = true
-        bestEffort("reconcile reminders") { reconcileReminders(GuestLiveOwner.Account(toUid)) }
-        bestEffort("refresh widget") { widgetManager.refreshWidgets() }
-        return after
+        // Sweep the departing owner's pending alarm/notification ids here, before returning to the
+        // caller: the record was written after resolve()'s own sweep point, and an in-place switch
+        // must not leave A's alarm/notification behind for B's session (G-P3-02).
+        return finishTransition(after, GuestLiveOwner.Account(toUid))
     }
 
     private suspend fun restoreOnSignOut(
@@ -854,15 +853,12 @@ internal class GuestAdoptionCoordinator(
             .withPendingAlarmCleanup(uid ?: state.owner.ownerKey(), departingIds)
         if (withIntent != state) persistState(withIntent)
         val done = finishRestoreAsSignedOut(intent, withIntent)
-        var next = done.withOwner(GuestLiveOwner.Guest, intent = null)
+        val next = done.withOwner(GuestLiveOwner.Guest, intent = null)
         persistState(next)
         settled = true
         // completeSignOut calls this outside resolve(), so sweep here as well as before the gate
         // opens in resolve(); a failed cancel stays durable for the next startup.
-        next = sweepPendingAlarmCleanups(next, GuestLiveOwner.Guest)
-        bestEffort("reconcile reminders") { reconcileReminders(GuestLiveOwner.Guest) }
-        bestEffort("refresh widget") { widgetManager.refreshWidgets() }
-        return next
+        return finishTransition(next, GuestLiveOwner.Guest)
     }
 
     private suspend fun finishRestoreAsSignedOut(
@@ -945,10 +941,7 @@ internal class GuestAdoptionCoordinator(
         val after = state.copy(intent = null).withOwner(GuestLiveOwner.Guest)
         persistState(after)
         settled = true
-        val swept = sweepPendingAlarmCleanups(after, GuestLiveOwner.Guest)
-        bestEffort("reconcile reminders") { reconcileReminders(GuestLiveOwner.Guest) }
-        bestEffort("refresh widget") { widgetManager.refreshWidgets() }
-        return swept
+        return finishTransition(after, GuestLiveOwner.Guest)
     }
 
     private suspend fun finishParkForOtherAccount(
@@ -979,9 +972,7 @@ internal class GuestAdoptionCoordinator(
         val after = withCleanup.copy(intent = null).withOwner(GuestLiveOwner.Account(currentUid))
         persistState(after)
         settled = true
-        bestEffort("reconcile reminders") { reconcileReminders(GuestLiveOwner.Account(currentUid)) }
-        bestEffort("refresh widget") { widgetManager.refreshWidgets() }
-        return after
+        return finishTransition(after, GuestLiveOwner.Account(currentUid))
     }
 
     private suspend fun recoverRestore(
@@ -1042,7 +1033,7 @@ internal class GuestAdoptionCoordinator(
         val next = state.copy(intent = null).withOwner(GuestLiveOwner.Account(currentUid))
         persistState(next)
         settled = true
-        return next
+        return finishTransition(next, GuestLiveOwner.Account(currentUid))
     }
 
     private suspend fun finishRestoreForOtherAccount(
@@ -1081,7 +1072,7 @@ internal class GuestAdoptionCoordinator(
             val next = withCleanup.copy(intent = null).withOwner(GuestLiveOwner.Account(currentUid))
             persistState(next)
             settled = true
-            return next
+            return finishTransition(next, GuestLiveOwner.Account(currentUid))
         }
         // The restore never crossed an epoch boundary. Decide from what is actually live.
         return when {
@@ -1105,7 +1096,7 @@ internal class GuestAdoptionCoordinator(
                 val next = withCleanup.copy(intent = null).withOwner(GuestLiveOwner.Account(currentUid))
                 persistState(next)
                 settled = true
-                next
+                finishTransition(next, GuestLiveOwner.Account(currentUid))
             }
         }
     }
@@ -1140,9 +1131,7 @@ internal class GuestAdoptionCoordinator(
             val after = withCleanup.copy(intent = null).withOwner(owner)
             persistState(after)
             settled = true
-            bestEffort("reconcile reminders") { reconcileReminders(owner) }
-            bestEffort("refresh widget") { widgetManager.refreshWidgets() }
-            return after
+            return finishTransition(after, owner)
         }
         if (currentUid == null) {
             // The switch never began and the session is gone; let owner/session resolution finish
@@ -1428,6 +1417,30 @@ internal class GuestAdoptionCoordinator(
             GuestLiveOwner.Guest -> armReminders(rows.activeLiveReminders())
             GuestLiveOwner.Unknown -> Unit
         }
+    }
+
+    /**
+     * Ends an owner transition for [owner]: cancels any departing-owner alarms/notifications that
+     * were recorded during the transition, then re-arms the new owner's reminders and refreshes
+     * widgets. Transitions call this before returning even when they run outside [resolve], so a
+     * departing owner's alarm/notification does not stay armed for the new owner's session (G-P3-02).
+     * A failed cancellation remains durable in [GuestAdoptionState.pendingAlarmCleanups] for the next
+     * sweep/startup; a current owner whose note reuses a departing note id keeps its own alarm and
+     * notification because cancellation is owner-scoped.
+     */
+    private suspend fun finishTransition(
+        state: GuestAdoptionState,
+        owner: GuestLiveOwner,
+    ): GuestAdoptionState {
+        // The live-owner provider must name the new owner before any reminder is re-armed: otherwise
+        // a restored guest reminder could be bound to the departing account's owner key and then
+        // rejected by the delivery gate until the next reconcile/launch. persistState usually set
+        // this already; making it explicit keeps the invariant local to the transition finish.
+        liveOwner = owner
+        val swept = sweepPendingAlarmCleanups(state, owner)
+        bestEffort("reconcile reminders") { reconcileReminders(owner) }
+        bestEffort("refresh widget") { widgetManager.refreshWidgets() }
+        return swept
     }
 
     private suspend fun cancelAlarms(ownerKey: String?, noteIds: Collection<Long>) {

@@ -49,6 +49,26 @@ private const val AUTO_PULL_MIN_INTERVAL_MS = 30_000L
  */
 internal const val RECONNECT_PULL_DELAY_MS = 5_000L
 
+private const val FAILURE_DIAGNOSTIC_MAX_DEPTH = 4
+
+/**
+ * Sanitized diagnostic label for a failure logged by [CloudSyncController] (G-P3-05): exception
+ * class names along the cause chain only, capped, and never a message, storage path, token, email
+ * or stack trace. [AppLog] receives this label without the raw [Throwable], so java.util.logging
+ * cannot append the exception's message or stack to logcat either.
+ */
+internal fun failureDiagnostic(error: Throwable): String {
+    val classes = mutableListOf<String>()
+    var current: Throwable? = error
+    while (current != null && classes.size < FAILURE_DIAGNOSTIC_MAX_DEPTH) {
+        val name = current.javaClass.simpleName.ifBlank { "Throwable" }
+        if (name in classes) break
+        classes += name
+        current = current.cause?.takeIf { it !== current }
+    }
+    return classes.joinToString("<-")
+}
+
 /**
  * Cloud account and sync actions for the main screen. Everything sign-in, sign-out, sync, and
  * sync-event related lives here; MainViewModel exposes thin delegating methods so call sites in
@@ -178,8 +198,7 @@ internal class CloudSyncController(
             else -> {
                 AppLog.warn(
                     TAG,
-                    "Guest adoption action failed (${error.javaClass.simpleName}); showing localized message",
-                    error,
+                    "Guest adoption action failed (${failureDiagnostic(error)}); showing localized message",
                 )
                 if (import) Res.string.guest_adoption_import_failed else Res.string.guest_adoption_keep_failed
             }
@@ -294,11 +313,11 @@ internal class CloudSyncController(
             ?.let { CloudSyncEvent.Failure(it) }
             ?: CloudSyncEvent.Failure(Res.string.cloud_sign_in_failed)
         is GuestAdoptionException -> {
-            AppLog.warn(TAG, "Sign-in blocked by guest-library state: ${error.failure}", error)
+            AppLog.warn(TAG, "Sign-in blocked by guest-library state: ${error.failure}")
             CloudSyncEvent.Failure(guestAdoptionSignInFailure(error))
         }
         else -> {
-            AppLog.warn(TAG, "Sign-in failed (${error.javaClass.simpleName}); showing localized message", error)
+            AppLog.warn(TAG, "Sign-in failed (${failureDiagnostic(error)}); showing localized message")
             CloudSyncEvent.Failure(Res.string.cloud_sign_in_local_failed)
         }
     }
@@ -318,7 +337,7 @@ internal class CloudSyncController(
         is GuestAdoptionException -> signInFailure(error)
         is EmailCodeException -> signInFailure(error)
         else -> {
-            AppLog.warn(TAG, "Password sign-in failed (${error.javaClass.simpleName}); showing localized message", error)
+            AppLog.warn(TAG, "Password sign-in failed (${failureDiagnostic(error)}); showing localized message")
             CloudSyncEvent.Failure(Res.string.cloud_sign_in_auth_failed)
         }
     }
@@ -414,8 +433,7 @@ internal class CloudSyncController(
             else -> {
                 AppLog.warn(
                     TAG,
-                    "Sign-out failed (${error.javaClass.simpleName}); showing localized message",
-                    error,
+                    "Sign-out failed (${failureDiagnostic(error)}); showing localized message",
                 )
                 CloudSyncEvent.Failure(
                     if (deleteCloudData) {
@@ -550,7 +568,7 @@ internal class CloudSyncController(
         scope.launch {
             val result = syncManager.allowUploadAfterCloudWipe()
             result.exceptionOrNull()?.let { failure ->
-                AppLog.warn(TAG, "Resuming uploads failed (${failure.javaClass.simpleName})", failure)
+                AppLog.warn(TAG, "Resuming uploads failed (${failureDiagnostic(failure)})")
                 state.update {
                     it.copy(
                         pendingCloudSyncEvent = CloudSyncEvent.Failure(
