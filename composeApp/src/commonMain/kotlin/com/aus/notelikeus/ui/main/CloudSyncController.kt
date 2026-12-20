@@ -59,11 +59,10 @@ private const val FAILURE_DIAGNOSTIC_MAX_DEPTH = 4
  */
 internal fun failureDiagnostic(error: Throwable): String {
     val classes = mutableListOf<String>()
+    val seen = mutableSetOf<Throwable>()
     var current: Throwable? = error
-    while (current != null && classes.size < FAILURE_DIAGNOSTIC_MAX_DEPTH) {
-        val name = current.javaClass.simpleName.ifBlank { "Throwable" }
-        if (name in classes) break
-        classes += name
+    while (current != null && classes.size < FAILURE_DIAGNOSTIC_MAX_DEPTH && seen.add(current)) {
+        classes += current.javaClass.simpleName.ifBlank { "Throwable" }
         current = current.cause?.takeIf { it !== current }
     }
     return classes.joinToString("<-")
