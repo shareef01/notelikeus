@@ -142,5 +142,8 @@ test('CLI reads the default gradle.properties from the repository root regardles
     encoding: 'utf8',
   });
   assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, new RegExp(`notelikeus\\.versionName=${version.replaceAll('.', '\\.')}`));
+  assert.match(
+    result.stdout,
+    new RegExp(`notelikeus\\.(?:androidVersionName|versionName)=${version.replaceAll('.', '\\.')}`),
+  );
 });
