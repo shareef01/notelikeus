@@ -3,6 +3,13 @@ package com.aus.notelikeus.di
 import com.aus.notelikeus.data.local.NOTELIKEUS_DATABASE_VERSION
 import com.aus.notelikeus.domain.diagnostics.DiagnosticsCollector
 import com.aus.notelikeus.domain.repository.NoteRepository
+import com.aus.notelikeus.domain.repository.SettingsRepository
+import com.aus.notelikeus.data.guest.AndroidGuestAdoptionStore
+import com.aus.notelikeus.data.guest.GuestAdoptionBlocking
+import com.aus.notelikeus.data.guest.GuestAdoptionController
+import com.aus.notelikeus.data.guest.GuestAdoptionCoordinator
+import com.aus.notelikeus.data.guest.GuestAdoptionRows
+import com.aus.notelikeus.data.guest.GuestAdoptionStore
 import com.aus.notelikeus.data.ReminderScheduler
 import com.aus.notelikeus.data.ReminderAlarmReconciler
 import com.aus.notelikeus.data.local.DatabaseEncryptionOutcome
@@ -306,6 +313,7 @@ actual val platformModule = module {
             // commands from, so a command's epoch and the epoch an engine entry validates cannot
             // be two different values.
             datasetEpochAuthority = get(),
+            accountSyncGate = get<GuestAdoptionController>(),
         )
     }
 
@@ -317,21 +325,61 @@ actual val platformModule = module {
         // account-owned local commit may proceed either — see LocalCommitGate's invariant note.
         val syncState = get<NoteSyncStateStore>()
         LocalCommitGate.installDatasetAuthorityQuarantine {
-            authority.isIsolationIncomplete() || syncState.isSignOutPending()
+            authority.isIsolationIncomplete() || syncState.isSignOutPending() ||
+                GuestAdoptionBlocking.isBlocking()
         }
     } }
-    single<SyncCoordinator> { CloudNoteSyncCoordinator(get(), get(), get(), get()) }
+    single<SyncCoordinator> {
+        CloudNoteSyncCoordinator(
+            sessionManager = get(),
+            settingsRepository = get(),
+            workManager = get(),
+            epochAuthority = get(),
+        )
+    }
+    single<GuestAdoptionStore> { AndroidGuestAdoptionStore(get()) }
+    single<GuestAdoptionController> {
+        val database = get<NotelikeusDatabase>()
+        val coordinator = GuestAdoptionCoordinator(
+            rows = GuestAdoptionRows(
+                db = database,
+                noteDao = database.noteDao,
+                labelDao = database.labelDao,
+                guestDao = database.guestLibraryDao,
+            ),
+            store = get(),
+            syncStateStore = get(),
+            syncCoordinatorProvider = { get<SyncCoordinator>() },
+            vault = get(),
+            staging = get(),
+            localStorage = get(),
+            reminderManager = get(),
+            widgetManager = get(),
+            sessionUidProvider = { get<CloudSessionManager>().getCurrentAccount().userId },
+            clearInMemoryState = {
+                get<AttachmentSyncService>().clearStagingCache()
+                get<DatasetScopedCloudRevisionState>().clearDatasetScopedState()
+                clearAttachmentThumbnailCache()
+            },
+            clearStagingCache = { get<AttachmentSyncService>().clearStagingCache() },
+            clearAccountScopedPreferences = { get<SettingsRepository>().clearAccountSearchHistory() },
+            scheduleImportedNotes = { ids, token ->
+                get<NoteRepository>().finalizeImportedNotes(ids, token)
+            },
+        )
+        // Break the construction cycle: the coordinator needs this sync coordinator lazily, while
+        // the sync coordinator's queue/flush gate needs the coordinator.
+        (get<SyncCoordinator>() as? CloudNoteSyncCoordinator)?.accountSyncGate = coordinator
+        coordinator
+    }
     single {
         LocalAccountIsolator(
             get(),
             get(),
             get(),
             signedOutAccounts = get(),
-            // Resolved lazily: AttachmentSyncService is built from the sync graph this
-            // isolator belongs to, so taking it as a constructor argument would cycle.
-            adoptGuestStagedAttachments = { uid ->
-                get<AttachmentSyncService>().adoptGuestStagedAttachments(uid)
-            },
+            // Guest staged bytes are never adopted automatically on Android: only an affirmative
+            // Import moves them under the account owner (see GuestAdoptionCoordinator).
             // One hook, both halves of the dataset's in-memory state: staged bytes and learned cloud
             // revisions. They have to be cleared together and at the boundary, not at sign-out.
             clearDatasetScopedInMemoryState = {
@@ -357,6 +405,7 @@ actual val platformModule = module {
             databaseSchemaVersion = NOTELIKEUS_DATABASE_VERSION,
             storageKind = "Room + SQLCipher",
             encryptedAtRest = true,
+            quarantinedLegacyNoteCount = { get<GuestAdoptionController>().quarantinedLegacyNoteCount() },
         )
     }
 
@@ -367,6 +416,7 @@ actual val platformModule = module {
             isolator = get(),
             cloudWipeCoordinator = get(),
             accountDeletion = get(),
+            guestAdoption = get(),
         ).apply {
             rescheduleReminderAlarms = {
                 get<ReminderAlarmReconciler>().scheduleActiveReminders()

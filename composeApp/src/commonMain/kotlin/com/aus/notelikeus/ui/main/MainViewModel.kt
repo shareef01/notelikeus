@@ -14,6 +14,7 @@ import com.aus.notelikeus.data.backup.NoteBackupImporter
 import com.aus.notelikeus.data.attachments.isR2AttachmentsEnabled
 import com.aus.notelikeus.data.backup.BundleExportMode
 import com.aus.notelikeus.data.backup.BundleExportOutcome
+import com.aus.notelikeus.data.guest.GuestAdoptionManager
 import com.aus.notelikeus.domain.diagnostics.DiagnosticsCollector
 import com.aus.notelikeus.domain.diagnostics.formatDiagnosticsReport
 import com.aus.notelikeus.domain.model.AppTheme
@@ -60,6 +61,7 @@ private const val SEARCH_DEBOUNCE_MS = 250L
  * undo in [NoteActionsController], and list filtering in [NoteQueryMatcher]. The public API is
  * unchanged — the UI keeps calling the ViewModel.
  */
+@Suppress("LongParameterList") // DI composition seam; guest adoption manager is one optional collaborator
 class MainViewModel(
     private val repository: NoteRepository,
     /**
@@ -77,6 +79,8 @@ class MainViewModel(
     private val bundleOperations: BackupBundleOperations = NoopBackupBundleOperations,
     /** Drives the reconnect pull; null where the platform has none (see [CloudSyncController]). */
     networkMonitor: NetworkMonitor? = null,
+    /** The Android guest-adoption question; null where the platform has no explicit adoption. */
+    guestAdoption: GuestAdoptionManager? = null,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(MainState())
@@ -85,7 +89,13 @@ class MainViewModel(
     private val backupExporter = backupExporter
     private val backupImporter = backupImporter
 
-    private val cloudSync = CloudSyncController(_state, viewModelScope, syncManager, networkMonitor?.isOnline)
+    private val cloudSync = CloudSyncController(
+        _state,
+        viewModelScope,
+        syncManager,
+        networkMonitor?.isOnline,
+        guestAdoption,
+    )
     private val noteActions = NoteActionsController(
         repository = repository,
         state = _state,
@@ -167,6 +177,14 @@ class MainViewModel(
     fun refreshFromCloud() = cloudSync.refreshFromCloud()
 
     fun clearPendingCloudSyncEvent() = cloudSync.clearPendingCloudSyncEvent()
+
+    // ---- guest notes at sign-in ----
+
+    fun importGuestNotes() = cloudSync.importGuestNotes()
+
+    fun keepGuestNotesSeparate() = cloudSync.keepGuestNotesSeparate()
+
+    fun dismissGuestAdoptionOffer() = cloudSync.dismissGuestAdoptionOffer()
 
     // ---- settings ----
 

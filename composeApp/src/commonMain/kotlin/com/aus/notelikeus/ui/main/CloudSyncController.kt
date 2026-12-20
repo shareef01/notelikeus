@@ -2,6 +2,10 @@ package com.aus.notelikeus.ui.main
 
 import com.aus.notelikeus.data.remote.AccountDeletionOutcomeUnknownException
 import com.aus.notelikeus.data.remote.isReauthenticationRequiredRefusal
+import com.aus.notelikeus.data.guest.GuestAdoptionException
+import com.aus.notelikeus.data.guest.GuestAdoptionFailure
+import com.aus.notelikeus.data.guest.GuestAdoptionManager
+import com.aus.notelikeus.data.guest.SignOutLocalCleanupPendingException
 import com.aus.notelikeus.domain.repository.SyncManager
 import com.aus.notelikeus.util.DateUtils
 import com.aus.notelikeus.ui.components.clearAttachmentThumbnailCache
@@ -20,7 +24,11 @@ import notelikeus.composeapp.generated.resources.Res
 import notelikeus.composeapp.generated.resources.account_delete_failed
 import notelikeus.composeapp.generated.resources.account_delete_outcome_unknown
 import notelikeus.composeapp.generated.resources.cloud_sign_out_delete_failed
+import notelikeus.composeapp.generated.resources.cloud_sign_out_cleanup_pending
 import notelikeus.composeapp.generated.resources.cloud_sign_out_unsynced_check_failed
+import notelikeus.composeapp.generated.resources.guest_adoption_import_failed
+import notelikeus.composeapp.generated.resources.guest_adoption_keep_failed
+import notelikeus.composeapp.generated.resources.guest_adoption_offer_changed
 
 private const val AUTO_PULL_MIN_INTERVAL_MS = 30_000L
 
@@ -44,6 +52,8 @@ internal class CloudSyncController(
     private val syncManager: SyncManager,
     /** Null where the platform has no [com.aus.notelikeus.domain.platform.NetworkMonitor]. */
     private val isOnline: StateFlow<Boolean>? = null,
+    /** Guest-at-sign-in question; null on platforms/wirings without explicit adoption. */
+    private val guestAdoption: GuestAdoptionManager? = null,
 ) {
     private var lastAutoPullElapsedMs = 0L
     private var reconnectPull: Job? = null
@@ -85,7 +95,73 @@ internal class CloudSyncController(
         }.launchIn(scope)
 
         isOnline?.let(::observeConnectivity)
+        guestAdoption?.offer?.onEach { offer ->
+            state.update { current ->
+                current.copy(
+                    guestAdoptionOffer = offer,
+                    // A refreshed offer replaces the previous error so the user sees the new count
+                    // with a clean dialog, not a stale failure about the old one.
+                    guestAdoptionError = if (offer == null) null else current.guestAdoptionError,
+                )
+            }
+        }?.launchIn(scope)
     }
+
+    // ---- guest notes at sign-in ---------------------------------------------------------------
+
+    /** "Import guest notes": copy durably, then pull/upload the account library. */
+    fun importGuestNotes() {
+        val manager = guestAdoption ?: return
+        if (state.value.isGuestAdoptionBusy) return
+        scope.launch {
+            state.update { it.copy(isGuestAdoptionBusy = true, guestAdoptionError = null) }
+            val result = manager.importGuestNotes()
+            state.update { current ->
+                current.copy(
+                    isGuestAdoptionBusy = false,
+                    guestAdoptionOffer = manager.offer.value,
+                    guestAdoptionError = result.exceptionOrNull()?.let { guestAdoptionError(it, import = true) },
+                )
+            }
+            if (result.isSuccess) resumeSyncAfterGuestDecision()
+        }
+    }
+
+    /** "Keep separate": record the decision; guest rows stay parked and are never uploaded. */
+    fun keepGuestNotesSeparate() {
+        val manager = guestAdoption ?: return
+        if (state.value.isGuestAdoptionBusy) return
+        scope.launch {
+            state.update { it.copy(isGuestAdoptionBusy = true, guestAdoptionError = null) }
+            val result = manager.keepGuestNotesSeparate()
+            state.update { current ->
+                current.copy(
+                    isGuestAdoptionBusy = false,
+                    guestAdoptionOffer = manager.offer.value,
+                    guestAdoptionError = result.exceptionOrNull()?.let { guestAdoptionError(it, import = false) },
+                )
+            }
+            if (result.isSuccess) resumeSyncAfterGuestDecision()
+        }
+    }
+
+    /** "Not now": decide nothing; close for this session and let account sync proceed. */
+    fun dismissGuestAdoptionOffer() {
+        if (state.value.isGuestAdoptionBusy) return
+        guestAdoption?.dismissGuestAdoptionOffer()
+        state.update { it.copy(guestAdoptionOffer = null, guestAdoptionError = null) }
+        resumeSyncAfterGuestDecision()
+    }
+
+    private fun resumeSyncAfterGuestDecision() {
+        scope.launch { syncManager.downloadNotes() }
+    }
+
+    private fun guestAdoptionError(error: Throwable, import: Boolean): StringResource =
+        when ((error as? GuestAdoptionException)?.failure) {
+            GuestAdoptionFailure.OFFER_CHANGED -> Res.string.guest_adoption_offer_changed
+            else -> if (import) Res.string.guest_adoption_import_failed else Res.string.guest_adoption_keep_failed
+        }
 
     /**
      * Pulls when the network comes back. Before this, a device that edited offline uploaded on
@@ -267,8 +343,12 @@ internal class CloudSyncController(
     }
 
     private fun signOutFailure(error: Throwable): CloudSyncEvent.Failure =
-        error.message?.takeIf { it.isNotBlank() }?.let { CloudSyncEvent.Failure(it) }
-            ?: CloudSyncEvent.Failure(Res.string.cloud_sign_out_delete_failed)
+        when {
+            error is SignOutLocalCleanupPendingException ->
+                CloudSyncEvent.Failure(Res.string.cloud_sign_out_cleanup_pending)
+            else -> error.message?.takeIf { it.isNotBlank() }?.let { CloudSyncEvent.Failure(it) }
+                ?: CloudSyncEvent.Failure(Res.string.cloud_sign_out_delete_failed)
+        }
 
     /**
      * Deletes the account, after the user typed the confirmation. A failure is reported and changes

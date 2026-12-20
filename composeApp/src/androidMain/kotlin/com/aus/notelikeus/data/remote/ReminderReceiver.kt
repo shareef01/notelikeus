@@ -50,7 +50,7 @@ class ReminderReceiver : BroadcastReceiver(), KoinComponent {
         const val EXTRA_NOTE_ID = "noteId"
 
         /** Notifications are disambiguated by a per-note string tag, so the id can be constant. */
-        private const val NOTE_REMINDER_NOTIFICATION_ID = 1
+        internal const val NOTE_REMINDER_NOTIFICATION_ID = 1
         private const val TAG = "ReminderReceiver"
 
         /** Shared with [ReminderBootReceiver]. Never includes note title/body. */

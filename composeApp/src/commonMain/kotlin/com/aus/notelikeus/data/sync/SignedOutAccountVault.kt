@@ -1,5 +1,6 @@
 package com.aus.notelikeus.data.sync
 
+import com.aus.notelikeus.data.guest.UnattributedGuestArchive
 import com.aus.notelikeus.domain.model.Label
 import com.aus.notelikeus.domain.model.Note
 import com.aus.notelikeus.domain.repository.LocalCommitResult
@@ -91,6 +92,37 @@ class SignedOutAccountVault(
 
     /** Forgets [ownerUid]'s sealed library: the user deleted the account, or asked for its data gone. */
     suspend fun discard(ownerUid: String) = store.remove(ownerUid)
+
+    /**
+     * Fail-closed preservation for a legacy populated library whose owning account cannot be
+     * proved (account sync evidence exists, but no `lastMergedUserId` does).
+     *
+     * Stored under [UnattributedGuestArchive.RESERVED_ARCHIVE_KEY] with `armed = false`. No real
+     * account uid matches that key, so the ordinary restore path can never hand these rows to
+     * whoever signs in next; the rows are never offered as guest notes and never scheduled for
+     * upload either. They stay recoverable on disk (the `sealed_accounts` row) for an explicit
+     * recovery/export procedure rather than being deleted or exposed.
+     *
+     * @return how many notes were preserved (0 when the live library is empty)
+     */
+    suspend fun preserveUnattributed(): Int {
+        val notes = noteRepository.getAllNotesForBackup()
+        if (notes.isEmpty()) return 0
+        val library = SealedLibrary(
+            notes = notes,
+            labels = noteRepository.getAllLabelsSnapshot(),
+            syncState = SyncStateSnapshot.of(syncStateStore),
+        )
+        store.put(
+            SealedAccount(
+                ownerUid = UnattributedGuestArchive.RESERVED_ARCHIVE_KEY,
+                payload = json.encodeToString(SealedLibrary.serializer(), library),
+                sealedAt = DateUtils.currentTimeMillis(),
+                armed = false,
+            ),
+        )
+        return notes.size
+    }
 
     /**
      * Gives [ownerUid] back the library it sealed here, and queues its upload.

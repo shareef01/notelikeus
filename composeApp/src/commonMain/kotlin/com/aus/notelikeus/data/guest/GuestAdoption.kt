@@ -1,0 +1,129 @@
+package com.aus.notelikeus.data.guest
+
+import kotlinx.coroutines.flow.StateFlow
+
+/**
+ * Guest notes at sign-in: the explicit Import / Keep separate / Not now question
+ * (`docs/GUEST_ADOPTION.md`).
+ *
+ * Nothing here decides *whether* guest rows are parked or restored — that is the Android
+ * [GuestAdoptionCoordinator]'s lifecycle job. This file is only the surface the UI and the sync
+ * entry points consume, so the dialog and the fence can be tested without a database.
+ */
+
+/** The undecided guest library the signed-in account is being asked about. */
+data class GuestAdoptionOffer(
+    val accountUid: String,
+    val notes: Int,
+    val pictures: Int,
+    val fingerprint: String,
+)
+
+/** What an affirmative Import copied. [picturesSkipped] counts pictures proven absent on disk. */
+data class GuestImportResult(
+    val notesImported: Int,
+    val picturesImported: Int,
+    val picturesSkipped: Int = 0,
+)
+
+enum class GuestAdoptionFailure {
+    NOT_SIGNED_IN,
+    NO_OFFER,
+    OFFER_CHANGED,
+    NOT_READY,
+    IMPORT_FAILED,
+    DECISION_NOT_SAVED,
+}
+
+class GuestAdoptionException(
+    val failure: GuestAdoptionFailure,
+    message: String,
+    cause: Throwable? = null,
+) : Exception(message, cause)
+
+/**
+ * The session ended, but the local library could not be fully evacuated/restored. The durable
+ * intent/quarantine keeps account data unreachable and recovery finishes it at the next start; the
+ * UI must not report this as a clean sign-out.
+ */
+class SignOutLocalCleanupPendingException(cause: Throwable? = null) :
+    IllegalStateException("Signed out, but local cleanup is pending", cause)
+
+/**
+ * The user-facing side of the question. "Not now" is deliberately in-memory only: it decides
+ * nothing, so the same set is offered again at the next sign-in or process start.
+ */
+interface GuestAdoptionManager {
+    /** Non-null while the signed-in account has an undecided guest library. */
+    val offer: StateFlow<GuestAdoptionOffer?>
+
+    /** "Import guest notes": copy durably, then clear the guest copies. */
+    suspend fun importGuestNotes(): Result<GuestImportResult>
+
+    /** "Keep separate": record the decision for this account + fingerprint; never upload. */
+    suspend fun keepGuestNotesSeparate(): Result<Unit>
+
+    /** "Not now": decide nothing; allow this session's account sync to proceed. */
+    fun dismissGuestAdoptionOffer()
+}
+
+/**
+ * Fast, in-memory eligibility check for account cloud work.
+ *
+ * Returns false while a transition intent is pending, the live library is not provably the
+ * account's, or an undecided guest offer is blocking this session. It never performs I/O: callers
+ * that may need to finish a transition call [GuestAdoptionLifecycle.ensureReadyForSession] first.
+ */
+fun interface AccountSyncGate {
+    fun syncAllowed(uid: String?): Boolean
+}
+
+/** Auth/account lifecycle hooks the Android sync manager and startup call. */
+interface GuestAdoptionLifecycle {
+    /** Runs before the UI is allowed to read local notes after a process start. */
+    suspend fun recoverOnStartup(currentUid: String?)
+
+    /**
+     * Called immediately after authentication succeeds, before any pull/upload. Completes the
+     * guest parking/account-switch transition and exposes an offer if one is pending. A failure
+     * means the account's sync gate stays closed; the caller should not treat sign-in as safe.
+     */
+    suspend fun onSignedIn(uid: String): Result<Unit>
+
+    /** Re-checks/resolves ownership before a sync or worker run; returns whether sync may proceed. */
+    suspend fun ensureReadyForSession(uid: String?): Boolean
+
+    /** Seal (when [keepLocalWork]) and record the sign-out intent before the session ends. */
+    suspend fun prepareSignOut(uid: String, keepLocalWork: Boolean)
+
+    /** Completes a sign-out after the session has ended: evacuate, restore guest, rotate epoch. */
+    suspend fun completeSignOut(uid: String)
+
+    /** Reverts a prepared sign-out whose session removal failed; nothing moved. */
+    suspend fun abortSignOut(uid: String, keepLocalWork: Boolean)
+
+    /** True while a crash-recoverable transition intent is recorded (fail-closed gate input). */
+    fun hasPendingTransitionIntent(): Boolean
+
+    /** How many notes are preserved in the fail-closed unattributed legacy archive (diagnostics). */
+    fun quarantinedLegacyNoteCount(): Int = 0
+}
+
+interface GuestAdoptionController : GuestAdoptionManager, AccountSyncGate, GuestAdoptionLifecycle
+
+/**
+ * Process-wide read of the adoption coordinator's fail-closed state for `LocalCommitGate`'s
+ * quarantine predicate. A registry rather than a Koin lookup because the gate's predicate is
+ * installed while the dataset authority is constructed, before the coordinator exists.
+ */
+object GuestAdoptionBlocking {
+    @Volatile
+    private var check: (() -> Boolean)? = null
+
+    fun install(check: (() -> Boolean)?) {
+        this.check = check
+    }
+
+    /** Fails closed when the installed check throws: a broken gate must not look open. */
+    fun isBlocking(): Boolean = runCatching { check?.invoke() ?: false }.getOrDefault(true)
+}

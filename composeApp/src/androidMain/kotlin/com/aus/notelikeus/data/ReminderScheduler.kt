@@ -69,4 +69,11 @@ class ReminderScheduler(
             it.cancel()
         }
     }
+
+    override fun cancelReminderNotification(noteId: Long) {
+        NotificationManagerCompat.from(context).cancel(
+            noteId.toString(),
+            ReminderReceiver.NOTE_REMINDER_NOTIFICATION_ID,
+        )
+    }
 }

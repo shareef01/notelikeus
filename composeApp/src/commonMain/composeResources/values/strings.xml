@@ -545,6 +545,25 @@ Sync diagnostics shows counts and version numbers only — never note text, toke
     <string name="labels_load_failed">Couldn’t load labels</string>
     <string name="cloud_sign_out_unsynced_check_failed">Couldn’t check for changes that haven’t synced, so you’re still signed in. Try again.</string>
     <string name="cloud_sign_out_delete_failed">Couldn’t delete your cloud notes, so you’re still signed in. Try again.</string>
+    <string name="cloud_sign_out_cleanup_pending">You’re signed out, but local cleanup is still pending. Restart the app to finish it.</string>
+    <string name="cloud_sync_library_not_ready">Couldn’t sync: local notes are still being prepared. Try again.</string>
+    <!-- Guest notes at sign-in (docs/GUEST_ADOPTION.md) -->
+    <string name="guest_adoption_title">Notes from guest mode</string>
+    <string name="guest_adoption_body_one_note">This device has 1 guest note%1$s written without an account. Import it into this account (it will sync to your other devices), or keep it separate on this device (shown again after you sign out). Nothing is uploaded unless you import.</string>
+    <string name="guest_adoption_body_many_notes">This device has %1$d guest notes%2$s written without an account. Import them into this account (they will sync to your other devices), or keep them separate on this device (shown again after you sign out). Nothing is uploaded unless you import.</string>
+    <string name="guest_adoption_pictures_one"> and 1 picture</string>
+    <string name="guest_adoption_pictures_many"> and %1$d pictures</string>
+    <string name="guest_adoption_not_now">Not now</string>
+    <string name="guest_adoption_keep_separate">Keep separate</string>
+    <string name="guest_adoption_import">Import guest notes</string>
+    <string name="guest_adoption_importing">Importing…</string>
+    <string name="guest_adoption_import_failed">Couldn’t import the guest notes. They are still in guest mode; try again.</string>
+    <string name="guest_adoption_keep_failed">Couldn’t keep the guest notes separate. Try again.</string>
+    <string name="guest_adoption_offer_changed">The guest notes changed. Review the updated count before importing.</string>
+    <string name="guest_adoption_kept_separate">Guest notes kept on this device, separate from your account</string>
+    <string name="guest_adoption_imported_one">Imported 1 guest note</string>
+    <string name="guest_adoption_imported_many">Imported %1$d guest notes</string>
+    <string name="guest_adoption_pictures_skipped">%1$d picture(s) could not be copied</string>
     <string name="account_delete_outcome_unknown">Couldn’t confirm whether your account was deleted. Check your connection. If it was, this device removes its copy the next time it syncs.</string>
     <string name="account_delete_failed">Couldn’t delete your account, and nothing was deleted. Check your connection and try again.</string>
 </resources>

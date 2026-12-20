@@ -43,6 +43,15 @@ interface ReminderManager {
     fun cancelReminder(noteId: Long)
 
     /**
+     * Cancels a reminder notification already posted for [noteId], when the platform posts them.
+     *
+     * Defaulted to a no-op: a reminder alarm scheduled for a note that has just moved out of the
+     * live owner (parked guest, departing account) must not leave a tappable stale notification
+     * pointing at whatever note reuses that id next.
+     */
+    fun cancelReminderNotification(noteId: Long) {}
+
+    /**
      * How a reminder scheduled now would be delivered.
      *
      * Defaults to [ReminderDelivery.Exact] so a platform with no such distinction — and the test

@@ -6,6 +6,7 @@ import android.content.Intent
 import android.util.Log
 import com.aus.notelikeus.domain.repository.NoteRepository
 import com.aus.notelikeus.domain.platform.ReminderManager
+import com.aus.notelikeus.data.guest.GuestAdoptionBlocking
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import kotlinx.coroutines.CoroutineScope
@@ -22,6 +23,7 @@ class ReminderBootReceiver : BroadcastReceiver(), KoinComponent {
         val pendingResult = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
+                if (GuestAdoptionBlocking.isBlocking()) return@launch
                 val now = System.currentTimeMillis()
                 repository.getNotesWithActiveReminders(now).forEach { note ->
                     val noteId = note.id ?: return@forEach

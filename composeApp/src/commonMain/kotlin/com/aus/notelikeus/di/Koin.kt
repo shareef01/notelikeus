@@ -49,6 +49,7 @@ val sharedModule = module {
             diagnostics = get(),
             bundleOperations = get(),
             networkMonitor = getOrNull(),
+            guestAdoption = getOrNull(),
         )
     }
     viewModel { params -> 

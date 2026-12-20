@@ -1,6 +1,7 @@
 package com.aus.notelikeus.data.remote
 
 import com.aus.notelikeus.domain.repository.NoteRepository
+import com.aus.notelikeus.data.guest.GuestAdoptionBlocking
 import com.aus.notelikeus.util.AppLog
 import kotlinx.coroutines.CancellationException
 
@@ -22,6 +23,10 @@ internal suspend fun reminderStillApplies(
     noteId: Long,
     now: Long,
 ): Boolean {
+    // A transition in flight or a fail-closed adoption state means the live library's owner is
+    // not established; do not publish a reminder that could belong to a parked guest or departed
+    // account under a colliding note id.
+    if (GuestAdoptionBlocking.isBlocking()) return false
     val note = try {
         repository.getNoteById(noteId)
     } catch (cancellation: CancellationException) {

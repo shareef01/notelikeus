@@ -2,6 +2,7 @@ package com.aus.notelikeus.data
 
 import com.aus.notelikeus.domain.platform.ReminderManager
 import com.aus.notelikeus.domain.repository.NoteRepository
+import com.aus.notelikeus.data.guest.GuestAdoptionBlocking
 
 /**
  * Rebuilds this device's reminder alarms from the notes that are stored on it.
@@ -27,6 +28,7 @@ class ReminderAlarmReconciler(
     private val now: () -> Long = { System.currentTimeMillis() },
 ) {
     suspend fun scheduleActiveReminders() {
+        if (GuestAdoptionBlocking.isBlocking()) return
         repository.getNotesWithActiveReminders(now()).forEach { note ->
             val noteId = note.id ?: return@forEach
             val timestamp = note.reminderTimestamp ?: return@forEach

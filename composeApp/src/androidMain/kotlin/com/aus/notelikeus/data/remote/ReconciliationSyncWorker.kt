@@ -6,6 +6,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.ListenableWorker
 import androidx.work.WorkerParameters
 import com.aus.notelikeus.data.sync.NoteSyncEngine
+import com.aus.notelikeus.data.guest.GuestAdoptionController
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import kotlinx.coroutines.flow.first
@@ -23,9 +24,21 @@ class ReconciliationSyncWorker(
 ) : CoroutineWorker(appContext, workerParams), KoinComponent {
     private val syncEngine: NoteSyncEngine by inject()
     private val settingsRepository: SettingsRepository by inject()
+    private val sessionManager: CloudSessionManager by inject()
+    private val guestAdoption: GuestAdoptionController? by lazy {
+        runCatching { getKoin().getOrNull<GuestAdoptionController>() }.getOrNull()
+    }
 
     override suspend fun doWork(): ListenableWorker.Result {
         if (!settingsRepository.isCloudAutoSyncEnabled.first()) return ListenableWorker.Result.success()
+        val adoption = guestAdoption
+        if (adoption != null) {
+            val uid = sessionManager.getCurrentAccount().userId
+            if (!adoption.ensureReadyForSession(uid)) {
+                // Offer pending, transition in flight or fail-closed: no account work may run yet.
+                return ListenableWorker.Result.success()
+            }
+        }
 
         val result: kotlin.Result<*> = syncEngine.reconcileUploads()
         return if (result.isSuccess) {
