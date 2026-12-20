@@ -74,5 +74,8 @@ expect_args "--allow with a malformed version" fail "$pending_one" --allow 20261
 expect_args "--allow with an empty list" fail "$pending_one" --allow ''
 expect_args "--allow with a duplicate version" fail "$pending_one" --allow 20261220010000,20261220010000
 expect_args "--allow with an unknown argument" fail "$pending_one" --allow-me 20261220010000
+expect_args "--allow cannot acknowledge a non-Worker-first migration" fail "$(printf '%s\n' \
+   '   `20261220010000` |                | `2026-12-20 00:00:00`' \
+   '   `20261220030000` |                | `2026-12-20 00:00:00`')" --allow 20261220010000,20261220030000
 
 [[ "$failures" -eq 0 ]] || exit 1

@@ -249,7 +249,7 @@ jobs:
       - name: Read the local stack's keys
         run: |
           npx supabase status -o env > "$RUNNER_TEMP/supabase.env"
-          for name in API_URL ANON_KEY; do
+          for name in API_URL ANON_KEY SERVICE_ROLE_KEY; do
             value="$(sed -n "s/^${name}=\"\{0,1\}\([^\"]*\)\"\{0,1\}$/\1/p" "$RUNNER_TEMP/supabase.env")"
             if [ -z "$value" ]; then
               echo "supabase status has no $name"
@@ -264,6 +264,7 @@ jobs:
         env:
           NLK_REQUIRE_LIVE: '1'
           NLK_TEST_MAILPIT_URL: http://127.0.0.1:54324
+          NLK_TEST_SUPABASE_SERVICE_ROLE_KEY: ${{ env.SERVICE_ROLE_KEY }}
         run: |
           export NLK_TEST_SUPABASE_URL="$API_URL" NLK_TEST_SUPABASE_KEY="$ANON_KEY"
           cargo test -p notelikeus-core --features http --locked --test live_supabase -- --test-threads=1

@@ -173,10 +173,6 @@ jobs:
       # secrets rather than duplicated under a second name that could drift out of step.
       SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
       SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
-      # Required: account deletion, the orphan sweep, quota confirmation and (after DB-02) trusted
-      # upload finalization all need the service-role credential.
-      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -345,10 +341,10 @@ jobs:
           workingDirectory: workers/attachments
           command: deploy
 
-      # SUPABASE_ANON_KEY is a Worker secret rather than a wrangler.toml var, which would
-      # place it in the deploy log. The second deploy costs a few seconds and leaves the
-      # live Worker running with the secret in place; without it the freshly created
-      # Worker would answer every request 500 until the next dispatch.
+      # SUPABASE_ANON_KEY and the required SUPABASE_SERVICE_ROLE_KEY are Worker secrets rather than
+      # wrangler.toml vars, which would place them in the deploy log. The second deploy costs a few
+      # seconds and leaves the live Worker running with the secrets in place; without them the
+      # freshly created Worker would answer every request 500 until the next dispatch.
       - name: Upload Worker secret and redeploy with it
         uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
         with:
@@ -358,44 +354,9 @@ jobs:
           command: deploy
           secrets: |
             SUPABASE_ANON_KEY
-        env:
-          SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
-
-      # The cron orphan sweep (src/sweep.ts) needs a service-role key to call the cleanup RPCs,
-      # and does nothing at all without one -- `serviceRoleHeaders` returns null and every RPC
-      # short-circuits. That no-op is the correct default: a service-role key bypasses row-level
-      # security entirely, so it is opt-in per deployment rather than something a dispatch
-      # silently requires.
-      #
-      # Whether the secret exists is decided in its own step because the `secrets:` list is
-      # uploaded unconditionally -- naming SUPABASE_SERVICE_ROLE_KEY there when it is unset would
-      # store an empty secret, and an empty key is not the same as no key to a reader of the
-      # Worker's settings. Only the presence flag is echoed; the value never leaves the env.
-      - name: Check whether the orphan sweep is configured
-        id: sweep
-        env:
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-        run: |
-          if [ -n "$SUPABASE_SERVICE_ROLE_KEY" ]; then
-            echo "configured=true" >> "$GITHUB_OUTPUT"
-            echo "Orphan sweep: service-role key present, the cron will run."
-          else
-            echo "configured=false" >> "$GITHUB_OUTPUT"
-            echo "Orphan sweep: no SUPABASE_SERVICE_ROLE_KEY secret, the cron stays a deliberate no-op."
-            echo "::warning::No SUPABASE_SERVICE_ROLE_KEY secret: in-app account deletion answers 503 and deletes nothing."
-          fi
-
-      - name: Enable the orphan sweep
-        if: steps.sweep.outputs.configured == 'true'
-        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          workingDirectory: workers/attachments
-          command: deploy
-          secrets: |
             SUPABASE_SERVICE_ROLE_KEY
         env:
+          SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
 
   # The required check (AUD-G04). Named so it is not confused with the Pages workflow's `verify` job. The job above is skipped when `changes` says nothing

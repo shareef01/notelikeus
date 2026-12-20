@@ -123,5 +123,22 @@ if [[ "${#unlisted[@]}" -gt 0 || "${#not_pending[@]}" -gt 0 ]]; then
   echo "::error::--allow must name exactly the pending migrations. Pending: ${pending[*]}; allowed: ${allowed[*]}; not allowed: ${unlisted[*]:-none}; not pending: ${not_pending[*]:-none}."
   exit 1
 fi
+# Only migrations the current Worker is known to tolerate while absent may be acknowledged
+# Worker-first: the DB-02 trust change (the Worker falls back on the old schema) and the DB-01 /
+# DB-04 migrations that do not change the Worker's contract. Any other pending migration must be
+# applied before the Worker deploys, as usual.
+worker_first_compatible=(20261220000000 20261220010000 20261220020000)
+incompatible=()
+for version in "${pending[@]}"; do
+  matched=0
+  for compatible in "${worker_first_compatible[@]}"; do
+    [[ "$compatible" == "$version" ]] && matched=1
+  done
+  [[ "$matched" -eq 1 ]] || incompatible+=("$version")
+done
+if [[ "${#incompatible[@]}" -gt 0 ]]; then
+  echo "::error::--allow cannot acknowledge ${incompatible[*]}: only ${worker_first_compatible[*]} are Worker-first compatible. Apply the other pending migrations before deploying the Worker."
+  exit 1
+fi
 echo "::warning::Worker-first deploy acknowledged: ${pending[*]} intentionally not applied yet. Deploy this Worker, verify the old-schema fallback and the service-role secret, then apply the migration(s) with Supabase CI before relying on trusted finalization."
 echo "All ${rows} migrations are applied except the acknowledged Worker-first migration(s): ${pending[*]}."

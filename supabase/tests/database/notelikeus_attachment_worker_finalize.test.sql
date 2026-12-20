@@ -7,12 +7,13 @@
 -- and the old seven- and six-argument user-callable RPCs are no longer executable by users.
 
 begin;
-select plan(46);
+select plan(49);
 
 select tests.create_supabase_user('trust_a@notelikeus.test');
 select tests.create_supabase_user('trust_b@notelikeus.test');
 select tests.create_supabase_user('trust_q@notelikeus.test');
 select tests.create_supabase_user('trust_lock@notelikeus.test');
+select tests.create_supabase_user('trust_legacy@notelikeus.test');
 
 -- A note seeded directly under the mutation guard, as the caller (postgres) before any RLS role is
 -- assumed: no advisory locks have been taken for this owner yet, which is what lets the lock
@@ -492,6 +493,55 @@ select ok(
           )
   ),
   'the trusted finalize also holds the per-owner quota lock'
+);
+
+-- ---------------------------------------------------------------------------------------------
+-- Rollback-path coverage: while the old finalizers are revoked from users, the legacy bodies
+-- (which tests used to exercise as `authenticated`) must still work when the grant is restored.
+-- The temporary grant below is local to this test transaction, so parallel pgTAP files never see
+-- it; it is revoked again before the test ends and exercises the real authenticated role and RLS.
+-- ---------------------------------------------------------------------------------------------
+select set_config('role', 'postgres', true);
+select tests.authenticate_as('trust_legacy@notelikeus.test');
+select apply_note_change('5', 5, null, 'Legacy', 'body', 100, 0, false, false, false, 0, null, '[]'::jsonb, '[]'::jsonb);
+select set_config('role', 'postgres', true);
+grant execute on function public.finalize_note_attachment_put(text,text,text,text,bigint,boolean,text)
+  to authenticated;
+grant execute on function public.finalize_note_attachment_put(text,text,text,text,bigint,text)
+  to authenticated;
+select tests.authenticate_as('trust_legacy@notelikeus.test');
+select public.finalize_note_attachment_put(
+  '5', 'legacy7', public.expected_attachment_object_key(auth.uid(), '5', 'legacy7'),
+  'image/png', 3, false, 'image'
+);
+select is(
+  (select size_bytes from public.note_attachments
+   where owner_id = auth.uid() and attachment_id = 'legacy7'),
+  3::bigint,
+  'the restored legacy seven-argument grant still finalizes as its authenticated owner'
+);
+select public.finalize_note_attachment_put(
+  '5', 'legacy6', public.expected_attachment_object_key(auth.uid(), '5', 'legacy6'),
+  'image/webp', 4, 'image'
+);
+select is(
+  (select mime_type from public.note_attachments
+   where owner_id = auth.uid() and attachment_id = 'legacy6'),
+  'image/webp'::text,
+  'the restored legacy six-argument grant still finalizes as its authenticated owner'
+);
+select set_config('role', 'postgres', true);
+revoke execute on function public.finalize_note_attachment_put(text,text,text,text,bigint,boolean,text)
+  from authenticated;
+revoke execute on function public.finalize_note_attachment_put(text,text,text,text,bigint,text)
+  from authenticated;
+select ok(
+  not has_function_privilege(
+    'authenticated',
+    'public.finalize_note_attachment_put(text,text,text,text,bigint,boolean,text)',
+    'EXECUTE'
+  ),
+  'the temporary legacy grant is revoked again before the test ends'
 );
 
 select * from finish();
