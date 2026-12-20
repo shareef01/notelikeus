@@ -46,9 +46,9 @@ JVM/Robolectric suite (guest 27/27, backup exporter 9/9, targeted desktop vault/
 editor) and detekt (0), and QA confirmed the F7 database test file. F8/F11/F12 residuals are
 documented and non-blocking for the qualified scenarios.
 
-**Remaining qualification gaps:** the Android consent/Import/Not now flow has still not been
-exercised on a device or emulator on the post-fix build, and QA must confirm a clean-reset full
-pgTAP pass (expected 47 files / 614 tests) after resetting its isolated stack. The pre-fix emulator
-pass is baseline evidence only. The reviewer's release verdict is therefore lifted for code
-correctness at the reviewed commits, **conditional on** those two qualification runs; Android
-should not be claimed device-qualified until the emulator/device checklist passes.
+**Remaining qualification gap:** the Android consent/Import/Not now flow has still not been
+exercised on a device or emulator on the post-fix build (`247cf420`); the pre-fix emulator pass is
+baseline evidence only. QA has since confirmed the clean-reset pgTAP run: **47 files / 614 tests
+PASS**, including the new legacy authenticated-role lanes. The reviewer's release verdict is
+therefore lifted for code correctness at the reviewed commits; Android should not be claimed
+device-qualified until the emulator/device checklist passes on the rebuilt APK.
