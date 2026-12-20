@@ -477,8 +477,10 @@ dependencies {
  * `UnsatisfiedLinkError(RenderNodeContext_nMake)`). This is the check those entries ran by hand.
  *
  * Material3, adaptive, components and the icons ship on their own version trains and are not
- * compared. When this fails, the fix is to move `compose-multiplatform` up to the version the
- * offending library needs, or to hold that library back; never to exclude a module here.
+ * compared. That is why the CMP 1.13.0 / Material3 1.12.0-alpha03 pairing gap (ARCH-05) is not
+ * caught here; see gradle/libs.versions.toml for the observed resolution and the pending move.
+ * When this fails, the fix is to move `compose-multiplatform` up to the version the offending
+ * library needs, or to hold that library back; never to exclude a module here.
  */
 val verifyComposeLine by tasks.registering {
     group = "verification"

@@ -11,6 +11,11 @@ on:
       - 'supabase/**'
       - 'workers/**'
       - 'scripts/ops/account-deletion-e2e.mjs'
+      # ARCH-07: the job also runs these helpers and `npm ci` at the repo root; changing them must
+      # re-run the end-to-end test that depends on them.
+      - 'scripts/ops/retry-supabase-start.sh'
+      - 'package.json'
+      - 'package-lock.json'
       - '.github/workflows/account-deletion-e2e.yml'
   # No path filter here: see the `changes` job.
   pull_request:
@@ -52,7 +57,7 @@ jobs:
             exit 0
           fi
           git diff --name-only "$BASE_SHA...$HEAD_SHA" > changed.txt
-          if grep -qE '^(supabase/|workers/|scripts/ops/account-deletion-e2e\.mjs$|\.github/workflows/account-deletion-e2e\.yml$)' changed.txt; then
+          if grep -qE '^(supabase/|workers/|scripts/ops/account-deletion-e2e\.mjs$|scripts/ops/retry-supabase-start\.sh$|package\.json$|package-lock\.json$|\.github/workflows/account-deletion-e2e\.yml$)' changed.txt; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "run=false" >> "$GITHUB_OUTPUT"

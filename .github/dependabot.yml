@@ -75,8 +75,11 @@ updates:
       # a bump that cannot land alone shows up red here and is not re-decided from a green check.
 
       # The one exception. JetBrains Material3 has its own version numbers, but each release is built
-      # for one Compose Multiplatform release: 1.13.0-beta02 needs Compose 1.13. `composeMaterial3`
-      # in libs.versions.toml is set by hand to the version the plugin's release notes pair with it,
-      # so a bump proposed on its own is always wrong, and because Gradle updates are grouped it
-      # turns the whole group red (#462). Move it together with `compose-multiplatform`.
+      # for one Compose Multiplatform release: CMP 1.13.0's release notes pair Material3 1.13.0 (and
+      # adaptive 1.4.0-alpha01), while this catalog still carries the 1.12.x pair
+      # (1.12.0-alpha03 / 1.3.0) after Dependabot bumped only `compose-multiplatform` (ARCH-05).
+      # `composeMaterial3` in libs.versions.toml has to move with `compose-multiplatform` after the
+      # release-notes pair is checked and gradle/verification-metadata.xml is updated, so a bump
+      # proposed on its own is always wrong; because Gradle updates are grouped it would turn the
+      # whole group red (#462). Move it together with `compose-multiplatform`.
       - dependency-name: "org.jetbrains.compose.material3:*"

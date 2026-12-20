@@ -1219,6 +1219,34 @@ Material3 surfaces on a device and on Windows.
 
 **Cost to reverse:** one catalog change back, plus restoring the holds from this file's history.
 
+**Update (2026-12-20, audit ARCH-05).** Dependabot commit `a999e15b` (2026-12-14, PR #598) bumped
+only `compose-multiplatform` from 1.12.2 to 1.13.0, alongside the `compileSdkMinor = 1` change and
+new verification-metadata pins. It left `composeMaterial3` at `1.12.0-alpha03` and `composeAdaptive`
+at `1.3.0`. Two claims above are wrong against the resolved graph:
+
+- `compose.material3` does not resolve to the catalog's `composeMaterial3` value. The Compose Gradle
+  plugin 1.13.0 hardcodes `org.jetbrains.compose.material3:material3:1.9.0` (the 1.12.2 plugin did
+  the same). The effective `1.12.0-alpha03` comes from the explicit
+  `libs.compose.material3.windowSizeClass` pin, whose constraint lifts `material3` to
+  `1.12.0-alpha03`.
+- The CMP 1.13.0 release notes pair Material3 **1.13.0** (Jetpack Material3 1.5.0) and Material3
+  Adaptive **1.4.0-alpha01**, not `1.12.0-alpha03` / `1.3.0`. Lifecycle 2.11.0 and Navigation
+  2.10.0 do match the 1.13.0 notes.
+
+Evidence on this branch (Linux, JDK 21, offline):
+`./gradlew --offline :composeApp:dependencies --configuration desktopRuntimeClasspath` resolves
+Compose runtime/ui/foundation/animation/desktop 1.13.0, material3 1.12.0-alpha03 (requested as
+1.9.0 from the plugin, lifted by window-size-class), adaptive 1.3.0, lifecycle 2.11.0, navigation
+2.10.0, skiko 0.156.1 only, and no `ui-text-jvmstubs`; `:composeApp:verifyComposeLine` passes. The
+current graph is internally consistent, but it is not the 1.13.0 release-notes pair.
+
+No dependency version changed in the Phase 2 audit pass: the 1.13.0 Material3/adaptive artifacts
+are not in the offline cache and have no checksums in `gradle/verification-metadata.xml`. The
+catalog and `.github/dependabot.yml` comments now state the observed resolution and the pending
+move. Follow-up: bump `composeMaterial3` to 1.13.0 and `composeAdaptive` to 1.4.0-alpha01 together
+with `compose-multiplatform` (and regenerate the matching verification-metadata pins), then rerun
+the resolved graph, `verifyComposeLine`, and the desktop and Android test matrices.
+
 ## Proposed — Place attachments between paragraphs without changing the note body format
 
 The first version places a picture between text blocks. The Markdown body stays a string, and the

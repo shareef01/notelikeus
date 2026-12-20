@@ -58,7 +58,9 @@ android {
         targetSdk = 37
         versionCode = 25
         // Same gradle.properties value composeApp compiles into AppConfig.versionName, so the
-        // number stamped on the APK and the number the UI shows are the same number.
+        // number stamped on the APK and the number the UI shows are the same number. android.yml
+        // refuses a v* tag that does not equal this value (scripts/ops/require-release-version.mjs),
+        // so bump this property and versionCode together before tagging.
         versionName = providers.gradleProperty("notelikeus.versionName").get()
         // Required for the androidTest source set below; :composeApp sets its own.
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

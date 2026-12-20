@@ -3,14 +3,49 @@ name: Rust desktop
 # The native Rust Windows client under desktop-rust/. The `test` job guards it against the shared
 # contracts/ fixtures, so the Rust client cannot drift from Kotlin and web. The `release` job builds
 # the installable zip for an existing release; it runs only when dispatched by hand (FM-02).
+#
+# Fine-grained path filtering lives in the `changes` job (ARCH-07). The `native-live` job produces
+# its fixture by building and driving the real web app (web/e2e/sync-status.spec.ts), so its inputs
+# include the web app + fixture helpers/config, workers/attachments/, scripts/ops/ and the package
+# locks. A single path list could either miss those inputs or run the Windows Rust tests and Rust
+# live jobs on every web change. The `changes` job runs the Rust core jobs (`test`, `audit`,
+# `live`) for Rust/backend/tooling changes and `native-live` additionally for the web, Worker and
+# package-lock inputs it drives; `workflow_dispatch` runs every job.
+#
+# The top-level `paths` lists below are only the coarse trigger union of everything `changes` can
+# enable. Keeping them stops an unrelated push (docs, Android-only changes) from starting a run
+# and, under `cancel-in-progress`, cancelling a Rust run that is still going for the previous
+# commit; the `changes` job then picks the jobs this change actually needs.
 
 on:
   push:
     branches: [main]
-    paths: ['desktop-rust/**', 'contracts/**', 'supabase/migrations/**', 'supabase/config.toml', 'workers/attachments/src/**', 'web/e2e/sync-status.spec.ts', 'gradle.properties', 'SECURITY.md', '.github/workflows/desktop-rust.yml']
+    paths:
+      - 'desktop-rust/**'
+      - 'contracts/**'
+      - 'supabase/**'
+      - 'scripts/ops/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'gradle.properties'
+      - 'SECURITY.md'
+      - 'workers/attachments/**'
+      - 'web/**'
+      - '.github/workflows/desktop-rust.yml'
   pull_request:
     branches: [main]
-    paths: ['desktop-rust/**', 'contracts/**', 'supabase/migrations/**', 'supabase/config.toml', 'workers/attachments/src/**', 'web/e2e/sync-status.spec.ts', 'gradle.properties', 'SECURITY.md', '.github/workflows/desktop-rust.yml']
+    paths:
+      - 'desktop-rust/**'
+      - 'contracts/**'
+      - 'supabase/**'
+      - 'scripts/ops/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'gradle.properties'
+      - 'SECURITY.md'
+      - 'workers/attachments/**'
+      - 'web/**'
+      - '.github/workflows/desktop-rust.yml'
   workflow_dispatch:
     inputs:
       release_tag:
@@ -33,8 +68,82 @@ concurrency:
   cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 jobs:
+  # Every run of this workflow starts with this cheap job; it decides which of the expensive jobs
+  # below are needed. The top-level `paths` lists decide only whether the workflow starts at all.
+  # Paths are matched against the same input sets the old `on.*.paths` filters used, plus the
+  # ARCH-07 additions: scripts/ops/**, package locks, and the web fixture helpers and app sources
+  # that produce the native-live fixture.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      rust: ${{ steps.filter.outputs.rust }}
+      native: ${{ steps.filter.outputs.native }}
+
+    steps:
+      - name: Checkout
+        if: github.event_name != 'workflow_dispatch'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Decide which Rust jobs this change needs
+        id: filter
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_AFTER: ${{ github.event.after }}
+        run: |
+          set -euo pipefail
+          # Rust core jobs: the Windows test/audit jobs and the Rust Supabase live job.
+          rust_paths='^(desktop-rust/|contracts/|supabase/|scripts/ops/|package\.json$|package-lock\.json$|gradle\.properties$|SECURITY\.md$|\.github/workflows/desktop-rust\.yml$)'
+          # native-live additionally needs the Worker, the web app + its fixture helpers/config,
+          # and the root package locks/scripts its Playwright+Supabase+Worker setup uses. Only
+          # web inputs the fixture build and Playwright run actually read are listed (not web docs
+          # or audit output), and web/e2e/ + web/src/ are unavoidable because the test drives the
+          # real app built from them.
+          native_paths='^(desktop-rust/|contracts/|supabase/|scripts/ops/|package\.json$|package-lock\.json$|workers/attachments/|web/(src/|e2e/|scripts/|public/|patches/|package\.json$|package-lock\.json$|vite\.config\.ts$|playwright\.config\.ts$|\.env\.e2e$|index\.html$|tsconfig[^/]*\.json$)|\.github/workflows/desktop-rust\.yml$)'
+
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            echo "rust=true" >> "$GITHUB_OUTPUT"
+            echo "native=true" >> "$GITHUB_OUTPUT"
+            echo "Dispatch: running every Rust job." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            git diff --name-only "$BASE_SHA...$HEAD_SHA" > changed.txt
+          else
+            # A push with no usable predecessor (new branch, force-push rewrite) cannot be diffed;
+            # fail open and run everything rather than silently skipping the Rust jobs.
+            if [ -z "${PUSH_BEFORE:-}" ] || [ "$PUSH_BEFORE" = "0000000000000000000000000000000000000000" ] \
+              || ! git cat-file -e "$PUSH_BEFORE^{commit}" 2>/dev/null; then
+              echo "rust=true" >> "$GITHUB_OUTPUT"
+              echo "native=true" >> "$GITHUB_OUTPUT"
+              echo "Push has no usable base commit; running every Rust job." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            git diff --name-only "$PUSH_BEFORE" "$PUSH_AFTER" > changed.txt
+          fi
+
+          rust=false
+          native=false
+          if grep -qE "$rust_paths" changed.txt; then rust=true; fi
+          if grep -qE "$native_paths" changed.txt; then native=true; fi
+          echo "rust=$rust native=$native"
+          echo "rust=$rust" >> "$GITHUB_OUTPUT"
+          echo "native=$native" >> "$GITHUB_OUTPUT"
+          if [ "$rust" = false ] && [ "$native" = false ]; then
+            echo "No Rust, Worker or web-fixture inputs changed; skipping the Rust jobs." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Running Rust core jobs: $rust; native-live: $native." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
   test:
     name: Rust core (windows)
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     runs-on: windows-latest
     # The Slint window's dependency tree makes the first build several minutes long.
     timeout-minutes: 40
@@ -87,6 +196,8 @@ jobs:
   # yanked crates are reported as warnings.
   audit:
     name: Rust dependency advisories
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -108,6 +219,8 @@ jobs:
   # go green without reaching the stack (NLK-07). The core is platform-neutral, so Linux runs it.
   live:
     name: Rust core against local Supabase
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -171,6 +284,8 @@ jobs:
   # and tests the crate on Windows.
   native-live:
     name: Native window against local Supabase
+    needs: changes
+    if: needs.changes.outputs.native == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
 
