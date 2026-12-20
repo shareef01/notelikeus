@@ -57,8 +57,6 @@ internal data class ParkedGuestSnapshot(
             return stableFingerprint(lines)
         }
 
-    fun attachmentsByNote(): Map<Long, List<Attachment>> =
-        notes.associate { it.row.id to decodeAttachments(it.row.attachmentsJson) }
 }
 
 /** The account-owned copy of guest pending bytes, prepared before the Room transaction. */
