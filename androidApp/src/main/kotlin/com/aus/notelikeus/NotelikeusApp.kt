@@ -170,8 +170,9 @@ class NotelikeusApp : Application(), Configuration.Provider, AppFunctionConfigur
                 koin.get<GuestAdoptionController>().recoverOnStartup(
                     currentUid = koin.get<CloudSessionManager>().getCurrentAccount().userId,
                 )
+            } catch (cancellation: CancellationException) {
+                throw cancellation
             } catch (error: Exception) {
-                if (error is CancellationException) throw error
                 // Fail closed: the coordinator keeps its gate shut, so no old account or guest
                 // rows are shown, committed, uploaded or reminded about until recovery succeeds.
                 Log.e("NotelikeusApp", "Guest library recovery failed closed", error)

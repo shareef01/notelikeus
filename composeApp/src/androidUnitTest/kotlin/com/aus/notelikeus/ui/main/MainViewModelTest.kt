@@ -4,6 +4,7 @@ import android.util.Log
 import app.cash.turbine.test
 import com.aus.notelikeus.data.backup.NoteBackupExporter
 import com.aus.notelikeus.data.backup.NoteBackupImporter
+import com.aus.notelikeus.data.remote.EmailCodeException
 import com.aus.notelikeus.domain.model.ChecklistItem
 import com.aus.notelikeus.domain.repository.UnsyncedWork
 import com.aus.notelikeus.domain.model.Label
@@ -510,7 +511,12 @@ class MainViewModelTest {
     fun `a rejected code surfaces instead of silently returning to the gate`() = runTest {
         coEvery { syncManager.requestEmailCode(any()) } returns Result.success(Unit)
         coEvery { syncManager.signInWithEmailCode(any(), any()) } returns
-            Result.failure(IllegalStateException("That code is wrong or has expired."))
+            Result.failure(
+                EmailCodeException(
+                    "That code is wrong or has expired. Check it, or send a new one.",
+                    IllegalStateException("otp_expired"),
+                ),
+            )
 
         viewModel.requestEmailCode("a@example.com")
         advanceUntilIdle()
@@ -521,7 +527,7 @@ class MainViewModelTest {
         assertEquals(false, state.isSigningIn)
         assertEquals("a@example.com", state.emailCodeSentTo)
         assertEquals(
-            CloudSyncEvent.Failure("That code is wrong or has expired."),
+            CloudSyncEvent.Failure("That code is wrong or has expired. Check it, or send a new one."),
             state.pendingCloudSyncEvent
         )
     }
@@ -529,7 +535,12 @@ class MainViewModelTest {
     @Test
     fun `a code that could not be sent stays on the email step and says why`() = runTest {
         coEvery { syncManager.requestEmailCode(any()) } returns
-            Result.failure(IllegalStateException("Too many attempts."))
+            Result.failure(
+                EmailCodeException(
+                    "Too many attempts. Wait a minute, then try again.",
+                    IllegalStateException("rate_limit"),
+                ),
+            )
 
         viewModel.requestEmailCode("a@example.com")
         advanceUntilIdle()
@@ -537,7 +548,10 @@ class MainViewModelTest {
         val state = viewModel.state.value
         assertEquals(false, state.isSigningIn)
         assertEquals(null, state.emailCodeSentTo)
-        assertEquals(CloudSyncEvent.Failure("Too many attempts."), state.pendingCloudSyncEvent)
+        assertEquals(
+            CloudSyncEvent.Failure("Too many attempts. Wait a minute, then try again."),
+            state.pendingCloudSyncEvent,
+        )
     }
 
     // ---- search operators ----
