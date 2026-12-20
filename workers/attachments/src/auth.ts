@@ -3,8 +3,11 @@ export interface WorkerEnv {
   SUPABASE_URL: string;
   SUPABASE_ANON_KEY: string;
   /**
-   * Worker cron and account deletion only. Never ship this in a client app. User PUT/GET/DELETE
-   * still use the caller's bearer + anon key.
+   * Worker-only credential: cron sweeps, account deletion, and authoritative upload finalization
+   * (`finalize_note_attachment_put_worker`). Never ship this in a client app. User preflight,
+   * authorization, claims, GET and DELETE still use the caller's bearer + anon key; the Worker
+   * finalizes with this key so an authenticated client cannot supply the stored size or MIME type
+   * through a direct RPC call.
    */
   SUPABASE_SERVICE_ROLE_KEY?: string;
   /** Comma-separated extra Origins (beyond localhost and notelikeus[.pages.dev] projects). */

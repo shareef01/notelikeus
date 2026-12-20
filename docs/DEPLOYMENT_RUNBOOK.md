@@ -45,6 +45,11 @@ Google Play.
 have yet fails for every user. The reverse is safe as long as a migration keeps the signatures that
 released clients call, which is the rule migrations in this repository follow.
 
+One deliberate exception is a **Worker-first contract migration**: when a migration revokes a grant
+the old Worker still uses, the Worker that stops using it (and falls back while the migration is
+pending) must be deployed first. `20261220010000` (DB-02, trusted attachment finalization) is that
+case; section 5 has the exact sequence and the `allow_pending_migrations` acknowledgement.
+
 Two deploys enforce this themselves. Both the Worker deploy and the web deploy run
 `scripts/ops/require-migrations-applied.sh` and stop if any committed migration is missing from the
 hosted project. Nothing enforces it for Android and Windows: check it before tagging.
@@ -122,13 +127,16 @@ Run `attachments-worker.yml` from `main` (Actions → *Attachments Worker CI* �
   always allowed.
 - `rate_limit_requests` / `rate_limit_period`: leave the defaults (600 per 60 seconds) unless
   changing the limit on purpose. `0` removes Worker-level throttling.
+- `allow_pending_migrations`: only for the Worker-first DB-02 rollout below. Type the exact pending
+  migration version(s), comma-separated; leave empty for a normal migration-first deploy.
 
 The job refuses to deploy if a committed migration is not applied. It then writes `wrangler.toml`
 (gitignored: it carries the account id and bucket), deploys, uploads `SUPABASE_SERVICE_ROLE_KEY` as
 a Worker secret, and checks that the hourly cleanup sweep is configured.
 
-Without `SUPABASE_SERVICE_ROLE_KEY`, account deletion answers 503, deleted attachments never
-release their quota and the sweeps do nothing. The job warns in its log when the secret is absent.
+`SUPABASE_SERVICE_ROLE_KEY` is required and the deploy job now fails early when it is absent:
+without it account deletion answers 503, deleted attachments never release their quota, the sweeps
+do nothing, and uploads fail closed after `20261220010000`.
 
 **Verify:** upload an image to a note, open the note on a second device, then delete the note and
 confirm the image is gone after the next sweep.
@@ -160,6 +168,39 @@ claim. Apply both together; both are additive and safe before the new Worker.
    claims does **not** enforce them: keep uploads paused if that is the only rollback candidate,
    or roll forward to a compatible fix. Never delete claims to make a retry pass. Re-run the
    isolated integrity checks before reopening writes.
+
+### Attachment trusted-finalization rollout (`20261220010000`, DB-02)
+
+`finalize_note_attachment_put_worker` is granted to `service_role` only. The migration revokes
+EXECUTE on the old seven- and six-argument `finalize_note_attachment_put` from PUBLIC, anon and
+authenticated, so the Worker must be live before the migration is applied. The new Worker calls the
+trusted RPC when it exists and falls back to the old user-token RPC only when PostgREST reports it
+missing (an old database), which makes this one Worker-first sequence safe.
+
+1. Rehearse locally: `npm run supabase:reset`, `npm run supabase:test`,
+   `npm --prefix workers/attachments test`, and
+   `bash scripts/ops/attachment-finalize-delete-race.test.sh`. Confirm the two negative-control
+   runs (`ATTACHMENT_RACE_CONTROL=note-lock` and `finalize-locks`) exit 0 because their checks fail.
+2. Confirm the Worker's `SUPABASE_SERVICE_ROLE_KEY` secret is configured. The deploy job refuses to
+   run without it; this is a release precondition, because after the migration an upload without it
+   fails closed.
+3. Run `attachments-worker.yml` from `main` with `allow_pending_migrations` set to the exact pending
+   version(s) — for this migration, `20261220010000`. The deploy job still fails on any other
+   pending migration or a mismatched list. The new Worker is now running against the old schema and
+   uses the legacy finalize fallback.
+4. Smoke an upload and download through the Worker while the migration is still pending (old-DB
+   fallback path), and verify the Worker log does not report a schema error on normal finalization.
+5. Run `supabase.yml` (`target: production`, typed project ref) to apply `20261220010000` (and any
+   other pending migrations). Verify `migration list --linked` shows it applied.
+6. Smoke an upload, retry, and delete on a throwaway note: the new Worker now uses the service-role
+   `finalize_note_attachment_put_worker`, the row's `size_bytes`/`mime_type` match the bytes stored,
+   and a direct `POST /rest/v1/rpc/finalize_note_attachment_put` as an authenticated user answers
+   403/`42501`. Confirm `finalize_note_attachment_put_worker` answers 403/`42501` for that user too.
+7. **Rollback order:** first apply a reversal migration that restores `GRANT EXECUTE` on both old
+   finalize overloads to `authenticated` and drops the trusted RPC/core; then roll the Worker back
+   with `wrangler rollback` (or the previous commit). The new Worker keeps working after the
+   reversal because it falls back when the trusted RPC is absent; rolling the Worker back first
+   while the grant is still revoked would make every upload fail.
 
 ---
 

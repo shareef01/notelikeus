@@ -9,7 +9,13 @@ on:
   # Owner-operated Worker deploy. Deploy this only after the Supabase migrations it
   # depends on have been applied: a Worker calling an RPC its database does not have
   # yet answers 503, while the older Worker's RPCs all still exist, so schema-first is
-  # safe in both directions and Worker-first is not.
+  # the default and Worker-first is not generally safe.
+  #
+  # Exception (DB-02, 20261220010000): the trusted-finalize migration revokes the
+  # user-token finalize grant, so it must land AFTER the Worker that calls the new
+  # service-role RPC (and falls back to the old RPC while the migration is pending).
+  # `allow_pending_migrations` is the explicit, exact-list acknowledgement for that
+  # one Worker-first sequence; leave it empty for every normal deploy.
   workflow_dispatch:
     inputs:
       confirm_worker_name:
@@ -37,10 +43,24 @@ on:
         required: false
         default: '60'
         type: string
+      allow_pending_migrations:
+        description: 'Worker-first deploy only: type the exact pending migration version(s), comma-separated, that this Worker tolerates unapplied (e.g. 20261220010000). Leave empty for a normal migration-first deploy.'
+        required: false
+        default: ''
+        type: string
   push:
     branches: [main]
+    # ARCH-07: besides the Worker itself, `verify` runs scripts/ops/attachments-worker-deploy.test.mjs
+    # and `deploy` runs the root `npm ci`, scripts/ops/retry-on-connect.sh and
+    # scripts/ops/require-migrations-applied.sh for its migrations gate. A change to any of those
+    # inputs has to run the Worker checks too.
     paths:
       - 'workers/**'
+      - 'scripts/ops/attachments-worker-deploy.test.mjs'
+      - 'scripts/ops/retry-on-connect.sh'
+      - 'scripts/ops/require-migrations-applied.sh'
+      - 'package.json'
+      - 'package-lock.json'
       - '.github/workflows/attachments-worker.yml'
   # No path filter here: see the `changes` job.
   pull_request:
@@ -84,7 +104,7 @@ jobs:
             exit 0
           fi
           git diff --name-only "$BASE_SHA...$HEAD_SHA" > changed.txt
-          if grep -qE '^(workers/|\.github/workflows/attachments-worker\.yml$)' changed.txt; then
+          if grep -qE '^(workers/|scripts/ops/attachments-worker-deploy\.test\.mjs$|scripts/ops/retry-on-connect\.sh$|scripts/ops/require-migrations-applied\.sh$|package\.json$|package-lock\.json$|\.github/workflows/attachments-worker\.yml$)' changed.txt; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "run=false" >> "$GITHUB_OUTPUT"
@@ -153,6 +173,9 @@ jobs:
       # secrets rather than duplicated under a second name that could drift out of step.
       SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
       SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+      # Required: account deletion, the orphan sweep, quota confirmation and (after DB-02) trusted
+      # upload finalization all need the service-role credential.
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
 
     steps:
       - name: Checkout
@@ -169,10 +192,11 @@ jobs:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
           SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: |
           missing=0
           for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID SUPABASE_URL SUPABASE_ANON_KEY \
-            SUPABASE_ACCESS_TOKEN SUPABASE_DB_PASSWORD SUPABASE_PROJECT_REF; do
+            SUPABASE_ACCESS_TOKEN SUPABASE_DB_PASSWORD SUPABASE_PROJECT_REF SUPABASE_SERVICE_ROLE_KEY; do
             if [ -z "${!name}" ]; then
               echo "Missing GitHub secret for: $name"
               missing=1
@@ -180,7 +204,8 @@ jobs:
           done
           if [ "$missing" -ne 0 ]; then
             echo "Needed: CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY,"
-            echo "SUPABASE_ACCESS_TOKEN, SUPABASE_DB_PASSWORD, SUPABASE_PROJECT_REF (the ones supabase.yml uses)"
+            echo "SUPABASE_ACCESS_TOKEN, SUPABASE_DB_PASSWORD, SUPABASE_PROJECT_REF (the ones supabase.yml uses),"
+            echo "and SUPABASE_SERVICE_ROLE_KEY (trusted attachment finalization, account deletion and the sweep require it)."
             exit 1
           fi
           # Typing the name is what makes this a decision rather than a misclick.
@@ -226,16 +251,27 @@ jobs:
       # does not have yet answers 503 for that route, so a Worker shipped ahead of its migrations is
       # an outage of the feature it brings (account deletion, in 2.5.0). Refusing here, before
       # anything is deployed, makes "migrations first" a rule rather than a runbook step.
+      #
+      # `allow_pending_migrations` is the narrow Worker-first exception (DB-02): when the operator
+      # types the exact pending set, only that exact non-empty set is acknowledged. The script
+      # rejects any mismatch, and the Worker's own old-schema fallback is what makes this safe.
       - name: Require every migration to be applied to the hosted database
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
           SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+          ALLOW_PENDING_MIGRATIONS: ${{ inputs.allow_pending_migrations }}
         run: |
           npm ci
           npx supabase link --project-ref "$SUPABASE_PROJECT_REF"
-          bash scripts/ops/retry-on-connect.sh npx supabase migration list --linked \
-            | bash scripts/ops/require-migrations-applied.sh
+          if [ -n "$ALLOW_PENDING_MIGRATIONS" ]; then
+            listing="$(bash scripts/ops/retry-on-connect.sh npx supabase migration list --linked)"
+            printf '%s\n' "$listing" | bash scripts/ops/require-migrations-applied.sh --allow "$ALLOW_PENDING_MIGRATIONS"
+            echo "::warning::Worker-first deploy: the migration(s) acknowledged above are applied AFTER this Worker. Verify the old-schema fallback, then run Supabase CI (deploy) before relying on trusted attachment finalization."
+          else
+            bash scripts/ops/retry-on-connect.sh npx supabase migration list --linked \
+              | bash scripts/ops/require-migrations-applied.sh
+          fi
 
       - name: Write wrangler.toml
         env:

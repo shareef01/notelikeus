@@ -26,7 +26,7 @@ create function tests.upload_provisional(p_note_id text, p_attachment_id text)
 returns void
 language sql
 as $$
-  select public.finalize_note_attachment_put(
+  select tests.finalize_note_attachment_put(
     p_note_id, p_attachment_id,
     public.expected_attachment_object_key(auth.uid(), p_note_id, p_attachment_id),
     'image/png', 1000, true, 'image'

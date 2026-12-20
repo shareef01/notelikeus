@@ -184,6 +184,51 @@ as $$
     );
 $$ language sql;
 
+-- DB-02: finalize attachment metadata the way the Worker does — through the service-role RPC, with
+-- the signed-in test user's id as the owner. The helper runs as its owner (`postgres`), so the
+-- trusted RPC's `current_user` check accepts it and `auth.uid()` still reads the test JWT claims.
+-- Two overloads mirror the public six- and seven-argument signatures so existing call sites keep
+-- their shape. Tests that assert what an authenticated caller itself may call use the public RPCs
+-- directly.
+create or replace function tests.finalize_note_attachment_put(
+    p_note_id text,
+    p_attachment_id text,
+    p_object_key text,
+    p_mime_type text,
+    p_size_bytes bigint,
+    p_attachment_type text default 'image'
+)
+returns jsonb
+language sql
+security definer
+set search_path = public
+as $$
+    select public.finalize_note_attachment_put_worker(
+        auth.uid(), p_note_id, p_attachment_id, p_object_key, p_mime_type,
+        p_size_bytes, false, p_attachment_type
+    );
+$$;
+
+create or replace function tests.finalize_note_attachment_put(
+    p_note_id text,
+    p_attachment_id text,
+    p_object_key text,
+    p_mime_type text,
+    p_size_bytes bigint,
+    p_provisional boolean,
+    p_attachment_type text
+)
+returns jsonb
+language sql
+security definer
+set search_path = public
+as $$
+    select public.finalize_note_attachment_put_worker(
+        auth.uid(), p_note_id, p_attachment_id, p_object_key, p_mime_type,
+        p_size_bytes, p_provisional, p_attachment_type
+    );
+$$;
+
 begin;
 select plan(1);
 select ok(true, 'test helpers installed');

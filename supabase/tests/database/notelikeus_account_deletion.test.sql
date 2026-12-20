@@ -52,7 +52,7 @@ select public.apply_note_delete(
   '2'::text,
   (select revision from public.notes where note_id = '2')
 );
-select public.finalize_note_attachment_put(
+select tests.finalize_note_attachment_put(
   '1'::text, 'att1'::text,
   public.expected_attachment_object_key(auth.uid(), '1', 'att1'),
   'image/png'::text, 10::bigint, false, 'image'::text
@@ -64,7 +64,7 @@ select public.apply_note_change(
   '3'::text, 3::bigint, null::bigint, 'after wipe'::text, 'body'::text, 100::bigint, 1::integer,
   false, false, false, 0::integer, null::bigint, '[]'::jsonb, '[]'::jsonb
 );
-select public.finalize_note_attachment_put(
+select tests.finalize_note_attachment_put(
   '3'::text, 'att3'::text,
   public.expected_attachment_object_key(auth.uid(), '3', 'att3'),
   'image/png'::text, 10::bigint, false, 'image'::text
@@ -141,7 +141,7 @@ select throws_ok(
   'NL003', null, 'nor restore one'
 );
 select throws_ok(
-  $$ select public.finalize_note_attachment_put(
+  $$ select tests.finalize_note_attachment_put(
       '1'::text, 'att9'::text,
       public.expected_attachment_object_key(auth.uid(), '1', 'att9'),
       'image/png'::text, 10::bigint, true, 'image'::text

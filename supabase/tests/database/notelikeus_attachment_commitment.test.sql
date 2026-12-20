@@ -35,7 +35,7 @@ select public.apply_note_change(
 
 -- R2ORPH-1/§17: a deferred-protocol upload whose note continuation never commits. The row is created
 -- provisional, exactly as the Worker's v2 route does it.
-select public.finalize_note_attachment_put(
+select tests.finalize_note_attachment_put(
     '42', 'att-old', 'owners/' || (select owner_id from r191_ids) || '/notes/42/att-old',
     'image/png', 3, true, 'image'
 );
@@ -52,13 +52,13 @@ select is(
 );
 
 -- A second, unrelated provisional row for the *same* note, created by a later continuation.
-select public.finalize_note_attachment_put(
+select tests.finalize_note_attachment_put(
     '42', 'att-sibling', 'owners/' || (select owner_id from r191_ids) || '/notes/42/att-sibling',
     'image/png', 3, true, 'image'
 );
 
 -- §18: the note commits, naming only att-new — a legitimate current upload.
-select public.finalize_note_attachment_put(
+select tests.finalize_note_attachment_put(
     '42', 'att-new', 'owners/' || (select owner_id from r191_ids) || '/notes/42/att-new',
     'image/png', 3, true, 'image'
 );
@@ -101,7 +101,7 @@ select is(
 select public.apply_note_change(
     '43', 43, null, 'second note', 'body', 9100, 0, false, false, false, 0, null, '[]'::jsonb, '[]'::jsonb
 );
-select public.finalize_note_attachment_put(
+select tests.finalize_note_attachment_put(
     '43', 'att-other', 'owners/' || (select owner_id from r191_ids) || '/notes/43/att-other',
     'image/png', 3, true, 'image'
 );
@@ -121,7 +121,7 @@ select isnt(
 );
 
 -- §20/R2ORPH-7: an older client's upload — the six-argument arity — commits at upload, as it always did.
-select public.finalize_note_attachment_put(
+select tests.finalize_note_attachment_put(
     '42', 'att-legacy', 'owners/' || (select owner_id from r191_ids) || '/notes/42/att-legacy',
     'image/png', 3, 'image'
 );
@@ -134,7 +134,7 @@ select isnt(
 -- R2ORPH-6/§9 authorization: another account cannot write into this owner's namespace.
 select tests.authenticate_as('r191_other');
 select throws_ok(
-    $$ select public.finalize_note_attachment_put(
+    $$ select tests.finalize_note_attachment_put(
            '42', 'att-old',
            'owners/' || (select other_id from r191_ids) || '/notes/42/att-old', 'image/png', 3, true, 'image') $$,
     null,
@@ -187,7 +187,7 @@ select is(
 -- This lane is the accepted compatibility debt, not a property to be "fixed" by weakening the promotion
 -- rule: promoting every provisional row when note 42 commits would adopt exactly this upload into a
 -- replacement note, which is the collision R19 exists to prevent.
-select public.finalize_note_attachment_put(
+select tests.finalize_note_attachment_put(
     '42', 'att-legacy-orphan', 'owners/' || (select owner_id from r191_ids) || '/notes/42/att-legacy-orphan',
     'image/png', 3, 'image'
 );

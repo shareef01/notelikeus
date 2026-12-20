@@ -26,7 +26,7 @@ select notelikeus_internal.end_sync_mutation();
 
 -- A: the 7-argument arity the Worker calls.
 select tests.authenticate_as('finalize_lock_a@notelikeus.test');
-select public.finalize_note_attachment_put(
+select tests.finalize_note_attachment_put(
   '1', 'att1', public.expected_attachment_object_key(auth.uid(), '1', 'att1'),
   'image/png', 10::bigint, false, 'image'
 );
@@ -53,7 +53,7 @@ select ok(
 
 -- B: the 6-argument compatibility overload delegates to the same function and lock.
 select tests.authenticate_as('finalize_lock_b@notelikeus.test');
-select public.finalize_note_attachment_put(
+select tests.finalize_note_attachment_put(
   '2', 'att2', public.expected_attachment_object_key(auth.uid(), '2', 'att2'),
   'image/png', 10::bigint, 'image'
 );
@@ -74,7 +74,7 @@ select public.apply_note_delete(
   '1', (select revision from public.notes where note_id = '1' and owner_id = auth.uid())
 );
 select throws_ok(
-  $$ select public.finalize_note_attachment_put(
+  $$ select tests.finalize_note_attachment_put(
        '1', 'att3', public.expected_attachment_object_key(auth.uid(), '1', 'att3'),
        'image/png', 10::bigint, 'image'
      ) $$,

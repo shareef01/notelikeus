@@ -10,7 +10,7 @@ select public.apply_note_change(
 );
 
 select lives_ok(
-  $$ select public.finalize_note_attachment_put(
+  $$ select tests.finalize_note_attachment_put(
         '9',
         'att-a',
         public.expected_attachment_object_key(
