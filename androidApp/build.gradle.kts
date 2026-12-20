@@ -56,7 +56,7 @@ android {
         applicationId = "com.aus.notelikeus"
         minSdk = 26
         targetSdk = 37
-        versionCode = 25
+        versionCode = 26
         // Same gradle.properties value composeApp compiles into AppConfig.versionName, so the
         // number stamped on the APK and the number the UI shows are the same number. android.yml
         // refuses a v* tag that does not equal this value (scripts/ops/require-release-version.mjs),

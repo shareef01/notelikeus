@@ -4,8 +4,32 @@ All notable changes to Notelikeus are documented here.
 
 ## [Unreleased]
 
+## [2.10.2] — 2026-12-20
+
+### Released
+
+- **Web production 2.10.2** and **Android beta 2.10.2-beta.1** (versionCode 26). The Android build
+  is published as a GitHub **pre-release**; it is not the stable Android release, and no Windows
+  release is made from this version. `v2.10.1` remains the latest stable release on GitHub until a
+  stable 2.10.2 tag is published.
+- Android beta release notes: signed release APK + AAB with SHA-256 sidecars and build-provenance
+  attestations; guest notes now prompt before adoption (Import / Keep separate / Not now); sign-out
+  sweeps departing alarms and notifications; cloud failure text is localized and logcat carries
+  only a bounded class chain; debug-only cleartext QA config never enters release builds.
+
 ### Changed
 
+- **Android release hardening.**
+  - The guest-adoption prompt is now actually reachable after sign-in: `MainViewModel` resolved
+    `GuestAdoptionManager` through Koin while Android registers `GuestAdoptionController`, so the
+    offer was silently `null` (guest notes parked/hidden, sync blocked). It now resolves the
+    registered controller (P4-QA-001), with a wiring regression test.
+  - After sign-out, restored guest notes appear as soon as the guest-adoption gate opens instead of
+    waiting for another write or a relaunch (P4-QA-002).
+  - The two pre-existing detekt findings are resolved (`ReminderDeliveryGate` parameter list and
+    `GuestAdoptionCoordinator.resolveLegacyPending` length), so `:composeApp:detekt` is clean.
+  - Beta/prerelease tags (`vX.Y.Z-beta.N` / `-rc.N`) now publish as GitHub pre-releases instead of
+    the stable "Latest" release.
 - **Phase 4 release-gate closure and hardening.**
   - The web sign-in gate now shows deleted-account cleanup status and an actionable **Retry**
     (pending/running inline status; failure inline alert with exact copy; success shown once), and
@@ -157,6 +181,18 @@ All notable changes to Notelikeus are documented here.
   desktop app was last released in 2.9.0 and remains unsupported; the Rust client is the supported
   Windows app; the Tauri experiment is gone. Historical audit and remediation documents now say
   they are snapshots.
+
+### Android beta limitations (2.10.2-beta.1)
+
+- **Unbound reminders from builds before owner binding fail closed.** Once owner binding is active, a
+  reminder/notification/widget intent created by an older build without an owner key is rejected
+  until the reminder is re-armed at launch/boot or recreated. This is deliberate privacy behaviour;
+  delivery/catch-up semantics (AND-R2/R3) are unchanged.
+- **This beta is verified on an emulator and the JVM suite, not on a physical-device/OEM matrix.**
+  A clean signed release APK is built and signature-verified in CI; physical-device reminders/widgets
+  and an OEM matrix remain follow-ups, alongside the known web-reminder notification binding residual.
+- **Windows is not released in this version** (no Windows qualification run); the previous Windows
+  release remains available.
 
 ## [2.10.1] — 2026-12-15
 

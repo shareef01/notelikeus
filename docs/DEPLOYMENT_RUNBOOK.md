@@ -278,27 +278,34 @@ typing still inside the one-second autosave delay is lost.
 ## 7. Android
 
 1. Open a release pull request that bumps the version in all of these, as `chore(release): X.Y.Z`:
-   - `gradle.properties` (`notelikeus.versionName`)
-   - `desktop-rust/Cargo.toml` (`[workspace.package] version`, the same number) and
+   - `gradle.properties` (`notelikeus.versionName`; for an Android beta use `X.Y.Z-beta.N`)
+   - `desktop-rust/Cargo.toml` (`[workspace.package] version`, the stable release line) and
      `desktop-rust/Cargo.lock` (`cargo update --workspace --offline`). `desktop-rust.yml` fails
-     when the two versions differ.
-   - `androidApp/build.gradle.kts` (`versionCode`, plus one)
-   - `web/package.json` and `web/package-lock.json`
-   - `CHANGELOG.md` and the version in `README.md`
+     when the two versions differ. Do **not** run the Rust release (§8.1) for a beta tag: a
+     prerelease tag has no Windows package.
+   - `androidApp/build.gradle.kts` (`versionCode`, plus one — `26` for 2.10.2-beta.1)
+   - `web/package.json` and `web/package-lock.json` (web production version, e.g. `2.10.2`)
+   - `CHANGELOG.md` and any dated release notes in `docs/releases/`
    - `SECURITY.md` (the supported `X.Y.x` line). `desktop-rust.yml` fails when it is missing.
-2. Merge it, then confirm migrations and the Worker are deployed (§4, §5).
+2. Merge it, then confirm migrations and the Worker are deployed (§4, §5) **before** tagging: the
+   release job refuses to publish while a migration committed at the tag is not applied.
 3. Tag the merged commit and push the tag:
 
    ```bash
-   git tag vX.Y.Z
+   git tag vX.Y.Z            # stable
+   git tag vX.Y.Z-beta.1     # Android beta / prerelease
    ```
 
    ```bash
-   git push origin vX.Y.Z
+   git push origin vX.Y.Z    # or vX.Y.Z-beta.1
    ```
 
 `android.yml` builds the signed APK and AAB, runs the unit and instrumented tests, and creates the
-GitHub release `vX.Y.Z` with both files and generated notes.
+GitHub release `vX.Y.Z` with both files and generated notes. A tag with a SemVer suffix
+(`v2.10.2-beta.1`, `-rc.1`) is published with `--prerelease` and does **not** become the stable
+"Latest" release; when `docs/releases/<version>.md` exists it is used as the release notes. Stable
+`vX.Y.Z` tags keep `--generate-notes`. Only tag a beta when the Android beta is intended; do not
+tag stable `v2.10.2` until a stable Android/Windows release is approved.
 
 Both the build and release jobs run `scripts/ops/require-release-version.mjs`; the tag must equal
 `v` + `notelikeus.versionName`, so bump `versionName` and `versionCode` together before tagging.
@@ -316,8 +323,9 @@ version on a device and confirm notes are still there and a sync completes.
 
 ## 8. Windows
 
-Each release carries one Windows package, the native Rust app (§8.1). The Compose MSI was released up
-to v2.9.0 (§8.2).
+Each stable release carries one Windows package, the native Rust app (§8.1). The Compose MSI was
+released up to v2.9.0 (§8.2). Android beta/prerelease tags do not include a Windows package and do
+not trigger `desktop-rust.yml`; the previous stable Windows release remains available.
 
 ### 8.1 Rust package
 

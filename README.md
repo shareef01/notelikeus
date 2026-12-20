@@ -3,7 +3,7 @@
 **A local-first notes app for the web, Android and Windows: it works fully offline without an
 account, and syncs across devices when you sign in without ever silently overwriting an edit.**
 
-[**Open the web app**](https://notelikeus.pages.dev) · [Download for Android and Windows](https://github.com/shareef01/notelikeus/releases/latest) · [Architecture](docs/BACKEND_ARCHITECTURE.md) · [Design decisions](docs/DECISIONS.md)
+[**Open the web app**](https://notelikeus.pages.dev) · [Download for Android and Windows](https://github.com/shareef01/notelikeus/releases/latest) (beta Android builds are published as pre-releases under [Releases](https://github.com/shareef01/notelikeus/releases)) · [Architecture](docs/BACKEND_ARCHITECTURE.md) · [Design decisions](docs/DECISIONS.md)
 
 | Web, desktop | Web, phone | Editor |
 |---|---|---|

@@ -406,7 +406,11 @@ compose.desktop {
             // not work. Restore those formats alongside a Keychain/libsecret backend.
             targetFormats(TargetFormat.Msi)
             packageName = "Notelikeus"
-            packageVersion = appVersionName
+            // MSI package versions are strictly MAJOR.MINOR.BUILD (no prerelease suffix). The
+            // app version may carry a beta/rc suffix (e.g. an Android beta release); the
+            // unsupported legacy Compose MSI still packages the numeric release line. The
+            // Compose desktop app itself is not released in a beta (Windows uses desktop-rust).
+            packageVersion = appVersionName.substringBefore('-')
             description = "Minimal, cross-platform notes — synced across devices."
             copyright = "© 2026 Aus"
             vendor = "Aus"
