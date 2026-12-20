@@ -107,7 +107,10 @@ test.describe('D-08 card previews collapse blank lines', () => {
       expect(leading, `${view}: the leading-blank preview should render`).not.toBeNull();
       expect(leading!.text.startsWith('\n')).toBe(false);
       expect(leading!.lines.length, `${view}: the leading-blank preview should start on its first line`).toBeGreaterThanOrEqual(2);
-      expect(leading!.lines[0]!.top, `${view}: text begins on the first preview line`).toBeLessThanOrEqual(leading!.paragraphTop + 2);
+      // Firefox positions the first glyph's line box up to ~2.5 px below the paragraph box top
+      // (half-leading/font metrics vs Chromium); allow 4 px for that rendering difference. An
+      // uncollapsed leading blank line would be a full line-height (~20 px) lower and still fail.
+      expect(leading!.lines[0]!.top, `${view}: text begins on the first preview line`).toBeLessThanOrEqual(leading!.paragraphTop + 4);
       expect(leading!.lines[0]!.text).toContain('Leading blank lines');
     }
 
