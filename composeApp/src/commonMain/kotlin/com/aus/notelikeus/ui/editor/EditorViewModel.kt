@@ -69,6 +69,16 @@ data class EditorState(
     /** A save (autosave included) failed: the editor still holds the only copy of the edit. */
     val saveFailed: Boolean = false,
     /**
+     * Monotonic id of the latest recorded save failure.
+     *
+     * The editor's Retry/Discard prompt is keyed on this, not on [saveFailed]: dismissing the
+     * prompt advances it to Discard and discarding clears the flag, and a keyed effect on the flag
+     * cancelled the prompt at its next snackbar suspension — the Discard step and the navigation
+     * out never ran (AND-S2). Incremented for every failed write, so a retry that fails again
+     * reopens the prompt even when StateFlow conflates the intermediate `false`.
+     */
+    val saveFailureEvent: Long = 0L,
+    /**
      * The note is saved on this device, but an attachment has not reached the cloud yet. This is
      * a sync state, never a save failure — the bytes are staged locally and upload is retried.
      */
@@ -469,6 +479,9 @@ class EditorViewModel(
                             isGuest = current.isGuest,
                             noteUploadPending = current.noteUploadPending,
                             isOnline = current.isOnline,
+                            // Monotonic for this editor instance, so a failure on the note just
+                            // left cannot collide with the failure event of the note now open.
+                            saveFailureEvent = current.saveFailureEvent,
                         )
                         // The snapshot is the stored note, before any merge with what the user has
                         // already typed, so an edit made while loading still counts as a change.
@@ -1068,14 +1081,32 @@ class EditorViewModel(
             _state.update { it.copy(isSaving = false) }
             throw cancellation
         } catch (error: Exception) {
-            AppLog.warn(TAG, "Saving the note failed", error)
-            _state.update { it.copy(isSaving = false, saveFailed = true) }
+            recordSaveFailure(error)
             null
         }
     }
 
-    fun clearSaveFailure() {
-        if (_state.value.saveFailed) _state.update { it.copy(saveFailed = false) }
+    /**
+     * Records a failed write, advancing [EditorState.saveFailureEvent] so the editor's failure
+     * prompt opens (or reopens) for this failure.
+     *
+     * A failure of a write that was already running when the user chose to discard is superseded
+     * by that discard: it is logged, but it must not reopen a prompt the user is closing or leave
+     * the editor looking stuck after the discard.
+     */
+    private fun recordSaveFailure(error: Exception) {
+        AppLog.warn(TAG, "Saving the note failed", error)
+        if (discardInProgress) {
+            _state.update { it.copy(isSaving = false) }
+            return
+        }
+        _state.update {
+            it.copy(
+                isSaving = false,
+                saveFailed = true,
+                saveFailureEvent = it.saveFailureEvent + 1,
+            )
+        }
     }
 
     fun clearTruncationNotice() {
@@ -1452,8 +1483,7 @@ class EditorViewModel(
             _state.update { it.copy(isSaving = false) }
             throw cancellation
         } catch (error: Exception) {
-            AppLog.warn(TAG, "Saving the note failed", error)
-            _state.update { it.copy(isSaving = false, saveFailed = true) }
+            recordSaveFailure(error)
             LocalSaveResult.Failed(error)
         }
     }
