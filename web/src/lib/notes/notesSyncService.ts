@@ -384,6 +384,14 @@ export function startNotesRealtimeSync(userId: string): void {
     },
     (error) => {
       if (realtimeUserId !== userId) return;
+      // The realtime baseline is the other place a reload learns the account was deleted on
+      // another device: `hydrateIndexedDbFromRemote` short-circuits when this browser already
+      // hydrated, and the subscription's baseline fetch answers NL003. End the session and clear
+      // this browser's copy now, exactly as reconcileNow/pushQueuedEdits do.
+      if (isAccountDeletedError(error)) {
+        void endSessionOfDeletedAccount(userId);
+        return;
+      }
       recordSyncFailure(categorizeSyncError(error));
       useNotesStore.getState().setSyncError(
         formatUnknownError(error, 'Lost connection to notes server. Retrying...'),

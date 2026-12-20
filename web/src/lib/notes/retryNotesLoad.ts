@@ -1,7 +1,12 @@
 import { resolveOwnerId } from '@/lib/local/ownerNamespace';
 import { hydrateIndexedDbFromRemote, loadLocalNotesIntoStore } from '@/lib/local/hydrateFromRemote';
 import { formatUnknownError } from '@/lib/errors/formatUnknownError';
-import { startNotesRealtimeSync, stopNotesRealtimeSync } from '@/lib/notes/notesSyncService';
+import {
+  endSessionOfDeletedAccount,
+  startNotesRealtimeSync,
+  stopNotesRealtimeSync,
+} from '@/lib/notes/notesSyncService';
+import { isAccountDeletedError } from '@/lib/supabase/deleteAccount';
 import { useAuthStore } from '@/store/authStore';
 import { useNotesStore } from '@/store/notesStore';
 
@@ -46,6 +51,13 @@ export async function retryNotesLoad(): Promise<void> {
       await hydrateIndexedDbFromRemote(ownerId);
       startNotesRealtimeSync(ownerId);
     } catch (error: unknown) {
+      if (isAccountDeletedError(error)) {
+        await endSessionOfDeletedAccount(ownerId);
+        if (useNotesStore.getState().status === 'loading') {
+          useNotesStore.getState().setStatus('ready');
+        }
+        return;
+      }
       console.warn('[Notelikeus] Notes cloud sync retry failed:', error);
       useNotesStore
         .getState()
