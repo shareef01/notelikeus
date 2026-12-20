@@ -121,6 +121,9 @@ object GuestAdoptionBlocking {
     private var check: (() -> Boolean)? = null
 
     @Volatile
+    private var ownerKeyProvider: (() -> String?)? = null
+
+    @Volatile
     private var required = false
 
     /**
@@ -134,7 +137,17 @@ object GuestAdoptionBlocking {
     }
 
     fun install(check: (() -> Boolean)?) {
+        install(check, null)
+    }
+
+    /**
+     * Installs both the fail-closed gate and the settled live-owner key used to bind reminder
+     * alarms/notifications and deep links to the owner that armed them. Clearing the check also
+     * clears the owner binding, so test resets cannot leave an owner behind.
+     */
+    fun install(check: (() -> Boolean)?, ownerKey: (() -> String?)?) {
         this.check = check
+        ownerKeyProvider = ownerKey
         // Uninstalling is a test-only reset; clear the Android startup requirement with it so a
         // later test that intentionally runs without a coordinator is not blocked.
         if (check == null) required = false
@@ -143,10 +156,33 @@ object GuestAdoptionBlocking {
     /** Fails closed when the installed check throws: a broken gate must not look open. */
     fun isBlocking(): Boolean = runCatching { check?.invoke() ?: required }.getOrDefault(true)
 
+    /**
+     * True once a process requires owner-bound navigation (Android startup) or a coordinator has
+     * installed its live-owner provider. Tests that never install either keep the legacy,
+     * unbound behaviour.
+     */
+    fun ownerBindingActive(): Boolean = required || ownerKeyProvider != null
+
+    /**
+     * The settled live-owner key (`"guest"` or the account uid), or null while ownership is not
+     * established. Callers must treat null as "cannot verify" and fail closed when
+     * [ownerBindingActive] is true.
+     */
+    fun currentOwnerKey(): String? = runCatching { ownerKeyProvider?.invoke() }.getOrNull()
+
     /** Fails closed a user-facing operation (e.g. backup export) while the gate is closed. */
     fun requireSettled(operation: String) {
         check(!isBlocking()) {
             "$operation is unavailable until the local library has finished opening; restart the app or retry."
         }
     }
+}
+
+/** Owner key shared by the adoption state and Android's reminder/navigation owner binding. */
+internal const val GUEST_LIVE_OWNER_KEY = "guest"
+
+internal fun GuestLiveOwner.ownerKey(): String? = when (this) {
+    GuestLiveOwner.Guest -> GUEST_LIVE_OWNER_KEY
+    is GuestLiveOwner.Account -> uid.takeIf { it.isNotBlank() }
+    GuestLiveOwner.Unknown -> null
 }

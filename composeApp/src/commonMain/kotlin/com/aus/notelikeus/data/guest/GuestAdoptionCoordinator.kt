@@ -137,7 +137,10 @@ internal class GuestAdoptionCoordinator(
     private var dismissedOfferKey: String? = null
 
     init {
-        GuestAdoptionBlocking.install { isBlockingNow() }
+        GuestAdoptionBlocking.install(
+            { isBlockingNow() },
+            { if (isBlockingNow()) null else liveOwner.ownerKey() },
+        )
     }
 
     // ---- gates --------------------------------------------------------------------------------
@@ -254,7 +257,9 @@ internal class GuestAdoptionCoordinator(
 
             // Open this session's sync gate before queueing the imported notes' uploads.
             _offer.value = null
-            bestEffort("cancel guest reminder alarms") { cancelAlarms(snapshot.noteIds) }
+            bestEffort("cancel guest reminder alarms") {
+                cancelAlarms(GUEST_LIVE_OWNER_KEY, snapshot.noteIds)
+            }
             bestEffort("arm imported reminders") {
                 armReminders(rows.activeRemindersAmong(commit.newNoteIds))
             }
@@ -410,6 +415,15 @@ internal class GuestAdoptionCoordinator(
                 state = resolveLegacyPending(state, currentUid)
                 state = resolveOwner(state, currentUid)
                 val owner = state.owner
+                liveOwner = owner
+                // A recovered/cleared intent must stop blocking before the owner key is read, or
+                // reconcileReminders below would be refused from binding/arming under the owner.
+                intentPending = state.intent != null
+                // A crash between an owner transition and its alarm/notification cancellation leaves
+                // the departing owner recorded here. Sweep it while the gate is still closed and
+                // before any reminder is re-armed or the live library is exposed; failed ids stay
+                // durable for the next resolve/startup.
+                state = sweepPendingAlarmCleanups(state, owner)
                 // Rows, owner marker and epoch now agree; sealed-vault restoration is a settled
                 // account-owned local write and must not be blocked by our own commit quarantine.
                 settled = true
@@ -479,6 +493,9 @@ internal class GuestAdoptionCoordinator(
             settled = false
             val departingUid = (state.owner as? GuestLiveOwner.Account)?.uid ?: syncStateStore.lastMergedUserId()
             val departingIds = rows.liveNoteIds()
+            val departingOwnerKey = departingUid ?: state.owner.ownerKey()
+            val withCleanup = state.withPendingAlarmCleanup(departingOwnerKey, departingIds)
+            if (withCleanup != state) persistState(withCleanup)
             if (departingUid != null && rows.hasLiveRows()) {
                 // A pre-guest-adoption isolation never wrote our intent; make sure its unsynced
                 // work is preserved before the wipe. If this cannot be written, fail closed.
@@ -499,10 +516,9 @@ internal class GuestAdoptionCoordinator(
             if (target is GuestLiveOwner.Guest && rows.hasParkedRows()) {
                 rows.restoreParkedAsGuest()
             }
-            bestEffort("cancel departing alarms") { cancelAlarms(departingIds) }
             bestEffort("reconcile reminders") { reconcileReminders(target) }
             bestEffort("refresh widget") { widgetManager.refreshWidgets() }
-            val next = state.withOwner(target, intent = null)
+            val next = withCleanup.withOwner(target, intent = null)
             persistState(next)
             settled = true
             return next
@@ -676,6 +692,8 @@ internal class GuestAdoptionCoordinator(
     ): GuestAdoptionState {
         settled = false
         val departingIds = rows.liveNoteIds()
+        val withCleanup = state.withPendingAlarmCleanup(state.owner.ownerKey(), departingIds)
+        if (withCleanup != state) persistState(withCleanup)
         val archived = archiveLiveUnattributed(state)
         syncCoordinator.beginDatasetIsolation()
         LocalCommitGate.isolate {
@@ -688,11 +706,10 @@ internal class GuestAdoptionCoordinator(
             vault.armAll()
             syncCoordinator.completeDatasetIsolation()
         }
-        bestEffort("cancel departing alarms") { cancelAlarms(departingIds) }
         if (parkedRows || rows.hasParkedRows()) {
             rows.restoreParkedAsGuest()
         }
-        val next = state.copy(unattributedArchive = archived, intent = null)
+        val next = withCleanup.copy(unattributedArchive = archived, intent = null)
             .withOwner(GuestLiveOwner.Guest)
         persistState(next)
         settled = true
@@ -707,6 +724,8 @@ internal class GuestAdoptionCoordinator(
     ): GuestAdoptionState {
         settled = false
         val departingIds = rows.liveNoteIds()
+        val withCleanup = state.withPendingAlarmCleanup(state.owner.ownerKey(), departingIds)
+        if (withCleanup != state) persistState(withCleanup)
         val archived = archiveLiveUnattributed(state)
         syncCoordinator.beginDatasetIsolation()
         LocalCommitGate.isolate {
@@ -718,8 +737,7 @@ internal class GuestAdoptionCoordinator(
             clearInMemoryState()
             syncCoordinator.completeDatasetIsolation()
         }
-        bestEffort("cancel departing alarms") { cancelAlarms(departingIds) }
-        val next = state.copy(unattributedArchive = archived, intent = null)
+        val next = withCleanup.copy(unattributedArchive = archived, intent = null)
             .withOwner(GuestLiveOwner.Account(currentUid))
         persistState(next)
         settled = true
@@ -745,7 +763,11 @@ internal class GuestAdoptionCoordinator(
     private suspend fun parkGuestFor(accountUid: String, state: GuestAdoptionState): GuestAdoptionState {
         settled = false
         val guestIds = rows.liveNoteIds() + rows.parkedNoteIds()
+        // These are guest-owned notes being parked out of the live library; record their ids
+        // durably with the intent so a crash after the row move (before cancellation) can still
+        // cancel the guest alarms/notifications.
         val withIntent = state.copy(intent = GuestTransitionIntent.park(accountUid))
+            .withPendingAlarmCleanup(GUEST_LIVE_OWNER_KEY, guestIds)
         persistState(withIntent)
         syncCoordinator.beginDatasetIsolation()
         LocalCommitGate.isolate {
@@ -760,7 +782,6 @@ internal class GuestAdoptionCoordinator(
         val after = withIntent.copy(intent = null).withOwner(GuestLiveOwner.Account(accountUid))
         persistState(after)
         settled = true
-        bestEffort("cancel guest alarms") { cancelAlarms(guestIds) }
         bestEffort("reconcile reminders") { reconcileReminders(GuestLiveOwner.Account(accountUid)) }
         bestEffort("refresh widget") { widgetManager.refreshWidgets() }
         return after
@@ -785,7 +806,10 @@ internal class GuestAdoptionCoordinator(
         if (liveRowsPresent) {
             vault.seal(fromUid)
         }
+        // Persist the departing note ids with the switch intent before the rows are wiped: after a
+        // crash the live ids are gone, so recovery could not otherwise know what to cancel.
         val withIntent = state.copy(intent = GuestTransitionIntent.switch(fromUid, toUid))
+            .withPendingAlarmCleanup(fromUid, departingIds)
         persistState(withIntent)
         syncCoordinator.beginDatasetIsolation()
         LocalCommitGate.isolate {
@@ -804,7 +828,6 @@ internal class GuestAdoptionCoordinator(
         val after = withIntent.copy(intent = null).withOwner(GuestLiveOwner.Account(toUid))
         persistState(after)
         settled = true
-        bestEffort("cancel departing alarms") { cancelAlarms(departingIds) }
         bestEffort("reconcile reminders") { reconcileReminders(GuestLiveOwner.Account(toUid)) }
         bestEffort("refresh widget") { widgetManager.refreshWidgets() }
         return after
@@ -825,25 +848,29 @@ internal class GuestAdoptionCoordinator(
             if (keepWork && uid != null && rows.hasLiveRows()) vault.seal(uid)
             GuestTransitionIntent.restore(key, rows.parkedNoteCount(), keepWork)
         }
+        // Persist the departing note ids with the restore intent before the rows move: a crash
+        // between the row switch and cancellation leaves enough durable state to cancel them later.
         val withIntent = state.copy(intent = intent)
-        if (state.intent != intent) persistState(withIntent)
-        val done = finishRestoreAsSignedOut(intent, withIntent, departingIds)
-        val next = done.withOwner(GuestLiveOwner.Guest, intent = null)
+            .withPendingAlarmCleanup(uid ?: state.owner.ownerKey(), departingIds)
+        if (withIntent != state) persistState(withIntent)
+        val done = finishRestoreAsSignedOut(intent, withIntent)
+        var next = done.withOwner(GuestLiveOwner.Guest, intent = null)
         persistState(next)
         settled = true
+        // completeSignOut calls this outside resolve(), so sweep here as well as before the gate
+        // opens in resolve(); a failed cancel stays durable for the next startup.
+        next = sweepPendingAlarmCleanups(next, GuestLiveOwner.Guest)
+        bestEffort("reconcile reminders") { reconcileReminders(GuestLiveOwner.Guest) }
+        bestEffort("refresh widget") { widgetManager.refreshWidgets() }
         return next
     }
 
     private suspend fun finishRestoreAsSignedOut(
         intent: GuestTransitionIntent,
         state: GuestAdoptionState,
-        departingIds: List<Long>,
     ): GuestAdoptionState {
         settled = false
         val guestNoteCount = intent.guestNoteCount
-        val parkedBefore = rows.snapshotParked()
-        val rowMoveAlreadyDone = parkedBefore.noteCount == 0 && guestNoteCount > 0
-        val idsToCancel = if (rowMoveAlreadyDone) emptyList() else departingIds
         syncCoordinator.beginDatasetIsolation()
         LocalCommitGate.isolate {
             val parkedNow = rows.snapshotParked()
@@ -860,9 +887,6 @@ internal class GuestAdoptionCoordinator(
             vault.armAll()
             syncCoordinator.completeDatasetIsolation()
         }
-        bestEffort("cancel departing alarms") { cancelAlarms(idsToCancel) }
-        bestEffort("reconcile reminders") { reconcileReminders(GuestLiveOwner.Guest) }
-        bestEffort("refresh widget") { widgetManager.refreshWidgets() }
         return state
     }
 
@@ -921,9 +945,10 @@ internal class GuestAdoptionCoordinator(
         val after = state.copy(intent = null).withOwner(GuestLiveOwner.Guest)
         persistState(after)
         settled = true
+        val swept = sweepPendingAlarmCleanups(after, GuestLiveOwner.Guest)
         bestEffort("reconcile reminders") { reconcileReminders(GuestLiveOwner.Guest) }
         bestEffort("refresh widget") { widgetManager.refreshWidgets() }
-        return after
+        return swept
     }
 
     private suspend fun finishParkForOtherAccount(
@@ -936,6 +961,11 @@ internal class GuestAdoptionCoordinator(
         if (liveIds.isNotEmpty() && parkedBefore.isNotEmpty()) {
             error("Both live and parked guest rows exist; refusing to merge them")
         }
+        val withCleanup = state.withPendingAlarmCleanup(
+            GUEST_LIVE_OWNER_KEY,
+            liveIds + parkedBefore,
+        )
+        if (withCleanup != state) persistState(withCleanup)
         syncCoordinator.beginDatasetIsolation()
         LocalCommitGate.isolate {
             if (liveIds.isNotEmpty() && parkedBefore.isEmpty()) rows.parkLiveAsGuest()
@@ -946,10 +976,9 @@ internal class GuestAdoptionCoordinator(
             clearInMemoryState()
             syncCoordinator.completeDatasetIsolation()
         }
-        val after = state.copy(intent = null).withOwner(GuestLiveOwner.Account(currentUid))
+        val after = withCleanup.copy(intent = null).withOwner(GuestLiveOwner.Account(currentUid))
         persistState(after)
         settled = true
-        bestEffort("cancel guest alarms") { cancelAlarms(liveIds + parkedBefore) }
         bestEffort("reconcile reminders") { reconcileReminders(GuestLiveOwner.Account(currentUid)) }
         bestEffort("refresh widget") { widgetManager.refreshWidgets() }
         return after
@@ -1027,6 +1056,9 @@ internal class GuestAdoptionCoordinator(
         val parked = rows.snapshotParked()
         val sourceUid = intent.fromUid?.takeIf { it.isNotBlank() }
         if (incomplete) {
+            val departingOwnerKey = sourceUid ?: state.owner.ownerKey()
+            val withCleanup = state.withPendingAlarmCleanup(departingOwnerKey, departingIds)
+            if (withCleanup != state) persistState(withCleanup)
             syncCoordinator.beginDatasetIsolation()
             LocalCommitGate.isolate {
                 when {
@@ -1046,8 +1078,7 @@ internal class GuestAdoptionCoordinator(
                 vault.armAll()
                 syncCoordinator.completeDatasetIsolation()
             }
-            bestEffort("cancel departing alarms") { cancelAlarms(departingIds) }
-            val next = state.copy(intent = null).withOwner(GuestLiveOwner.Account(currentUid))
+            val next = withCleanup.copy(intent = null).withOwner(GuestLiveOwner.Account(currentUid))
             persistState(next)
             settled = true
             return next
@@ -1058,6 +1089,8 @@ internal class GuestAdoptionCoordinator(
                 parkGuestFor(currentUid, state)
             sourceUid != null -> switchAccount(sourceUid, currentUid, state)
             else -> {
+                val withCleanup = state.withPendingAlarmCleanup(state.owner.ownerKey(), departingIds)
+                if (withCleanup != state) persistState(withCleanup)
                 syncCoordinator.beginDatasetIsolation()
                 LocalCommitGate.isolate {
                     rows.wipeLiveAccountRows()
@@ -1069,7 +1102,7 @@ internal class GuestAdoptionCoordinator(
                     vault.armAll()
                     syncCoordinator.completeDatasetIsolation()
                 }
-                val next = state.copy(intent = null).withOwner(GuestLiveOwner.Account(currentUid))
+                val next = withCleanup.copy(intent = null).withOwner(GuestLiveOwner.Account(currentUid))
                 persistState(next)
                 settled = true
                 next
@@ -1087,6 +1120,8 @@ internal class GuestAdoptionCoordinator(
         val toUid = intent.toUid ?: error("Switch intent has no target account")
         if (syncCoordinator.isDatasetIsolationIncomplete()) {
             val departingIds = rows.liveNoteIds()
+            val withCleanup = state.withPendingAlarmCleanup(fromUid, departingIds)
+            if (withCleanup != state) persistState(withCleanup)
             syncCoordinator.beginDatasetIsolation()
             LocalCommitGate.isolate {
                 rows.wipeLiveAccountRows()
@@ -1098,12 +1133,11 @@ internal class GuestAdoptionCoordinator(
                 vault.armAll()
                 syncCoordinator.completeDatasetIsolation()
             }
-            bestEffort("cancel departing alarms") { cancelAlarms(departingIds) }
             val owner = if (currentUid == null) GuestLiveOwner.Guest else GuestLiveOwner.Account(currentUid)
             if (owner is GuestLiveOwner.Guest && rows.hasParkedRows()) {
                 rows.restoreParkedAsGuest()
             }
-            val after = state.copy(intent = null).withOwner(owner)
+            val after = withCleanup.copy(intent = null).withOwner(owner)
             persistState(after)
             settled = true
             bestEffort("reconcile reminders") { reconcileReminders(owner) }
@@ -1388,7 +1422,7 @@ internal class GuestAdoptionCoordinator(
         when (owner) {
             is GuestLiveOwner.Account -> {
                 // Parked guest reminders must not ring while the account is the live owner.
-                cancelAlarms(rows.parkedNoteIds())
+                cancelAlarms(GUEST_LIVE_OWNER_KEY, rows.parkedNoteIds())
                 armReminders(rows.activeLiveReminders())
             }
             GuestLiveOwner.Guest -> armReminders(rows.activeLiveReminders())
@@ -1396,14 +1430,93 @@ internal class GuestAdoptionCoordinator(
         }
     }
 
-    private suspend fun cancelAlarms(noteIds: Collection<Long>) {
+    private suspend fun cancelAlarms(ownerKey: String?, noteIds: Collection<Long>) {
         for (noteId in noteIds.distinct()) {
             bestEffort("cancel reminder $noteId") {
-                reminderManager.cancelReminder(noteId)
-                reminderManager.cancelReminderNotification(noteId)
+                reminderManager.cancelReminder(ownerKey, noteId)
+                reminderManager.cancelReminderNotification(ownerKey, noteId)
             }
         }
     }
+
+    /**
+     * Merges departing-owner alarm ids into the durable pending record. Idempotent and additive: a
+     * later transition preserves an earlier owner's unswept ids instead of overwriting them.
+     */
+    private fun GuestAdoptionState.withPendingAlarmCleanup(
+        departingOwner: String?,
+        noteIds: Collection<Long>,
+    ): GuestAdoptionState {
+        val ids = noteIds.distinct()
+        if (ids.isEmpty()) return this
+        val existing = pendingAlarmCleanups.firstOrNull { it.departingOwner == departingOwner }
+        val merged = if (existing == null) {
+            PendingAlarmCleanup(departingOwner = departingOwner, noteIds = ids)
+        } else {
+            existing.copy(noteIds = (existing.noteIds + ids).distinct())
+        }
+        return copy(
+            pendingAlarmCleanups = pendingAlarmCleanups
+                .filterNot { it.departingOwner == departingOwner } + merged,
+        )
+    }
+
+    /**
+     * Cancels alarms/notifications recorded for departing owners and clears the ids that succeeded.
+     * Runs before the gate opens and after transitions, so it is idempotent: already-cancelled ids
+     * are harmless to cancel again, ids that failed stay durable for the next sweep/startup, and a
+     * departing owner that is live again is dropped without cancelling — its alarms/notifications
+     * now belong to the current owner.
+     */
+    private suspend fun sweepPendingAlarmCleanups(
+        state: GuestAdoptionState,
+        currentOwner: GuestLiveOwner,
+    ): GuestAdoptionState {
+        if (state.pendingAlarmCleanups.isEmpty()) return state
+        val currentOwnerKey = currentOwner.ownerKey()
+        val remaining = mutableListOf<PendingAlarmCleanup>()
+        for (entry in state.pendingAlarmCleanups) {
+            if (entry.departingOwner == currentOwnerKey) continue
+            val failed = mutableListOf<Long>()
+            for (noteId in entry.noteIds.distinct()) {
+                val alarmCancelled = cancelDepartedAlarm(entry.departingOwner, noteId)
+                val notificationCancelled = cancelDepartedNotification(entry.departingOwner, noteId)
+                if (!alarmCancelled || !notificationCancelled) failed += noteId
+            }
+            if (failed.isNotEmpty()) {
+                remaining += entry.copy(noteIds = failed.distinct())
+            }
+        }
+        val next = state.copy(pendingAlarmCleanups = remaining)
+        persistState(next)
+        return next
+    }
+
+    private fun cancelDepartedAlarm(ownerKey: String?, noteId: Long): Boolean =
+        try {
+            reminderManager.cancelReminder(ownerKey, noteId)
+            true
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (failure: Exception) {
+            AppLog.warn(TAG, "Could not cancel departing reminder alarm for note $noteId; will retry", failure)
+            false
+        }
+
+    private fun cancelDepartedNotification(ownerKey: String?, noteId: Long): Boolean =
+        try {
+            reminderManager.cancelReminderNotification(ownerKey, noteId)
+            true
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (failure: Exception) {
+            AppLog.warn(
+                TAG,
+                "Could not cancel departing reminder notification for note $noteId; will retry",
+                failure,
+            )
+            false
+        }
 
     private suspend fun armReminders(reminders: List<Pair<Long, Long>>) {
         for ((noteId, timestamp) in reminders) {

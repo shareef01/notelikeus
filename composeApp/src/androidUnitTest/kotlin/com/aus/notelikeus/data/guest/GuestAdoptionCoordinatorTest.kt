@@ -1010,4 +1010,174 @@ class GuestAdoptionCoordinatorTest {
                 assertEquals("alice", h.scheduledImports.single().second.initiatingUid)
             }
         }
+
+    // ---- F8: durable departing-owner alarm cancellation and owner binding -----------------------
+
+    @Test
+    fun `a switch crash before owner settlement still cancels the departing account's alarms on restart`() =
+        runTest(timeout = 60.seconds) {
+            harness().use { h ->
+                h.coordinator.recoverOnStartup(null)
+                h.uid = "alice"
+                assertTrue(h.coordinator.onSignedIn("alice").isSuccess)
+                h.coordinator.dismissGuestAdoptionOffer()
+                h.seedLiveNote(
+                    id = 5L,
+                    title = "Alice reminder",
+                    reminderTimestamp = GuestAdoptionHarness.NOW + 5_000L,
+                )
+                assertEquals("alice", GuestAdoptionBlocking.currentOwnerKey())
+
+                // Crash after the rows are wiped but before the settled B owner marker lands.
+                h.store.failStateSave = { state -> state.intent == null }
+                h.uid = "bob"
+                assertTrue(h.coordinator.onSignedIn("bob").isFailure)
+                assertEquals(GuestTransitionIntent.SWITCH, h.store.state.intent?.kind)
+                assertTrue(h.db.noteDao.getAllNotesForBackup().isEmpty(), "A's rows were already wiped")
+
+                h.store.failStateSave = null
+                h.buildCoordinator()
+                h.uid = "bob"
+                h.coordinator.recoverOnStartup("bob")
+
+                assertEquals(GuestLiveOwner.Account("bob"), h.store.state.owner)
+                assertEquals("bob", GuestAdoptionBlocking.currentOwnerKey())
+                assertTrue(
+                    h.reminder.cancelledByOwner.contains("alice" to 5L),
+                    "the departing note ids persisted with the intent must be cancelled on restart",
+                )
+                assertTrue(h.store.state.pendingAlarmCleanups.isEmpty())
+            }
+        }
+
+    @Test
+    fun `a failed departing alarm cancellation is retained and retried on restart`() =
+        runTest(timeout = 60.seconds) {
+            harness().use { h ->
+                h.coordinator.recoverOnStartup(null)
+                h.uid = "alice"
+                assertTrue(h.coordinator.onSignedIn("alice").isSuccess)
+                h.coordinator.dismissGuestAdoptionOffer()
+                h.seedLiveNote(
+                    id = 5L,
+                    title = "Alice reminder",
+                    reminderTimestamp = GuestAdoptionHarness.NOW + 5_000L,
+                )
+
+                h.reminder.failCancels = true
+                h.uid = "bob"
+                h.coordinator.ensureReadyForSession("bob")
+                assertEquals(GuestLiveOwner.Account("bob"), h.store.state.owner)
+                assertTrue(h.reminder.cancelled.isEmpty(), "the failed cancel must stay durable")
+                assertTrue(
+                    h.store.state.pendingAlarmCleanups.any {
+                        it.departingOwner == "alice" && it.noteIds.contains(5L)
+                    },
+                )
+
+                h.reminder.failCancels = false
+                h.buildCoordinator()
+                h.coordinator.recoverOnStartup("bob")
+                assertTrue(h.reminder.cancelledByOwner.contains("alice" to 5L))
+                assertTrue(h.store.state.pendingAlarmCleanups.isEmpty())
+            }
+        }
+
+    @Test
+    fun `a returning owner's pending alarm record is dropped without cancelling current alarms`() =
+        runTest(timeout = 60.seconds) {
+            harness().use { h ->
+                h.coordinator.recoverOnStartup(null)
+                h.uid = "alice"
+                assertTrue(h.coordinator.onSignedIn("alice").isSuccess)
+                h.coordinator.dismissGuestAdoptionOffer()
+                h.seedLiveNote(id = 5L, title = "Alice current", timestamp = 500L)
+
+                // Crash state: settled alice + an unswept record naming alice as departing, then
+                // alice is live again before the sweep ran.
+                h.store.state = h.store.state.copy(
+                    intent = null,
+                    pendingAlarmCleanups = listOf(PendingAlarmCleanup("alice", listOf(5L))),
+                )
+                h.buildCoordinator()
+                h.coordinator.recoverOnStartup("alice")
+
+                assertFalse(
+                    h.reminder.cancelledByOwner.any { it.first == "alice" && it.second == 5L },
+                    "alice's own alarms must not be cancelled when she is the live owner",
+                )
+                assertTrue(h.store.state.pendingAlarmCleanups.isEmpty())
+
+                // A different owner's record is still cancelled.
+                h.store.state = h.store.state.copy(
+                    pendingAlarmCleanups = listOf(PendingAlarmCleanup("bob", listOf(5L))),
+                )
+                h.buildCoordinator()
+                h.coordinator.recoverOnStartup("alice")
+                assertTrue(h.reminder.cancelledByOwner.contains("bob" to 5L))
+            }
+        }
+
+    @Test
+    fun `sign-out binds guest reminders to guest and cancels alice's departing reminders`() =
+        runTest(timeout = 60.seconds) {
+            harness().use { h ->
+                h.coordinator.recoverOnStartup(null)
+                h.seedLiveNote(
+                    id = 1L,
+                    title = "Guest reminder",
+                    reminderTimestamp = GuestAdoptionHarness.NOW + 9_000L,
+                )
+                h.uid = "alice"
+                assertTrue(h.coordinator.onSignedIn("alice").isSuccess)
+                h.coordinator.dismissGuestAdoptionOffer()
+                assertEquals("alice", GuestAdoptionBlocking.currentOwnerKey())
+                h.seedLiveNote(
+                    id = 500L,
+                    title = "Alice reminder",
+                    reminderTimestamp = GuestAdoptionHarness.NOW + 8_000L,
+                )
+
+                h.coordinator.prepareSignOut("alice", keepLocalWork = true)
+                h.uid = null
+                h.coordinator.completeSignOut("alice")
+
+                assertEquals(GuestLiveOwner.Guest, h.store.state.owner)
+                assertEquals("guest", GuestAdoptionBlocking.currentOwnerKey())
+                assertTrue(h.reminder.cancelledByOwner.contains("alice" to 500L))
+                assertTrue(
+                    h.reminder.scheduled.any { it.first == 1L },
+                    "the restored guest reminder is armed for the guest owner",
+                )
+                assertTrue(h.store.state.pendingAlarmCleanups.isEmpty())
+            }
+        }
+
+    @Test
+    fun `account recovery with a cleared intent binds reminders to the account owner`() =
+        runTest(timeout = 60.seconds) {
+            harness().use { h ->
+                h.coordinator.recoverOnStartup(null)
+                h.uid = "alice"
+                assertTrue(h.coordinator.onSignedIn("alice").isSuccess)
+                h.coordinator.dismissGuestAdoptionOffer()
+                h.seedLiveNote(
+                    id = 5L,
+                    title = "Alice reminder",
+                    reminderTimestamp = GuestAdoptionHarness.NOW + 5_000L,
+                )
+
+                h.buildCoordinator()
+                h.coordinator.recoverOnStartup("alice")
+
+                assertEquals(GuestLiveOwner.Account("alice"), h.store.state.owner)
+                assertEquals("alice", GuestAdoptionBlocking.currentOwnerKey())
+                assertFalse(GuestAdoptionBlocking.isBlocking())
+                assertTrue(
+                    h.reminder.scheduled.any { it.first == 5L },
+                    "the account's own reminder is armed after recovery cleared the intent",
+                )
+                assertTrue(h.store.state.pendingAlarmCleanups.isEmpty())
+            }
+        }
 }

@@ -1,6 +1,7 @@
 package com.aus.notelikeus.ui.main
 
 import com.aus.notelikeus.domain.repository.SyncManager
+import com.aus.notelikeus.data.remote.EmailCodeException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
@@ -72,7 +73,7 @@ class CloudSyncControllerEmailCodeTest {
     @Test
     fun `a code that could not be sent stays on the email step and reports why`() = runTest {
         val controller = controller()
-        sync.requestResult = Result.failure(IllegalStateException("Too many attempts."))
+        sync.requestResult = Result.failure(EmailCodeException("Too many attempts.", IllegalStateException()))
 
         controller.requestEmailCode("a@example.com")
         runCurrent()
@@ -104,7 +105,9 @@ class CloudSyncControllerEmailCodeTest {
         val controller = controller()
         controller.requestEmailCode("a@example.com")
         runCurrent()
-        sync.verifyResult = Result.failure(IllegalStateException("That code is wrong or has expired."))
+        sync.verifyResult = Result.failure(
+            EmailCodeException("That code is wrong or has expired.", IllegalStateException()),
+        )
 
         controller.signInWithEmailCode("a@example.com", "000000")
         runCurrent()

@@ -27,10 +27,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import com.aus.notelikeus.data.local.DatabaseRecoveryNotice
+import com.aus.notelikeus.data.guest.GuestAdoptionBlocking
 import com.aus.notelikeus.domain.repository.SettingsRepository
 import com.aus.notelikeus.domain.model.ThemeBase
 import com.aus.notelikeus.domain.model.ThemePreference
 import com.aus.notelikeus.ui.navigation.extractEditorNoteId
+import com.aus.notelikeus.ui.navigation.isInternalEditorNoteIntent
 import com.aus.notelikeus.ui.navigation.extractSharedText
 import com.aus.notelikeus.ui.navigation.intentRequestsNewNote
 import com.aus.notelikeus.ui.navigation.ExternalImageIngestor
@@ -64,6 +66,7 @@ class MainActivity : FragmentActivity() {
     private var pendingSharedContent by mutableStateOf<String?>(null)
     private var pendingSharedImage by mutableStateOf<SharedImagePayload?>(null)
     private var isIntentConsumed = false
+    private var deferredInternalNoteIntent: Intent? = null
     // mutableLongStateOf, not mutableStateOf: this is a counter bumped on every deep link and
     // every widget tap, and the generic version boxes a java.lang.Long on each one.
     private var navigationRequest by mutableLongStateOf(0L)
@@ -129,6 +132,18 @@ class MainActivity : FragmentActivity() {
                 LaunchedEffect(Unit) {
                     showDatabaseRecoveryNotice =
                         DatabaseRecoveryNotice.pending(this@MainActivity) != null
+                }
+
+                // A reminder/widget tap that arrived before startup recovery established the live
+                // owner was held back instead of being validated against an unknown owner. Validate
+                // it now so a stale or unbound alert cannot open another owner's same-id note while
+                // the current owner's reminder still opens.
+                LaunchedEffect(isStartupReady) {
+                    val deferred = deferredInternalNoteIntent
+                    if (isStartupReady && deferred != null) {
+                        deferredInternalNoteIntent = null
+                        handleIntent(deferred)
+                    }
                 }
 
                 // Backup transfer goes through the Storage Access Framework: the app writes and
@@ -346,6 +361,7 @@ class MainActivity : FragmentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         isIntentConsumed = false
+        deferredInternalNoteIntent = null
         handleIntent(intent)
     }
 
@@ -394,8 +410,22 @@ class MainActivity : FragmentActivity() {
             return
         }
 
-        val noteId = extractEditorNoteId(intent)
         val createNote = intentRequestsNewNote(intent)
+        // Owner validation needs the settled live owner, which startup recovery establishes before
+        // AppStartup.isReady. Hold an internal note tap until then rather than validating against an
+        // unknown owner: this keeps a current-owner reminder tap working while stale/unbound ones
+        // are still rejected once the owner is known.
+        if (
+            shouldDeferInternalNoteIntent(
+                startupReady = AppStartup.isReady.value,
+                ownerBindingActive = GuestAdoptionBlocking.ownerBindingActive(),
+                internalEditorNoteIntent = isInternalEditorNoteIntent(intent),
+            )
+        ) {
+            deferredInternalNoteIntent = intent
+            return
+        }
+        val noteId = extractEditorNoteId(intent)
         if (noteId == null && !createNote) return
         isIntentConsumed = true
         intent.putExtra(EXTRA_INTENT_CONSUMED, true)
@@ -509,3 +539,18 @@ enum class ShareIngestAcceptance {
     /** The same share is already in flight or already pending; nothing was lost, nothing to report. */
     Duplicate,
 }
+
+/**
+ * Whether an internal note tap (reminder notification or widget) must wait for startup recovery.
+ *
+ * Owner validation needs the settled live owner, which recovery establishes before
+ * `AppStartup.isReady`. Holding the intent until then keeps a current-owner reminder tap working
+ * (it is re-validated after ready) while a stale or unbound one is still rejected once the owner is
+ * known. Non-note intents (shares, create-note) and legacy wiring without owner binding are never
+ * deferred.
+ */
+internal fun shouldDeferInternalNoteIntent(
+    startupReady: Boolean,
+    ownerBindingActive: Boolean,
+    internalEditorNoteIntent: Boolean,
+): Boolean = !startupReady && ownerBindingActive && internalEditorNoteIntent

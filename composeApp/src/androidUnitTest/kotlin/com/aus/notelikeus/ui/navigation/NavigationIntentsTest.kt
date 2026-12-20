@@ -4,6 +4,7 @@ import android.content.Intent
 import com.aus.notelikeus.ui.navigation.EXTRA_INTERNAL_NAV
 import com.aus.notelikeus.ui.navigation.EXTRA_INTERNAL_NAV_TOKEN
 import com.aus.notelikeus.data.backup.NoteBackupImporter
+import com.aus.notelikeus.data.guest.GuestAdoptionBlocking
 import com.aus.notelikeus.ui.navigation.markInternalNavigation
 import com.aus.notelikeus.ui.navigation.widgetMainActivityIntent
 import org.junit.Assert.assertEquals
@@ -11,6 +12,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -31,6 +33,11 @@ class NavigationIntentsTest {
             .clear()
             .commit()
         InternalNavigationToken.init(RuntimeEnvironment.getApplication())
+    }
+
+    @After
+    fun tearDown() {
+        GuestAdoptionBlocking.install(null)
     }
 
     @Test
@@ -158,6 +165,37 @@ class NavigationIntentsTest {
 
     @Test
     fun `widgetMainActivityIntent createNote is detected as a new-note request`() {
+        val intent = widgetMainActivityIntent(RuntimeEnvironment.getApplication(), createNote = true)
+        assertTrue(intentRequestsNewNote(intent))
+        assertNull(extractEditorNoteId(intent))
+    }
+
+    @Test
+    fun `owner-bound note intent opens only for the live owner that armed it`() {
+        GuestAdoptionBlocking.install({ false }, { "alice" })
+        val intent = widgetMainActivityIntent(RuntimeEnvironment.getApplication(), noteId = 42L)
+        assertEquals("alice", intent.getStringExtra(EXTRA_OWNER_BINDING))
+        assertEquals(42L, extractEditorNoteId(intent))
+
+        GuestAdoptionBlocking.install({ false }, { "bob" })
+        assertNull("stale alice widget must not open bob's same-id note", extractEditorNoteId(intent))
+
+        GuestAdoptionBlocking.install({ false }, { null })
+        assertNull("an unsettled owner cannot validate a note tap", extractEditorNoteId(intent))
+    }
+
+    @Test
+    fun `unbound legacy note intent is rejected once owner binding is active`() {
+        val legacy = Intent().markInternalNavigation().putExtra("noteId", 42L)
+        assertEquals(42L, extractEditorNoteId(legacy))
+
+        GuestAdoptionBlocking.install({ false }, { "alice" })
+        assertNull("a pre-upgrade unbound reminder/widget intent must not open a live note", extractEditorNoteId(legacy))
+    }
+
+    @Test
+    fun `createNote intent does not need an owner binding`() {
+        GuestAdoptionBlocking.install({ false }, { "alice" })
         val intent = widgetMainActivityIntent(RuntimeEnvironment.getApplication(), createNote = true)
         assertTrue(intentRequestsNewNote(intent))
         assertNull(extractEditorNoteId(intent))

@@ -66,6 +66,22 @@ data class UnattributedGuestArchive(
     }
 }
 
+/**
+ * Reminder alarms/notifications armed for a departing owner that still need cancelling.
+ *
+ * A reminder is keyed by note id and an Android alarm/notification outlives the transition that
+ * made the note unreachable. [departingOwner] is the owner key that armed them ([GUEST_LIVE_OWNER_KEY]
+ * or the account uid; null for an unowned legacy library), so cancellation is scoped to exactly
+ * that owner and can never remove an alarm or notification later armed by the same note id under
+ * another owner. The record is written with the transition intent before any row/owner change and
+ * cleared only once cancellation succeeds; an id that fails stays here for the next sweep.
+ */
+@Serializable
+data class PendingAlarmCleanup(
+    val departingOwner: String? = null,
+    val noteIds: List<Long> = emptyList(),
+)
+
 /** Durable adoption state. `decisions` lives beside it and is not cleared by sync-state resets. */
 @Serializable
 data class GuestAdoptionState(
@@ -73,6 +89,11 @@ data class GuestAdoptionState(
     val liveOwnerUid: String? = null,
     val intent: GuestTransitionIntent? = null,
     val unattributedArchive: UnattributedGuestArchive? = null,
+    /**
+     * Departing-owner alarms/notifications still pending cancellation. Defaulted so adoption state
+     * written before this field existed still decodes; old write keys and schema are unchanged.
+     */
+    val pendingAlarmCleanups: List<PendingAlarmCleanup> = emptyList(),
 ) {
     val owner: GuestLiveOwner
         get() = when (liveOwnerKind) {

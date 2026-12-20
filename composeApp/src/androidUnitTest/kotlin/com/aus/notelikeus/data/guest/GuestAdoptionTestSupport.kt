@@ -157,16 +157,34 @@ internal class RecordingReminderManager : ReminderManager {
     val scheduled = mutableListOf<Pair<Long, Long>>()
     val cancelled = mutableListOf<Long>()
     val cancelledNotifications = mutableListOf<Long>()
+    val cancelAttempts = mutableListOf<Long>()
+    val cancelledByOwner = mutableListOf<Pair<String?, Long>>()
+    val cancelledNotificationsByOwner = mutableListOf<Pair<String?, Long>>()
+    var failCancels = false
+    var failNotificationCancels = false
 
     override fun scheduleReminder(noteId: Long, timestamp: Long) {
         scheduled += noteId to timestamp
     }
 
     override fun cancelReminder(noteId: Long) {
+        cancelReminder(null, noteId)
+    }
+
+    override fun cancelReminder(ownerKey: String?, noteId: Long) {
+        cancelAttempts += noteId
+        cancelledByOwner += ownerKey to noteId
+        if (failCancels) error("cancel failed for note $noteId")
         cancelled += noteId
     }
 
     override fun cancelReminderNotification(noteId: Long) {
+        cancelReminderNotification(null, noteId)
+    }
+
+    override fun cancelReminderNotification(ownerKey: String?, noteId: Long) {
+        cancelledNotificationsByOwner += ownerKey to noteId
+        if (failNotificationCancels) error("notification cancel failed for note $noteId")
         cancelledNotifications += noteId
     }
 }
