@@ -9,6 +9,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import com.aus.notelikeus.data.backup.BackupExportResult
 import com.aus.notelikeus.ui.main.BackupTransferEvent
 import com.aus.notelikeus.ui.main.MainViewModel
+import com.aus.notelikeus.util.formatFailureDiagnostic
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import okio.Path.Companion.toOkioPath
@@ -189,7 +190,7 @@ class MainActivity : FragmentActivity() {
                                 )
                             },
                             onFailure = { error ->
-                                Log.w(TAG, "Writing the backup bundle failed", error)
+                                Log.w(TAG, "Writing the backup bundle failed (${formatFailureDiagnostic(error)})")
                                 // A half-written bundle must not be left looking like a backup.
                                 BackupDocumentIo.delete(contentResolver, uri)
                                 viewModel.reportBackupTransfer(BackupTransferEvent.ExportFailed)

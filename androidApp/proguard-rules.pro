@@ -27,3 +27,8 @@
 # generated code.
 -dontwarn androidx.glance.**
 -dontwarn androidx.appfunctions.**
+
+# Guava 33.7+ migrated from JSR-305 to JSpecify, so com.google.crypto.tink's compile-only
+# javax.annotation references are no longer pulled transitively; they are never read at runtime.
+-dontwarn javax.annotation.Nullable
+-dontwarn javax.annotation.concurrent.GuardedBy

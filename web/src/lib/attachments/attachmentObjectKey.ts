@@ -39,8 +39,21 @@ export function parseAttachmentObjectKey(
   return { ownerId, noteId, attachmentId };
 }
 
+function assertValidAttachmentSegment(noteId: string, attachmentId: string): {
+  noteId: string;
+  attachmentId: string;
+} {
+  const trimmedNoteId = noteId.trim();
+  const trimmedAttachmentId = attachmentId.trim();
+  if (!NOTE_ID_PATTERN.test(trimmedNoteId) || !ATTACHMENT_ID_PATTERN.test(trimmedAttachmentId)) {
+    throw new Error('invalid attachment path segment');
+  }
+  return { noteId: trimmedNoteId, attachmentId: trimmedAttachmentId };
+}
+
 export function attachmentWorkerPath(noteId: string, attachmentId: string): string {
-  return `/v1/attachments/${encodeURIComponent(noteId.trim())}/${encodeURIComponent(attachmentId.trim())}`;
+  const validated = assertValidAttachmentSegment(noteId, attachmentId);
+  return `/v1/attachments/${encodeURIComponent(validated.noteId)}/${encodeURIComponent(validated.attachmentId)}`;
 }
 
 /**
@@ -51,5 +64,6 @@ export function attachmentWorkerPath(noteId: string, attachmentId: string): stri
  * where a header would be ignored and the row committed. Reads and deletes stay on `v1`.
  */
 export function attachmentDeferredWorkerPath(noteId: string, attachmentId: string): string {
-  return `/v2/attachments/${encodeURIComponent(noteId.trim())}/${encodeURIComponent(attachmentId.trim())}`;
+  const validated = assertValidAttachmentSegment(noteId, attachmentId);
+  return `/v2/attachments/${encodeURIComponent(validated.noteId)}/${encodeURIComponent(validated.attachmentId)}`;
 }
