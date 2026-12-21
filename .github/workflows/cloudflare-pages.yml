@@ -68,6 +68,22 @@ jobs:
       - name: Verify security headers
         run: node cloudflare/scripts/verify-headers-parity.mjs
 
+      - name: Generate and verify Pages provenance manifest
+        run: |
+          COMMIT_SHA=$(git rev-parse HEAD)
+          TREE_SHA=$(git rev-parse HEAD^{tree})
+          node web/scripts/pagesProvenanceManifest.mjs generate \
+            --dist web/dist \
+            --out provenance-verify \
+            --commit "$COMMIT_SHA" \
+            --tree "$TREE_SHA" \
+            --env verify
+          node web/scripts/pagesProvenanceManifest.mjs verify \
+            --dist web/dist \
+            --in provenance-verify \
+            --commit "$COMMIT_SHA" \
+            --tree "$TREE_SHA"
+
   # The staging site uses the STAGING_VITE_* secrets when they are set, and production's otherwise.
   # Until a staging Supabase project exists it talks to production's, so only reviewed code (main)
   # may be deployed to it; a branch dispatch would run unreviewed code against real data. Images on
@@ -123,6 +139,32 @@ jobs:
       # The staging site is public too: a secret key in the bundle must stop this deploy as well.
       - name: Verify Pages artifacts
         run: node web/scripts/verifyPagesArtifacts.mjs --deployable
+
+      - name: Generate and verify staging provenance manifest
+        run: |
+          COMMIT_SHA=$(git rev-parse HEAD)
+          TREE_SHA=$(git rev-parse HEAD^{tree})
+          node web/scripts/pagesProvenanceManifest.mjs generate \
+            --dist web/dist \
+            --out provenance-staging \
+            --commit "$COMMIT_SHA" \
+            --tree "$TREE_SHA" \
+            --env staging
+          node web/scripts/pagesProvenanceManifest.mjs verify \
+            --dist web/dist \
+            --in provenance-staging \
+            --commit "$COMMIT_SHA" \
+            --tree "$TREE_SHA"
+
+      - name: Upload staging provenance manifest
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cloudflare-pages-staging-provenance-${{ github.sha }}-run-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: |
+            provenance-staging/SHA256SUMS.txt
+            provenance-staging/provenance-manifest.json
+          retention-days: 30
+          if-no-files-found: error
 
       - name: Deploy to Cloudflare Pages (staging project)
         uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
@@ -234,6 +276,42 @@ jobs:
       - name: Verify Pages artifacts
         if: steps.tip.outputs.current == 'true'
         run: node web/scripts/verifyPagesArtifacts.mjs --deployable
+
+      - name: Generate production provenance manifest
+        if: steps.tip.outputs.current == 'true'
+        env:
+          PASSED_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          TREE_SHA=$(git rev-parse HEAD^{tree})
+          node web/scripts/pagesProvenanceManifest.mjs generate \
+            --dist web/dist \
+            --out provenance-production \
+            --commit "$PASSED_SHA" \
+            --tree "$TREE_SHA" \
+            --env production
+
+      - name: Verify production provenance manifest before deploy
+        if: steps.tip.outputs.current == 'true'
+        env:
+          PASSED_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          TREE_SHA=$(git rev-parse HEAD^{tree})
+          node web/scripts/pagesProvenanceManifest.mjs verify \
+            --dist web/dist \
+            --in provenance-production \
+            --commit "$PASSED_SHA" \
+            --tree "$TREE_SHA"
+
+      - name: Upload production provenance manifest
+        if: steps.tip.outputs.current == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cloudflare-pages-provenance-${{ github.event.workflow_run.head_sha }}-run-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: |
+            provenance-production/SHA256SUMS.txt
+            provenance-production/provenance-manifest.json
+          retention-days: 90
+          if-no-files-found: error
 
       - name: Deploy to Cloudflare Pages (production)
         if: steps.tip.outputs.current == 'true'
