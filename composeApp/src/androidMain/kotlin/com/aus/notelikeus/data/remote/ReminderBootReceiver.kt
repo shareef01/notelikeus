@@ -7,6 +7,7 @@ import android.util.Log
 import com.aus.notelikeus.domain.repository.NoteRepository
 import com.aus.notelikeus.domain.platform.ReminderManager
 import com.aus.notelikeus.data.guest.GuestAdoptionBlocking
+import com.aus.notelikeus.util.formatFailureDiagnostic
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import kotlinx.coroutines.CoroutineScope
@@ -44,7 +45,7 @@ class ReminderBootReceiver : BroadcastReceiver(), KoinComponent {
                 }
             } catch (error: Exception) {
                 // A locked database (see DatabaseLockedException) must not crash the boot broadcast.
-                Log.w("ReminderBootReceiver", "Could not restore reminders", error)
+                Log.w("ReminderBootReceiver", "Could not restore reminders (${formatFailureDiagnostic(error)})")
             } finally {
                 pendingResult.finish()
             }

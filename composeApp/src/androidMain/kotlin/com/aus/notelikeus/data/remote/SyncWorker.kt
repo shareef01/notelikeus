@@ -55,7 +55,7 @@ class SyncWorker(
         }
         val expectedUid = payload.expectedUid
         if (expectedUid != null && guestAdoption?.ensureReadyForSession(expectedUid) == false) {
-            AppLog.warn("SyncWorker", "Guest adoption gate closed for $expectedUid; not dispatching")
+            AppLog.warn("SyncWorker", "Guest adoption gate closed for scheduled owner; not dispatching")
             return if (runAttemptCount < MAX_RETRIES) ListenableWorker.Result.retry()
             else ListenableWorker.Result.success()
         }

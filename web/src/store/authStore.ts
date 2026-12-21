@@ -4,6 +4,7 @@ import { clearLocalUserData, clearPendingDeletions } from '@/lib/bootstrap';
 import { clearGuestAdoptionIntent } from '@/lib/local/guestAdoptionIntent';
 import { forgetGuestMode, rememberGuestMode, wasGuestLastLoad } from '@/lib/auth/sessionHint';
 import { loadLastMergedUserId } from '@/lib/notes/lastMergedUser';
+import { rescheduleAllReminders } from '@/lib/reminders/reminderScheduler';
 
 interface AuthState {
   user: AuthUser | null;
@@ -49,6 +50,8 @@ export const useAuthStore = create<AuthState>((set) => ({
     clearPendingDeletions(loadLastMergedUserId());
     rememberGuestMode();
     set({ guestMode: true });
+    // Sweep any departing signed-in owner's scheduled reminders and displayed notifications (P4-SEC-001-A).
+    rescheduleAllReminders([], 'guest');
   },
   exitGuestMode: () => {
     forgetGuestMode();

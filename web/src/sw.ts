@@ -2,6 +2,7 @@
 import { cleanupOutdatedCaches, precacheAndRoute } from 'workbox-precaching';
 import { registerRoute, NavigationRoute } from 'workbox-routing';
 import { NAVIGATION_DENYLIST } from '@/lib/hosting/navigationDenylist';
+import { createReminderHandoff } from '@/lib/reminders/reminderHandoff';
 import {
   isValidReminderOwnerKey,
   sanitizeReminders,
@@ -44,6 +45,7 @@ registerRoute(navigationRoute);
  */
 const REMINDER_CACHE = 'notelikeus-reminders';
 const REMINDER_KEY = '/__reminders';
+const REMINDER_OWNER_KEY = '/__reminders_owner';
 
 const reminderStorage: SwReminderStorage = {
   async load(): Promise<SwReminder[]> {
@@ -72,6 +74,32 @@ const reminderStorage: SwReminderStorage = {
       // Storage unavailable — in-memory timers still cover this worker's lifetime, but reminders
       // will not survive it being terminated.
       console.warn('[Notelikeus SW] Could not persist reminders:', error);
+    }
+  },
+
+  async loadOwner(): Promise<string | null> {
+    try {
+      const cache = await caches.open(REMINDER_CACHE);
+      const stored = await cache.match(REMINDER_OWNER_KEY);
+      if (!stored) return null;
+      const parsed = (await stored.json()) as { ownerKey?: unknown } | null;
+      return isValidReminderOwnerKey(parsed?.ownerKey) ? parsed.ownerKey : null;
+    } catch {
+      return null;
+    }
+  },
+
+  async saveOwner(ownerKey: string | null): Promise<void> {
+    try {
+      const cache = await caches.open(REMINDER_CACHE);
+      await cache.put(
+        REMINDER_OWNER_KEY,
+        new Response(JSON.stringify({ ownerKey }), {
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+    } catch (error) {
+      console.warn('[Notelikeus SW] Could not persist active reminder owner:', error);
     }
   },
 };
@@ -107,6 +135,8 @@ function fireReminder(reminder: SwReminder): Promise<void> {
 const reminderManager = new SwReminderManager({
   storage: reminderStorage,
   fireNotification: fireReminder,
+  onDismissOtherOwners: dismissOtherOwnerNotifications,
+  requireOwnerKey: true,
 });
 
 self.addEventListener('message', (event) => {
@@ -131,12 +161,7 @@ self.addEventListener('message', (event) => {
   }
   if (data?.type === 'SYNC_REMINDERS' && Array.isArray(data.reminders)) {
     const activeOwnerKey = isValidReminderOwnerKey(data.ownerKey) ? data.ownerKey : null;
-    event.waitUntil(
-      Promise.all([
-        reminderManager.syncReminders(data.reminders),
-        dismissOtherOwnerNotifications(activeOwnerKey),
-      ]),
-    );
+    event.waitUntil(reminderManager.syncReminders(data.reminders, activeOwnerKey));
   }
 });
 
@@ -173,9 +198,6 @@ self.addEventListener('notificationclick', (event) => {
   // Fail closed when a notification predates owner binding or has no valid owner key: open the
   // app root instead of letting a stale notification open another account's same-id note (P4-SEC-001).
   const ownerKey = isValidReminderOwnerKey(payload?.ownerKey) ? payload.ownerKey : null;
-  const targetUrl = noteId && ownerKey
-    ? `/?note=${encodeURIComponent(noteId)}&owner=${encodeURIComponent(ownerKey)}`
-    : '/';
   event.waitUntil(
     (async () => {
       const clients = await self.clients.matchAll({
@@ -185,19 +207,24 @@ self.addEventListener('notificationclick', (event) => {
       for (const client of clients) {
         if ('focus' in client) {
           await client.focus();
-          if ('navigate' in client) {
-            return (client as WindowClient).navigate(targetUrl);
-          }
           if (noteId && ownerKey) {
-            // False positive: the rule is written for `Window.postMessage(message, targetOrigin)`.
-            // This is a ServiceWorker `Client`, whose signature is `postMessage(message, transfer?)`
-            // — there is no targetOrigin to pass, and adding one would be a transfer list. The
-            // message also never crosses an origin: `clients.matchAll` only ever returns clients this
-            // service worker controls, which are same-origin by definition.
+            // Existing window: deliver via validated same-origin postMessage without putting any
+            // user or note identifier in the URL or browser history (P4-SEC-001-B).
+            // False positive: `Client.postMessage(message, transfer?)` has no targetOrigin arg and
+            // `clients.matchAll` only returns same-origin clients controlled by this worker.
             // oxlint-disable-next-line unicorn/require-post-message-target-origin
             client.postMessage({ type: 'OPEN_NOTE', noteId, ownerKey });
           }
           return undefined;
+        }
+      }
+      // Cold start (no open window): store an opaque single-use handoff in CacheStorage so neither
+      // the raw Supabase user UUID nor the note ID appears in the URL or edge logs (P4-SEC-001-B).
+      let targetUrl = '/';
+      if (noteId && ownerKey) {
+        const token = await createReminderHandoff(noteId, ownerKey);
+        if (token) {
+          targetUrl = `/?reminder=${token}`;
         }
       }
       return self.clients.openWindow(targetUrl);

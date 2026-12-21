@@ -173,3 +173,42 @@ Verified live on 2026-12-21 with zero production modifications:
 - Physical Android devices `31071FDH2007WT` and `520c1f33` were never targeted.
 - No temporary background processes, emulators, or Docker containers were left running by this session.
 - Working tree is clean on `main` (apart from preserved untracked `.audit/`).
+
+---
+
+## 12. Phase 4 Final Verification & Security Remediation Addendum (2026-12-21)
+
+Following the initial closure commit (`78e3ddbb762f7a7b927646919ae6e71c58e52dbe`), an independent
+read-only verification and targeted security review established the following updates:
+
+- **Historical production deployment of `78e3ddbb`:** Cloudflare Pages CI `#947`
+  ([50793773375](https://github.com/shareef01/notelikeus/actions/runs/50793773375)) was explicitly
+  approved by `shareef01` for `environment: production` and deployed `78e3ddbb` (`main-De2Ky6Hl.js`
+  sha256 `a0fc09040772dd9c5cf12fe1095e66a5a1927a4a3e58a1ec51c18a2de2881238`, `sw.js` sha256
+  `81251cd1471bbe9e8c5b464d8aad2a68abdef9d70f24144b0ecbcf3bbdeea95e`) to `https://notelikeus.pages.dev`
+  on 2026-12-21T12:15Z. Cloudflare Pages CI `#946` (`50791600885`) on `9fe39350` was skipped cleanly.
+- **Automatic CodeQL resolution of alerts #16–#18:** PR #618's `assertValidAttachmentSegment`
+  validation in `web/src/lib/attachments/attachmentObjectKey.ts` resolved CodeQL alerts #16, #17,
+  and #18 automatically on `main` (`state: fixed`, `0` open CodeQL alerts).
+- **Newly discovered and remediated residual security defects (this remediation PR):**
+  - **`P4-SEC-001-A`:** Added `activeOwnerKey`, `ownerEpoch`, pre-`fireDue` departing-owner pruning,
+    and post-sync serialized `onDismissOtherOwners` cleanup in `SwReminderManager` + `sw.ts`, plus
+    `enterGuestMode` sweep in `authStore.ts`.
+  - **`P4-SEC-001-B`:** Removed raw Supabase user UUIDs from notification URLs; existing windows use
+    validated `postMessage`, and cold starts use a single-use, 2-minute TTL opaque CacheStorage
+    handoff (`reminderHandoff.ts`, `/?reminder=<32-hex>`).
+  - **`P4-SEC-002`:** Remediated all 21 remaining direct `android.util.Log.*(..., error)` sites in
+    `composeApp/src/androidMain/kotlin/com/aus/notelikeus/data/`, eliminated unsafe
+    `BackupExportResult.Error` interpolation in `MainActivity.kt:253`, removed raw `expectedUid`
+    logging in `SyncWorker.kt:58`, and added a source-scanning regression test in
+    `AppLogSanitizationTest.kt`.
+- **Remaining build-time Guava risk (Dependabot Alert #29):** Android `releaseRuntimeClasspath`
+  resolves patched `com.google.guava:guava:33.7.2-jre` (`33.7.2-android` variant). The remaining
+  `33.4.0-jre` entry originates strictly from AGP `9.4.1` build-time plugins (`com.android.tools:common:32.4.1`,
+  `crash:32.4.1`, `lint`); exploitation requires untrusted `ObjectInputStream.readObject()` input and
+  is not reachable at build time or shipped in APK/AAB. Tracked for upstream AGP upgrade.
+- **Pending owner authorization (not executed):**
+  - Merging this remediation PR, approving production Web `2.10.3` deployment, and tagging/publishing
+    Android prerelease `v2.10.3-beta.1` (`versionCode 27`).
+  - Controlled authenticated production attachment smoke test with dedicated synthetic accounts.
+  - Deferred Windows 11/MSVC and physical Android OEM/TalkBack qualification.

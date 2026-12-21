@@ -1,13 +1,26 @@
-import { sanitizeReminders, type SwReminder } from './swReminderPayload';
+import {
+  isValidReminderOwnerKey,
+  sanitizeReminders,
+  type SwReminder,
+} from './swReminderPayload';
 
 export interface SwReminderStorage {
   load(): Promise<SwReminder[]>;
   save(reminders: SwReminder[]): Promise<void>;
+  loadOwner?(): Promise<string | null>;
+  saveOwner?(ownerKey: string | null): Promise<void>;
 }
 
 export interface SwReminderManagerOptions {
   storage: SwReminderStorage;
   fireNotification: (reminder: SwReminder) => Promise<void>;
+  /** Sweeps already-displayed notifications that do not belong to `activeOwnerKey`. */
+  onDismissOtherOwners?: (activeOwnerKey: string | null) => Promise<void>;
+  /**
+   * When true (production service worker), reminders without a valid `ownerKey` matching the
+   * authoritative owner fail closed and are never delivered (P4-SEC-001-A).
+   */
+  requireOwnerKey?: boolean;
   now?: () => number;
   setTimeoutFn?: (callback: () => void, delayMs: number) => ReturnType<typeof setTimeout>;
   clearTimeoutFn?: (timerId: ReturnType<typeof setTimeout>) => void;
@@ -48,6 +61,8 @@ export const MAX_TIMER_DELAY_MS = 2_147_483_647;
 export class SwReminderManager {
   private readonly storage: SwReminderStorage;
   private readonly fireNotification: (reminder: SwReminder) => Promise<void>;
+  private readonly onDismissOtherOwners?: (activeOwnerKey: string | null) => Promise<void>;
+  private readonly requireOwnerKey: boolean;
   private readonly now: () => number;
   private readonly setTimeoutFn: (callback: () => void, delayMs: number) => ReturnType<typeof setTimeout>;
   private readonly clearTimeoutFn: (timerId: ReturnType<typeof setTimeout>) => void;
@@ -61,6 +76,8 @@ export class SwReminderManager {
   private initialized = false;
   private isDestroyed = false;
   private lifecycleEpoch = 1;
+  private ownerEpoch = 1;
+  private activeOwnerKey: string | null | undefined = undefined;
   private lastCatchUp = 0;
   private queue: Promise<void> = Promise.resolve();
   public lastPersistenceError: Error | null = null;
@@ -68,6 +85,8 @@ export class SwReminderManager {
   constructor(options: SwReminderManagerOptions) {
     this.storage = options.storage;
     this.fireNotification = options.fireNotification;
+    this.onDismissOtherOwners = options.onDismissOtherOwners;
+    this.requireOwnerKey = options.requireOwnerKey ?? false;
     this.now = options.now ?? (() => Date.now());
     this.setTimeoutFn = options.setTimeoutFn ?? ((cb, ms) => setTimeout(cb, ms));
     this.clearTimeoutFn = options.clearTimeoutFn ?? ((id) => clearTimeout(id));
@@ -93,12 +112,23 @@ export class SwReminderManager {
     });
   }
 
+  private isAuthorizedForDelivery(reminder: SwReminder): boolean {
+    if (!this.requireOwnerKey && this.activeOwnerKey === undefined) return true;
+    if (!isValidReminderOwnerKey(this.activeOwnerKey)) return false;
+    return isValidReminderOwnerKey(reminder.ownerKey) && reminder.ownerKey === this.activeOwnerKey;
+  }
+
   private async ensureInitialized(): Promise<void> {
     if (this.initialized) return;
     try {
+      if (this.activeOwnerKey === undefined && this.storage.loadOwner) {
+        const storedOwner = await this.storage.loadOwner();
+        this.activeOwnerKey = isValidReminderOwnerKey(storedOwner) ? storedOwner : null;
+      }
       const stored = await this.storage.load();
       this.reminders.clear();
       for (const reminder of stored) {
+        if (this.requireOwnerKey && !this.isAuthorizedForDelivery(reminder)) continue;
         this.reminders.set(reminder.noteId, reminder);
       }
     } catch (error) {
@@ -127,10 +157,11 @@ export class SwReminderManager {
     const token = this.nextTimerToken++;
     this.timerTokens.set(reminder.noteId, token);
     const epoch = this.lifecycleEpoch;
+    const ownerEpoch = this.ownerEpoch;
 
     const timerId = this.setTimeoutFn(() => {
-      if (this.isDestroyed || this.lifecycleEpoch !== epoch) return;
-      void this.handleTimerFired(reminder.noteId, token, reminder.fireAt);
+      if (this.isDestroyed || this.lifecycleEpoch !== epoch || this.ownerEpoch !== ownerEpoch) return;
+      void this.handleTimerFired(reminder.noteId, token, reminder.fireAt, ownerEpoch);
     }, Math.min(delay, MAX_TIMER_DELAY_MS));
 
     this.timers.set(reminder.noteId, timerId);
@@ -151,13 +182,20 @@ export class SwReminderManager {
    * Invoked when a timer fires. Validates that the callback's generational token and scheduled
    * timestamp match active state before taking action, discarding stale or canceled callbacks.
    */
-  public async handleTimerFired(noteId: string, token?: number, expectedFireAt?: number): Promise<void> {
+  public async handleTimerFired(
+    noteId: string,
+    token?: number,
+    expectedFireAt?: number,
+    expectedOwnerEpoch?: number,
+  ): Promise<void> {
     const epoch = this.lifecycleEpoch;
     if (this.isDestroyed) return;
     return this.runExclusive(async () => {
       if (this.isDestroyed || this.lifecycleEpoch !== epoch) return;
+      if (expectedOwnerEpoch !== undefined && this.ownerEpoch !== expectedOwnerEpoch) return;
       await this.ensureInitialized();
       if (this.isDestroyed || this.lifecycleEpoch !== epoch) return;
+      if (expectedOwnerEpoch !== undefined && this.ownerEpoch !== expectedOwnerEpoch) return;
 
       const activeToken = this.timerTokens.get(noteId);
       // Guard 1: Verify this callback matches the current timer token for this note
@@ -177,6 +215,13 @@ export class SwReminderManager {
 
       this.cancelTimer(noteId);
 
+      // Guard 3 (P4-SEC-001-A): Never deliver unless owner matches current authoritative owner.
+      if (!this.isAuthorizedForDelivery(reminder)) {
+        this.reminders.delete(noteId);
+        await this.persistCurrentState();
+        return;
+      }
+
       const currentTime = this.now();
       if (reminder.fireAt > currentTime) {
         // Delay was clamped (> 24.8 days); re-arm until it is actually due
@@ -188,6 +233,8 @@ export class SwReminderManager {
       this.reminders.delete(noteId);
       await this.persistCurrentState();
       if (this.isDestroyed || this.lifecycleEpoch !== epoch) return;
+      if (expectedOwnerEpoch !== undefined && this.ownerEpoch !== expectedOwnerEpoch) return;
+      if (!this.isAuthorizedForDelivery(reminder)) return;
 
       try {
         await this.fireNotification(reminder);
@@ -199,9 +246,13 @@ export class SwReminderManager {
 
   /**
    * Syncs the reminder set from the window client.
-   * Cancels timers for removed notes, updates upcoming reminders, and commits new state atomically.
+   *
+   * When `ownerKey` is supplied, departing-owner reminders are pruned and invalidated BEFORE
+   * `fireDue` runs so an overdue reminder from a signed-out or switched-away account can never
+   * fire during departure, and displayed-notification cleanup runs strictly AFTER state settles
+   * inside the same exclusive queue (P4-SEC-001-A).
    */
-  public async syncReminders(incoming: unknown[]): Promise<void> {
+  public async syncReminders(incoming: unknown[], ownerKey?: string | null): Promise<void> {
     const clean = sanitizeReminders(incoming);
     if (this.isDestroyed) {
       this.isDestroyed = false;
@@ -210,24 +261,62 @@ export class SwReminderManager {
     const epoch = this.lifecycleEpoch;
     return this.runExclusive(async () => {
       if (this.isDestroyed || this.lifecycleEpoch !== epoch) return;
-      // A restarted worker may get this message before anything else wakes it. The stored list is
-      // then the only record of a reminder that came due while the worker was stopped, and the
-      // incoming one (future reminders only) is about to replace it: fire those first.
       await this.ensureInitialized();
       if (this.isDestroyed || this.lifecycleEpoch !== epoch) return;
-      await this.fireDue(epoch);
-      if (this.isDestroyed || this.lifecycleEpoch !== epoch) return;
+
+      if (ownerKey !== undefined) {
+        const nextOwner = isValidReminderOwnerKey(ownerKey) ? ownerKey : null;
+        if (nextOwner !== this.activeOwnerKey) {
+          this.ownerEpoch++;
+          this.activeOwnerKey = nextOwner;
+          if (this.storage.saveOwner) {
+            try {
+              await this.storage.saveOwner(nextOwner);
+            } catch (error) {
+              console.warn('[SwReminderManager] Failed to persist active reminder owner:', error);
+            }
+          }
+        }
+      }
+
+      // Prune unauthorized / departing-owner / legacy ownerless reminders BEFORE firing overdue ones.
+      let pruned = false;
+      for (const [noteId, reminder] of Array.from(this.reminders.entries())) {
+        if (!this.isAuthorizedForDelivery(reminder)) {
+          this.cancelTimer(noteId);
+          this.reminders.delete(noteId);
+          pruned = true;
+        }
+      }
+      if (pruned) {
+        await this.persistCurrentState();
+        if (this.isDestroyed || this.lifecycleEpoch !== epoch) return;
+      }
+
+      const capturedOwnerEpoch = this.ownerEpoch;
+      await this.fireDue(epoch, capturedOwnerEpoch);
+      if (this.isDestroyed || this.lifecycleEpoch !== epoch || this.ownerEpoch !== capturedOwnerEpoch) {
+        return;
+      }
+
       const activeIds = new Set<string>();
       const currentTime = this.now();
 
       for (const reminder of clean) {
         // Drop past reminders so stale sync messages cannot resurrect fired reminders
         if (reminder.fireAt <= currentTime) continue;
+        // Fail closed for ownerless or non-matching reminders when owner enforcement is active
+        if (!this.isAuthorizedForDelivery(reminder)) continue;
 
         activeIds.add(reminder.noteId);
         const existing = this.reminders.get(reminder.noteId);
         // A reminder just loaded from storage is unchanged but has no timer yet.
-        if (!existing || existing.fireAt !== reminder.fireAt || !this.timers.has(reminder.noteId)) {
+        if (
+          !existing ||
+          existing.fireAt !== reminder.fireAt ||
+          existing.ownerKey !== reminder.ownerKey ||
+          !this.timers.has(reminder.noteId)
+        ) {
           this.reminders.set(reminder.noteId, reminder);
           this.armTimer(reminder);
         }
@@ -241,22 +330,35 @@ export class SwReminderManager {
       }
 
       await this.persistCurrentState();
+      if (this.isDestroyed || this.lifecycleEpoch !== epoch) return;
+
+      // Sweep displayed notifications strictly AFTER sync/pruning completes (serialized).
+      if (this.onDismissOtherOwners && (ownerKey !== undefined || this.requireOwnerKey)) {
+        await this.onDismissOtherOwners(this.activeOwnerKey ?? null);
+      }
     });
   }
 
   /** Fires what is due, removing it from storage first (at most once). Call inside runExclusive. */
-  private async fireDue(epoch: number): Promise<void> {
+  private async fireDue(epoch: number, capturedOwnerEpoch: number): Promise<void> {
     const currentTime = this.now();
     const due = Array.from(this.reminders.values()).filter((reminder) => reminder.fireAt <= currentTime);
     if (due.length === 0) return;
+    const authorizedDue: SwReminder[] = [];
     for (const reminder of due) {
       this.cancelTimer(reminder.noteId);
       this.reminders.delete(reminder.noteId);
+      if (this.isAuthorizedForDelivery(reminder)) {
+        authorizedDue.push(reminder);
+      }
     }
     await this.persistCurrentState();
 
-    for (const reminder of due) {
-      if (this.isDestroyed || this.lifecycleEpoch !== epoch) break;
+    for (const reminder of authorizedDue) {
+      if (this.isDestroyed || this.lifecycleEpoch !== epoch || this.ownerEpoch !== capturedOwnerEpoch) {
+        break;
+      }
+      if (!this.isAuthorizedForDelivery(reminder)) continue;
       try {
         await this.fireNotification(reminder);
       } catch (error) {
@@ -278,11 +380,15 @@ export class SwReminderManager {
       if (this.isDestroyed || this.lifecycleEpoch !== epoch) return;
       if (this.reminders.size === 0) return;
 
-      await this.fireDue(epoch);
+      const capturedOwnerEpoch = this.ownerEpoch;
+      await this.fireDue(epoch, capturedOwnerEpoch);
 
-      if (this.isDestroyed || this.lifecycleEpoch !== epoch) return;
+      if (this.isDestroyed || this.lifecycleEpoch !== epoch || this.ownerEpoch !== capturedOwnerEpoch) {
+        return;
+      }
 
       for (const reminder of this.reminders.values()) {
+        if (!this.isAuthorizedForDelivery(reminder)) continue;
         if (!this.timers.has(reminder.noteId)) {
           this.armTimer(reminder);
         }

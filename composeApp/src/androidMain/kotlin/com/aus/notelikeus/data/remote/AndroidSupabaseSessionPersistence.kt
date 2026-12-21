@@ -8,6 +8,7 @@ import androidx.security.crypto.MasterKey
 import com.aus.notelikeus.data.local.AndroidPassphraseKeyStore
 import com.aus.notelikeus.data.local.PassphraseFileCodec
 import com.aus.notelikeus.data.local.PassphraseKeyStore
+import com.aus.notelikeus.util.formatFailureDiagnostic
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -87,7 +88,10 @@ class AndroidSupabaseSessionPersistence internal constructor(
         val decrypted = try {
             PassphraseFileCodec.decrypt(keyStore.getOrCreateKey(), file.readBytes())
         } catch (error: Exception) {
-            Log.w(TAG, "Supabase session file undecryptable; treating as signed out", error)
+            Log.w(
+                TAG,
+                "Supabase session file undecryptable; treating as signed out (${formatFailureDiagnostic(error)})",
+            )
             return SessionReadResult.Corrupt
         }
         return parseSession(decrypted)?.let { SessionReadResult.Decrypted(it) }
@@ -98,7 +102,10 @@ class AndroidSupabaseSessionPersistence internal constructor(
         val payload = try {
             PassphraseFileCodec.encrypt(keyStore.getOrCreateKey(), encodeSession(session))
         } catch (error: Exception) {
-            Log.w(TAG, "Keystore key could not encrypt the Supabase session", error)
+            Log.w(
+                TAG,
+                "Keystore key could not encrypt the Supabase session (${formatFailureDiagnostic(error)})",
+            )
             return false
         }
         val tmp = File(context.filesDir, "$SESSION_FILE.tmp")
@@ -119,7 +126,7 @@ class AndroidSupabaseSessionPersistence internal constructor(
             }
         } catch (error: Exception) {
             tmp.delete()
-            Log.w(TAG, "Failed to write Keystore session file", error)
+            Log.w(TAG, "Failed to write Keystore session file (${formatFailureDiagnostic(error)})")
             false
         }
     }
@@ -144,7 +151,10 @@ class AndroidSupabaseSessionPersistence internal constructor(
             expiresAtEpochMs = parsed["expiresAtEpochMs"]?.jsonPrimitive?.longOrNull ?: 0L,
         )
     } catch (error: Exception) {
-        Log.w(TAG, "Supabase session file unreadable; treating as signed out", error)
+        Log.w(
+            TAG,
+            "Supabase session file unreadable; treating as signed out (${formatFailureDiagnostic(error)})",
+        )
         null
     }
 
@@ -180,7 +190,7 @@ class AndroidSupabaseSessionPersistence internal constructor(
             EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
         )
     } catch (error: Exception) {
-        Log.w(TAG, "Legacy ESP unavailable", error)
+        Log.w(TAG, "Legacy ESP unavailable (${formatFailureDiagnostic(error)})")
         null
     }
 
@@ -192,13 +202,19 @@ class AndroidSupabaseSessionPersistence internal constructor(
             openLegacyEsp()?.edit()?.clear()?.apply()
             context.deleteSharedPreferences(PREFS_NAME)
         } catch (error: Exception) {
-            Log.w(TAG, "Failed to clear legacy ESP after session migration", error)
+            Log.w(
+                TAG,
+                "Failed to clear legacy ESP after session migration (${formatFailureDiagnostic(error)})",
+            )
         }
         try {
             openFallbackPrefs().edit().clear().apply()
             context.deleteSharedPreferences(PREFS_NAME_FALLBACK)
         } catch (error: Exception) {
-            Log.w(TAG, "Failed to clear plaintext session fallback", error)
+            Log.w(
+                TAG,
+                "Failed to clear plaintext session fallback (${formatFailureDiagnostic(error)})",
+            )
         }
     }
 

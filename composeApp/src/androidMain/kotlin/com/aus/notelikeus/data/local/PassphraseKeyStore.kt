@@ -3,6 +3,7 @@ package com.aus.notelikeus.data.local
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Log
+import com.aus.notelikeus.util.formatFailureDiagnostic
 import java.security.KeyStore
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -69,7 +70,10 @@ internal class AndroidPassphraseKeyStore(
         Log.w(TAG, "Deleted unusable AndroidKeyStore key; regenerating")
         true
     } catch (error: Exception) {
-        Log.e(TAG, "Could not delete unusable AndroidKeyStore key", error)
+        Log.e(
+            TAG,
+            "Could not delete unusable AndroidKeyStore key (${formatFailureDiagnostic(error)})",
+        )
         false
     }
 

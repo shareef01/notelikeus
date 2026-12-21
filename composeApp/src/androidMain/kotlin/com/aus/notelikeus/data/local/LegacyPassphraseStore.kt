@@ -7,6 +7,7 @@ import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import com.aus.notelikeus.data.local.DatabaseKeyManager.Companion.hexToByteArray
 import com.aus.notelikeus.data.local.DatabaseKeyManager.Companion.toHexString
+import com.aus.notelikeus.util.formatFailureDiagnostic
 import java.io.File
 
 /** Where older versions kept the passphrase, behind a seam so its failures can be tested. */
@@ -47,7 +48,7 @@ internal class EspPassphraseStore(private val context: Context) : LegacyPassphra
         !prefs.contains(PASSPHRASE_KEY) &&
             prefs.edit().putString(PASSPHRASE_KEY, passphrase.toHexString()).commit()
     } catch (error: Exception) {
-        Log.e(TAG, "Failed to persist passphrase to legacy ESP", error)
+        Log.e(TAG, "Failed to persist passphrase to legacy ESP (${formatFailureDiagnostic(error)})")
         false
     }
 
@@ -56,7 +57,10 @@ internal class EspPassphraseStore(private val context: Context) : LegacyPassphra
             open().edit().remove(PASSPHRASE_KEY).apply()
             context.deleteSharedPreferences(PREFS_NAME)
         } catch (error: Exception) {
-            Log.w(TAG, "Failed to clear legacy ESP after migration", error)
+            Log.w(
+                TAG,
+                "Failed to clear legacy ESP after migration (${formatFailureDiagnostic(error)})",
+            )
         }
     }
 

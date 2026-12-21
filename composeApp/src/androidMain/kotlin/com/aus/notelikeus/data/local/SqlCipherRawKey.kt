@@ -1,6 +1,7 @@
 package com.aus.notelikeus.data.local
 
 import android.util.Log
+import com.aus.notelikeus.util.formatFailureDiagnostic
 import net.zetetic.database.sqlcipher.SQLiteDatabase
 import java.io.File
 import java.io.RandomAccessFile
@@ -93,7 +94,7 @@ class SqlCipherRawKey internal constructor(
                 RandomAccessFile(databaseFile, "r").use { it.readFully(salt) }
                 salt.takeUnless { it.contentEquals(PLAINTEXT_HEADER) }
             } catch (error: Exception) {
-                Log.w(TAG, "Could not read the database salt", error)
+                Log.w(TAG, "Could not read the database salt (${formatFailureDiagnostic(error)})")
                 null
             }
         }
@@ -114,7 +115,10 @@ class SqlCipherRawKey internal constructor(
             ).use { db -> db.rawQuery("SELECT count(*) FROM sqlite_master", null).use { it.moveToFirst() } }
             true
         } catch (error: Exception) {
-            Log.i(TAG, "Database did not open with the derived key", error)
+            Log.i(
+                TAG,
+                "Database did not open with the derived key (${formatFailureDiagnostic(error)})",
+            )
             false
         }
 
