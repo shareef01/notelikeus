@@ -9,12 +9,12 @@
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^5.20261203.1",
-    "@types/node": "^24.19.5",
+    "@cloudflare/workers-types": "^5.20261217.1",
+    "@types/node": "^26.6.12",
     "esbuild": "0.28.2",
-    "miniflare": "5.20261208.1",
-    "oxlint": "^1.96.0",
-    "typescript": "^7.0.2",
+    "miniflare": "5.20261216.0",
+    "oxlint": "^1.98.0",
+    "typescript": "^7.1.2",
     "vitest": "^5.1.2"
   }
 }
