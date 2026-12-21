@@ -13,6 +13,10 @@ import { ToastHost } from '@/components/feedback/ToastHost';
 import { useUiStore } from '@/store/uiStore';
 import { hadSessionLastLoad } from '@/lib/auth/sessionHint';
 import { lazy, Suspense, useEffect, useState } from 'react';
+import {
+  consumeReminderHandoff,
+  isValidReminderHandoffToken,
+} from '@/lib/reminders/reminderHandoff';
 import { isValidReminderOwnerKey } from '@/lib/reminders/swReminderPayload';
 import { WARNING_ALERT } from '@/lib/ui/alertStyles';
 
@@ -63,12 +67,27 @@ export default function App() {
       window.history.replaceState({}, '', window.location.pathname);
       return;
     }
+    // Cold-start reminder handoff: opaque single-use token stored in IndexedDB (P4-SEC-001-B).
+    const reminderToken = params.get('reminder');
+    if (reminderToken !== null) {
+      if (!isGuest && !authReady) return;
+      window.history.replaceState({}, '', window.location.pathname);
+      if (!isValidReminderHandoffToken(reminderToken)) return;
+      let cancelled = false;
+      void consumeReminderHandoff(reminderToken, activeOwnerKey).then((resolvedNoteId) => {
+        if (!cancelled && resolvedNoteId) {
+          openNote(resolvedNoteId);
+        }
+      });
+      return () => {
+        cancelled = true;
+      };
+    }
     const noteId = params.get('note');
     if (!noteId || !/^\d+$/.test(noteId)) return;
+    // Reject legacy ?owner= query links if owner does not match; never propagate ?owner=.
     const expectedOwner = params.get('owner');
     if (expectedOwner !== null) {
-      // Wait for auth to settle before deciding whether an owner-bound reminder link belongs to
-      // the active owner; fail closed on mismatch (P4-SEC-001).
       if (!isGuest && !authReady) return;
       window.history.replaceState({}, '', window.location.pathname);
       if (isValidReminderOwnerKey(expectedOwner) && expectedOwner === activeOwnerKey) {

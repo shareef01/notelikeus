@@ -4,6 +4,34 @@ All notable changes to Notelikeus are documented here.
 
 ## [Unreleased]
 
+## [2.10.3] — 2026-12-21
+
+### Security & Hardening
+
+- **Web reminder ownership concurrency & opaque handoff (`P4-SEC-001-A` / `P4-SEC-001-B`):**
+  - Separated authoritative cross-tab owner transitions (`SET_REMINDER_OWNER`, serialized via a
+    dedicated IndexedDB `owner_state` `readwrite` transaction with strictly monotonic `generation`)
+    from ordinary `SYNC_REMINDERS` (which never changes owner and rejects stale, future, or
+    equal-generation conflicting-owner messages). `SwReminderManager` prunes departing-owner and
+    legacy ownerless reminders *before* `fireDue`, discards delayed timer callbacks from departed
+    owners, and serializes displayed-notification cleanup strictly *after* sync completion.
+  - Existing-window `notificationclick` delivers `{ type: 'OPEN_NOTE', noteId, ownerKey }` via
+    same-origin `postMessage` without touching the URL; cold-start navigation uses an atomic
+    single-use, 2-minute TTL, opaque IndexedDB handoff token (`/?reminder=<hex>`, `get`+`delete`
+    in one `readwrite` transaction with bounded expired-entry cleanup) so neither the raw Supabase
+    user UUID nor the note ID appears in URLs, browser history, or edge logs.
+- **Android diagnostic sanitization (`P4-SEC-002`):**
+  - Eliminated all remaining 21 direct `android.util.Log.*(..., error)` throwable calls in
+    `composeApp/src/androidMain/kotlin/com/aus/notelikeus/data/` (including
+    `AndroidSupabaseSessionPersistence`, `DatabaseKeyManager`, `PlaintextDatabaseMigrator`,
+    `LegacyPassphraseStore`, `SqlCipherRawKey`, `PassphraseKeyStore`, `ReminderBootReceiver`,
+    `ReminderReceiver`), replaced unsafe `BackupExportResult.Error` interpolation in
+    `MainActivity.kt:253`, removed raw `expectedUid` logging in `SyncWorker.kt:58`, and added a
+    regression invariant in `AppLogSanitizationTest` blocking direct raw-throwable `android.util.Log`
+    calls in Android production sources.
+- **Release metadata:** Prepared Web `2.10.3` and Android prerelease `2.10.3-beta.1` (`versionCode 27`);
+  `v2.10.1` remains Latest stable and no Windows release is published.
+
 ## [2.10.2] — 2026-12-20
 
 ### Released

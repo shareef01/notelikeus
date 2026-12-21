@@ -10,6 +10,7 @@ import androidx.core.app.NotificationCompat
 import com.aus.notelikeus.data.guest.GuestAdoptionBlocking
 import com.aus.notelikeus.domain.repository.NoteRepository
 import com.aus.notelikeus.shared.R
+import com.aus.notelikeus.util.formatFailureDiagnostic
 import com.aus.notelikeus.ui.navigation.widgetMainActivityIntent
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -49,7 +50,10 @@ class ReminderReceiver : BroadcastReceiver(), KoinComponent {
                 // wiring showing the notification is the previous behaviour; once owner binding is
                 // active, fail closed on a gate failure unless the alarm provably belongs to the
                 // live owner, so a stale departing-owner alarm cannot surface either.
-                Log.w(TAG, "Could not check reminder for note $noteId; showing it anyway", error)
+                Log.w(
+                    TAG,
+                    "Could not check reminder for note $noteId; showing it anyway (${formatFailureDiagnostic(error)})",
+                )
                 val ownerAllowed = alarmOwnerAllowed(
                     alarmOwnerKey = alarmOwnerKey,
                     currentOwnerKey = GuestAdoptionBlocking.currentOwnerKey(),

@@ -4,6 +4,7 @@ import android.content.Context
 import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.util.Log
 import com.aus.notelikeus.data.attachments.KeyRingAttachmentBytesProtector
+import com.aus.notelikeus.util.formatFailureDiagnostic
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -153,7 +154,7 @@ class DatabaseKeyManager internal constructor(
     private fun readLegacyPassphrase(): ByteArray? = try {
         legacy.read()
     } catch (error: Exception) {
-        Log.w(TAG, "Legacy passphrase store unreadable", error)
+        Log.w(TAG, "Legacy passphrase store unreadable (${formatFailureDiagnostic(error)})")
         if (hasEncryptedDatabase()) throw DatabaseLockedException(DatabaseKeyProblem.TEMPORARY, error)
         null
     }
@@ -185,7 +186,10 @@ class DatabaseKeyManager internal constructor(
             } catch (locked: DatabaseLockedException) {
                 throw locked
             } catch (error: Exception) {
-                Log.e(TAG, "Passphrase file present but undecryptable", error)
+                Log.e(
+                    TAG,
+                    "Passphrase file present but undecryptable (${formatFailureDiagnostic(error)})",
+                )
                 val problem = classify(error)
                 if (problem != DatabaseKeyProblem.TEMPORARY) throw DatabaseLockedException(problem, error)
                 failure = error
@@ -249,7 +253,10 @@ class DatabaseKeyManager internal constructor(
         passingEncryptFailure = false
         PassphraseFileCodec.encrypt(keyStore.getOrCreateKey(), passphrase.toHexString())
     } catch (error: Exception) {
-        Log.w(TAG, "Keystore key could not encrypt the passphrase", error)
+        Log.w(
+            TAG,
+            "Keystore key could not encrypt the passphrase (${formatFailureDiagnostic(error)})",
+        )
         passingEncryptFailure = KeyRingAttachmentBytesProtector.keystoreVerdict(error) == false
         null
     }
@@ -279,7 +286,10 @@ class DatabaseKeyManager internal constructor(
             }
         } catch (error: Exception) {
             tmp.delete()
-            Log.w(TAG, "Failed to write Keystore passphrase file", error)
+            Log.w(
+                TAG,
+                "Failed to write Keystore passphrase file (${formatFailureDiagnostic(error)})",
+            )
             false
         }
     }

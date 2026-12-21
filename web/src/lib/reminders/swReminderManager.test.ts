@@ -200,7 +200,7 @@ describe('SwReminderManager Concurrency and Resilience', () => {
     };
 
     // Sync should complete without throwing unhandled exception
-    await expect(manager.syncReminders([reminder])).resolves.toBeUndefined();
+    await expect(manager.syncReminders([reminder])).resolves.toBe(true);
     expect(manager.getRemindersSnapshot()).toHaveLength(1);
 
     // Subsequent operation still works cleanly through queue

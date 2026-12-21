@@ -56,7 +56,7 @@ android {
         applicationId = "com.aus.notelikeus"
         minSdk = 26
         targetSdk = 37
-        versionCode = 26
+        versionCode = 27
         // Android channel version: `notelikeus.androidVersionName` may carry a beta suffix
         // (2.10.2-beta.1) while `notelikeus.versionName` stays the numeric release line shared by
         // the web and Rust apps. composeApp compiles the same property into AppConfig.versionName

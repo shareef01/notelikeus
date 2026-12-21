@@ -1,5 +1,6 @@
 package com.aus.notelikeus.util
 
+import java.io.File
 import java.io.IOException
 import java.util.logging.Handler
 import java.util.logging.LogRecord
@@ -70,5 +71,33 @@ class AppLogSanitizationTest {
             formatFailureDiagnostic(deep),
         )
         assertTrue(formatFailureDiagnostic(RuntimeException("plain")).startsWith("RuntimeException"))
+    }
+
+    @Test
+    fun `Android production sources do not pass raw throwables directly to android util Log`() {
+        val repoRoot = generateSequence(File(System.getProperty("user.dir") ?: ".").absoluteFile) { it.parentFile }
+            .firstOrNull { File(it, "settings.gradle.kts").isFile }
+            ?: error("Could not locate repository root")
+        val sourceRoots = listOf(
+            File(repoRoot, "androidApp/src/main/kotlin"),
+            File(repoRoot, "composeApp/src/androidMain/kotlin"),
+        )
+        // Matches 3-argument android.util.Log.<level>(tag, msg, throwable) calls.
+        val rawLogThrowablePattern = Regex("""\bLog\.[vdiwe]\s*\([^;{}]*,\s*[^;{}]*,\s*[^;{}]+\)""")
+        val violations = mutableListOf<String>()
+        for (root in sourceRoots) {
+            if (!root.isDirectory) continue
+            root.walkTopDown().filter { it.isFile && it.extension == "kt" }.forEach { file ->
+                val text = file.readText()
+                if (rawLogThrowablePattern.containsMatchIn(text)) {
+                    violations += file.relativeTo(repoRoot).path
+                }
+            }
+        }
+        assertEquals(
+            "Direct android.util.Log calls must use formatFailureDiagnostic instead of raw Throwables",
+            emptyList<String>(),
+            violations,
+        )
     }
 }

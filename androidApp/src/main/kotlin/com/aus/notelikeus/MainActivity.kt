@@ -250,7 +250,12 @@ class MainActivity : FragmentActivity() {
                                 backupViewModel = viewModel
                                 exportJsonLauncher.launch(BACKUP_JSON_FILE_NAME)
                             } else {
-                                Log.w(TAG, "Building the JSON backup failed: $result")
+                                val detail = when (result) {
+                                    is BackupExportResult.Error -> formatFailureDiagnostic(result.throwable)
+                                    BackupExportResult.WriteFailed -> "WriteFailed"
+                                    is BackupExportResult.Success -> "Success"
+                                }
+                                Log.w(TAG, "Building the JSON backup failed ($detail)")
                                 viewModel.reportBackupTransfer(BackupTransferEvent.ExportFailed)
                             }
                         }

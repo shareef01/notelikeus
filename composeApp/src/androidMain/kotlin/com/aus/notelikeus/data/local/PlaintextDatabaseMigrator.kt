@@ -2,6 +2,7 @@ package com.aus.notelikeus.data.local
 
 import android.content.Context
 import android.util.Log
+import com.aus.notelikeus.util.formatFailureDiagnostic
 import net.zetetic.database.sqlcipher.SQLiteDatabase
 import java.io.File
 
@@ -127,7 +128,7 @@ object PlaintextDatabaseMigrator {
             ).close()
             true
         } catch (error: Exception) {
-            Log.i(TAG, "Database does not open as plaintext", error)
+            Log.i(TAG, "Database does not open as plaintext (${formatFailureDiagnostic(error)})")
             false
         }
 
@@ -168,7 +169,10 @@ object PlaintextDatabaseMigrator {
             true
         } catch (error: Exception) {
             encryptedTemp.delete()
-            Log.e(TAG, "Could not encrypt the database; keeping it as plaintext for now", error)
+            Log.e(
+                TAG,
+                "Could not encrypt the database; keeping it as plaintext for now (${formatFailureDiagnostic(error)})",
+            )
             false
         }
 
@@ -207,7 +211,11 @@ object PlaintextDatabaseMigrator {
             ).close()
             true
         } catch (error: Exception) {
-            Log.i(TAG, "Database does not open with the current passphrase: ${databaseFile.name}", error)
+            Log.i(
+                TAG,
+                "Database does not open with the current passphrase: ${databaseFile.name} " +
+                    "(${formatFailureDiagnostic(error)})",
+            )
             false
         }
     }
