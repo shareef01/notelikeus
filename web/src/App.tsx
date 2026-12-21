@@ -67,7 +67,7 @@ export default function App() {
       window.history.replaceState({}, '', window.location.pathname);
       return;
     }
-    // Cold-start reminder handoff: opaque single-use token stored in CacheStorage (P4-SEC-001-B).
+    // Cold-start reminder handoff: opaque single-use token stored in IndexedDB (P4-SEC-001-B).
     const reminderToken = params.get('reminder');
     if (reminderToken !== null) {
       if (!isGuest && !authReady) return;

@@ -120,11 +120,19 @@ export class SwReminderManager {
     return isValidReminderOwnerKey(reminder.ownerKey) && reminder.ownerKey === this.activeOwnerKey;
   }
 
-  private async refreshAuthoritativeOwnerFromStorage(): Promise<boolean> {
-    if (!this.storage.loadOwnerState) return false;
+  private async refreshAuthoritativeOwnerFromStorage(): Promise<{ ok: boolean; advanced: boolean }> {
+    if (!this.storage.loadOwnerState) return { ok: true, advanced: false };
     try {
       const persisted = await this.storage.loadOwnerState();
-      if (!persisted) return false;
+      if (!persisted) {
+        if (this.requireOwnerKey && this.ownerGeneration > 0) {
+          // Authoritative record disappeared/cleared while an owner was cached -> fail closed.
+          this.ownerEpoch++;
+          this.activeOwnerKey = null;
+          return { ok: false, advanced: true };
+        }
+        return { ok: !this.requireOwnerKey, advanced: false };
+      }
       if (persisted.generation > this.ownerGeneration) {
         const nextOwner = isValidReminderOwnerKey(persisted.ownerKey) ? persisted.ownerKey : null;
         this.ownerGeneration = persisted.generation;
@@ -132,12 +140,22 @@ export class SwReminderManager {
           this.ownerEpoch++;
           this.activeOwnerKey = nextOwner;
         }
-        return true;
+        return { ok: true, advanced: true };
       }
+      if (persisted.generation === this.ownerGeneration) {
+        const persistedOwner = isValidReminderOwnerKey(persisted.ownerKey)
+          ? persisted.ownerKey
+          : null;
+        if (persistedOwner !== this.activeOwnerKey) {
+          return { ok: false, advanced: false };
+        }
+      }
+      return { ok: true, advanced: false };
     } catch (error) {
       console.warn('[SwReminderManager] Failed to read authoritative reminder owner:', error);
+      // Fail closed when owner enforcement is enabled and IndexedDB cannot verify ownership.
+      return { ok: !this.requireOwnerKey, advanced: false };
     }
-    return false;
   }
 
   private async pruneUnauthorizedReminders(): Promise<boolean> {
@@ -261,7 +279,14 @@ export class SwReminderManager {
       this.cancelTimer(noteId);
 
       // Guard 3 (P4-SEC-001-A): Never deliver unless owner matches current authoritative owner.
-      await this.refreshAuthoritativeOwnerFromStorage();
+      const prePersistOwnerCheck = await this.refreshAuthoritativeOwnerFromStorage();
+      if (prePersistOwnerCheck.advanced) {
+        await this.pruneUnauthorizedReminders();
+        if (this.onDismissOtherOwners) {
+          await this.onDismissOtherOwners(this.activeOwnerKey ?? null);
+        }
+      }
+      if (!prePersistOwnerCheck.ok) return;
       if (expectedOwnerEpoch !== undefined && this.ownerEpoch !== expectedOwnerEpoch) return;
       if (!this.isAuthorizedForDelivery(reminder)) {
         this.reminders.delete(noteId);
@@ -280,6 +305,18 @@ export class SwReminderManager {
       this.reminders.delete(noteId);
       await this.persistCurrentState();
       if (this.isDestroyed || this.lifecycleEpoch !== epoch) return;
+
+      // Guard 4 (TOCTOU mitigation): Re-verify authoritative owner from shared IndexedDB
+      // immediately after persisting and right before invoking showNotification, shrinking the
+      // cross-context window to the unavoidable browser notification IPC itself.
+      const preDeliveryOwnerCheck = await this.refreshAuthoritativeOwnerFromStorage();
+      if (preDeliveryOwnerCheck.advanced) {
+        await this.pruneUnauthorizedReminders();
+        if (this.onDismissOtherOwners) {
+          await this.onDismissOtherOwners(this.activeOwnerKey ?? null);
+        }
+      }
+      if (!preDeliveryOwnerCheck.ok) return;
       if (expectedOwnerEpoch !== undefined && this.ownerEpoch !== expectedOwnerEpoch) return;
       if (!this.isAuthorizedForDelivery(reminder)) return;
 
@@ -318,8 +355,8 @@ export class SwReminderManager {
       if (this.isDestroyed || this.lifecycleEpoch !== epoch) return false;
 
       // Adopt any newer transaction already committed in shared IndexedDB storage.
-      const advancedFromStorage = await this.refreshAuthoritativeOwnerFromStorage();
-      if (advancedFromStorage) {
+      const ownerCheck = await this.refreshAuthoritativeOwnerFromStorage();
+      if (ownerCheck.advanced) {
         await this.pruneUnauthorizedReminders();
       }
 
@@ -386,12 +423,15 @@ export class SwReminderManager {
       if (this.isDestroyed || this.lifecycleEpoch !== epoch) return false;
 
       if (this.requireOwnerKey) {
-        const advancedFromStorage = await this.refreshAuthoritativeOwnerFromStorage();
-        if (advancedFromStorage) {
+        const ownerCheck = await this.refreshAuthoritativeOwnerFromStorage();
+        if (ownerCheck.advanced) {
           await this.pruneUnauthorizedReminders();
           if (this.onDismissOtherOwners) {
             await this.onDismissOtherOwners(this.activeOwnerKey ?? null);
           }
+        }
+        if (!ownerCheck.ok) {
+          return false;
         }
         // Fail closed unless an authoritative owner is established and the sync matches it exactly.
         const candidateOwner = isValidReminderOwnerKey(ownerKey) ? ownerKey : null;
@@ -475,6 +515,26 @@ export class SwReminderManager {
       if (this.isDestroyed || this.lifecycleEpoch !== epoch || this.ownerEpoch !== capturedOwnerEpoch) {
         break;
       }
+      if (this.requireOwnerKey) {
+        // Re-verify authoritative owner from shared IndexedDB before EVERY notification delivery
+        // so a cross-tab sign-out/switch during persistCurrentState or a prior notification aborts
+        // immediately rather than relying on in-memory SW state.
+        const preDeliveryOwnerCheck = await this.refreshAuthoritativeOwnerFromStorage();
+        if (preDeliveryOwnerCheck.advanced) {
+          await this.pruneUnauthorizedReminders();
+          if (this.onDismissOtherOwners) {
+            await this.onDismissOtherOwners(this.activeOwnerKey ?? null);
+          }
+        }
+        if (
+          !preDeliveryOwnerCheck.ok ||
+          this.isDestroyed ||
+          this.lifecycleEpoch !== epoch ||
+          this.ownerEpoch !== capturedOwnerEpoch
+        ) {
+          break;
+        }
+      }
       if (!this.isAuthorizedForDelivery(reminder)) continue;
       try {
         await this.fireNotification(reminder);
@@ -496,12 +556,15 @@ export class SwReminderManager {
       await this.ensureInitialized();
       if (this.isDestroyed || this.lifecycleEpoch !== epoch) return;
       if (this.requireOwnerKey) {
-        const advancedFromStorage = await this.refreshAuthoritativeOwnerFromStorage();
-        if (advancedFromStorage) {
+        const ownerCheck = await this.refreshAuthoritativeOwnerFromStorage();
+        if (ownerCheck.advanced) {
           await this.pruneUnauthorizedReminders();
           if (this.onDismissOtherOwners) {
             await this.onDismissOtherOwners(this.activeOwnerKey ?? null);
           }
+        }
+        if (!ownerCheck.ok) {
+          return;
         }
       }
       if (this.reminders.size === 0) return;

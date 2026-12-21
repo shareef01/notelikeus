@@ -3,7 +3,7 @@ import { cleanupOutdatedCaches, precacheAndRoute } from 'workbox-precaching';
 import { registerRoute, NavigationRoute } from 'workbox-routing';
 import { NAVIGATION_DENYLIST } from '@/lib/hosting/navigationDenylist';
 import {
-  readAuthoritativeOwnerState,
+  readAuthoritativeOwnerStateStrict,
   saveAuthoritativeOwnerState,
 } from '@/lib/reminders/reminderCoordDb';
 import {
@@ -83,7 +83,7 @@ const reminderStorage: SwReminderStorage = {
     }
   },
 
-  loadOwnerState: () => readAuthoritativeOwnerState(),
+  loadOwnerState: () => readAuthoritativeOwnerStateStrict(),
   saveOwnerState: async (state) => {
     await saveAuthoritativeOwnerState(state);
   },
@@ -218,7 +218,7 @@ self.addEventListener('notificationclick', (event) => {
           return undefined;
         }
       }
-      // Cold start (no open window): store an opaque single-use handoff in CacheStorage so neither
+      // Cold start (no open window): store an opaque single-use handoff in IndexedDB so neither
       // the raw Supabase user UUID nor the note ID appears in the URL or edge logs (P4-SEC-001-B).
       let targetUrl = '/';
       if (noteId && ownerKey) {

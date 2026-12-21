@@ -12,15 +12,19 @@ import { useToastStore } from '@/store/toastStore';
 function handleAuthUser(nextUser: AuthUser | null, ended: boolean, signedInLastLoad: boolean): void {
   const previousUser = useAuthStore.getState().user;
   const wasGuest = useAuthStore.getState().guestMode;
+  let ownerTransition: { shouldCommit: boolean; ownerKey: string | null } = {
+    shouldCommit: false,
+    ownerKey: null,
+  };
   if (nextUser) {
     if (wasGuest) {
       markGuestAdoptionIntent('auth-transition');
       clearLocalUserData();
       useAuthStore.getState().exitGuestMode();
-      void setAuthoritativeReminderOwner(nextUser.uid);
+      ownerTransition = { shouldCommit: true, ownerKey: nextUser.uid };
     } else if (!previousUser || previousUser.uid !== nextUser.uid) {
       // Signed-in boot or account switch A -> B: establish authoritative owner & sweep prior owner.
-      void setAuthoritativeReminderOwner(nextUser.uid);
+      ownerTransition = { shouldCommit: true, ownerKey: nextUser.uid };
     }
     rememberSignedIn();
   } else {
@@ -28,19 +32,24 @@ function handleAuthUser(nextUser: AuthUser | null, ended: boolean, signedInLastL
     clearGuestAdoptionIntent();
     if (previousUser) {
       clearLocalUserData();
-      void setAuthoritativeReminderOwner(null);
+      ownerTransition = { shouldCommit: true, ownerKey: null };
     } else if (ended && signedInLastLoad && !wasGuest) {
       // A session revoked while the app was closed leaves that account's reminders armed in the
       // service worker, and no note list is ever loaded to replace them (NEW-09).
-      void setAuthoritativeReminderOwner(null);
+      ownerTransition = { shouldCommit: true, ownerKey: null };
     }
   }
+  // Update store before committing authoritative reminder owner so live-owner verification sees
+  // the new auth state immediately.
   useAuthStore.setState((state) => {
     if (state.user?.uid === nextUser?.uid && state.isReady) {
       return state;
     }
     return { user: nextUser, isReady: true };
   });
+  if (ownerTransition.shouldCommit) {
+    void setAuthoritativeReminderOwner(ownerTransition.ownerKey);
+  }
 }
 
 let authStart: Promise<void> | null = null;

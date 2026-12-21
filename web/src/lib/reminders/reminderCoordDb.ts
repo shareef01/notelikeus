@@ -83,6 +83,10 @@ export async function commitAuthoritativeOwnerTransition(
       const getReq = store.get(AUTHORITATIVE_OWNER_RECORD_KEY);
       getReq.onsuccess = () => {
         const current = parseOwnerState(getReq.result);
+        if (current && current.ownerKey === normalizedOwner) {
+          committed = current;
+          return;
+        }
         const nextGeneration = (current?.generation ?? 0) + 1;
         committed = { ownerKey: normalizedOwner, generation: nextGeneration };
         store.put(committed, AUTHORITATIVE_OWNER_RECORD_KEY);
@@ -148,24 +152,35 @@ export async function saveAuthoritativeOwnerState(
   }
 }
 
-export async function readAuthoritativeOwnerState(options?: {
+/**
+ * Strict authoritative owner read used by the service worker so IndexedDB failures reject rather
+ * than masquerading as an absent record, guaranteeing fail-closed behavior on storage errors.
+ */
+export async function readAuthoritativeOwnerStateStrict(options?: {
   indexedDB?: IDBFactory;
 }): Promise<AuthoritativeOwnerState | null> {
-  let db: IDBDatabase | null = null;
+  const db = await openReminderCoordDb(options?.indexedDB);
   try {
-    db = await openReminderCoordDb(options?.indexedDB);
-    return await new Promise<AuthoritativeOwnerState | null>((resolve) => {
-      const tx = db!.transaction(OWNER_STATE_STORE, 'readonly');
+    return await new Promise<AuthoritativeOwnerState | null>((resolve, reject) => {
+      const tx = db.transaction(OWNER_STATE_STORE, 'readonly');
       const store = tx.objectStore(OWNER_STATE_STORE);
       const req = store.get(AUTHORITATIVE_OWNER_RECORD_KEY);
       req.onsuccess = () => resolve(parseOwnerState(req.result));
-      req.onerror = () => resolve(null);
-      tx.onerror = () => resolve(null);
-      tx.onabort = () => resolve(null);
+      req.onerror = () => reject(req.error ?? new Error('Failed to read authoritative owner'));
+      tx.onerror = () => reject(tx.error ?? new Error('Authoritative owner read transaction failed'));
+      tx.onabort = () => reject(tx.error ?? new Error('Authoritative owner read transaction aborted'));
     });
+  } finally {
+    db.close();
+  }
+}
+
+export async function readAuthoritativeOwnerState(options?: {
+  indexedDB?: IDBFactory;
+}): Promise<AuthoritativeOwnerState | null> {
+  try {
+    return await readAuthoritativeOwnerStateStrict(options);
   } catch {
     return null;
-  } finally {
-    db?.close();
   }
 }

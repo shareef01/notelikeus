@@ -1,11 +1,50 @@
+import { hadSessionLastLoad } from '@/lib/auth/sessionHint';
 import {
   commitAuthoritativeOwnerTransition,
   readAuthoritativeOwnerState,
   type AuthoritativeOwnerState,
 } from '@/lib/reminders/reminderCoordDb';
 import type { SwReminder } from '@/lib/reminders/swReminderPayload';
+import { isSupabaseBackendEnabled } from '@/lib/supabase/env';
 import { useAuthStore } from '@/store/authStore';
 import type { Note } from '@/types/note';
+
+export type LiveReminderOwnerVerifier = (candidateOwnerKey: string | null) => Promise<boolean>;
+
+async function verifyLiveBrowserOwner(candidateOwnerKey: string | null): Promise<boolean> {
+  const { user, guestMode } = useAuthStore.getState();
+  if (candidateOwnerKey === 'guest') {
+    // A signed-in session in another tab always takes precedence over guest mode.
+    return guestMode && !user && !hadSessionLastLoad();
+  }
+  if (candidateOwnerKey === null) {
+    if (user !== null || guestMode) return false;
+    if (isSupabaseBackendEnabled()) {
+      try {
+        const { getSupabaseClient } = await import('@/lib/supabase/client');
+        const { data, error } = await getSupabaseClient().auth.getSession();
+        // If another tab already established a live signed-in session, do not clobber it with null.
+        if (!error && data.session?.user?.id) return false;
+      } catch {
+        // Proceed with fail-closed sign-out clear if live session check is unreachable.
+      }
+    }
+    return true;
+  }
+  if (user?.uid !== candidateOwnerKey) return false;
+  if (isSupabaseBackendEnabled()) {
+    try {
+      const { getSupabaseClient } = await import('@/lib/supabase/client');
+      const { data, error } = await getSupabaseClient().auth.getSession();
+      if (error || (data.session?.user?.id ?? null) !== candidateOwnerKey) {
+        return false;
+      }
+    } catch {
+      return false;
+    }
+  }
+  return true;
+}
 
 function currentReminderOwnerKey(): string | null {
   const { user, guestMode } = useAuthStore.getState();
@@ -55,9 +94,17 @@ function buildSwReminders(notes: Note[], ownerKey: string | null): SwReminder[] 
  */
 export async function setAuthoritativeReminderOwner(
   nextOwnerKey: string | null,
+  options?: { verifyLiveOwner?: LiveReminderOwnerVerifier; indexedDB?: IDBFactory },
 ): Promise<AuthoritativeOwnerState | null> {
-  const committed = await commitAuthoritativeOwnerTransition(nextOwnerKey);
+  const verifier = options?.verifyLiveOwner ?? verifyLiveBrowserOwner;
+  const stillAuthorized = await verifier(nextOwnerKey);
+  if (!stillAuthorized) return null;
+  const committed = await commitAuthoritativeOwnerTransition(nextOwnerKey, {
+    indexedDB: options?.indexedDB,
+  });
   if (!committed) return null;
+  // Re-verify after async commit before broadcasting SET_REMINDER_OWNER.
+  if (!(await verifier(nextOwnerKey))) return null;
   await postMessageToServiceWorker({
     type: 'SET_REMINDER_OWNER',
     ownerKey: committed.ownerKey,

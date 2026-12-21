@@ -3,9 +3,11 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 import {
   commitAuthoritativeOwnerTransition,
   readAuthoritativeOwnerState,
+  readAuthoritativeOwnerStateStrict,
   saveAuthoritativeOwnerState,
   type AuthoritativeOwnerState,
 } from '@/lib/reminders/reminderCoordDb';
+import { forgetSignedIn, rememberSignedIn } from '@/lib/auth/sessionHint';
 import {
   isValidReminderOwnerKey,
   sanitizeReminders,
@@ -105,7 +107,9 @@ describe('Web reminder owner binding & scheduler coordination (P4-SEC-001)', () 
       user: { uid: 'user-a', email: 'a@example.com', displayName: null },
       guestMode: false,
     });
-    const stateA = await setAuthoritativeReminderOwner('user-a');
+    const stateA = await setAuthoritativeReminderOwner('user-a', {
+      verifyLiveOwner: async (owner) => owner === 'user-a',
+    });
     expect(stateA).toEqual({ ownerKey: 'user-a', generation: 1 });
     expect(postMessage).toHaveBeenLastCalledWith({
       type: 'SET_REMINDER_OWNER',
@@ -132,7 +136,9 @@ describe('Web reminder owner binding & scheduler coordination (P4-SEC-001)', () 
     });
 
     // Another tab signs out (authoritative transition -> null, generation 2).
-    const stateOut = await setAuthoritativeReminderOwner(null);
+    const stateOut = await setAuthoritativeReminderOwner(null, {
+      verifyLiveOwner: async () => true,
+    });
     expect(stateOut).toEqual({ ownerKey: null, generation: 2 });
 
     // Stale Tab A (still locally thinking user-a is signed in) calls rescheduleAllReminders -> fails closed, posts nothing.
@@ -142,6 +148,8 @@ describe('Web reminder owner binding & scheduler coordination (P4-SEC-001)', () 
     expect(postMessage).not.toHaveBeenCalled();
 
     // Entering guest mode authoritatively transitions to guest (generation 3).
+    forgetSignedIn();
+    useAuthStore.setState({ user: null, guestMode: false });
     useAuthStore.getState().enterGuestMode();
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(postMessage).toHaveBeenLastCalledWith({
@@ -353,6 +361,221 @@ describe('P4-SEC-001-A: Cross-tab authoritative ownership and concurrency invari
     expect(storage.reminders[0]?.noteId).toBe('13');
 
     restarted.destroy();
+  });
+
+  it('8) prevents a stale tab from initiating a new authoritative transition after another tab signs out or switches accounts', async () => {
+    const sharedIdb = new IDBFactory();
+    const postMessage = vi.fn();
+    Object.defineProperty(navigator, 'serviceWorker', {
+      configurable: true,
+      value: { ready: Promise.resolve({ active: { postMessage } }) },
+    });
+
+    // Simulate shared browser session owned by user-a, then switched to user-b by Tab B.
+    let liveSessionOwner: string | null = 'user-a';
+    const verifyAgainstSharedSession = async (candidate: string | null) => candidate === liveSessionOwner;
+
+    const s1 = await setAuthoritativeReminderOwner('user-a', {
+      indexedDB: sharedIdb,
+      verifyLiveOwner: verifyAgainstSharedSession,
+    });
+    expect(s1).toEqual({ ownerKey: 'user-a', generation: 1 });
+
+    // Tab B switches to user-b (live shared session is now user-b).
+    liveSessionOwner = 'user-b';
+    const s2 = await setAuthoritativeReminderOwner('user-b', {
+      indexedDB: sharedIdb,
+      verifyLiveOwner: verifyAgainstSharedSession,
+    });
+    expect(s2).toEqual({ ownerKey: 'user-b', generation: 2 });
+
+    // Stale Tab A wakes up with an old user-a callback and tries to reclaim authoritative ownership.
+    postMessage.mockClear();
+    const staleAttempt = await setAuthoritativeReminderOwner('user-a', {
+      indexedDB: sharedIdb,
+      verifyLiveOwner: verifyAgainstSharedSession,
+    });
+    expect(staleAttempt).toBeNull();
+    expect(postMessage).not.toHaveBeenCalled();
+    expect(await readAuthoritativeOwnerState({ indexedDB: sharedIdb })).toEqual({
+      ownerKey: 'user-b',
+      generation: 2,
+    });
+
+    // Stale guest tab cannot clobber a signed-in session (rememberSignedIn set by another tab).
+    rememberSignedIn();
+    useAuthStore.setState({ user: null, guestMode: true });
+    const staleGuestAttempt = await setAuthoritativeReminderOwner('guest', {
+      indexedDB: sharedIdb,
+    });
+    expect(staleGuestAttempt).toBeNull();
+    expect(await readAuthoritativeOwnerState({ indexedDB: sharedIdb })).toEqual({
+      ownerKey: 'user-b',
+      generation: 2,
+    });
+    forgetSignedIn();
+  });
+
+  it('9) keeps same-owner commits idempotent while strictly bumping generation across A -> B -> A', async () => {
+    const idb = new IDBFactory();
+    const a1 = await commitAuthoritativeOwnerTransition('user-a', { indexedDB: idb });
+    const a1Repeat = await commitAuthoritativeOwnerTransition('user-a', { indexedDB: idb });
+    const b2 = await commitAuthoritativeOwnerTransition('user-b', { indexedDB: idb });
+    const a3 = await commitAuthoritativeOwnerTransition('user-a', { indexedDB: idb });
+
+    expect(a1).toEqual({ ownerKey: 'user-a', generation: 1 });
+    expect(a1Repeat).toEqual({ ownerKey: 'user-a', generation: 1 });
+    expect(b2).toEqual({ ownerKey: 'user-b', generation: 2 });
+    expect(a3).toEqual({ ownerKey: 'user-a', generation: 3 });
+  });
+
+  it('10) TOCTOU mitigation: aborts handleTimerFired when another tab signs out during persistCurrentState', async () => {
+    const idb = new IDBFactory();
+    let nowMs = 3_000_000;
+    const fired: SwReminder[] = [];
+    const dismissed: Array<string | null> = [];
+    let signOutOnSave = false;
+
+    const storage: SwReminderStorage = {
+      load: async () => [],
+      save: async () => {
+        if (signOutOnSave) {
+          signOutOnSave = false;
+          // Simulate Tab B committing sign-out to shared IndexedDB while SW is awaiting CacheStorage save.
+          await commitAuthoritativeOwnerTransition(null, { indexedDB: idb });
+        }
+      },
+      loadOwnerState: () => readAuthoritativeOwnerStateStrict({ indexedDB: idb }),
+      saveOwnerState: async (state) => {
+        await saveAuthoritativeOwnerState(state, { indexedDB: idb });
+      },
+    };
+
+    const manager = new SwReminderManager({
+      storage,
+      requireOwnerKey: true,
+      now: () => nowMs,
+      setTimeoutFn: () => 1 as unknown as ReturnType<typeof setTimeout>,
+      clearTimeoutFn: () => {},
+      fireNotification: async (r) => {
+        fired.push(r);
+      },
+      onDismissOtherOwners: async (owner) => {
+        dismissed.push(owner);
+      },
+    });
+
+    await commitAuthoritativeOwnerTransition('user-a', { indexedDB: idb });
+    await manager.setAuthoritativeOwner('user-a', 1);
+    await manager.syncReminders(
+      [{ noteId: '50', title: 'Reminder', body: 'You have a note reminder', fireAt: nowMs + 10_000, ownerKey: 'user-a' }],
+      'user-a',
+      1,
+    );
+
+    nowMs += 15_000;
+    signOutOnSave = true;
+    const token = manager.getActiveTimerToken('50');
+    await manager.handleTimerFired('50', token, nowMs - 5_000);
+
+    // Must NOT deliver notification after sign-out committed during persistCurrentState.
+    expect(fired).toEqual([]);
+    expect(dismissed).toContain(null);
+    manager.destroy();
+  });
+
+  it('11) TOCTOU mitigation: aborts remaining overdue reminders in fireDue if owner switches mid-loop', async () => {
+    const idb = new IDBFactory();
+    const storage = new IndexedDbBackedReminderStorage(idb);
+    const nowMs = 4_000_000;
+    const fired: SwReminder[] = [];
+    const dismissed: Array<string | null> = [];
+
+    await commitAuthoritativeOwnerTransition('user-a', { indexedDB: idb });
+    storage.reminders = [
+      { noteId: '60', title: 'Reminder', body: 'You have a note reminder', fireAt: nowMs - 2_000, ownerKey: 'user-a' },
+      { noteId: '61', title: 'Reminder', body: 'You have a note reminder', fireAt: nowMs - 1_000, ownerKey: 'user-a' },
+    ];
+
+    const manager = new SwReminderManager({
+      storage,
+      requireOwnerKey: true,
+      now: () => nowMs,
+      fireNotification: async (r) => {
+        fired.push(r);
+        // Simulate Tab B switching to user-b while the first notification is being delivered.
+        if (r.noteId === '60') {
+          await commitAuthoritativeOwnerTransition('user-b', { indexedDB: idb });
+        }
+      },
+      onDismissOtherOwners: async (owner) => {
+        dismissed.push(owner);
+      },
+    });
+
+    await manager.catchUpReminders();
+    // Second overdue reminder for user-a must NOT be delivered after user-b became authoritative.
+    expect(fired.map((r) => r.noteId)).toEqual(['60']);
+    expect(dismissed).toContain('user-b');
+    manager.destroy();
+  });
+
+  it('12) fails closed when IndexedDB authoritative owner read fails in SwReminderManager', async () => {
+    let nowMs = 4_500_000;
+    let shouldFailOwnerRead = false;
+    const fired: SwReminder[] = [];
+    let storedOwner: { ownerKey: string | null; generation: number } | null = {
+      ownerKey: 'user-a',
+      generation: 1,
+    };
+
+    const storage: SwReminderStorage = {
+      load: async () => [],
+      save: async () => {},
+      loadOwnerState: async () => {
+        if (shouldFailOwnerRead) {
+          throw new Error('Simulated IndexedDB transaction abort');
+        }
+        return storedOwner;
+      },
+      saveOwnerState: async (state) => {
+        storedOwner = state;
+      },
+    };
+
+    const manager = new SwReminderManager({
+      storage,
+      requireOwnerKey: true,
+      now: () => nowMs,
+      setTimeoutFn: () => 1 as unknown as ReturnType<typeof setTimeout>,
+      clearTimeoutFn: () => {},
+      fireNotification: async (r) => {
+        fired.push(r);
+      },
+    });
+
+    await manager.setAuthoritativeOwner('user-a', 1);
+    const syncedOk = await manager.syncReminders(
+      [{ noteId: '70', title: 'Reminder', body: 'You have a note reminder', fireAt: nowMs + 10_000, ownerKey: 'user-a' }],
+      'user-a',
+      1,
+    );
+    expect(syncedOk).toBe(true);
+
+    // IndexedDB becomes unavailable -> sync, timer fire, and catch-up MUST all fail closed.
+    shouldFailOwnerRead = true;
+    const syncWhileBroken = await manager.syncReminders(
+      [{ noteId: '71', title: 'Reminder', body: 'You have a note reminder', fireAt: nowMs + 20_000, ownerKey: 'user-a' }],
+      'user-a',
+      1,
+    );
+    expect(syncWhileBroken).toBe(false);
+
+    nowMs += 15_000;
+    await manager.handleTimerFired('70', manager.getActiveTimerToken('70'), nowMs - 5_000);
+    await manager.catchUpReminders();
+    expect(fired).toEqual([]);
+    manager.destroy();
   });
 });
 
