@@ -514,7 +514,6 @@ export const supabaseRemoteNotesDataSource: RemoteNotesDataSource = {
     merged = merged.map((note) => (isPending(note.id) ? (localById.get(note.id) ?? note) : note));
     merged = merged.filter((note) => !isDeleted(note.id));
 
-    let changes = 0;
     const droppedLocalIds = new Set<string>();
 
     for (const localNote of localNotes) {
@@ -542,7 +541,6 @@ export const supabaseRemoteNotesDataSource: RemoteNotesDataSource = {
             merged = merged.map((note) =>
               note.id === localNote.id ? updated : note,
             );
-            changes++;
           } catch (error) {
             // Offline or a server error: the local note stays as it is and the next sync retries.
             if (!(error instanceof NoteConflictError) || !error.current) continue;
@@ -550,7 +548,6 @@ export const supabaseRemoteNotesDataSource: RemoteNotesDataSource = {
             // note, as a refused queued edit does (pendingPushes.keepBothVersions).
             const current = keepingLocalOnlyAttachments(error.current, localNote);
             merged = merged.map((note) => (note.id === localNote.id ? current : note));
-            changes++;
             // An earlier sync may have created the copy and stopped before recording that.
             if (findConflictedCopy({ ...localNote, attachments: [] }, [...remoteNotes, ...localNotes])) continue;
             const maxLocalId = merged.reduce((max, note) => Math.max(max, note.localId), 0);
@@ -569,7 +566,6 @@ export const supabaseRemoteNotesDataSource: RemoteNotesDataSource = {
       if (cloudKnownIds.has(localNote.id)) {
         droppedLocalIds.add(localNote.id);
         useTombstoneStore.getState().markDeleted(localNote.id);
-        changes++;
         continue;
       }
 
@@ -581,7 +577,6 @@ export const supabaseRemoteNotesDataSource: RemoteNotesDataSource = {
         if (!merged.some((note) => note.id === localNote.id)) {
           merged.push(updated);
         }
-        changes++;
       }
     }
 
@@ -593,7 +588,6 @@ export const supabaseRemoteNotesDataSource: RemoteNotesDataSource = {
       if (isDeleted(remoteNote.id)) continue;
       if (!merged.some((note) => note.id === remoteNote.id)) {
         merged.push(remoteNote);
-        changes++;
       }
     }
 
