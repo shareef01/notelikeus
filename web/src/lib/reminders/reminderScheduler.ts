@@ -1,11 +1,18 @@
 import type { SwReminder } from '@/lib/reminders/swReminderPayload';
+import { useAuthStore } from '@/store/authStore';
 import type { Note } from '@/types/note';
 
-async function postRemindersToServiceWorker(reminders: SwReminder[]) {
+function currentReminderOwnerKey(): string | null {
+  const { user, guestMode } = useAuthStore.getState();
+  if (user?.uid) return user.uid;
+  return guestMode ? 'guest' : null;
+}
+
+async function postRemindersToServiceWorker(reminders: SwReminder[], ownerKey: string | null) {
   if (!('serviceWorker' in navigator)) return;
   try {
     const registration = await navigator.serviceWorker.ready;
-    registration.active?.postMessage({ type: 'SYNC_REMINDERS', reminders });
+    registration.active?.postMessage({ type: 'SYNC_REMINDERS', ownerKey, reminders });
   } catch (error) {
     // Service worker may be unavailable in some contexts (private windows, unsupported
     // browsers), and reminders are best-effort by design — but a failure here means none of
@@ -14,7 +21,8 @@ async function postRemindersToServiceWorker(reminders: SwReminder[]) {
   }
 }
 
-function buildSwReminders(notes: Note[]): SwReminder[] {
+function buildSwReminders(notes: Note[], ownerKey: string | null): SwReminder[] {
+  if (!ownerKey) return [];
   const now = Date.now();
   return notes
     .filter(
@@ -29,6 +37,7 @@ function buildSwReminders(notes: Note[]): SwReminder[] {
       title: 'Reminder',
       body: 'You have a note reminder',
       fireAt: note.reminderTimestamp!,
+      ownerKey,
     }));
 }
 
@@ -63,6 +72,6 @@ export async function requestNotificationPermission(): Promise<boolean> {
  * its appointed time — guaranteeing that needs the Push API and a server. Android's
  * AlarmManager path does not share this limitation.
  */
-export function rescheduleAllReminders(notes: Note[]) {
-  void postRemindersToServiceWorker(buildSwReminders(notes));
+export function rescheduleAllReminders(notes: Note[], ownerKey: string | null = currentReminderOwnerKey()) {
+  void postRemindersToServiceWorker(buildSwReminders(notes, ownerKey), ownerKey);
 }

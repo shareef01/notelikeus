@@ -5,6 +5,7 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import android.util.Log
 import com.aus.notelikeus.data.backup.bundle.BackupFileReads
+import com.aus.notelikeus.util.formatFailureDiagnostic
 import java.io.File
 import okio.Sink
 import okio.sink
@@ -38,7 +39,7 @@ object BackupDocumentIo {
             resolver.openOutputStream(uri)?.use { output ->
                 output.write(bytes)
             } ?: error("no output stream for $uri")
-        }.onFailure { Log.w(TAG, "Writing the backup document failed", it) }.isSuccess
+        }.onFailure { Log.w(TAG, "Writing the backup document failed (${formatFailureDiagnostic(it)})") }.isSuccess
 
     /**
      * A sink into the picked document, for a bundle streamed straight into it (F-07). The caller's
@@ -46,13 +47,15 @@ object BackupDocumentIo {
      */
     fun openSink(resolver: ContentResolver, uri: Uri): Sink? =
         runCatching { resolver.openOutputStream(uri)?.sink() }
-            .onFailure { Log.w(TAG, "Opening the backup document for writing failed", it) }
+            .onFailure { Log.w(TAG, "Opening the backup document for writing failed (${formatFailureDiagnostic(it)})") }
             .getOrNull()
 
     /** Removes a document whose bundle could not be written, so no partial backup is left behind. */
     fun delete(resolver: ContentResolver, uri: Uri) {
         runCatching { DocumentsContract.deleteDocument(resolver, uri) }
-            .onFailure { Log.w(TAG, "Could not remove the incomplete backup document", it) }
+            .onFailure {
+                Log.w(TAG, "Could not remove the incomplete backup document (${formatFailureDiagnostic(it)})")
+            }
     }
 
     /**
@@ -71,12 +74,12 @@ object BackupDocumentIo {
                         null
                     }
             }
-        }.onFailure { Log.w(TAG, "Reading the backup document failed", it) }.getOrNull()
+        }.onFailure { Log.w(TAG, "Reading the backup document failed (${formatFailureDiagnostic(it)})") }.getOrNull()
 
     /** The first bytes of the picked document, enough to tell a bundle from a JSON backup. */
     fun readHead(resolver: ContentResolver, uri: Uri): ByteArray? =
         runCatching { resolver.openInputStream(uri)?.use { BackupFileReads.readHead(it) } }
-            .onFailure { Log.w(TAG, "Reading the backup header failed", it) }.getOrNull()
+            .onFailure { Log.w(TAG, "Reading the backup header failed (${formatFailureDiagnostic(it)})") }.getOrNull()
 
     /**
      * Streams the picked bundle into [target] so it can be imported from disk, never from a buffer
@@ -88,6 +91,8 @@ object BackupDocumentIo {
             resolver.openInputStream(uri)?.use { input ->
                 BackupFileReads.copyWithin(input, target, MAX_BUNDLE_DOCUMENT_BYTES)
             } ?: false
-        }.onFailure { Log.w(TAG, "Copying the backup bundle failed", it) }.getOrDefault(false)
+        }.onFailure {
+            Log.w(TAG, "Copying the backup bundle failed (${formatFailureDiagnostic(it)})")
+        }.getOrDefault(false)
             .also { copied -> if (!copied) Log.w(TAG, "Backup bundle was refused or unreadable") }
 }

@@ -150,6 +150,11 @@ dependencies {
     implementation(libs.androidx.appfunctions)
     implementation(libs.androidx.appfunctions.service)
     ksp(libs.androidx.appfunctions.compiler)
+    constraints {
+        implementation("com.google.guava:guava:33.7.2-jre") {
+            because("Resolves GHSA-xxph-c9ww-hj94 / CVE-2026-102554 on transitive Guava from appfunctions (selects 33.7.2-android variant via Gradle module metadata)")
+        }
+    }
     
     // UI dependencies for MainActivity
     implementation(libs.androidx.core.ktx)

@@ -9,6 +9,7 @@ import com.aus.notelikeus.data.guest.GuestAdoptionManager
 import com.aus.notelikeus.data.guest.SignOutLocalCleanupPendingException
 import com.aus.notelikeus.domain.repository.SyncManager
 import com.aus.notelikeus.util.AppLog
+import com.aus.notelikeus.util.formatFailureDiagnostic
 import com.aus.notelikeus.util.DateUtils
 import com.aus.notelikeus.ui.components.clearAttachmentThumbnailCache
 import kotlinx.coroutines.CoroutineScope
@@ -49,24 +50,12 @@ private const val AUTO_PULL_MIN_INTERVAL_MS = 30_000L
  */
 internal const val RECONNECT_PULL_DELAY_MS = 5_000L
 
-private const val FAILURE_DIAGNOSTIC_MAX_DEPTH = 4
-
 /**
- * Sanitized diagnostic label for a failure logged by [CloudSyncController] (G-P3-05): exception
- * class names along the cause chain only, capped, and never a message, storage path, token, email
- * or stack trace. [AppLog] receives this label without the raw [Throwable], so java.util.logging
- * cannot append the exception's message or stack to logcat either.
+ * Sanitized diagnostic label for a failure logged by [CloudSyncController] (G-P3-05): delegates to
+ * [formatFailureDiagnostic] so exception class names along the cause chain are logged without
+ * message, storage path, token, email or stack trace.
  */
-internal fun failureDiagnostic(error: Throwable): String {
-    val classes = mutableListOf<String>()
-    val seen = mutableSetOf<Throwable>()
-    var current: Throwable? = error
-    while (current != null && classes.size < FAILURE_DIAGNOSTIC_MAX_DEPTH && seen.add(current)) {
-        classes += current.javaClass.simpleName.ifBlank { "Throwable" }
-        current = current.cause?.takeIf { it !== current }
-    }
-    return classes.joinToString("<-")
-}
+internal fun failureDiagnostic(error: Throwable): String = formatFailureDiagnostic(error)
 
 /**
  * Cloud account and sync actions for the main screen. Everything sign-in, sign-out, sync, and

@@ -13,6 +13,7 @@ import { ToastHost } from '@/components/feedback/ToastHost';
 import { useUiStore } from '@/store/uiStore';
 import { hadSessionLastLoad } from '@/lib/auth/sessionHint';
 import { lazy, Suspense, useEffect, useState } from 'react';
+import { isValidReminderOwnerKey } from '@/lib/reminders/swReminderPayload';
 import { WARNING_ALERT } from '@/lib/ui/alertStyles';
 
 const AUTH_READY_TIMEOUT_MS = 8_000;
@@ -33,7 +34,8 @@ export default function App() {
   const openNewNote = useUiStore((s) => s.openNewNote);
   const openNote = useUiStore((s) => s.openNote);
   const closeAuthScreen = useUiStore((s) => s.closeAuthScreen);
-  const { user, isReady: authReady, isGuest } = useAuthListener();
+  const { user, userId, isReady: authReady, isGuest } = useAuthListener();
+  const activeOwnerKey = userId ?? (isGuest ? 'guest' : null);
   const [authTimedOut, setAuthTimedOut] = useState(false);
   const [hadSession] = useState(hadSessionLastLoad);
 
@@ -62,27 +64,42 @@ export default function App() {
       return;
     }
     const noteId = params.get('note');
-    if (noteId && /^\d+$/.test(noteId)) {
-      openNote(noteId);
+    if (!noteId || !/^\d+$/.test(noteId)) return;
+    const expectedOwner = params.get('owner');
+    if (expectedOwner !== null) {
+      // Wait for auth to settle before deciding whether an owner-bound reminder link belongs to
+      // the active owner; fail closed on mismatch (P4-SEC-001).
+      if (!isGuest && !authReady) return;
       window.history.replaceState({}, '', window.location.pathname);
+      if (isValidReminderOwnerKey(expectedOwner) && expectedOwner === activeOwnerKey) {
+        openNote(noteId);
+      }
+      return;
     }
-  }, [openNewNote, openNote]);
+    openNote(noteId);
+    window.history.replaceState({}, '', window.location.pathname);
+  }, [activeOwnerKey, authReady, isGuest, openNewNote, openNote]);
 
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
       if (event.origin !== window.location.origin) return;
-      const data = event.data as { type?: string; noteId?: string } | null;
-      // Same id shape the ?note= deep link above requires. The worker builds this message, but
-      // only one of the two paths into openNote() was validating, and an id that is not a note
-      // id opens the editor on nothing.
-      if (data?.type === 'OPEN_NOTE' && typeof data.noteId === 'string' && /^\d+$/.test(data.noteId)) {
+      const data = event.data as { type?: string; noteId?: string; ownerKey?: unknown } | null;
+      // Same id shape the ?note= deep link above requires, plus owner binding so a stale
+      // notification from another account cannot open the active account's note (P4-SEC-001).
+      if (
+        data?.type === 'OPEN_NOTE' &&
+        typeof data.noteId === 'string' &&
+        /^\d+$/.test(data.noteId) &&
+        isValidReminderOwnerKey(data.ownerKey) &&
+        data.ownerKey === activeOwnerKey
+      ) {
         const { noteId } = data;
         void navigateEditor(() => openNote(noteId));
       }
     };
     navigator.serviceWorker?.addEventListener('message', onMessage);
     return () => navigator.serviceWorker?.removeEventListener('message', onMessage);
-  }, [openNote]);
+  }, [activeOwnerKey, openNote]);
 
   const themeApplier = <ThemeApplier />;
 

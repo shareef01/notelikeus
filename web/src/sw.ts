@@ -2,7 +2,11 @@
 import { cleanupOutdatedCaches, precacheAndRoute } from 'workbox-precaching';
 import { registerRoute, NavigationRoute } from 'workbox-routing';
 import { NAVIGATION_DENYLIST } from '@/lib/hosting/navigationDenylist';
-import { sanitizeReminders, type SwReminder } from '@/lib/reminders/swReminderPayload';
+import {
+  isValidReminderOwnerKey,
+  sanitizeReminders,
+  type SwReminder,
+} from '@/lib/reminders/swReminderPayload';
 import { SwReminderManager, type SwReminderStorage } from '@/lib/reminders/swReminderManager';
 import { createHandlerBoundToURL } from 'workbox-precaching';
 
@@ -72,13 +76,31 @@ const reminderStorage: SwReminderStorage = {
   },
 };
 
+const REMINDER_TAG_PREFIX = 'notelikeus-reminder-';
+
+async function dismissOtherOwnerNotifications(activeOwnerKey: string | null): Promise<void> {
+  if (typeof self.registration.getNotifications !== 'function') return;
+  try {
+    const notifications = await self.registration.getNotifications();
+    for (const notification of notifications) {
+      if (!notification.tag?.startsWith(REMINDER_TAG_PREFIX)) continue;
+      const ownerKey = (notification.data as { ownerKey?: unknown } | null)?.ownerKey;
+      if (!activeOwnerKey || ownerKey !== activeOwnerKey) {
+        notification.close();
+      }
+    }
+  } catch (error) {
+    console.warn('[Notelikeus SW] Could not sweep departing reminder notifications:', error);
+  }
+}
+
 function fireReminder(reminder: SwReminder): Promise<void> {
   return self.registration.showNotification(reminder.title || 'Reminder', {
     body: reminder.body || 'You have a note reminder',
     icon: '/icons/icon-192.png',
     // Same tag per note, so a catch-up that races an armed timer replaces rather than stacks.
-    tag: `notelikeus-reminder-${reminder.noteId}`,
-    data: { noteId: reminder.noteId },
+    tag: `${REMINDER_TAG_PREFIX}${reminder.noteId}`,
+    data: { noteId: reminder.noteId, ownerKey: reminder.ownerKey },
   });
 }
 
@@ -98,7 +120,7 @@ self.addEventListener('message', (event) => {
     return;
   }
 
-  const data = event.data as { type?: string; reminders?: unknown[] } | null;
+  const data = event.data as { type?: string; reminders?: unknown[]; ownerKey?: unknown } | null;
   if (data?.type === 'SKIP_WAITING') {
     // Sent by the client's updateSW(true) (see main.tsx's onNeedRefresh). With
     // injectManifest, Workbox does not inject this call for us — without it, a
@@ -108,7 +130,13 @@ self.addEventListener('message', (event) => {
     return;
   }
   if (data?.type === 'SYNC_REMINDERS' && Array.isArray(data.reminders)) {
-    event.waitUntil(reminderManager.syncReminders(data.reminders));
+    const activeOwnerKey = isValidReminderOwnerKey(data.ownerKey) ? data.ownerKey : null;
+    event.waitUntil(
+      Promise.all([
+        reminderManager.syncReminders(data.reminders),
+        dismissOtherOwnerNotifications(activeOwnerKey),
+      ]),
+    );
   }
 });
 
@@ -138,9 +166,15 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const noteId = (event.notification.data as { noteId?: string } | null)?.noteId;
-  const targetUrl = noteId
-    ? `/?note=${encodeURIComponent(noteId)}`
+  const payload = event.notification.data as { noteId?: unknown; ownerKey?: unknown } | null;
+  const noteId = typeof payload?.noteId === 'string' && /^\d+$/.test(payload.noteId)
+    ? payload.noteId
+    : null;
+  // Fail closed when a notification predates owner binding or has no valid owner key: open the
+  // app root instead of letting a stale notification open another account's same-id note (P4-SEC-001).
+  const ownerKey = isValidReminderOwnerKey(payload?.ownerKey) ? payload.ownerKey : null;
+  const targetUrl = noteId && ownerKey
+    ? `/?note=${encodeURIComponent(noteId)}&owner=${encodeURIComponent(ownerKey)}`
     : '/';
   event.waitUntil(
     (async () => {
@@ -154,13 +188,15 @@ self.addEventListener('notificationclick', (event) => {
           if ('navigate' in client) {
             return (client as WindowClient).navigate(targetUrl);
           }
-          // False positive: the rule is written for `Window.postMessage(message, targetOrigin)`.
-          // This is a ServiceWorker `Client`, whose signature is `postMessage(message, transfer?)`
-          // — there is no targetOrigin to pass, and adding one would be a transfer list. The
-          // message also never crosses an origin: `clients.matchAll` only ever returns clients this
-          // service worker controls, which are same-origin by definition.
-          // oxlint-disable-next-line unicorn/require-post-message-target-origin
-          client.postMessage({ type: 'OPEN_NOTE', noteId });
+          if (noteId && ownerKey) {
+            // False positive: the rule is written for `Window.postMessage(message, targetOrigin)`.
+            // This is a ServiceWorker `Client`, whose signature is `postMessage(message, transfer?)`
+            // — there is no targetOrigin to pass, and adding one would be a transfer list. The
+            // message also never crosses an origin: `clients.matchAll` only ever returns clients this
+            // service worker controls, which are same-origin by definition.
+            // oxlint-disable-next-line unicorn/require-post-message-target-origin
+            client.postMessage({ type: 'OPEN_NOTE', noteId, ownerKey });
+          }
           return undefined;
         }
       }

@@ -25,6 +25,7 @@ import com.aus.notelikeus.data.guest.GuestAdoptionController
 import com.aus.notelikeus.data.guest.GuestAdoptionBlocking
 import com.aus.notelikeus.ui.navigation.InternalNavigationToken
 import com.aus.notelikeus.di.initKoin
+import com.aus.notelikeus.util.formatFailureDiagnostic
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -114,8 +115,8 @@ class NotelikeusApp : Application(), Configuration.Provider, AppFunctionConfigur
         } catch (error: UnsatisfiedLinkError) {
             Log.e(
                 "NotelikeusApp",
-                "SQLCipher native library failed to load; the encrypted database cannot be opened",
-                error
+                "SQLCipher native library failed to load; the encrypted database cannot be opened " +
+                    "(${formatFailureDiagnostic(error)})"
             )
         }
 
@@ -154,7 +155,7 @@ class NotelikeusApp : Application(), Configuration.Provider, AppFunctionConfigur
                 koin.get<NotelikeusDatabase>().warmUp()
             } catch (error: Exception) {
                 val locked = error.databaseLock() ?: if (startOver) {
-                    Log.e("NotelikeusApp", "Could not start over", error)
+                    Log.e("NotelikeusApp", "Could not start over (${formatFailureDiagnostic(error)})")
                     DatabaseLockedException(DatabaseKeyProblem.TEMPORARY, error)
                 } else {
                     throw error
@@ -175,7 +176,7 @@ class NotelikeusApp : Application(), Configuration.Provider, AppFunctionConfigur
             } catch (error: Exception) {
                 // Fail closed: the coordinator keeps its gate shut, so no old account or guest
                 // rows are shown, committed, uploaded or reminded about until recovery succeeds.
-                Log.e("NotelikeusApp", "Guest library recovery failed closed", error)
+                Log.e("NotelikeusApp", "Guest library recovery failed closed (${formatFailureDiagnostic(error)})")
             }
             // A reminder syncs as a note field, but AlarmManager does not sync and forgets alarms
             // when the app is force-stopped. Re-arm future reminders from the stored notes at every
@@ -185,7 +186,7 @@ class NotelikeusApp : Application(), Configuration.Provider, AppFunctionConfigur
             runCatching { koin.get<ReminderAlarmReconciler>().scheduleActiveReminders() }
                 .onFailure { error ->
                     if (error is CancellationException) throw error
-                    Log.w("NotelikeusApp", "Could not restore reminder alarms", error)
+                    Log.w("NotelikeusApp", "Could not restore reminder alarms (${formatFailureDiagnostic(error)})")
                 }
             AppStartup.markReady()
             NotificationChannels.createReminderChannel(this@NotelikeusApp)

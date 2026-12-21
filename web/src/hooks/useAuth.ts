@@ -11,11 +11,17 @@ import { useToastStore } from '@/store/toastStore';
 
 function handleAuthUser(nextUser: AuthUser | null, ended: boolean, signedInLastLoad: boolean): void {
   const previousUser = useAuthStore.getState().user;
+  const wasGuest = useAuthStore.getState().guestMode;
   if (nextUser) {
-    if (useAuthStore.getState().guestMode) {
+    if (wasGuest) {
       markGuestAdoptionIntent('auth-transition');
       clearLocalUserData();
       useAuthStore.getState().exitGuestMode();
+      // Sweep departing guest reminders and displayed notifications immediately (P4-SEC-001).
+      rescheduleAllReminders([], nextUser.uid);
+    } else if (previousUser && previousUser.uid !== nextUser.uid) {
+      // Account switch A -> B: sweep A's reminders and displayed notifications immediately.
+      rescheduleAllReminders([], nextUser.uid);
     }
     rememberSignedIn();
   } else {
@@ -23,10 +29,10 @@ function handleAuthUser(nextUser: AuthUser | null, ended: boolean, signedInLastL
     clearGuestAdoptionIntent();
     if (previousUser) {
       clearLocalUserData();
-    }
-    // A session revoked while the app was closed leaves that account's reminders armed in the
-    // service worker, and no note list is ever loaded to replace them (NEW-09).
-    if (ended && (previousUser || signedInLastLoad) && !useAuthStore.getState().guestMode) {
+      rescheduleAllReminders([]);
+    } else if (ended && signedInLastLoad && !wasGuest) {
+      // A session revoked while the app was closed leaves that account's reminders armed in the
+      // service worker, and no note list is ever loaded to replace them (NEW-09).
       rescheduleAllReminders([]);
     }
   }
