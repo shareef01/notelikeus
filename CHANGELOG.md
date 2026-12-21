@@ -9,13 +9,16 @@ All notable changes to Notelikeus are documented here.
 ### Security & Hardening
 
 - **Web reminder ownership concurrency & opaque handoff (`P4-SEC-001-A` / `P4-SEC-001-B`):**
-  - `SwReminderManager` now tracks an authoritative `activeOwnerKey` and `ownerEpoch`, prunes
-    departing-owner and legacy ownerless reminders *before* `fireDue`, discards delayed timer
-    callbacks from departed owners, and serializes displayed-notification cleanup strictly *after*
-    sync completion. Account-to-guest transitions (`enterGuestMode`) also sweep departing reminders.
+  - Separated authoritative cross-tab owner transitions (`SET_REMINDER_OWNER`, serialized via a
+    dedicated IndexedDB `owner_state` `readwrite` transaction with strictly monotonic `generation`)
+    from ordinary `SYNC_REMINDERS` (which never changes owner and rejects stale, future, or
+    equal-generation conflicting-owner messages). `SwReminderManager` prunes departing-owner and
+    legacy ownerless reminders *before* `fireDue`, discards delayed timer callbacks from departed
+    owners, and serializes displayed-notification cleanup strictly *after* sync completion.
   - Existing-window `notificationclick` delivers `{ type: 'OPEN_NOTE', noteId, ownerKey }` via
-    same-origin `postMessage` without touching the URL; cold-start navigation uses a short-lived,
-    single-use, opaque CacheStorage handoff token (`/?reminder=<hex>`) so neither the raw Supabase
+    same-origin `postMessage` without touching the URL; cold-start navigation uses an atomic
+    single-use, 2-minute TTL, opaque IndexedDB handoff token (`/?reminder=<hex>`, `get`+`delete`
+    in one `readwrite` transaction with bounded expired-entry cleanup) so neither the raw Supabase
     user UUID nor the note ID appears in URLs, browser history, or edge logs.
 - **Android diagnostic sanitization (`P4-SEC-002`):**
   - Eliminated all remaining 21 direct `android.util.Log.*(..., error)` throwable calls in

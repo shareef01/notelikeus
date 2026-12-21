@@ -191,12 +191,17 @@ read-only verification and targeted security review established the following up
   validation in `web/src/lib/attachments/attachmentObjectKey.ts` resolved CodeQL alerts #16, #17,
   and #18 automatically on `main` (`state: fixed`, `0` open CodeQL alerts).
 - **Newly discovered and remediated residual security defects (this remediation PR):**
-  - **`P4-SEC-001-A`:** Added `activeOwnerKey`, `ownerEpoch`, pre-`fireDue` departing-owner pruning,
-    and post-sync serialized `onDismissOtherOwners` cleanup in `SwReminderManager` + `sw.ts`, plus
-    `enterGuestMode` sweep in `authStore.ts`.
-  - **`P4-SEC-001-B`:** Removed raw Supabase user UUIDs from notification URLs; existing windows use
-    validated `postMessage`, and cold starts use a single-use, 2-minute TTL opaque CacheStorage
-    handoff (`reminderHandoff.ts`, `/?reminder=<32-hex>`).
+  - **`P4-SEC-001-A`:** Separated authoritative cross-tab owner transitions (`SET_REMINDER_OWNER`,
+    serialized via IndexedDB `notelikeus-reminder-coord` `owner_state` `readwrite` transactions with
+    monotonic `generation`) from ordinary `SYNC_REMINDERS` (which never changes owner and rejects
+    stale, future, or equal-generation conflicting-owner messages). `SwReminderManager` refreshes
+    from IndexedDB, prunes departing-owner and legacy ownerless reminders *before* `fireDue`,
+    enforces `ownerEpoch`, and runs `onDismissOtherOwners` strictly *after* sync inside `runExclusive`;
+    `authStore.enterGuestMode` commits an authoritative transition to `'guest'`.
+  - **`P4-SEC-001-B`:** Removed raw Supabase user UUIDs and note IDs from notification URLs; existing
+    windows use validated `postMessage`, and cold starts use an atomic single-use, 2-minute TTL,
+    128-bit opaque IndexedDB handoff (`reminderHandoff.ts`, `/?reminder=<32-hex>`, `get`+`delete`
+    in one `readwrite` transaction committed before returning, with bounded expired-entry cleanup).
   - **`P4-SEC-002`:** Remediated all 21 remaining direct `android.util.Log.*(..., error)` sites in
     `composeApp/src/androidMain/kotlin/com/aus/notelikeus/data/`, eliminated unsafe
     `BackupExportResult.Error` interpolation in `MainActivity.kt:253`, removed raw `expectedUid`

@@ -1,3 +1,8 @@
+import {
+  commitAuthoritativeOwnerTransition,
+  readAuthoritativeOwnerState,
+  type AuthoritativeOwnerState,
+} from '@/lib/reminders/reminderCoordDb';
 import type { SwReminder } from '@/lib/reminders/swReminderPayload';
 import { useAuthStore } from '@/store/authStore';
 import type { Note } from '@/types/note';
@@ -8,11 +13,11 @@ function currentReminderOwnerKey(): string | null {
   return guestMode ? 'guest' : null;
 }
 
-async function postRemindersToServiceWorker(reminders: SwReminder[], ownerKey: string | null) {
+async function postMessageToServiceWorker(message: Record<string, unknown>): Promise<void> {
   if (!('serviceWorker' in navigator)) return;
   try {
     const registration = await navigator.serviceWorker.ready;
-    registration.active?.postMessage({ type: 'SYNC_REMINDERS', ownerKey, reminders });
+    registration.active?.postMessage(message);
   } catch (error) {
     // Service worker may be unavailable in some contexts (private windows, unsupported
     // browsers), and reminders are best-effort by design — but a failure here means none of
@@ -42,6 +47,26 @@ function buildSwReminders(notes: Note[], ownerKey: string | null): SwReminder[] 
 }
 
 /**
+ * Authoritative cross-tab owner transition (P4-SEC-001-A).
+ *
+ * Atomically commits the new owner and strictly monotonic generation in IndexedDB before notifying
+ * the service worker via `SET_REMINDER_OWNER`. Must be called only from authoritative auth /
+ * guest-mode lifecycle transitions, never from ordinary note synchronization.
+ */
+export async function setAuthoritativeReminderOwner(
+  nextOwnerKey: string | null,
+): Promise<AuthoritativeOwnerState | null> {
+  const committed = await commitAuthoritativeOwnerTransition(nextOwnerKey);
+  if (!committed) return null;
+  await postMessageToServiceWorker({
+    type: 'SET_REMINDER_OWNER',
+    ownerKey: committed.ownerKey,
+    generation: committed.generation,
+  });
+  return committed;
+}
+
+/**
  * What this browser will do with a reminder's notification. `unsupported` covers browsers
  * without the Notification API (for example iOS Safari outside an installed web app), where no
  * setting the user can change will make a reminder ring.
@@ -62,16 +87,21 @@ export async function requestNotificationPermission(): Promise<boolean> {
 }
 
 /**
- * The service worker is the single owner of reminder delivery (`sw.ts`'s `showNotification`
- * call). This just keeps it in sync with current note state; it does not itself schedule or
- * show any notification.
- *
- * Delivery is best-effort and may be late. The worker is terminated when idle, so its timers
- * do not survive; `sw.ts` persists the schedule and fires anything overdue the next time the
- * worker runs for any reason. A reminder for a browser that is never reopened will not fire at
- * its appointed time — guaranteeing that needs the Push API and a server. Android's
- * AlarmManager path does not share this limitation.
+ * Ordinary reminder synchronization. Never establishes or changes the authoritative owner: it reads
+ * the committed `{ ownerKey, generation }` from IndexedDB and fails closed if this tab's local
+ * owner does not match the authoritative owner (preventing a stale tab from resurrecting a
+ * departed account's reminders).
  */
-export function rescheduleAllReminders(notes: Note[], ownerKey: string | null = currentReminderOwnerKey()) {
-  void postRemindersToServiceWorker(buildSwReminders(notes, ownerKey), ownerKey);
+export function rescheduleAllReminders(notes: Note[]): void {
+  const localOwner = currentReminderOwnerKey();
+  if (!localOwner) return;
+  void readAuthoritativeOwnerState().then((authoritative) => {
+    if (!authoritative || authoritative.ownerKey !== localOwner) return;
+    return postMessageToServiceWorker({
+      type: 'SYNC_REMINDERS',
+      ownerKey: authoritative.ownerKey,
+      generation: authoritative.generation,
+      reminders: buildSwReminders(notes, localOwner),
+    });
+  });
 }

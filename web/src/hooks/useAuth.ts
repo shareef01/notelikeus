@@ -5,7 +5,7 @@ import { clearLocalUserData } from '@/lib/bootstrap';
 import { markGuestAdoptionIntent, clearGuestAdoptionIntent } from '@/lib/local/guestAdoptionIntent';
 import { hadSessionLastLoad, forgetSignedIn, rememberSignedIn } from '@/lib/auth/sessionHint';
 import { shouldStartSupabaseAuthOnBoot } from '@/lib/auth/supabaseAuthBoot';
-import { rescheduleAllReminders } from '@/lib/reminders/reminderScheduler';
+import { setAuthoritativeReminderOwner } from '@/lib/reminders/reminderScheduler';
 import { useAuthStore } from '@/store/authStore';
 import { useToastStore } from '@/store/toastStore';
 
@@ -17,11 +17,10 @@ function handleAuthUser(nextUser: AuthUser | null, ended: boolean, signedInLastL
       markGuestAdoptionIntent('auth-transition');
       clearLocalUserData();
       useAuthStore.getState().exitGuestMode();
-      // Sweep departing guest reminders and displayed notifications immediately (P4-SEC-001).
-      rescheduleAllReminders([], nextUser.uid);
-    } else if (previousUser && previousUser.uid !== nextUser.uid) {
-      // Account switch A -> B: sweep A's reminders and displayed notifications immediately.
-      rescheduleAllReminders([], nextUser.uid);
+      void setAuthoritativeReminderOwner(nextUser.uid);
+    } else if (!previousUser || previousUser.uid !== nextUser.uid) {
+      // Signed-in boot or account switch A -> B: establish authoritative owner & sweep prior owner.
+      void setAuthoritativeReminderOwner(nextUser.uid);
     }
     rememberSignedIn();
   } else {
@@ -29,11 +28,11 @@ function handleAuthUser(nextUser: AuthUser | null, ended: boolean, signedInLastL
     clearGuestAdoptionIntent();
     if (previousUser) {
       clearLocalUserData();
-      rescheduleAllReminders([]);
+      void setAuthoritativeReminderOwner(null);
     } else if (ended && signedInLastLoad && !wasGuest) {
       // A session revoked while the app was closed leaves that account's reminders armed in the
       // service worker, and no note list is ever loaded to replace them (NEW-09).
-      rescheduleAllReminders([]);
+      void setAuthoritativeReminderOwner(null);
     }
   }
   useAuthStore.setState((state) => {
@@ -72,6 +71,9 @@ export function ensureSupabaseAuthStarted(): Promise<void> {
 export function useAuthSync() {
   useEffect(() => {
     if (!shouldStartSupabaseAuthOnBoot(hadSessionLastLoad(), window.location.search)) {
+      if (useAuthStore.getState().guestMode) {
+        void setAuthoritativeReminderOwner('guest');
+      }
       useAuthStore.setState((state) => (state.isReady ? state : { ...state, isReady: true }));
       return;
     }

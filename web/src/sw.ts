@@ -2,7 +2,14 @@
 import { cleanupOutdatedCaches, precacheAndRoute } from 'workbox-precaching';
 import { registerRoute, NavigationRoute } from 'workbox-routing';
 import { NAVIGATION_DENYLIST } from '@/lib/hosting/navigationDenylist';
-import { createReminderHandoff } from '@/lib/reminders/reminderHandoff';
+import {
+  readAuthoritativeOwnerState,
+  saveAuthoritativeOwnerState,
+} from '@/lib/reminders/reminderCoordDb';
+import {
+  createReminderHandoff,
+  pruneExpiredReminderHandoffs,
+} from '@/lib/reminders/reminderHandoff';
 import {
   isValidReminderOwnerKey,
   sanitizeReminders,
@@ -45,7 +52,6 @@ registerRoute(navigationRoute);
  */
 const REMINDER_CACHE = 'notelikeus-reminders';
 const REMINDER_KEY = '/__reminders';
-const REMINDER_OWNER_KEY = '/__reminders_owner';
 
 const reminderStorage: SwReminderStorage = {
   async load(): Promise<SwReminder[]> {
@@ -77,30 +83,9 @@ const reminderStorage: SwReminderStorage = {
     }
   },
 
-  async loadOwner(): Promise<string | null> {
-    try {
-      const cache = await caches.open(REMINDER_CACHE);
-      const stored = await cache.match(REMINDER_OWNER_KEY);
-      if (!stored) return null;
-      const parsed = (await stored.json()) as { ownerKey?: unknown } | null;
-      return isValidReminderOwnerKey(parsed?.ownerKey) ? parsed.ownerKey : null;
-    } catch {
-      return null;
-    }
-  },
-
-  async saveOwner(ownerKey: string | null): Promise<void> {
-    try {
-      const cache = await caches.open(REMINDER_CACHE);
-      await cache.put(
-        REMINDER_OWNER_KEY,
-        new Response(JSON.stringify({ ownerKey }), {
-          headers: { 'Content-Type': 'application/json' },
-        }),
-      );
-    } catch (error) {
-      console.warn('[Notelikeus SW] Could not persist active reminder owner:', error);
-    }
+  loadOwnerState: () => readAuthoritativeOwnerState(),
+  saveOwnerState: async (state) => {
+    await saveAuthoritativeOwnerState(state);
   },
 };
 
@@ -150,7 +135,12 @@ self.addEventListener('message', (event) => {
     return;
   }
 
-  const data = event.data as { type?: string; reminders?: unknown[]; ownerKey?: unknown } | null;
+  const data = event.data as {
+    type?: string;
+    reminders?: unknown[];
+    ownerKey?: unknown;
+    generation?: unknown;
+  } | null;
   if (data?.type === 'SKIP_WAITING') {
     // Sent by the client's updateSW(true) (see main.tsx's onNeedRefresh). With
     // injectManifest, Workbox does not inject this call for us — without it, a
@@ -159,9 +149,18 @@ self.addEventListener('message', (event) => {
     void self.skipWaiting();
     return;
   }
-  if (data?.type === 'SYNC_REMINDERS' && Array.isArray(data.reminders)) {
+  if (data?.type === 'SET_REMINDER_OWNER' && typeof data.generation === 'number') {
     const activeOwnerKey = isValidReminderOwnerKey(data.ownerKey) ? data.ownerKey : null;
-    event.waitUntil(reminderManager.syncReminders(data.reminders, activeOwnerKey));
+    event.waitUntil(reminderManager.setAuthoritativeOwner(activeOwnerKey, data.generation));
+    return;
+  }
+  if (
+    data?.type === 'SYNC_REMINDERS' &&
+    Array.isArray(data.reminders) &&
+    typeof data.generation === 'number'
+  ) {
+    const activeOwnerKey = isValidReminderOwnerKey(data.ownerKey) ? data.ownerKey : null;
+    event.waitUntil(reminderManager.syncReminders(data.reminders, activeOwnerKey, data.generation));
   }
 });
 
@@ -182,6 +181,7 @@ self.addEventListener('activate', (event) => {
       await caches.delete('firestore-api');
       await caches.delete('google-fonts-stylesheets');
       await caches.delete('google-fonts-webfonts');
+      await pruneExpiredReminderHandoffs();
       await self.clients.claim();
       // Deliver anything that came due while no worker was running.
       await reminderManager.catchUpReminders();
