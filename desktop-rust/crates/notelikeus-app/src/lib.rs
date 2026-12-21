@@ -11,7 +11,8 @@ pub use service::{
     AccountView, AppInfo, BackupAttachmentSource, BackupBundlePlan, BackupFetchError, BackupImage, BackupImportReport,
     CloudBackupAttachment, ConflictReview, DeleteAccountReport, DraftBase, DraftSaved, GUEST, GuestNotesOffer,
     ImageSource, ImageView, MAX_ATTACHMENTS_PER_NOTE, MAX_CHECKLIST_ITEM_CHARS, MAX_CHECKLIST_ITEMS,
-    MAX_CHECKLIST_POSITION, MAX_CONTENT_CHARS, MAX_LABEL_CHARS, MAX_LABELS_PER_NOTE, MAX_TITLE_CHARS, NoteView,
-    NotesService, Scope, ScopeCounts, SearchView, SortOrder, SyncConfig, SyncSummary, SystemIds, data_dir_named,
+    MAX_CHECKLIST_POSITION, MAX_CONTENT_CHARS, MAX_DELIVERED_REMINDER_MARKERS, MAX_LABEL_CHARS, MAX_LABELS_PER_NOTE,
+    MAX_TITLE_CHARS, NoteView, NotesService, REMINDER_CATCHUP_LOOKBACK_MS, ReminderDeliveryBatch, Scope, ScopeCounts,
+    SearchView, SortOrder, SyncConfig, SyncSummary, SystemIds, data_dir_named, generic_reminder_notification,
     label_key,
 };

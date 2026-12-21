@@ -96,6 +96,13 @@ pub struct LocalState {
     /// note without one resolves as before.
     #[serde(default)]
     pub synced_bases: BTreeMap<String, crate::conflict::SyncedBase>,
+    /// Reminders already delivered or suppressed as stale on this device for this account
+    /// (`note_id -> scheduled reminder timestamp` in epoch millis). Local to this device and
+    /// sealed per owner (never synced to Supabase) so reminders missed while closed or suspended
+    /// can be caught up once on startup/resume without re-firing on later launches. Defaulted so
+    /// stores written before this field existed open without migration.
+    #[serde(default)]
+    pub delivered_reminders: BTreeMap<String, i64>,
 }
 
 #[derive(Deserialize)]

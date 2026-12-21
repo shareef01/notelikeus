@@ -121,6 +121,7 @@ fn the_native_window_end_to_end() {
     a_windows_contrast_theme_replaces_the_palette();
     a_large_library_builds_the_grid_a_page_at_a_time();
     only_the_pictures_on_screen_keep_their_pixels();
+    missed_reminders_catch_up_on_startup_and_respect_at_most_once();
 }
 
 fn failed_local_write_keeps_the_note_open_until_it_can_be_saved() {
@@ -1128,4 +1129,89 @@ fn only_the_pictures_on_screen_keep_their_pixels() {
     assert!((10..30).contains(&shown), "{shown}");
     assert_eq!(controller.decoded_thumbnails_for_tests(), shown, "pictures no longer on a built card are let go");
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+fn missed_reminders_catch_up_on_startup_and_respect_at_most_once() {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicI64, Ordering};
+
+    let dir = temp_dir("reminder-catchup-ui");
+    let base = 1_750_000_000_000i64;
+    let clock_ms = Arc::new(AtomicI64::new(base));
+
+    // Seed an active note with a future reminder while app is open, then close cleanly.
+    {
+        let mut service =
+            NotesService::open(&dir, Box::new(PlaintextKeyProtectorForTests), Box::new(SystemIds), None).unwrap();
+        let n1 = service.create("Private Payroll", "Confidential numbers").unwrap();
+        let n2 = service.create("Doctor Appt", "Private clinic").unwrap();
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as i64;
+        service.set_reminder_timestamp(&n1.id, now + 60_000).unwrap();
+        service.set_reminder_timestamp(&n2.id, now + 120_000).unwrap();
+        clock_ms.store(now + 180_000, Ordering::SeqCst);
+        service.flush_to_disk(std::time::Duration::from_secs(5)).unwrap();
+    }
+
+    // Reopen after both reminders became overdue: catch-up fires once with generic privacy-safe copy.
+    let (ui, controller) = open(&dir);
+    let notices: Rc<RefCell<Vec<(String, String)>>> = Rc::new(RefCell::new(Vec::new()));
+    let notices_sink = Rc::clone(&notices);
+    let clock_ref = Arc::clone(&clock_ms);
+    controller.set_reminder_test_hooks_for_tests(
+        Arc::new(move || clock_ref.load(Ordering::SeqCst)),
+        Rc::new(move |title, body| {
+            notices_sink.borrow_mut().push((title.to_string(), body.to_string()));
+            Ok(())
+        }),
+    );
+    controller.run_reminder_catchup_for_tests();
+    assert_eq!(notices.borrow().len(), 1, "multiple overdue reminders collapse into one notice");
+    assert_eq!(notices.borrow()[0], ("Reminder".into(), "You have 2 note reminders".into()));
+    assert!(!notices.borrow()[0].1.contains("Payroll") && !notices.borrow()[0].1.contains("Doctor"));
+
+    // Repeating catch-up / heartbeat does not re-fire.
+    controller.run_reminder_catchup_for_tests();
+    assert_eq!(notices.borrow().len(), 1);
+
+    // Restart: persisted markers prevent re-firing on next cold start.
+    close_for_restart(ui, controller);
+    let (ui, controller) = open(&dir);
+    let notices2: Rc<RefCell<Vec<(String, String)>>> = Rc::new(RefCell::new(Vec::new()));
+    let notices2_sink = Rc::clone(&notices2);
+    let clock_ref2 = Arc::clone(&clock_ms);
+    controller.set_reminder_test_hooks_for_tests(
+        Arc::new(move || clock_ref2.load(Ordering::SeqCst)),
+        Rc::new(move |title, body| {
+            notices2_sink.borrow_mut().push((title.to_string(), body.to_string()));
+            Ok(())
+        }),
+    );
+    controller.run_reminder_catchup_for_tests();
+    assert!(notices2.borrow().is_empty(), "restart must not re-fire delivered reminders");
+
+    // Notification adapter failure still obeys at-most-once (no infinite retry spam on next heartbeat).
+    let fail_calls = Rc::new(std::cell::Cell::new(0usize));
+    let fail_calls_sink = Rc::clone(&fail_calls);
+    let now3 = clock_ms.load(Ordering::SeqCst);
+    controller.with_service_for_tests(|svc| {
+        let n3 = svc.create("Retry Guard", "Secret").unwrap();
+        svc.set_reminder_timestamp(&n3.id, now3 + 60_000).unwrap();
+    });
+    clock_ms.store(now3 + 120_000, Ordering::SeqCst);
+    let clock_ref3 = Arc::clone(&clock_ms);
+    controller.set_reminder_test_hooks_for_tests(
+        Arc::new(move || clock_ref3.load(Ordering::SeqCst)),
+        Rc::new(move |_, _| {
+            fail_calls_sink.set(fail_calls_sink.get() + 1);
+            Err("simulated OS notification failure".into())
+        }),
+    );
+    controller.run_reminder_catchup_for_tests();
+    controller.run_reminder_catchup_for_tests();
+    assert_eq!(fail_calls.get(), 1, "failed OS notification must not spam on subsequent heartbeats");
+
+    close_for_restart(ui, controller);
+    remove_test_dir(dir);
 }

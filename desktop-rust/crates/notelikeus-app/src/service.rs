@@ -42,6 +42,49 @@ pub const GUEST: &str = "__guest__";
 /// `validate_note_payload` limits (Postgres `char_length`, so Unicode scalar values).
 pub const MAX_TITLE_CHARS: usize = 2_000;
 pub const MAX_CONTENT_CHARS: usize = 100_000;
+/// Maximum age of a missed reminder eligible for catch-up delivery on startup/resume (30 days).
+/// Overdue reminders older than this are marked suppressed without notifying, preventing a burst
+/// of ancient alerts on legacy store upgrades or large forward clock jumps.
+pub const REMINDER_CATCHUP_LOOKBACK_MS: i64 = 30 * 24 * 60 * 60 * 1000;
+/// Upper bound on persisted `delivered_reminders` markers per account store.
+pub const MAX_DELIVERED_REMINDER_MARKERS: usize = 2_000;
+
+/// One durably claimed batch of due reminders for the active owner.
+///
+/// Delivery follows an at-most-once policy: markers are durably persisted to this account's sealed
+/// store *before* any OS notification is dispatched, and the active owner + account generation are
+/// revalidated immediately before dispatch.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReminderDeliveryBatch {
+    pub owner_id: String,
+    pub account_generation: u64,
+    /// `(note_id, scheduled_timestamp)` pairs claimed for notification, sorted by `(timestamp, id)`.
+    pub delivered: Vec<(String, i64)>,
+    /// Overdue reminders older than [`REMINDER_CATCHUP_LOOKBACK_MS`] suppressed without notifying.
+    pub suppressed_stale: usize,
+    /// Earliest future undelivered reminder timestamp (`> now`) for the active owner, if any.
+    pub next_due_at: Option<i64>,
+}
+
+impl ReminderDeliveryBatch {
+    /// Generic, privacy-preserving notification title and body for this batch. Never includes
+    /// note titles, body content, labels, or account identifiers.
+    pub fn generic_notification(&self) -> Option<(&'static str, String)> {
+        if self.delivered.is_empty() {
+            return None;
+        }
+        Some(generic_reminder_notification(self.delivered.len()))
+    }
+}
+
+/// Generic, privacy-preserving notification copy for `count` due reminders.
+pub fn generic_reminder_notification(count: usize) -> (&'static str, String) {
+    if count <= 1 {
+        ("Reminder", "You have a note reminder".to_string())
+    } else {
+        ("Reminder", format!("You have {count} note reminders"))
+    }
+}
 
 /// The Supabase project this build syncs with. None: the build has no sync at all.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -469,6 +512,97 @@ impl NotesService {
             .notes
             .values()
             .any(|n| !n.is_trashed && !n.is_archived && n.reminder_timestamp.is_some_and(|at| at > now))
+    }
+
+    /// Earliest undelivered active reminder timestamp for the current owner (including eligible
+    /// overdue reminders within [`REMINDER_CATCHUP_LOOKBACK_MS`] not yet marked delivered).
+    pub fn next_undelivered_reminder_at(&self, now: i64) -> Option<i64> {
+        let cutoff = now.saturating_sub(REMINDER_CATCHUP_LOOKBACK_MS);
+        self.state
+            .notes
+            .values()
+            .filter(|n| !n.is_trashed && !n.is_archived)
+            .filter_map(|n| n.reminder_timestamp.map(|at| (&n.id, at)))
+            .filter(|(id, at)| self.state.delivered_reminders.get(*id) != Some(at) && (*at > now || *at >= cutoff))
+            .map(|(_, at)| at)
+            .min()
+    }
+
+    /// Revalidates that the active owner and account generation still match `batch` before
+    /// dispatching an OS notification.
+    pub fn is_reminder_batch_owner_current(&self, batch: &ReminderDeliveryBatch) -> bool {
+        self.state.owner_id == batch.owner_id && self.account_generation == batch.account_generation
+    }
+
+    /// Evaluates active reminders at `now`, prunes stale delivery markers, durably persists new
+    /// delivery/suppression markers to this account's sealed store, and returns the claimed batch.
+    ///
+    /// Fail-closed: if durable persistence fails, the in-memory markers are rolled back and an
+    /// `Err` is returned so no notification is dispatched without a persisted delivery marker.
+    pub fn claim_due_reminders(&mut self, now: i64) -> Result<ReminderDeliveryBatch, String> {
+        let owner_id = self.state.owner_id.clone();
+        let account_generation = self.account_generation;
+        let cutoff = now.saturating_sub(REMINDER_CATCHUP_LOOKBACK_MS);
+
+        let previous_markers = self.state.delivered_reminders.clone();
+        let mut next_markers = previous_markers.clone();
+
+        // 1. Prune stale markers whose note was deleted, archived, trashed, cleared, or rescheduled.
+        next_markers.retain(|note_id, delivered_at| {
+            self.state.notes.get(note_id).is_some_and(|note| {
+                !note.is_trashed && !note.is_archived && note.reminder_timestamp == Some(*delivered_at)
+            })
+        });
+
+        // 2. Collect due active reminders not yet delivered for their current scheduled timestamp.
+        let mut delivered = Vec::new();
+        let mut suppressed_stale = 0usize;
+        let mut next_due_at: Option<i64> = None;
+
+        for note in self.state.notes.values() {
+            if note.is_trashed || note.is_archived {
+                continue;
+            }
+            let Some(at) = note.reminder_timestamp else {
+                continue;
+            };
+            if next_markers.get(&note.id) == Some(&at) {
+                continue;
+            }
+            if at <= now {
+                next_markers.insert(note.id.clone(), at);
+                if at < cutoff {
+                    suppressed_stale += 1;
+                } else {
+                    delivered.push((note.id.clone(), at));
+                }
+            } else {
+                next_due_at = Some(next_due_at.map_or(at, |best| best.min(at)));
+            }
+        }
+
+        delivered.sort_by(|a, b| a.1.cmp(&b.1).then_with(|| a.0.cmp(&b.0)));
+
+        // 3. Enforce bounded marker storage by evicting the oldest entries if over the cap.
+        if next_markers.len() > MAX_DELIVERED_REMINDER_MARKERS {
+            let mut by_age: Vec<(i64, String)> = next_markers.iter().map(|(id, ts)| (*ts, id.clone())).collect();
+            by_age.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+            let excess = next_markers.len() - MAX_DELIVERED_REMINDER_MARKERS;
+            for (_, id) in by_age.into_iter().take(excess) {
+                next_markers.remove(&id);
+            }
+        }
+
+        // 4. Persist durably BEFORE any notification is dispatched (at-most-once, fail-closed).
+        if next_markers != previous_markers {
+            Arc::make_mut(&mut self.state).delivered_reminders = next_markers;
+            if let Err(err) = self.persist_durably() {
+                Arc::make_mut(&mut self.state).delivered_reminders = previous_markers;
+                return Err(err);
+            }
+        }
+
+        Ok(ReminderDeliveryBatch { owner_id, account_generation, delivered, suppressed_stale, next_due_at })
     }
 
     fn switch_to(&mut self, owner: &str) -> Result<(), String> {
@@ -1046,7 +1180,10 @@ impl NotesService {
         match self.state.notes.get(id) {
             Some(note) if note.is_archived || note.is_trashed => Err("Only notes in Notes can have reminders.".into()),
             Some(note) if note.reminder_timestamp == Some(timestamp) => Ok(self.view(note)),
-            Some(_) => self.modify(id, |n| n.reminder_timestamp = Some(timestamp)),
+            Some(_) => {
+                Arc::make_mut(&mut self.state).delivered_reminders.remove(id);
+                self.modify(id, |n| n.reminder_timestamp = Some(timestamp))
+            }
             None => Err("That note no longer exists.".into()),
         }
     }
@@ -1054,7 +1191,10 @@ impl NotesService {
     pub fn clear_reminder(&mut self, id: &str) -> Result<NoteView, String> {
         match self.state.notes.get(id) {
             Some(note) if note.reminder_timestamp.is_none() => Ok(self.view(note)),
-            Some(_) => self.modify(id, |n| n.reminder_timestamp = None),
+            Some(_) => {
+                Arc::make_mut(&mut self.state).delivered_reminders.remove(id);
+                self.modify(id, |n| n.reminder_timestamp = None)
+            }
             None => Err("That note no longer exists.".into()),
         }
     }
@@ -3547,5 +3687,192 @@ mod tests {
         drop(service);
         remove_test_dir(dir);
         assert_eq!(retained.as_deref(), Some(TINY_PNG), "failed sync save must not prune a previously referenced blob");
+    }
+
+    #[test]
+    fn overdue_reminders_catch_up_once_and_survive_restart() {
+        let dir = root("reminder-catchup-restart");
+        let base = 1_750_000_000_000i64;
+        let mut service = open_with(&dir, None, Box::new(TestIds(base)));
+        let n1 = service.create("Secret Tax Filing", "SSN 123-45-6789").unwrap();
+        let n2 = service.create("Dentist Visit", "Private clinic").unwrap();
+        let future = service.create("Next Week", "Later").unwrap();
+        service.set_reminder_timestamp(&n1.id, base + 60_000).unwrap();
+        service.set_reminder_timestamp(&n2.id, base + 120_000).unwrap();
+        service.set_reminder_timestamp(&future.id, base + 900_000).unwrap();
+        service.flush_to_disk(DURABLE_WAIT).unwrap();
+        drop(service);
+
+        // Simulate app closed while n1 and n2 became overdue, then reopened at base + 300_000.
+        let mut reopened = open_with(&dir, None, Box::new(TestIds(base + 300_000)));
+        let batch = reopened.claim_due_reminders(base + 300_000).unwrap();
+        assert_eq!(batch.delivered, vec![(n1.id.clone(), base + 60_000), (n2.id.clone(), base + 120_000)]);
+        assert_eq!(batch.suppressed_stale, 0);
+        assert_eq!(batch.next_due_at, Some(base + 900_000), "future reminder not delivered prematurely");
+
+        // Generic privacy-safe notification collapses burst and leaks zero note content.
+        let (title, body) = batch.generic_notification().expect("batch has notification");
+        assert_eq!(title, "Reminder");
+        assert_eq!(body, "You have 2 note reminders");
+        assert!(!body.contains("Secret") && !body.contains("SSN") && !body.contains("Dentist"));
+
+        // Immediate repeat does not re-fire.
+        let second = reopened.claim_due_reminders(base + 301_000).unwrap();
+        assert!(second.delivered.is_empty());
+        assert_eq!(second.next_due_at, Some(base + 900_000));
+        drop(reopened);
+
+        // Restart again: persisted delivery markers survive restart and prevent re-firing.
+        let mut restarted = open_with(&dir, None, Box::new(TestIds(base + 400_000)));
+        let after_restart = restarted.claim_due_reminders(base + 400_000).unwrap();
+        assert!(after_restart.delivered.is_empty(), "already-delivered reminders must not repeat after restart");
+
+        // Rescheduling n1 to a new timestamp makes the new occurrence eligible again.
+        restarted.set_reminder_timestamp(&n1.id, base + 500_000).unwrap();
+        let rescheduled = restarted.claim_due_reminders(base + 500_000).unwrap();
+        assert_eq!(rescheduled.delivered, vec![(n1.id.clone(), base + 500_000)]);
+        let (_, single_body) = rescheduled.generic_notification().unwrap();
+        assert_eq!(single_body, "You have a note reminder");
+
+        drop(restarted);
+        remove_test_dir(dir);
+    }
+
+    #[test]
+    fn archived_trashed_deleted_and_cancelled_reminders_are_excluded_and_pruned() {
+        let dir = root("reminder-exclusions");
+        let base = 1_750_000_000_000i64;
+        let mut service = open_with(&dir, None, Box::new(TestIds(base)));
+        let archived = service.create("Archived", "").unwrap();
+        let trashed = service.create("Trashed", "").unwrap();
+        let deleted = service.create("Deleted", "").unwrap();
+        let cancelled = service.create("Cancelled", "").unwrap();
+        for id in [&archived.id, &trashed.id, &deleted.id, &cancelled.id] {
+            service.set_reminder_timestamp(id, base + 10_000).unwrap();
+        }
+        service.set_archived(&archived.id, true).unwrap();
+        service.move_to_trash(&trashed.id).unwrap();
+        service.move_to_trash(&deleted.id).unwrap();
+        service.delete(&deleted.id).unwrap();
+        service.clear_reminder(&cancelled.id).unwrap();
+
+        let batch = service.claim_due_reminders(base + 20_000).unwrap();
+        assert!(batch.delivered.is_empty(), "archived, trashed, deleted, and cancelled notes must not fire");
+        assert!(service.state.delivered_reminders.is_empty(), "no stale markers retained");
+        drop(service);
+        remove_test_dir(dir);
+    }
+
+    #[test]
+    fn reminder_delivery_isolates_guest_and_accounts_across_a_b_a_switching() {
+        let dir = root("reminder-owner-isolation");
+        let base = 1_750_000_000_000i64;
+        let mut service = open_with(&dir, None, Box::new(TestIds(base)));
+
+        // Guest reminder
+        let guest_note = service.create("Guest private", "").unwrap();
+        service.set_reminder_timestamp(&guest_note.id, base + 10_000).unwrap();
+        service.flush_to_disk(DURABLE_WAIT).unwrap();
+
+        // Sign in Account A
+        let session_a = Session {
+            access_token: "tok-a".into(),
+            refresh_token: None,
+            user_id: "account-a".into(),
+            email: None,
+            expires_at_ms: 9_999_999_999_999,
+        };
+        let session_b = Session {
+            access_token: "tok-b".into(),
+            refresh_token: None,
+            user_id: "account-b".into(),
+            email: None,
+            expires_at_ms: 9_999_999_999_999,
+        };
+        service.signed_in(session_a.clone()).unwrap();
+        let note_a = service.create("Account A private", "").unwrap();
+        service.set_reminder_timestamp(&note_a.id, base + 20_000).unwrap();
+        let batch_a = service.claim_due_reminders(base + 25_000).unwrap();
+        assert_eq!(batch_a.owner_id, "account-a");
+        assert_eq!(batch_a.delivered, vec![(note_a.id.clone(), base + 20_000)]);
+        assert!(service.is_reminder_batch_owner_current(&batch_a));
+
+        // Switch to Account B: invalidates Account A's batch and does not expose A or guest reminders.
+        service.sign_out().unwrap();
+        assert!(!service.is_reminder_batch_owner_current(&batch_a), "sign-out must invalidate prior owner batch");
+        service.signed_in(session_b).unwrap();
+        let note_b = service.create("Account B private", "").unwrap();
+        service.set_reminder_timestamp(&note_b.id, base + 22_000).unwrap();
+        let batch_b = service.claim_due_reminders(base + 25_000).unwrap();
+        assert_eq!(batch_b.owner_id, "account-b");
+        assert_eq!(batch_b.delivered, vec![(note_b.id.clone(), base + 22_000)]);
+
+        // Switch back B -> A: Account A's marker persisted; note_a does not re-fire.
+        service.sign_out().unwrap();
+        service.signed_in(session_a).unwrap();
+        let batch_a_again = service.claim_due_reminders(base + 30_000).unwrap();
+        assert!(batch_a_again.delivered.is_empty(), "Account A marker preserved across A -> B -> A switch");
+
+        // Sign out to guest: guest's undelivered reminder is still isolated and now eligible for guest.
+        service.sign_out().unwrap();
+        let batch_guest = service.claim_due_reminders(base + 30_000).unwrap();
+        assert_eq!(batch_guest.owner_id, GUEST);
+        assert_eq!(batch_guest.delivered, vec![(guest_note.id.clone(), base + 10_000)]);
+
+        drop(service);
+        remove_test_dir(dir);
+    }
+
+    #[test]
+    fn stale_reminders_and_clock_shifts_are_handled_safely() {
+        let dir = root("reminder-stale-clock");
+        let base = 1_750_000_000_000i64;
+        let mut service = open_with(&dir, None, Box::new(TestIds(base)));
+        let stale = service.create("Ancient reminder", "").unwrap();
+        let recent = service.create("Recent reminder", "").unwrap();
+        service.set_reminder_timestamp(&stale.id, base + 1_000).unwrap();
+        service.set_reminder_timestamp(&recent.id, base + REMINDER_CATCHUP_LOOKBACK_MS + 10_000).unwrap();
+
+        // Jump clock forward beyond 30-day lookback for `stale`, while `recent` is within lookback.
+        let now = base + REMINDER_CATCHUP_LOOKBACK_MS + 20_000;
+        let batch = service.claim_due_reminders(now).unwrap();
+        assert_eq!(batch.suppressed_stale, 1, "ancient reminder older than lookback is suppressed without notifying");
+        assert_eq!(batch.delivered, vec![(recent.id.clone(), base + REMINDER_CATCHUP_LOOKBACK_MS + 10_000)]);
+
+        // Backward clock shift must not re-fire already delivered or suppressed reminders.
+        let backward = service.claim_due_reminders(base + 5_000).unwrap();
+        assert!(backward.delivered.is_empty());
+
+        drop(service);
+        remove_test_dir(dir);
+    }
+
+    #[test]
+    fn reminder_claim_fails_closed_when_persistence_fails() {
+        let dir = root("reminder-persist-fail");
+        let base = 1_750_000_000_000i64;
+        let mut service = open_with(&dir, None, Box::new(TestIds(base)));
+        let note = service.create("Important", "").unwrap();
+        service.set_reminder_timestamp(&note.id, base + 10_000).unwrap();
+        service.flush_to_disk(DURABLE_WAIT).unwrap();
+
+        // Block durable save by replacing state.nlkr with a directory.
+        let state_path = service.store.state_path();
+        std::fs::remove_file(&state_path).unwrap();
+        std::fs::create_dir_all(&state_path).unwrap();
+
+        let err = service.claim_due_reminders(base + 20_000).unwrap_err();
+        assert!(err.starts_with("Could not save:"), "{err}");
+        assert!(
+            service.state.delivered_reminders.is_empty(),
+            "in-memory markers must roll back when durable persistence fails"
+        );
+
+        // Restore disk writability: next catch-up succeeds cleanly.
+        std::fs::remove_dir(&state_path).unwrap();
+        let recovered = service.claim_due_reminders(base + 20_000).unwrap();
+        assert_eq!(recovered.delivered, vec![(note.id.clone(), base + 10_000)]);
+        drop(service);
+        remove_test_dir(dir);
     }
 }
