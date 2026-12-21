@@ -341,7 +341,7 @@ jobs:
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          wranglerVersion: "4.173.1"
+          wranglerVersion: "4.176.0"
           workingDirectory: workers/attachments
           command: deploy
 
@@ -354,7 +354,7 @@ jobs:
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          wranglerVersion: "4.173.1"
+          wranglerVersion: "4.176.0"
           workingDirectory: workers/attachments
           command: deploy
           secrets: |
