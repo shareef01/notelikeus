@@ -190,9 +190,16 @@ export class SwReminderManager {
       }
       const stored = await this.storage.load();
       this.reminders.clear();
+      let droppedUnauthorized = false;
       for (const reminder of stored) {
-        if (this.requireOwnerKey && !this.isAuthorizedForDelivery(reminder)) continue;
+        if (this.requireOwnerKey && !this.isAuthorizedForDelivery(reminder)) {
+          droppedUnauthorized = true;
+          continue;
+        }
         this.reminders.set(reminder.noteId, reminder);
+      }
+      if (droppedUnauthorized) {
+        await this.persistCurrentState();
       }
     } catch (error) {
       console.warn('[SwReminderManager] Failed to load initial reminders:', error);

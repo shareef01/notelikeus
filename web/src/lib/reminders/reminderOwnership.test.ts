@@ -577,6 +577,256 @@ describe('P4-SEC-001-A: Cross-tab authoritative ownership and concurrency invari
     expect(fired).toEqual([]);
     manager.destroy();
   });
+
+  it('13) Barrier CAS: Tab A verified before Tab B switches to B cannot overwrite IndexedDB with stale owner A', async () => {
+    const sharedIdb = new IDBFactory();
+    const postMessage = vi.fn();
+    Object.defineProperty(navigator, 'serviceWorker', {
+      configurable: true,
+      value: { ready: Promise.resolve({ active: { postMessage } }) },
+    });
+
+    // Establish initial gen 1 for guest/initial state so Tab A starts from gen 1.
+    await commitAuthoritativeOwnerTransition('guest', { indexedDB: sharedIdb });
+
+    let liveOwner: string | null = 'user-a';
+    let releaseTabACommit!: () => void;
+    let tabAReachedPreCommit!: () => void;
+    const tabAPreCommitReached = new Promise<void>((resolve) => {
+      tabAReachedPreCommit = resolve;
+    });
+    const tabACommitGate = new Promise<void>((resolve) => {
+      releaseTabACommit = resolve;
+    });
+
+    // Tab A verifies user-a (passes) and pauses right before committing (lock disabled to test CAS directly).
+    const tabAPromise = setAuthoritativeReminderOwner('user-a', {
+      indexedDB: sharedIdb,
+      useWebLocks: false,
+      verifyLiveOwner: async (c) => c === liveOwner,
+      onBeforeCommit: async () => {
+        tabAReachedPreCommit();
+        await tabACommitGate;
+      },
+    });
+
+    await tabAPreCommitReached;
+
+    // Tab B switches to user-b and commits gen 2 while Tab A is paused after pre-verification.
+    liveOwner = 'user-b';
+    const tabBResult = await setAuthoritativeReminderOwner('user-b', {
+      indexedDB: sharedIdb,
+      useWebLocks: false,
+      verifyLiveOwner: async (c) => c === liveOwner,
+    });
+    expect(tabBResult).toEqual({ ownerKey: 'user-b', generation: 2 });
+
+    // Release Tab A: CAS sees generation 2 !== expectedGeneration 1 and aborts without writing.
+    releaseTabACommit();
+    const tabAResult = await tabAPromise;
+    expect(tabAResult).toBeNull();
+
+    // Authoritative IndexedDB record MUST still be user-b at gen 2.
+    expect(await readAuthoritativeOwnerStateStrict({ indexedDB: sharedIdb })).toEqual({
+      ownerKey: 'user-b',
+      generation: 2,
+    });
+  });
+
+  it('14) Barrier post-commit neutralize: failed post-commit verification neutralizes IndexedDB so SW never reads invalid owner A', async () => {
+    const sharedIdb = new IDBFactory();
+    const postMessage = vi.fn();
+    Object.defineProperty(navigator, 'serviceWorker', {
+      configurable: true,
+      value: { ready: Promise.resolve({ active: { postMessage } }) },
+    });
+
+    let liveOwner: string | null = 'user-a';
+    let releasePostVerify!: () => void;
+    let reachedPostVerify!: () => void;
+    const postVerifyReached = new Promise<void>((resolve) => {
+      reachedPostVerify = resolve;
+    });
+    const postVerifyGate = new Promise<void>((resolve) => {
+      releasePostVerify = resolve;
+    });
+
+    const tabAPromise = setAuthoritativeReminderOwner('user-a', {
+      indexedDB: sharedIdb,
+      useWebLocks: false,
+      verifyLiveOwner: async (c) => c === liveOwner,
+      onBeforePostVerify: async () => {
+        reachedPostVerify();
+        await postVerifyGate;
+      },
+    });
+
+    await postVerifyReached;
+    // Tab A just committed { user-a, gen 1 }, and Tab B signed out in shared session before committing to IDB.
+    expect(await readAuthoritativeOwnerStateStrict({ indexedDB: sharedIdb })).toEqual({
+      ownerKey: 'user-a',
+      generation: 1,
+    });
+    liveOwner = null;
+    releasePostVerify();
+
+    expect(await tabAPromise).toBeNull();
+    // Neutralization atomically advanced IndexedDB to { null, gen 2 } and notified SW.
+    expect(await readAuthoritativeOwnerStateStrict({ indexedDB: sharedIdb })).toEqual({
+      ownerKey: null,
+      generation: 2,
+    });
+    expect(postMessage).toHaveBeenLastCalledWith({
+      type: 'SET_REMINDER_OWNER',
+      ownerKey: null,
+      generation: 2,
+    });
+
+    // Independent SW reading IndexedDB sees { null, gen 2 } and refuses to deliver user-a's overdue reminder.
+    const nowMs = 8_000_000;
+    const fired: SwReminder[] = [];
+    const storage = new IndexedDbBackedReminderStorage(sharedIdb);
+    storage.reminders = [
+      { noteId: '91', title: 'Reminder', body: 'You have a note reminder', fireAt: nowMs - 1_000, ownerKey: 'user-a' },
+    ];
+    const sw = new SwReminderManager({
+      storage,
+      requireOwnerKey: true,
+      now: () => nowMs,
+      fireNotification: async (r) => {
+        fired.push(r);
+      },
+    });
+    await sw.catchUpReminders();
+    expect(fired).toEqual([]);
+    sw.destroy();
+  });
+
+  it('15) Barrier safe rollback: failed post-commit neutralization NEVER overwrites a newer legitimate Tab B transition', async () => {
+    const sharedIdb = new IDBFactory();
+    const postMessage = vi.fn();
+    Object.defineProperty(navigator, 'serviceWorker', {
+      configurable: true,
+      value: { ready: Promise.resolve({ active: { postMessage } }) },
+    });
+
+    let liveOwner: string | null = 'user-a';
+    let releasePostVerify!: () => void;
+    let reachedPostVerify!: () => void;
+    const postVerifyReached = new Promise<void>((resolve) => {
+      reachedPostVerify = resolve;
+    });
+    const postVerifyGate = new Promise<void>((resolve) => {
+      releasePostVerify = resolve;
+    });
+
+    const tabAPromise = setAuthoritativeReminderOwner('user-a', {
+      indexedDB: sharedIdb,
+      useWebLocks: false,
+      verifyLiveOwner: async (c) => c === liveOwner,
+      onBeforePostVerify: async () => {
+        reachedPostVerify();
+        await postVerifyGate;
+      },
+    });
+
+    await postVerifyReached;
+
+    // Tab B legitimately switches to user-b and commits gen 2 BEFORE Tab A runs post-commit neutralization.
+    liveOwner = 'user-b';
+    const tabBResult = await setAuthoritativeReminderOwner('user-b', {
+      indexedDB: sharedIdb,
+      useWebLocks: false,
+      verifyLiveOwner: async (c) => c === liveOwner,
+    });
+    expect(tabBResult).toEqual({ ownerKey: 'user-b', generation: 2 });
+
+    // Release Tab A: post-verify fails, conditional CAS neutralize sees gen 2 !== 1 -> strict no-op!
+    releasePostVerify();
+    expect(await tabAPromise).toBeNull();
+
+    // Tab B's legitimate { user-b, gen 2 } MUST remain intact.
+    expect(await readAuthoritativeOwnerStateStrict({ indexedDB: sharedIdb })).toEqual({
+      ownerKey: 'user-b',
+      generation: 2,
+    });
+  });
+
+  it('16) handles sign-out -> immediate sign-in, concurrent same-owner init, and missing IDB record fail-closed', async () => {
+    const sharedIdb = new IDBFactory();
+    const postMessage = vi.fn();
+    Object.defineProperty(navigator, 'serviceWorker', {
+      configurable: true,
+      value: { ready: Promise.resolve({ active: { postMessage } }) },
+    });
+
+    // Concurrent same-owner init converges cleanly on { user-a, gen 1 }.
+    const [init1, init2] = await Promise.all([
+      setAuthoritativeReminderOwner('user-a', {
+        indexedDB: sharedIdb,
+        verifyLiveOwner: async (c) => c === 'user-a',
+      }),
+      setAuthoritativeReminderOwner('user-a', {
+        indexedDB: sharedIdb,
+        verifyLiveOwner: async (c) => c === 'user-a',
+      }),
+    ]);
+    expect(init1).toEqual({ ownerKey: 'user-a', generation: 1 });
+    expect(init2).toEqual({ ownerKey: 'user-a', generation: 1 });
+
+    // Sign-out followed immediately by sign-in as user-b advances gen 1 -> 2 -> 3.
+    const signedOut = await setAuthoritativeReminderOwner(null, {
+      indexedDB: sharedIdb,
+      verifyLiveOwner: async (c) => c === null,
+    });
+    expect(signedOut).toEqual({ ownerKey: null, generation: 2 });
+
+    const signedInB = await setAuthoritativeReminderOwner('user-b', {
+      indexedDB: sharedIdb,
+      verifyLiveOwner: async (c) => c === 'user-b',
+    });
+    expect(signedInB).toEqual({ ownerKey: 'user-b', generation: 3 });
+
+    // Missing IDB record after previously established ownership -> SW fails closed.
+    let stored: AuthoritativeOwnerState | null = { ownerKey: 'user-b', generation: 3 };
+    const fired: SwReminder[] = [];
+    const nowMs = 9_000_000;
+    const sw = new SwReminderManager({
+      storage: {
+        load: async () => [],
+        save: async () => {},
+        loadOwnerState: async () => stored,
+      },
+      requireOwnerKey: true,
+      now: () => nowMs,
+      setTimeoutFn: () => 1 as unknown as ReturnType<typeof setTimeout>,
+      clearTimeoutFn: () => {},
+      fireNotification: async (r) => {
+        fired.push(r);
+      },
+    });
+    await sw.setAuthoritativeOwner('user-b', 3);
+    expect(
+      await sw.syncReminders(
+        [{ noteId: '95', title: 'Reminder', body: 'You have a note reminder', fireAt: nowMs + 10_000, ownerKey: 'user-b' }],
+        'user-b',
+        3,
+      ),
+    ).toBe(true);
+
+    // Authoritative record vanishes -> SW must fail closed on sync and delivery.
+    stored = null;
+    expect(
+      await sw.syncReminders(
+        [{ noteId: '96', title: 'Reminder', body: 'You have a note reminder', fireAt: nowMs + 20_000, ownerKey: 'user-b' }],
+        'user-b',
+        3,
+      ),
+    ).toBe(false);
+    await sw.handleTimerFired('95', sw.getActiveTimerToken('95'), nowMs + 10_000);
+    expect(fired).toEqual([]);
+    sw.destroy();
+  });
 });
 
 describe('P4-SEC-001-B: Atomic cross-context IndexedDB handoff consumption', () => {

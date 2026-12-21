@@ -66,10 +66,14 @@ function parseOwnerState(raw: unknown): AuthoritativeOwnerState | null {
  * Atomically establishes a new authoritative reminder owner and strictly monotonic generation in
  * IndexedDB. Concurrent calls across tabs serialize via the `readwrite` transaction and each
  * receives a unique increasing generation only after `tx.oncomplete`.
+ *
+ * When `expectedGeneration` is supplied, acts as an atomic compare-and-swap (CAS): if another
+ * context already advanced the stored generation, the transaction aborts without writing and
+ * returns `null`.
  */
 export async function commitAuthoritativeOwnerTransition(
   nextOwnerKey: string | null,
-  options?: { indexedDB?: IDBFactory },
+  options?: { indexedDB?: IDBFactory; expectedGeneration?: number },
 ): Promise<AuthoritativeOwnerState | null> {
   const normalizedOwner = isValidReminderOwnerKey(nextOwnerKey) ? nextOwnerKey : null;
   let db: IDBDatabase | null = null;
@@ -83,11 +87,17 @@ export async function commitAuthoritativeOwnerTransition(
       const getReq = store.get(AUTHORITATIVE_OWNER_RECORD_KEY);
       getReq.onsuccess = () => {
         const current = parseOwnerState(getReq.result);
+        const currentGen = current?.generation ?? 0;
         if (current && current.ownerKey === normalizedOwner) {
           committed = current;
           return;
         }
-        const nextGeneration = (current?.generation ?? 0) + 1;
+        if (options?.expectedGeneration !== undefined && currentGen !== options.expectedGeneration) {
+          // CAS mismatch: another tab already committed a different owner; refuse to overwrite.
+          committed = null;
+          return;
+        }
+        const nextGeneration = currentGen + 1;
         committed = { ownerKey: normalizedOwner, generation: nextGeneration };
         store.put(committed, AUTHORITATIVE_OWNER_RECORD_KEY);
       };
@@ -96,6 +106,57 @@ export async function commitAuthoritativeOwnerTransition(
       };
 
       tx.oncomplete = () => resolve(committed);
+      tx.onerror = () => resolve(null);
+      tx.onabort = () => resolve(null);
+    });
+  } catch {
+    return null;
+  } finally {
+    db?.close();
+  }
+}
+
+/**
+ * Conditionally neutralizes a just-committed authoritative owner to `null` (with `generation + 1`)
+ * ONLY IF the stored record still matches `(expectedGeneration, expectedOwnerKey)`.
+ *
+ * If another tab has already committed a newer legitimate transition (`current.generation !==
+ * expectedGeneration`), this is a strict no-op and never overwrites the newer state.
+ */
+export async function clearAuthoritativeOwnerIfGenerationMatches(
+  expectedGeneration: number,
+  expectedOwnerKey: string | null,
+  options?: { indexedDB?: IDBFactory },
+): Promise<AuthoritativeOwnerState | null> {
+  if (!Number.isSafeInteger(expectedGeneration) || expectedGeneration <= 0) return null;
+  const normalizedExpected = isValidReminderOwnerKey(expectedOwnerKey) ? expectedOwnerKey : null;
+  let db: IDBDatabase | null = null;
+  try {
+    db = await openReminderCoordDb(options?.indexedDB);
+    return await new Promise<AuthoritativeOwnerState | null>((resolve) => {
+      const tx = db!.transaction(OWNER_STATE_STORE, 'readwrite');
+      const store = tx.objectStore(OWNER_STATE_STORE);
+      let neutralized: AuthoritativeOwnerState | null = null;
+
+      const getReq = store.get(AUTHORITATIVE_OWNER_RECORD_KEY);
+      getReq.onsuccess = () => {
+        const current = parseOwnerState(getReq.result);
+        if (
+          !current ||
+          current.generation !== expectedGeneration ||
+          current.ownerKey !== normalizedExpected
+        ) {
+          // A newer transition already superseded this record; never overwrite it.
+          return;
+        }
+        neutralized = { ownerKey: null, generation: current.generation + 1 };
+        store.put(neutralized, AUTHORITATIVE_OWNER_RECORD_KEY);
+      };
+      getReq.onerror = () => {
+        tx.abort();
+      };
+
+      tx.oncomplete = () => resolve(neutralized);
       tx.onerror = () => resolve(null);
       tx.onabort = () => resolve(null);
     });

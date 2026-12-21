@@ -1,7 +1,9 @@
 import { hadSessionLastLoad } from '@/lib/auth/sessionHint';
 import {
+  clearAuthoritativeOwnerIfGenerationMatches,
   commitAuthoritativeOwnerTransition,
   readAuthoritativeOwnerState,
+  readAuthoritativeOwnerStateStrict,
   type AuthoritativeOwnerState,
 } from '@/lib/reminders/reminderCoordDb';
 import type { SwReminder } from '@/lib/reminders/swReminderPayload';
@@ -85,32 +87,100 @@ function buildSwReminders(notes: Note[], ownerKey: string | null): SwReminder[] 
     }));
 }
 
+const OWNER_TRANSITION_LOCK_NAME = 'notelikeus-reminder-owner-transition';
+
+async function withCrossTabOwnerLock<T>(task: () => Promise<T>, useWebLocks = true): Promise<T> {
+  if (
+    useWebLocks &&
+    typeof navigator !== 'undefined' &&
+    navigator.locks &&
+    typeof navigator.locks.request === 'function'
+  ) {
+    return navigator.locks.request(OWNER_TRANSITION_LOCK_NAME, { mode: 'exclusive' }, task);
+  }
+  return task();
+}
+
 /**
  * Authoritative cross-tab owner transition (P4-SEC-001-A).
  *
- * Atomically commits the new owner and strictly monotonic generation in IndexedDB before notifying
- * the service worker via `SET_REMINDER_OWNER`. Must be called only from authoritative auth /
- * guest-mode lifecycle transitions, never from ordinary note synchronization.
+ * Uses three layered cross-context guards so a stale tab can never leave an invalid owner persisted
+ * in IndexedDB:
+ * 1. Cross-tab exclusive Web Lock (`navigator.locks`) when available, serializing the entire
+ *    verify -> commit -> post-verify critical section across same-origin tabs.
+ * 2. IndexedDB compare-and-swap (`expectedGeneration`): if another tab advanced the authoritative
+ *    generation while pre-commit session verification was in flight, the commit aborts without
+ *    writing.
+ * 3. Conditional CAS neutralization: if post-commit verification fails (e.g., another tab signed
+ *    out in shared storage before committing to IndexedDB), the just-committed record is atomically
+ *    neutralized to `{ ownerKey: null, generation + 1 }` ONLY IF its generation still matches,
+ *    never overwriting a newer legitimate transition.
  */
 export async function setAuthoritativeReminderOwner(
   nextOwnerKey: string | null,
-  options?: { verifyLiveOwner?: LiveReminderOwnerVerifier; indexedDB?: IDBFactory },
+  options?: {
+    verifyLiveOwner?: LiveReminderOwnerVerifier;
+    indexedDB?: IDBFactory;
+    useWebLocks?: boolean;
+    onBeforeCommit?: () => Promise<void>;
+    onBeforePostVerify?: () => Promise<void>;
+  },
 ): Promise<AuthoritativeOwnerState | null> {
-  const verifier = options?.verifyLiveOwner ?? verifyLiveBrowserOwner;
-  const stillAuthorized = await verifier(nextOwnerKey);
-  if (!stillAuthorized) return null;
-  const committed = await commitAuthoritativeOwnerTransition(nextOwnerKey, {
-    indexedDB: options?.indexedDB,
-  });
-  if (!committed) return null;
-  // Re-verify after async commit before broadcasting SET_REMINDER_OWNER.
-  if (!(await verifier(nextOwnerKey))) return null;
-  await postMessageToServiceWorker({
-    type: 'SET_REMINDER_OWNER',
-    ownerKey: committed.ownerKey,
-    generation: committed.generation,
-  });
-  return committed;
+  return withCrossTabOwnerLock(async () => {
+    const verifier = options?.verifyLiveOwner ?? verifyLiveBrowserOwner;
+    let expectedGeneration = 0;
+    try {
+      const preState = await readAuthoritativeOwnerStateStrict({ indexedDB: options?.indexedDB });
+      expectedGeneration = preState?.generation ?? 0;
+    } catch {
+      return null;
+    }
+
+    const stillAuthorized = await verifier(nextOwnerKey);
+    if (!stillAuthorized) return null;
+
+    if (options?.onBeforeCommit) {
+      await options.onBeforeCommit();
+    }
+
+    const committed = await commitAuthoritativeOwnerTransition(nextOwnerKey, {
+      indexedDB: options?.indexedDB,
+      expectedGeneration,
+    });
+    if (!committed) return null;
+
+    if (options?.onBeforePostVerify) {
+      await options.onBeforePostVerify();
+    }
+
+    // Re-verify after async commit; if no longer authorized, conditionally neutralize ONLY our
+    // exact committed generation so we never leave an invalid owner in IndexedDB AND never
+    // overwrite a newer legitimate transition.
+    if (!(await verifier(nextOwnerKey))) {
+      if (committed.ownerKey !== null && committed.generation > expectedGeneration) {
+        const neutralized = await clearAuthoritativeOwnerIfGenerationMatches(
+          committed.generation,
+          committed.ownerKey,
+          { indexedDB: options?.indexedDB },
+        );
+        if (neutralized) {
+          await postMessageToServiceWorker({
+            type: 'SET_REMINDER_OWNER',
+            ownerKey: neutralized.ownerKey,
+            generation: neutralized.generation,
+          });
+        }
+      }
+      return null;
+    }
+
+    await postMessageToServiceWorker({
+      type: 'SET_REMINDER_OWNER',
+      ownerKey: committed.ownerKey,
+      generation: committed.generation,
+    });
+    return committed;
+  }, options?.useWebLocks ?? true);
 }
 
 /**
