@@ -58,10 +58,6 @@ pub fn show_notice_for_window(ui: &crate::AppWindow, title: &str, body: &str) ->
     Some(hwnd)
 }
 
-pub fn show_for_window(ui: &crate::AppWindow) -> Option<HWND> {
-    show_notice_for_window(ui, "Reminder", "You have a note reminder")
-}
-
 pub fn remove(hwnd: HWND) {
     let data = icon_data(hwnd);
     unsafe { Shell_NotifyIconW(NIM_DELETE, &data) };

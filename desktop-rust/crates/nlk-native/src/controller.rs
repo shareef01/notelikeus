@@ -20,7 +20,7 @@ pub use background::Mode;
 
 use notelikeus_app::clock::LocalDays;
 use notelikeus_app::query::{self, DateField, DatePreset, Filters, LabelMatch, NoteFlag, NoteScope, SMART_VIEWS};
-use notelikeus_app::{ChecklistItem, DraftBase, DraftSaved, NoteView, NotesService, Scope, label_key};
+use notelikeus_app::{ChecklistItem, DraftBase, DraftSaved, NoteView, NotesService, label_key};
 use notelikeus_core::palette;
 use slint::{Color, ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
 
@@ -30,6 +30,10 @@ use crate::{
 };
 
 const AUTOSAVE_AFTER: Duration = Duration::from_millis(400);
+/// Injectable clock for deterministic reminder scheduling and catch-up tests.
+pub type ReminderClock = Arc<dyn Fn() -> i64 + Send + Sync>;
+/// Injectable notification sink for deterministic reminder delivery tests.
+pub type ReminderNotifier = Rc<dyn Fn(&str, &str) -> Result<(), String>>;
 /// How often the footer re-checks a save the background writer has not finished.
 const PERSIST_POLL: Duration = Duration::from_millis(150);
 /// How long quitting waits for the writer before refusing to quit.
@@ -118,8 +122,9 @@ pub struct Controller {
     notification_timer: Timer,
     /// Re-reads the Windows contrast theme and text size every couple of seconds (src/contrast.rs, src/text_scale.rs).
     contrast_timer: Timer,
-    fired_reminders: RefCell<HashSet<(String, i64)>>,
-    reminders_initialized: Cell<bool>,
+    reminder_clock: RefCell<ReminderClock>,
+    reminder_notifier: RefCell<Option<ReminderNotifier>>,
+    reminder_delivery_in_flight: Cell<bool>,
     scheduled_reminder: Cell<Option<i64>>,
     #[cfg(windows)]
     active_notify_hwnd: Cell<Option<isize>>,
@@ -316,6 +321,19 @@ impl Controller {
         f(&mut self.svc())
     }
 
+    /// Injects a deterministic clock and notification sink for headless reminder regression tests.
+    #[doc(hidden)]
+    pub fn set_reminder_test_hooks_for_tests(&self, clock: ReminderClock, notifier: ReminderNotifier) {
+        *self.reminder_clock.borrow_mut() = clock;
+        *self.reminder_notifier.borrow_mut() = Some(notifier);
+    }
+
+    /// Runs one deterministic reminder catch-up and rescheduling cycle (mirrors startup/heartbeat).
+    #[doc(hidden)]
+    pub fn run_reminder_catchup_for_tests(&self) {
+        self.deliver_due_reminders();
+    }
+
     pub fn attach_with(ui: &AppWindow, service: NotesService, mode: Mode) -> Rc<Controller> {
         let data_dir = service.root_dir().to_path_buf();
         let initial_settings = crate::settings::load_settings(&data_dir);
@@ -338,8 +356,9 @@ impl Controller {
             reminder_heartbeat: Timer::default(),
             notification_timer: Timer::default(),
             contrast_timer: Timer::default(),
-            fired_reminders: RefCell::default(),
-            reminders_initialized: Cell::new(false),
+            reminder_clock: RefCell::new(Arc::new(now_millis)),
+            reminder_notifier: RefCell::new(None),
+            reminder_delivery_in_flight: Cell::new(false),
             scheduled_reminder: Cell::new(None),
             #[cfg(windows)]
             active_notify_hwnd: Cell::new(None),
@@ -882,19 +901,8 @@ impl Controller {
         let view_counts = service.smart_view_counts(now);
         let saved = service.saved_filters().to_vec();
         let labels = service.label_names();
-        let reminders = service
-            .list()
-            .into_iter()
-            .filter_map(|note| note.reminder_timestamp.map(|timestamp| (note.id, timestamp, !note.is_archived)))
-            .chain(
-                service
-                    .list_in(Scope::Trash)
-                    .into_iter()
-                    .filter_map(|note| note.reminder_timestamp.map(|timestamp| (note.id, timestamp, false))),
-            )
-            .collect::<Vec<_>>();
         drop(service);
-        self.schedule_reminders(reminders);
+        self.reconcile_reminders();
 
         ui.set_count_notes(counts.notes as i32);
         ui.set_count_archive(counts.archive as i32);
@@ -1661,31 +1669,11 @@ impl Controller {
         }
     }
 
-    fn schedule_reminders(&self, reminders: Vec<(String, i64, bool)>) {
-        let now = now_millis();
-        let known: HashSet<(String, i64)> = reminders.iter().map(|(id, time, _)| (id.clone(), *time)).collect();
-        let mut fired = self.fired_reminders.borrow_mut();
-        fired.retain(|reminder| known.contains(reminder));
-        if !self.reminders_initialized.replace(true) {
-            fired.extend(
-                reminders.iter().filter(|(_, timestamp, _)| *timestamp <= now).map(|(id, time, _)| (id.clone(), *time)),
-            );
-        } else {
-            fired.extend(
-                reminders
-                    .iter()
-                    .filter(|(_, timestamp, active)| !active && *timestamp <= now)
-                    .map(|(id, time, _)| (id.clone(), *time)),
-            );
-        }
-        let next = reminders
-            .iter()
-            .filter(|(id, timestamp, _)| !fired.contains(&(id.clone(), *timestamp)))
-            .min_by_key(|(_, timestamp, _)| *timestamp)
-            .map(|(id, timestamp, _)| (id.clone(), *timestamp));
-        drop(fired);
+    fn reminder_now(&self) -> i64 {
+        (self.reminder_clock.borrow())()
+    }
 
-        let next_timestamp = next.as_ref().map(|(_, timestamp)| *timestamp);
+    fn arm_reminder_timer(&self, next_timestamp: Option<i64>, now: i64) {
         if self.scheduled_reminder.get() == next_timestamp {
             return;
         }
@@ -1704,42 +1692,43 @@ impl Controller {
         );
     }
 
+    /// Evaluates active reminders for the current owner, durably persists delivery markers before
+    /// dispatching a single generic notification (at-most-once, fail-closed), and arms the timer
+    /// for the next upcoming reminder. Safe against re-entrant timer/heartbeat/refresh overlap.
+    fn reconcile_reminders(&self) {
+        if self.reminder_delivery_in_flight.replace(true) {
+            return;
+        }
+        let now = self.reminder_now();
+        let outcome = self.svc().claim_due_reminders(now);
+        match outcome {
+            Ok(batch) => {
+                if let Some((title, body)) = batch.generic_notification() {
+                    // Revalidate active owner & account generation immediately before dispatch.
+                    let owner_still_current = self.svc().is_reminder_batch_owner_current(&batch);
+                    if owner_still_current {
+                        let _ = self.show_reminder_notification(title, &body);
+                    }
+                }
+                self.arm_reminder_timer(batch.next_due_at, now);
+            }
+            Err(_) => {
+                // Fail closed on persistence error: do not dispatch an unrecorded notification.
+                let next = self.svc().next_undelivered_reminder_at(now);
+                self.arm_reminder_timer(next, now);
+            }
+        }
+        self.reminder_delivery_in_flight.set(false);
+    }
+
     fn deliver_due_reminders(&self) {
         self.scheduled_reminder.set(None);
-        let now = now_millis();
-        let reminders = {
-            let service = self.svc();
-            service
-                .list()
-                .into_iter()
-                .filter_map(|note| note.reminder_timestamp.map(|timestamp| (note.id, timestamp, !note.is_archived)))
-                .chain(
-                    service
-                        .list_in(Scope::Trash)
-                        .into_iter()
-                        .filter_map(|note| note.reminder_timestamp.map(|timestamp| (note.id, timestamp, false))),
-                )
-                .collect::<Vec<_>>()
-        };
-        let due = reminders
-            .iter()
-            .filter(|(id, timestamp, active)| {
-                *active && *timestamp <= now && !self.fired_reminders.borrow().contains(&(id.clone(), *timestamp))
-            })
-            .map(|(id, timestamp, _)| (id.clone(), *timestamp))
-            .collect::<Vec<_>>();
-        if !due.is_empty() {
-            self.fired_reminders.borrow_mut().extend(due);
-            self.show_reminder_notification();
-        }
-        self.schedule_reminders(reminders);
+        self.reconcile_reminders();
     }
 
     pub(super) fn reset_reminders(&self) {
         self.reminder_timer.stop();
         self.scheduled_reminder.set(None);
-        self.reminders_initialized.set(false);
-        self.fired_reminders.borrow_mut().clear();
         self.cleanup_notifications();
     }
 
@@ -1758,17 +1747,25 @@ impl Controller {
         }
     }
 
-    fn show_reminder_notification(&self) {
-        #[cfg(windows)]
-        if let Some(ui) = self.ui()
-            && let Some(hwnd) = crate::win_notify::show_for_window(&ui)
-        {
-            self.replace_active_notice(Some(hwnd));
-            let hwnd_val = hwnd as isize;
-            self.notification_timer.start(TimerMode::SingleShot, Duration::from_secs(20), move || {
-                crate::win_notify::remove(hwnd_val as windows_sys::Win32::Foundation::HWND);
-            });
+    fn show_reminder_notification(&self, title: &str, body: &str) -> Result<(), String> {
+        if let Some(notifier) = self.reminder_notifier.borrow().as_ref().cloned() {
+            return notifier(title, body);
         }
+        #[cfg(windows)]
+        if let Some(ui) = self.ui() {
+            if let Some(hwnd) = crate::win_notify::show_notice_for_window(&ui, title, body) {
+                self.replace_active_notice(Some(hwnd));
+                let hwnd_val = hwnd as isize;
+                self.notification_timer.start(TimerMode::SingleShot, Duration::from_secs(20), move || {
+                    crate::win_notify::remove(hwnd_val as windows_sys::Win32::Foundation::HWND);
+                });
+                return Ok(());
+            }
+            return Err("Windows notification icon could not be shown".into());
+        }
+        #[cfg(not(windows))]
+        let _ = (title, body);
+        Ok(())
     }
 
     fn close_sheet(&self) {

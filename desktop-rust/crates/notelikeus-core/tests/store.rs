@@ -253,6 +253,32 @@ fn every_save_rotates_a_readable_previous_version() {
     let _ = fs::remove_dir_all(&root);
 }
 
+#[test]
+fn legacy_store_without_delivered_reminders_opens_and_persists_markers() {
+    // Backward compatibility: pre-existing nlkr-state-v1 JSON without `delivered_reminders`
+    // must deserialize cleanly with an empty map and round-trip newly persisted markers.
+    let root = temp_root("legacy-delivered-reminders");
+    let protector = protector();
+    let store = Store::open(&root, "owner-a", protector.as_ref()).unwrap();
+    let mut state = state_with("owner-a", "Remember milk");
+    state.notes.get_mut("1").unwrap().reminder_timestamp = Some(1_700_000_000_000);
+    store.save(&state).unwrap();
+
+    // Re-serialize the state without `delivered_reminders` to simulate a pre-catchup store.
+    let mut json: serde_json::Value = serde_json::to_value(&state).unwrap();
+    json.as_object_mut().unwrap().remove("delivered_reminders");
+    let legacy: LocalState = serde_json::from_value(json).unwrap();
+    assert!(legacy.delivered_reminders.is_empty());
+
+    let mut updated = legacy;
+    updated.delivered_reminders.insert("1".into(), 1_700_000_000_000);
+    store.save(&updated).unwrap();
+
+    let reloaded = store.load().unwrap();
+    assert_eq!(reloaded.delivered_reminders.get("1"), Some(&1_700_000_000_000));
+    let _ = fs::remove_dir_all(&root);
+}
+
 /// Measures whole-state save and load at library sizes from 100 to 50,000 notes.
 /// `cargo test -p notelikeus-core --release --test store -- --ignored --nocapture save_and_load_timings`
 #[test]

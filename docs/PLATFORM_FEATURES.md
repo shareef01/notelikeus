@@ -52,7 +52,7 @@ Trash is emptied only by the user on every client; nothing is deleted after a se
 | Capability | Android | Windows (Rust) | Windows (Compose MSI) | Web PWA |
 |---|:---:|:---:|:---:|:---:|
 | Delivery | System alarm, exact when allowed, otherwise approximate | Tray notification while the app runs | Tray notification while the app runs | Service worker, best effort |
-| Missed while the device was off or the app closed | Shown after a reboot | — *not shown later* | Shown at the next launch | Shown when the worker next wakes |
+| Missed while the device was off or the app closed | Shown after a reboot | Shown at the next launch / resume (30-day catch-up window, generic copy; automated tests verified, physical Windows qualification pending under DEF-06) | Shown at the next launch | Shown when the worker next wakes |
 
 Closing a Windows app's window while a reminder is still to come keeps it running in the tray. A
 reminder that has already fired does not (Windows Rust: from [#539](https://github.com/shareef01/notelikeus/pull/539)). The web cannot wake itself at an exact time: a reminder
