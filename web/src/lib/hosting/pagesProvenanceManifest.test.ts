@@ -206,4 +206,40 @@ describe('Cloudflare Pages artifact provenance manifest (DEF-04)', () => {
     expect(() => validateRelativeArtifactPath('/etc/passwd')).toThrow(/relative/);
     expect(() => validateRelativeArtifactPath('assets\\bad.js')).toThrow(/Unsafe artifact path/);
   });
+
+  it('fails closed on duplicate manifest entries and malformed manifest JSON', () => {
+    const root = makeTempDir('nlk-prov-dup-');
+    const distDir = join(root, 'dist');
+    const provDir = join(root, 'prov');
+    seedValidDist(distDir);
+
+    const { manifest, manifestJsonPath, sha256SumsPath } = generatePagesProvenanceManifest({
+      distDir,
+      outputDir: provDir,
+      commitSha: COMMIT_SHA,
+      treeSha: TREE_SHA,
+      webVersion: '2.10.3',
+    });
+
+    // Inject duplicate entry into both JSON and SHA256SUMS.txt
+    const dupFiles = [manifest.files[0], manifest.files[0], ...manifest.files.slice(1)];
+    writeFileSync(
+      manifestJsonPath,
+      `${JSON.stringify({ ...manifest, fileCount: dupFiles.length, files: dupFiles }, null, 2)}\n`,
+    );
+    writeFileSync(
+      sha256SumsPath,
+      `${dupFiles.map((f) => `${f.sha256}  ${f.path}`).join('\n')}\n`,
+    );
+
+    expect(() => verifyPagesProvenanceManifest({ distDir, manifestDir: provDir })).toThrow(
+      /not strictly deterministically sorted/,
+    );
+
+    // Malformed JSON fails closed
+    writeFileSync(manifestJsonPath, '{broken json');
+    expect(() => verifyPagesProvenanceManifest({ distDir, manifestDir: provDir })).toThrow(
+      /Invalid provenance-manifest\.json/,
+    );
+  });
 });

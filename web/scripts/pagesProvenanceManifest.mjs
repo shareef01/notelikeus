@@ -223,11 +223,17 @@ export function verifyPagesProvenanceManifest({
   try {
     manifest = JSON.parse(manifestRaw);
   } catch (err) {
-    throw new Error(`Invalid provenance-manifest.json: ${err instanceof Error ? err.message : String(err)}`);
+    throw new Error(
+      `Invalid provenance-manifest.json: ${err instanceof Error ? err.message : String(err)}`,
+      { cause: err },
+    );
   }
 
   if (!manifest || manifest.schemaVersion !== 1 || !Array.isArray(manifest.files)) {
     throw new Error('Unsupported or malformed provenance manifest schema');
+  }
+  if (typeof manifest.webVersion !== 'string' || manifest.webVersion.trim().length === 0) {
+    throw new Error('Manifest has invalid webVersion');
   }
   if (!SHA1_HEX_PATTERN.test(manifest.source?.commitSha ?? '')) {
     throw new Error('Manifest has invalid source.commitSha');
