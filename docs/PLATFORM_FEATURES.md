@@ -31,7 +31,7 @@ upgrade. Both are listed below for comparison.
 | Add a picture by paste or drag-and-drop | *Share to the app* | — | — | ✓ |
 | Share or copy a note's text | Share sheet | — | Copies to the clipboard | Web Share, else clipboard |
 | Receive text or pictures shared from other apps | ✓ | — | — | — |
-| Select several notes for one action | ✓ | — | ✓ | ✓ |
+| Select several notes for one action | ✓ | ✓ *(automated tests verified; physical Windows qualification pending under DEF-06)* | ✓ | ✓ |
 | Separate window per note | — | — | ✓ | — |
 
 Trash is emptied only by the user on every client; nothing is deleted after a set number of days.

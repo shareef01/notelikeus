@@ -67,6 +67,10 @@ enum Undo {
     Restore(String),
     Unarchive(String),
     Rearchive(String),
+    BulkRestore(Vec<String>),
+    BulkUnarchive(Vec<String>),
+    BulkRearchive(Vec<String>),
+    BulkPin(Vec<String>, bool),
 }
 
 /// What the confirmation dialog will do when accepted.
@@ -87,12 +91,16 @@ enum Confirm {
 #[derive(Default)]
 struct State {
     editing: Option<Editing>,
-    undo: Option<Undo>,
+    undo: Option<(u64, Undo)>,
     confirm: Option<Confirm>,
     /// What the grid shows: the sidebar's view, the search box and the Filters sheet, in one place.
     filters: Filters,
     /// Saved character selection `[start, end]` when opening the Insert Link dialog.
     link_selection: Option<(usize, usize)>,
+    /// Selected note IDs in the active account's current grid. Cleared on account switch/sign-out.
+    selected_ids: std::collections::BTreeSet<String>,
+    /// Ordered IDs of all notes currently matching the active filter/search (for Select All & pruning).
+    visible_ids: Vec<String>,
 }
 
 pub struct Controller {
@@ -334,6 +342,12 @@ impl Controller {
         self.deliver_due_reminders();
     }
 
+    /// Simulates an account-boundary reset (sign-out / account switch) for regression tests.
+    #[doc(hidden)]
+    pub fn reset_account_state_for_tests(&self) {
+        self.reset_reminders();
+    }
+
     pub fn attach_with(ui: &AppWindow, service: NotesService, mode: Mode) -> Rc<Controller> {
         let data_dir = service.root_dir().to_path_buf();
         let initial_settings = crate::settings::load_settings(&data_dir);
@@ -420,6 +434,14 @@ impl Controller {
         }
         wire!(on_new_note, |c| c.new_note());
         wire!(on_open_note, |c, id| c.open_note(&id));
+        wire!(on_toggle_note_selected, |c, id| c.toggle_note_selected(&id));
+        wire!(on_select_all_notes, |c| c.select_all_notes());
+        wire_ui!(on_clear_selection, |c| c.clear_selection());
+        wire!(on_bulk_pin_toggled, |c| c.bulk_toggle_pin());
+        wire!(on_bulk_archive_toggled, |c| c.bulk_toggle_archive());
+        wire!(on_bulk_trash, |c| c.bulk_trash());
+        wire!(on_bulk_restore, |c| c.bulk_restore());
+        wire!(on_bulk_options_opened, |c| c.open_bulk_options());
         wire!(on_show_more_notes, |c| c.show_more_notes());
         wire_ui!(on_editor_edited, |c| c.edited());
         wire!(on_close_editor, |c| c.close_editor());
@@ -862,6 +884,7 @@ impl Controller {
                     .collect(),
             ),
             more_items: items.len().saturating_sub(CARD_ITEMS) as i32,
+            selected: self.state.borrow().selected_ids.contains(&note.id),
         }
     }
 
@@ -909,6 +932,15 @@ impl Controller {
         ui.set_count_trash(counts.trash as i32);
         let local_now = chrono::Local::now();
         let shown = found.notes.len();
+        // Reconcile selection against notes still visible in the current scope/filter and update
+        // bulk toolbar state before constructing cards so card.selected reflects current state.
+        {
+            let visible_set: HashSet<&str> = found.notes.iter().map(|n| n.id.as_str()).collect();
+            let mut st = self.state.borrow_mut();
+            st.visible_ids = found.notes.iter().map(|n| n.id.clone()).collect();
+            st.selected_ids.retain(|id| visible_set.contains(id.as_str()));
+        }
+        self.sync_selection_ui(&ui, &found.notes);
         let cols = if density == crate::settings::DENSITY_LIST { 1 } else { ui.get_column_count().max(1) as usize };
         let make_cols = |notes: Vec<NoteView>| -> Vec<CardColumn> {
             view::masonry(notes, cols, view::card_height)
@@ -1730,6 +1762,205 @@ impl Controller {
         self.reminder_timer.stop();
         self.scheduled_reminder.set(None);
         self.cleanup_notifications();
+        // Never carry selected note identifiers or pending undo state across account switch, sign-out, or deletion.
+        self.state.borrow_mut().undo = None;
+        self.hide_toast();
+        self.clear_selection_state();
+    }
+
+    fn clear_selection_state(&self) {
+        self.state.borrow_mut().selected_ids.clear();
+        if let Some(ui) = self.ui() {
+            ui.set_selected_count(0);
+            ui.set_bulk_can_pin(false);
+            ui.set_bulk_has_active(false);
+            ui.set_bulk_has_archived(false);
+            ui.set_bulk_has_trashed(false);
+            if !ui.get_editor_open() {
+                ui.set_options_open(false);
+            }
+        }
+    }
+
+    fn sync_selection_ui(&self, ui: &AppWindow, visible_notes: &[NoteView]) {
+        let selected_ids = self.state.borrow().selected_ids.clone();
+        let count = selected_ids.len();
+        if count == 0 {
+            ui.set_selected_count(0);
+            ui.set_bulk_can_pin(false);
+            ui.set_bulk_has_active(false);
+            ui.set_bulk_has_archived(false);
+            ui.set_bulk_has_trashed(false);
+            return;
+        }
+        let mut can_pin = false;
+        let mut has_active = false;
+        let mut has_archived = false;
+        let mut has_trashed = false;
+        for note in visible_notes.iter().filter(|n| selected_ids.contains(&n.id)) {
+            if note.is_trashed {
+                has_trashed = true;
+            } else if note.is_archived {
+                has_archived = true;
+            } else {
+                has_active = true;
+                if !note.is_pinned {
+                    can_pin = true;
+                }
+            }
+        }
+        ui.set_selected_count(count as i32);
+        ui.set_bulk_can_pin(can_pin);
+        ui.set_bulk_has_active(has_active);
+        ui.set_bulk_has_archived(has_archived);
+        ui.set_bulk_has_trashed(has_trashed);
+    }
+
+    fn selected_id_list(&self) -> Vec<String> {
+        self.state.borrow().selected_ids.iter().cloned().collect()
+    }
+
+    pub fn toggle_note_selected(&self, id: &str) {
+        if id.is_empty() {
+            return;
+        }
+        {
+            let mut st = self.state.borrow_mut();
+            if !st.selected_ids.remove(id) {
+                st.selected_ids.insert(id.to_string());
+            }
+        }
+        self.refresh();
+    }
+
+    pub fn select_all_notes(&self) {
+        {
+            let mut st = self.state.borrow_mut();
+            let all: Vec<String> = st.visible_ids.clone();
+            st.selected_ids.extend(all);
+        }
+        self.refresh();
+    }
+
+    pub fn clear_selection(&self) {
+        let had_selection = !self.state.borrow().selected_ids.is_empty();
+        self.clear_selection_state();
+        if had_selection {
+            self.refresh();
+            if let Some(ui) = self.ui() {
+                ui.invoke_focus_main();
+                ui.invoke_restore_card_focus();
+            }
+        }
+    }
+
+    pub fn bulk_toggle_pin(&self) {
+        let ids = self.selected_id_list();
+        if ids.is_empty() {
+            return;
+        }
+        let pin = self.ui().is_none_or(|ui| ui.get_bulk_can_pin());
+        let result = self.svc().bulk_set_pinned(&ids, pin);
+        match result {
+            Ok(report) if !report.changed_ids.is_empty() => {
+                let n = report.changed_ids.len();
+                let verb = if pin { "Pinned" } else { "Unpinned" };
+                let label = if n == 1 { format!("{verb} 1 note") } else { format!("{verb} {n} notes") };
+                self.show_toast(&label, Some("Undo"), Some(Undo::BulkPin(report.changed_ids, !pin)));
+                self.clear_selection_state();
+            }
+            Ok(_) => self.clear_selection_state(),
+            Err(message) => self.show_toast(&message, None, None),
+        }
+        self.refresh();
+        if let Some(ui) = self.ui() {
+            ui.invoke_focus_main();
+        }
+    }
+
+    pub fn bulk_toggle_archive(&self) {
+        let ids = self.selected_id_list();
+        if ids.is_empty() {
+            return;
+        }
+        let archive = self.ui().is_none_or(|ui| ui.get_bulk_has_active());
+        let result = self.svc().bulk_set_archived(&ids, archive);
+        match result {
+            Ok(report) if !report.changed_ids.is_empty() => {
+                let n = report.changed_ids.len();
+                let verb = if archive { "Archived" } else { "Unarchived" };
+                let label = if n == 1 { format!("{verb} 1 note") } else { format!("{verb} {n} notes") };
+                let undo = if archive {
+                    Undo::BulkUnarchive(report.changed_ids)
+                } else {
+                    Undo::BulkRearchive(report.changed_ids)
+                };
+                self.show_toast(&label, Some("Undo"), Some(undo));
+                self.clear_selection_state();
+            }
+            Ok(_) => self.clear_selection_state(),
+            Err(message) => self.show_toast(&message, None, None),
+        }
+        self.refresh();
+        if let Some(ui) = self.ui() {
+            ui.invoke_focus_main();
+        }
+    }
+
+    pub fn bulk_trash(&self) {
+        let ids = self.selected_id_list();
+        if ids.is_empty() {
+            return;
+        }
+        let result = self.svc().bulk_move_to_trash(&ids);
+        match result {
+            Ok(report) if !report.changed_ids.is_empty() => {
+                let n = report.changed_ids.len();
+                let label =
+                    if n == 1 { "Moved 1 note to trash".to_string() } else { format!("Moved {n} notes to trash") };
+                self.show_toast(&label, Some("Undo"), Some(Undo::BulkRestore(report.changed_ids)));
+                self.clear_selection_state();
+            }
+            Ok(_) => self.clear_selection_state(),
+            Err(message) => self.show_toast(&message, None, None),
+        }
+        self.refresh();
+        if let Some(ui) = self.ui() {
+            ui.invoke_focus_main();
+        }
+    }
+
+    pub fn bulk_restore(&self) {
+        let ids = self.selected_id_list();
+        if ids.is_empty() {
+            return;
+        }
+        let result = self.svc().bulk_restore_from_trash(&ids);
+        match result {
+            Ok(report) if !report.changed_ids.is_empty() => {
+                let n = report.changed_ids.len();
+                let label = if n == 1 { "Restored 1 note".to_string() } else { format!("Restored {n} notes") };
+                self.show_toast(&label, None, None);
+                self.clear_selection_state();
+            }
+            Ok(_) => self.clear_selection_state(),
+            Err(message) => self.show_toast(&message, None, None),
+        }
+        self.refresh();
+        if let Some(ui) = self.ui() {
+            ui.invoke_focus_main();
+        }
+    }
+
+    pub fn open_bulk_options(&self) {
+        if self.state.borrow().selected_ids.is_empty() {
+            return;
+        }
+        let Some(ui) = self.ui() else { return };
+        self.show_label_choices(&ui);
+        ui.set_editor_color_index(-1);
+        ui.set_new_label("".into());
+        ui.set_options_open(true);
     }
 
     #[cfg(windows)]
@@ -2152,11 +2383,26 @@ impl Controller {
 
     fn show_label_choices(&self, ui: &AppWindow) {
         let service = self.svc();
-        let on: Vec<String> = self
-            .editing_id()
-            .and_then(|id| service.note(&id))
-            .map(|n| n.labels.iter().map(|l| label_key(l)).collect())
-            .unwrap_or_default();
+        let on: Vec<String> = if let Some(id) = self.editing_id() {
+            service.note(&id).map(|n| n.labels.iter().map(|l| label_key(l)).collect()).unwrap_or_default()
+        } else {
+            let ids = self.selected_id_list();
+            if ids.is_empty() {
+                Vec::new()
+            } else {
+                // In bulk mode, a label is ticked only when every selected note carries it.
+                let selected_notes: Vec<NoteView> = ids.iter().filter_map(|id| service.note(id)).collect();
+                service
+                    .label_names()
+                    .into_iter()
+                    .map(|name| label_key(&name))
+                    .filter(|key| {
+                        !selected_notes.is_empty()
+                            && selected_notes.iter().all(|n| n.labels.iter().any(|l| label_key(l) == *key))
+                    })
+                    .collect()
+            }
+        };
         ui.set_label_choices(model(
             service
                 .label_names()
@@ -2176,27 +2422,84 @@ impl Controller {
 
     /// The picker stores the colour variant it showed, as the web app's picker does.
     pub fn pick_color(&self, index: usize, dark: bool) {
-        self.change_open_note(|s, id| s.set_color(id, palette::to_store(index, dark)));
-    }
-
-    pub fn toggle_label(&self, name: &str) {
-        let on = self
-            .editing_id()
-            .and_then(|id| self.svc().note(&id))
-            .is_some_and(|n| n.labels.iter().any(|l| label_key(l) == label_key(name)));
-        self.change_open_note(|s, id| s.set_note_label(id, name, !on));
-        if let Some(ui) = self.ui() {
-            self.show_label_choices(&ui);
+        let color = palette::to_store(index, dark);
+        if self.editing_id().is_some() {
+            self.change_open_note(|s, id| s.set_color(id, color));
+            return;
+        }
+        let ids = self.selected_id_list();
+        if ids.is_empty() {
+            return;
+        }
+        let result = self.svc().bulk_set_color(&ids, color);
+        match result {
+            Ok(report) => {
+                if let Some(ui) = self.ui() {
+                    ui.set_editor_color_index(index as i32);
+                }
+                if !report.changed_ids.is_empty() {
+                    let n = report.changed_ids.len();
+                    let label =
+                        if n == 1 { "Updated color on 1 note".into() } else { format!("Updated color on {n} notes") };
+                    self.show_toast(&label, None, None);
+                }
+                self.refresh();
+            }
+            Err(message) => self.show_toast(&message, None, None),
         }
     }
 
-    /// A label created in the options sheet is put on the note too.
+    pub fn toggle_label(&self, name: &str) {
+        if self.editing_id().is_some() {
+            let on = self
+                .editing_id()
+                .and_then(|id| self.svc().note(&id))
+                .is_some_and(|n| n.labels.iter().any(|l| label_key(l) == label_key(name)));
+            self.change_open_note(|s, id| s.set_note_label(id, name, !on));
+            if let Some(ui) = self.ui() {
+                self.show_label_choices(&ui);
+            }
+            return;
+        }
+        let ids = self.selected_id_list();
+        if ids.is_empty() {
+            return;
+        }
+        let all_have = {
+            let service = self.svc();
+            let key = label_key(name);
+            let notes: Vec<NoteView> = ids.iter().filter_map(|id| service.note(id)).collect();
+            !notes.is_empty() && notes.iter().all(|n| n.labels.iter().any(|l| label_key(l) == key))
+        };
+        let result = self.svc().bulk_set_label(&ids, name, !all_have);
+        match result {
+            Ok(_) => {
+                self.refresh();
+                if let Some(ui) = self.ui() {
+                    self.show_label_choices(&ui);
+                }
+            }
+            Err(message) => self.show_toast(&message, None, None),
+        }
+    }
+
+    /// A label created in the options sheet is put on the note (or selected notes) too.
     pub fn create_label_for_note(&self, name: &str) {
         let Some(ui) = self.ui() else { return };
         let created = self.svc().create_label(name);
         match created {
             Ok(name) => {
-                self.change_open_note(|s, id| s.set_note_label(id, &name, true));
+                if self.editing_id().is_some() {
+                    self.change_open_note(|s, id| s.set_note_label(id, &name, true));
+                } else {
+                    let ids = self.selected_id_list();
+                    if !ids.is_empty() {
+                        if let Err(message) = self.svc().bulk_set_label(&ids, &name, true) {
+                            self.show_toast(&message, None, None);
+                        }
+                        self.refresh();
+                    }
+                }
                 ui.set_new_label("".into());
                 self.show_label_choices(&ui);
             }
@@ -2380,7 +2683,8 @@ impl Controller {
 
     fn show_toast(&self, text: &str, action: Option<&str>, undo: Option<Undo>) {
         let Some(ui) = self.ui() else { return };
-        self.state.borrow_mut().undo = undo;
+        let scoped_undo = undo.map(|u| (self.svc().account_generation(), u));
+        self.state.borrow_mut().undo = scoped_undo;
         ui.set_toast_text(text.into());
         ui.set_toast_action(action.unwrap_or_default().into());
         let weak = self.ui.clone();
@@ -2410,14 +2714,21 @@ impl Controller {
             }
             return;
         }
-        let Some(undo) = self.state.borrow_mut().undo.take() else { return };
+        let Some((expected_generation, undo)) = self.state.borrow_mut().undo.take() else { return };
         self.hide_toast();
-        let result = {
+        let result: Result<(), String> = {
             let mut service = self.svc();
+            if service.account_generation() != expected_generation {
+                return;
+            }
             match undo {
-                Undo::Restore(id) => service.restore_from_trash(&id),
-                Undo::Unarchive(id) => service.set_archived(&id, false),
-                Undo::Rearchive(id) => service.set_archived(&id, true),
+                Undo::Restore(id) => service.restore_from_trash(&id).map(|_| ()),
+                Undo::Unarchive(id) => service.set_archived(&id, false).map(|_| ()),
+                Undo::Rearchive(id) => service.set_archived(&id, true).map(|_| ()),
+                Undo::BulkRestore(ids) => service.bulk_restore_from_trash(&ids).map(|_| ()),
+                Undo::BulkUnarchive(ids) => service.bulk_set_archived(&ids, false).map(|_| ()),
+                Undo::BulkRearchive(ids) => service.bulk_set_archived(&ids, true).map(|_| ()),
+                Undo::BulkPin(ids, pinned) => service.bulk_set_pinned(&ids, pinned).map(|_| ()),
             }
         };
         if let Err(message) = result {
