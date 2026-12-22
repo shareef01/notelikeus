@@ -91,7 +91,7 @@ enum Confirm {
 #[derive(Default)]
 struct State {
     editing: Option<Editing>,
-    undo: Option<Undo>,
+    undo: Option<(u64, Undo)>,
     confirm: Option<Confirm>,
     /// What the grid shows: the sidebar's view, the search box and the Filters sheet, in one place.
     filters: Filters,
@@ -340,6 +340,12 @@ impl Controller {
     #[doc(hidden)]
     pub fn run_reminder_catchup_for_tests(&self) {
         self.deliver_due_reminders();
+    }
+
+    /// Simulates an account-boundary reset (sign-out / account switch) for regression tests.
+    #[doc(hidden)]
+    pub fn reset_account_state_for_tests(&self) {
+        self.reset_reminders();
     }
 
     pub fn attach_with(ui: &AppWindow, service: NotesService, mode: Mode) -> Rc<Controller> {
@@ -1756,7 +1762,9 @@ impl Controller {
         self.reminder_timer.stop();
         self.scheduled_reminder.set(None);
         self.cleanup_notifications();
-        // Never carry selected note identifiers across account switch, sign-out, or deletion.
+        // Never carry selected note identifiers or pending undo state across account switch, sign-out, or deletion.
+        self.state.borrow_mut().undo = None;
+        self.hide_toast();
         self.clear_selection_state();
     }
 
@@ -1904,7 +1912,8 @@ impl Controller {
         if ids.is_empty() {
             return;
         }
-        match self.svc().bulk_move_to_trash(&ids) {
+        let result = self.svc().bulk_move_to_trash(&ids);
+        match result {
             Ok(report) if !report.changed_ids.is_empty() => {
                 let n = report.changed_ids.len();
                 let label =
@@ -1926,7 +1935,8 @@ impl Controller {
         if ids.is_empty() {
             return;
         }
-        match self.svc().bulk_restore_from_trash(&ids) {
+        let result = self.svc().bulk_restore_from_trash(&ids);
+        match result {
             Ok(report) if !report.changed_ids.is_empty() => {
                 let n = report.changed_ids.len();
                 let label = if n == 1 { "Restored 1 note".to_string() } else { format!("Restored {n} notes") };
@@ -2673,7 +2683,8 @@ impl Controller {
 
     fn show_toast(&self, text: &str, action: Option<&str>, undo: Option<Undo>) {
         let Some(ui) = self.ui() else { return };
-        self.state.borrow_mut().undo = undo;
+        let scoped_undo = undo.map(|u| (self.svc().account_generation(), u));
+        self.state.borrow_mut().undo = scoped_undo;
         ui.set_toast_text(text.into());
         ui.set_toast_action(action.unwrap_or_default().into());
         let weak = self.ui.clone();
@@ -2703,10 +2714,13 @@ impl Controller {
             }
             return;
         }
-        let Some(undo) = self.state.borrow_mut().undo.take() else { return };
+        let Some((expected_generation, undo)) = self.state.borrow_mut().undo.take() else { return };
         self.hide_toast();
         let result: Result<(), String> = {
             let mut service = self.svc();
+            if service.account_generation() != expected_generation {
+                return;
+            }
             match undo {
                 Undo::Restore(id) => service.restore_from_trash(&id).map(|_| ()),
                 Undo::Unarchive(id) => service.set_archived(&id, false).map(|_| ()),

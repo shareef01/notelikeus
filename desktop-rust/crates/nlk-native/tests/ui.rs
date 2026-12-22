@@ -1312,6 +1312,16 @@ fn multi_select_bulk_actions_undo_and_accessibility() {
     ui.invoke_query_edited("".into());
     assert_eq!(ui.get_selected_count(), 0, "deleted selected note pruned from selection");
 
+    // Account-boundary reset clears both pending selection and pending bulk undo.
+    ui.invoke_toggle_note_selected(id_a.as_str().into());
+    press(&ui, "Archive selected");
+    assert_eq!(ui.get_count_archive(), 1);
+    controller.reset_account_state_for_tests();
+    assert_eq!(ui.get_selected_count(), 0);
+    assert_eq!(ui.get_toast_action(), "");
+    ui.invoke_toast_acted();
+    assert_eq!(ui.get_count_archive(), 1, "cross-account undo must not mutate prior account");
+
     close_for_restart(ui, controller);
     remove_test_dir(dir);
 }
