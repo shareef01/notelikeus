@@ -123,6 +123,7 @@ fn the_native_window_end_to_end() {
     only_the_pictures_on_screen_keep_their_pixels();
     missed_reminders_catch_up_on_startup_and_respect_at_most_once();
     multi_select_bulk_actions_undo_and_accessibility();
+    manual_reordering_ui_boundaries_undo_and_multi_select_gating();
 }
 
 fn failed_local_write_keeps_the_note_open_until_it_can_be_saved() {
@@ -1322,6 +1323,64 @@ fn multi_select_bulk_actions_undo_and_accessibility() {
     ui.invoke_toast_acted();
     assert_eq!(ui.get_count_archive(), 1, "cross-account undo must not mutate prior account");
 
+    close_for_restart(ui, controller);
+    remove_test_dir(dir);
+}
+
+fn manual_reordering_ui_boundaries_undo_and_multi_select_gating() {
+    let dir = temp_dir("manual-reorder-ui");
+    let (ui, controller) = open(&dir);
+    let (id_a, id_b, id_c) = controller.with_service_for_tests(|svc| {
+        let a = svc.create("First Note", "1").unwrap();
+        let b = svc.create("Second Note", "2").unwrap();
+        let c = svc.create("Third Note", "3").unwrap();
+        (a.id, b.id, c.id)
+    });
+    ui.invoke_query_edited("".into());
+
+    // Under non-manual sort (Newest = 1), Move up / Move down controls are not exposed.
+    ui.invoke_sort_picked(1);
+    assert!(!has(&ui, "Move First Note up"));
+    assert!(!has(&ui, "Move Second Note up"));
+
+    // Switch to Manual sort: Move up / Move down controls appear with accurate boundary states.
+    ui.invoke_sort_picked(0);
+    let titles_before = card_titles(&ui);
+    assert_eq!(titles_before.len(), 3);
+    let first_title = titles_before[0].clone();
+    let second_title = titles_before[1].clone();
+    let last_title = titles_before[2].clone();
+
+    let first_up = ElementHandle::find_by_accessible_label(&ui, &format!("Move {first_title} up")).next().unwrap();
+    let last_down = ElementHandle::find_by_accessible_label(&ui, &format!("Move {last_title} down")).next().unwrap();
+    assert_eq!(first_up.accessible_enabled(), Some(false), "first note Move up must be disabled");
+    assert_eq!(last_down.accessible_enabled(), Some(false), "last note Move down must be disabled");
+
+    // Move second note up: swaps with first note and offers Undo.
+    press(&ui, &format!("Move {second_title} up"));
+    let titles_after = card_titles(&ui);
+    assert_eq!(titles_after[0], second_title);
+    assert_eq!(titles_after[1], first_title);
+    assert_eq!(ui.get_toast_text(), "Moved note up");
+
+    // Undo restores previous order.
+    ui.invoke_toast_acted();
+    assert_eq!(card_titles(&ui), titles_before);
+
+    // Filtered/search view disables manual movement controls.
+    ui.invoke_query_edited("Note".into());
+    assert!(!has(&ui, &format!("Move {second_title} up")), "filtered view hides Move up/down");
+    ui.invoke_query_edited("".into());
+    assert!(has(&ui, &format!("Move {second_title} up")));
+
+    // Multi-select mode disables manual movement controls cleanly.
+    ui.invoke_toggle_note_selected(id_a.as_str().into());
+    assert!(!has(&ui, &format!("Move {second_title} up")), "multi-select hides Move up/down");
+    ui.invoke_clear_selection();
+    assert!(has(&ui, &format!("Move {second_title} up")));
+
+    // Keep id_b & id_c referenced.
+    assert_ne!(id_b, id_c);
     close_for_restart(ui, controller);
     remove_test_dir(dir);
 }

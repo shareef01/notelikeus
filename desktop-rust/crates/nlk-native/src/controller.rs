@@ -71,6 +71,7 @@ enum Undo {
     BulkUnarchive(Vec<String>),
     BulkRearchive(Vec<String>),
     BulkPin(Vec<String>, bool),
+    RestorePositions(Vec<(String, i64)>),
 }
 
 /// What the confirmation dialog will do when accepted.
@@ -435,6 +436,8 @@ impl Controller {
         wire!(on_new_note, |c| c.new_note());
         wire!(on_open_note, |c, id| c.open_note(&id));
         wire!(on_toggle_note_selected, |c, id| c.toggle_note_selected(&id));
+        wire!(on_move_note_up, |c, id| c.move_note(&id, true));
+        wire!(on_move_note_down, |c, id| c.move_note(&id, false));
         wire!(on_select_all_notes, |c| c.select_all_notes());
         wire_ui!(on_clear_selection, |c| c.clear_selection());
         wire!(on_bulk_pin_toggled, |c| c.bulk_toggle_pin());
@@ -848,7 +851,14 @@ impl Controller {
         self.state.borrow().editing.as_ref().and_then(|e| e.id.clone())
     }
 
-    fn card(&self, note: &NoteView, now: &chrono::DateTime<chrono::Local>, now_ms: i64) -> NoteCard {
+    fn card(
+        &self,
+        note: &NoteView,
+        now: &chrono::DateTime<chrono::Local>,
+        now_ms: i64,
+        can_move_up: bool,
+        can_move_down: bool,
+    ) -> NoteCard {
         let labels = sorted_labels(&note.labels);
         let items = sorted_items(&note.checklist);
         let cover = note.images.first().map(|image| self.picture(&note.id, image));
@@ -885,6 +895,8 @@ impl Controller {
             ),
             more_items: items.len().saturating_sub(CARD_ITEMS) as i32,
             selected: self.state.borrow().selected_ids.contains(&note.id),
+            can_move_up,
+            can_move_down,
         }
     }
 
@@ -942,11 +954,31 @@ impl Controller {
         }
         self.sync_selection_ui(&ui, &found.notes);
         let cols = if density == crate::settings::DENSITY_LIST { 1 } else { ui.get_column_count().max(1) as usize };
+        // Manual Move up / Move down is enabled only in unfiltered Notes view under Manual sort
+        // while multi-select is inactive, preventing surprising hidden-note reorders.
+        let manual_reorder_active = sort == notelikeus_app::SortOrder::Manual
+            && filters.scope == NoteScope::Active
+            && !filters.has_active()
+            && self.state.borrow().selected_ids.is_empty();
         let make_cols = |notes: Vec<NoteView>| -> Vec<CardColumn> {
+            let mut move_bounds: std::collections::HashMap<String, (bool, bool)> = std::collections::HashMap::new();
+            if manual_reorder_active && notes.len() > 1 {
+                for (i, n) in notes.iter().enumerate() {
+                    move_bounds.insert(n.id.clone(), (i > 0, i + 1 < notes.len()));
+                }
+            }
             view::masonry(notes, cols, view::card_height)
                 .into_iter()
                 .map(|column| CardColumn {
-                    cards: model(column.iter().map(|n| self.card(n, &local_now, now)).collect()),
+                    cards: model(
+                        column
+                            .iter()
+                            .map(|n| {
+                                let (up, down) = move_bounds.get(&n.id).copied().unwrap_or((false, false));
+                                self.card(n, &local_now, now, up, down)
+                            })
+                            .collect(),
+                    ),
                 })
                 .collect()
         };
@@ -1963,6 +1995,31 @@ impl Controller {
         ui.set_options_open(true);
     }
 
+    pub fn move_note(&self, id: &str, up: bool) {
+        // Reordering is disabled in multi-select, filtered/search views, non-Notes scopes, or non-Manual sort.
+        if !self.state.borrow().selected_ids.is_empty() {
+            return;
+        }
+        let sort = self.settings.borrow().to_sort_order();
+        let filters = self.state.borrow().filters.clone();
+        if sort != notelikeus_app::SortOrder::Manual || filters.scope != NoteScope::Active || filters.has_active() {
+            return;
+        }
+        let result = if up { self.svc().move_note_up(id) } else { self.svc().move_note_down(id) };
+        match result {
+            Ok(report) if !report.previous_positions.is_empty() => {
+                let label = if up { "Moved note up" } else { "Moved note down" };
+                self.show_toast(label, Some("Undo"), Some(Undo::RestorePositions(report.previous_positions)));
+                self.refresh();
+                if let Some(ui) = self.ui() {
+                    ui.invoke_focus_card(id.into());
+                }
+            }
+            Ok(_) => {}
+            Err(message) => self.show_toast(&message, None, None),
+        }
+    }
+
     #[cfg(windows)]
     fn replace_active_notice(&self, next: Option<windows_sys::Win32::Foundation::HWND>) {
         if let Some(prev) = self.active_notify_hwnd.replace(next.map(|h| h as isize)) {
@@ -2729,6 +2786,7 @@ impl Controller {
                 Undo::BulkUnarchive(ids) => service.bulk_set_archived(&ids, false).map(|_| ()),
                 Undo::BulkRearchive(ids) => service.bulk_set_archived(&ids, true).map(|_| ()),
                 Undo::BulkPin(ids, pinned) => service.bulk_set_pinned(&ids, pinned).map(|_| ()),
+                Undo::RestorePositions(prev) => service.restore_note_positions(&prev).map(|_| ()),
             }
         };
         if let Err(message) = result {

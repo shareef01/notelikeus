@@ -94,6 +94,17 @@ pub struct BulkMutationReport {
     pub skipped_ids: Vec<String>,
 }
 
+/// Result of an atomic manual-order move (`move_note_up` / `move_note_down`) for the active owner.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReorderNoteReport {
+    pub owner_id: String,
+    pub account_generation: u64,
+    pub moved_id: String,
+    /// `(note_id, previous_position)` pairs for every note whose `position` changed.
+    /// Empty when the move was a boundary no-op (first or last in its group).
+    pub previous_positions: Vec<(String, i64)>,
+}
+
 /// Generic, privacy-preserving notification copy for `count` due reminders.
 pub fn generic_reminder_notification(count: usize) -> (&'static str, String) {
     if count <= 1 {
@@ -615,6 +626,7 @@ impl NotesService {
             Arc::make_mut(&mut self.state).delivered_reminders = next_markers;
             if let Err(err) = self.persist_durably() {
                 Arc::make_mut(&mut self.state).delivered_reminders = previous_markers;
+                self.persist();
                 return Err(err);
             }
         }
@@ -1289,6 +1301,7 @@ impl NotesService {
             && let Err(err) = self.persist_durably()
         {
             self.state = previous_state;
+            self.persist();
             return Err(err);
         }
 
@@ -1348,6 +1361,159 @@ impl NotesService {
             },
             false,
         )
+    }
+
+    /// Moves an active note one slot earlier within its own group (`PINNED` or `OTHERS`) under
+    /// [`SortOrder::Manual`]. First position is a safe no-op with zero disk writes.
+    pub fn move_note_up(&mut self, id: &str) -> Result<ReorderNoteReport, String> {
+        self.move_note_step(id, true)
+    }
+
+    /// Moves an active note one slot later within its own group (`PINNED` or `OTHERS`) under
+    /// [`SortOrder::Manual`]. Last position is a safe no-op with zero disk writes.
+    pub fn move_note_down(&mut self, id: &str) -> Result<ReorderNoteReport, String> {
+        self.move_note_step(id, false)
+    }
+
+    fn move_note_step(&mut self, id: &str, up: bool) -> Result<ReorderNoteReport, String> {
+        let owner_id = self.state.owner_id.clone();
+        let account_generation = self.account_generation;
+        let Some(target) = self.state.notes.get(id) else {
+            return Err("That note no longer exists.".into());
+        };
+        if target.is_trashed || target.is_archived {
+            return Err("Only notes in Notes can be reordered.".into());
+        }
+        let target_pinned = target.is_pinned;
+
+        // Build deterministic manual order for this note's group only (PINNED vs OTHERS).
+        let mut group: Vec<(String, i64, i64)> = self
+            .state
+            .notes
+            .values()
+            .filter(|n| !n.is_trashed && !n.is_archived && n.is_pinned == target_pinned)
+            .map(|n| (n.id.clone(), n.position, n.timestamp))
+            .collect();
+        group.sort_by(|a, b| a.1.cmp(&b.1).then(b.2.cmp(&a.2)).then(b.0.cmp(&a.0)));
+
+        let Some(idx) = group.iter().position(|(nid, _, _)| nid == id) else {
+            return Err("That note no longer exists.".into());
+        };
+        let neighbor_idx = if up {
+            if idx == 0 {
+                return Ok(ReorderNoteReport {
+                    owner_id,
+                    account_generation,
+                    moved_id: id.to_string(),
+                    previous_positions: Vec::new(),
+                });
+            }
+            idx - 1
+        } else {
+            if idx + 1 >= group.len() {
+                return Ok(ReorderNoteReport {
+                    owner_id,
+                    account_generation,
+                    moved_id: id.to_string(),
+                    previous_positions: Vec::new(),
+                });
+            }
+            idx + 1
+        };
+
+        let (_, cur_pos, _) = group[idx];
+        let (neighbor_id, neighbor_pos, _) = group[neighbor_idx].clone();
+
+        // Fast path: if both positions are distinct and unique within the group, swap just those 2 notes.
+        let cur_unique = group.iter().filter(|(_, p, _)| *p == cur_pos).count() == 1;
+        let neighbor_unique = group.iter().filter(|(_, p, _)| *p == neighbor_pos).count() == 1;
+
+        let (updates, undo_positions) = if cur_pos != neighbor_pos && cur_unique && neighbor_unique {
+            (
+                vec![(id.to_string(), neighbor_pos), (neighbor_id.clone(), cur_pos)],
+                vec![(id.to_string(), cur_pos), (neighbor_id, neighbor_pos)],
+            )
+        } else {
+            // Ties or exhausted positions: record spaced pre-move positions for deterministic Undo
+            // (so Undo restores the exact visual order regardless of timestamp updates), then swap
+            // in the sorted group and assign spaced post-move positions (step 1000).
+            let undo_positions: Vec<(String, i64)> = group
+                .iter()
+                .enumerate()
+                .map(|(i, (nid, _, _))| (nid.clone(), (i as i64).saturating_mul(1_000)))
+                .collect();
+            group.swap(idx, neighbor_idx);
+            let updates: Vec<(String, i64)> = group
+                .iter()
+                .enumerate()
+                .filter_map(|(i, (nid, old_pos, _))| {
+                    let new_pos = (i as i64).saturating_mul(1_000);
+                    if *old_pos != new_pos { Some((nid.clone(), new_pos)) } else { None }
+                })
+                .collect();
+            (updates, undo_positions)
+        };
+
+        if updates.is_empty() {
+            return Ok(ReorderNoteReport {
+                owner_id,
+                account_generation,
+                moved_id: id.to_string(),
+                previous_positions: Vec::new(),
+            });
+        }
+
+        let previous_state = Arc::clone(&self.state);
+        let now = self.ids.now_millis();
+        for (nid, new_pos) in updates {
+            if let Err(e) = sync::edit_note(Arc::make_mut(&mut self.state), &nid, now, |n| n.position = new_pos) {
+                self.state = previous_state;
+                return Err(e.to_string());
+            }
+        }
+
+        if let Err(err) = self.persist_durably() {
+            self.state = previous_state;
+            self.persist();
+            return Err(err);
+        }
+
+        Ok(ReorderNoteReport {
+            owner_id,
+            account_generation,
+            moved_id: id.to_string(),
+            previous_positions: undo_positions,
+        })
+    }
+
+    /// Restores previous `position` values for active notes in one atomic save (used by Undo).
+    pub fn restore_note_positions(&mut self, previous_positions: &[(String, i64)]) -> Result<usize, String> {
+        if previous_positions.is_empty() {
+            return Ok(0);
+        }
+        let previous_state = Arc::clone(&self.state);
+        let now = self.ids.now_millis();
+        let mut restored = 0usize;
+        for (nid, old_pos) in previous_positions {
+            let eligible =
+                self.state.notes.get(nid).is_some_and(|n| !n.is_trashed && !n.is_archived && n.position != *old_pos);
+            if !eligible {
+                continue;
+            }
+            if let Err(e) = sync::edit_note(Arc::make_mut(&mut self.state), nid, now, |n| n.position = *old_pos) {
+                self.state = previous_state;
+                return Err(e.to_string());
+            }
+            restored += 1;
+        }
+        if restored > 0
+            && let Err(err) = self.persist_durably()
+        {
+            self.state = previous_state;
+            self.persist();
+            return Err(err);
+        }
+        Ok(restored)
     }
 
     /// Deletes every note in the trash for good, in one save. Returns how many went.
@@ -4133,6 +4299,136 @@ mod tests {
         // Sign out back to guest: guest note is completely untouched.
         service.sign_out().unwrap();
         assert!(!service.note(&guest_note.id).unwrap().is_trashed);
+        drop(service);
+        remove_test_dir(dir);
+    }
+
+    #[test]
+    fn manual_reordering_preserves_groups_ties_sync_undo_and_restart() {
+        let dir = root("manual-reorder-core");
+        let base = 1_750_000_000_000i64;
+        let mut service = open_with(&dir, None, Box::new(TestIds(base)));
+
+        // Create 2 pinned and 3 unpinned notes (all initially at position 0 -> tie-breaking path).
+        let p1 = service.create("Pinned 1", "body p1").unwrap();
+        let p2 = service.create("Pinned 2", "body p2").unwrap();
+        service.set_pinned(&p1.id, true).unwrap();
+        service.set_pinned(&p2.id, true).unwrap();
+
+        let _u1 = service.create("Unpinned 1", "body u1").unwrap();
+        let u2 = service.create("Unpinned 2", "body u2").unwrap();
+        let _u3 = service.create("Unpinned 3", "body u3").unwrap();
+        service.set_color(&u2.id, 0xFF224466u32 as i32).unwrap();
+        service.set_note_label(&u2.id, "Keep", true).unwrap();
+        service.set_reminder_timestamp(&u2.id, base + 90_000).unwrap();
+
+        let order_titles = |svc: &NotesService| -> Vec<String> {
+            svc.list_in_sorted(Scope::Notes, SortOrder::Manual).into_iter().map(|n| n.title).collect()
+        };
+        let initial = order_titles(&service);
+        assert_eq!(initial.len(), 5);
+        let first_pinned_id = service.list_in_sorted(Scope::Notes, SortOrder::Manual)[0].id.clone();
+        let last_pinned_id = service.list_in_sorted(Scope::Notes, SortOrder::Manual)[1].id.clone();
+        let first_unpinned_id = service.list_in_sorted(Scope::Notes, SortOrder::Manual)[2].id.clone();
+        let mid_unpinned_id = service.list_in_sorted(Scope::Notes, SortOrder::Manual)[3].id.clone();
+        let last_unpinned_id = service.list_in_sorted(Scope::Notes, SortOrder::Manual)[4].id.clone();
+
+        // Boundary no-ops: first pinned up, last pinned down, first unpinned up, last unpinned down.
+        assert!(service.move_note_up(&first_pinned_id).unwrap().previous_positions.is_empty());
+        assert!(service.move_note_down(&last_pinned_id).unwrap().previous_positions.is_empty());
+        assert!(service.move_note_up(&first_unpinned_id).unwrap().previous_positions.is_empty());
+        assert!(service.move_note_down(&last_unpinned_id).unwrap().previous_positions.is_empty());
+
+        // Move mid_unpinned_id up: normalizes ties into spaced positions and swaps into slot 2.
+        let rep = service.move_note_up(&mid_unpinned_id).unwrap();
+        assert!(!rep.previous_positions.is_empty());
+        assert_eq!(service.list_in_sorted(Scope::Notes, SortOrder::Manual)[2].id, mid_unpinned_id);
+        assert_eq!(service.list_in_sorted(Scope::Notes, SortOrder::Manual)[3].id, first_unpinned_id);
+        // Pin status and unrelated metadata are preserved.
+        assert!(!service.note(&mid_unpinned_id).unwrap().is_pinned);
+        assert_eq!(service.note(&u2.id).unwrap().color, 0xFF224466u32 as i32);
+        assert_eq!(service.note(&u2.id).unwrap().labels, vec!["Keep"]);
+        assert_eq!(service.note(&u2.id).unwrap().reminder_timestamp, Some(base + 90_000));
+
+        // Subsequent move hits the fast 2-note swap path (only 2 positions changed).
+        let fast = service.move_note_down(&mid_unpinned_id).unwrap();
+        assert_eq!(fast.previous_positions.len(), 2, "distinct spaced positions swap only 2 notes");
+        assert_eq!(service.list_in_sorted(Scope::Notes, SortOrder::Manual)[3].id, mid_unpinned_id);
+
+        // Undo restores the previous positions atomically.
+        let restored = service.restore_note_positions(&fast.previous_positions).unwrap();
+        assert_eq!(restored, 2);
+        assert_eq!(service.list_in_sorted(Scope::Notes, SortOrder::Manual)[2].id, mid_unpinned_id);
+
+        // Pending sync changes exist for reordered notes.
+        assert!(service.state.pending.contains_key(&mid_unpinned_id));
+
+        // Restart preserves exact manual order.
+        let before_restart: Vec<String> =
+            service.list_in_sorted(Scope::Notes, SortOrder::Manual).into_iter().map(|n| n.id).collect();
+        drop(service);
+        let reopened = open_with(&dir, None, Box::new(TestIds(base + 200_000)));
+        let after_restart: Vec<String> =
+            reopened.list_in_sorted(Scope::Notes, SortOrder::Manual).into_iter().map(|n| n.id).collect();
+        assert_eq!(before_restart, after_restart);
+
+        drop(reopened);
+        remove_test_dir(dir);
+    }
+
+    #[test]
+    fn manual_reordering_handles_rollback_exclusions_isolation_and_large_collections() {
+        let dir = root("manual-reorder-guards");
+        let base = 1_750_000_000_000i64;
+        let mut service = open_with(&dir, None, Box::new(TestIds(base)));
+
+        // Archived and trashed notes cannot be reordered.
+        let arch = service.create("Arch", "").unwrap();
+        let trashed = service.create("Trashed", "").unwrap();
+        service.set_archived(&arch.id, true).unwrap();
+        service.move_to_trash(&trashed.id).unwrap();
+        assert!(service.move_note_up(&arch.id).is_err());
+        assert!(service.move_note_down(&trashed.id).is_err());
+        assert!(service.move_note_up("nonexistent-id").is_err());
+
+        // Large 50-note collection with spaced positions: moving one note writes only 2 notes.
+        let mut ids = Vec::new();
+        for i in 0..50 {
+            let n = service.create(&format!("Item {i:02}"), "").unwrap();
+            Arc::make_mut(&mut service.state).notes.get_mut(&n.id).unwrap().position = (i as i64) * 1_000;
+            ids.push(n.id);
+        }
+        Arc::make_mut(&mut service.state).pending.clear();
+        service.persist_durably().unwrap();
+
+        let rep = service.move_note_up(&ids[25]).unwrap();
+        assert_eq!(rep.previous_positions.len(), 2, "large library move touches only the 2 swapped notes");
+        assert_eq!(service.state.pending.len(), 2, "only the 2 swapped notes enter pending sync");
+
+        // Durable persistence failure rolls back in-memory positions cleanly.
+        let state_path = service.store.state_path();
+        std::fs::remove_file(&state_path).unwrap();
+        std::fs::create_dir_all(&state_path).unwrap();
+        let pos_before = service.state.notes[&ids[25]].position;
+        let err = service.move_note_up(&ids[25]).unwrap_err();
+        assert!(err.starts_with("Could not save:"), "{err}");
+        assert_eq!(service.state.notes[&ids[25]].position, pos_before, "rollback preserves original position");
+        std::fs::remove_dir(&state_path).unwrap();
+
+        // Account isolation: switching accounts rejects guest note ID cleanly.
+        service
+            .signed_in(Session {
+                access_token: "tok-r".into(),
+                refresh_token: None,
+                user_id: "acct-reorder".into(),
+                email: None,
+                expires_at_ms: 9_999_999_999_999,
+            })
+            .unwrap();
+        assert!(service.move_note_up(&ids[0]).is_err());
+        service.sign_out().unwrap();
+        assert_eq!(service.state.notes[&ids[25]].position, pos_before);
+
         drop(service);
         remove_test_dir(dir);
     }
