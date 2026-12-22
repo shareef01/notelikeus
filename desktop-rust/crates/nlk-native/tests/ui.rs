@@ -122,6 +122,7 @@ fn the_native_window_end_to_end() {
     a_large_library_builds_the_grid_a_page_at_a_time();
     only_the_pictures_on_screen_keep_their_pixels();
     missed_reminders_catch_up_on_startup_and_respect_at_most_once();
+    multi_select_bulk_actions_undo_and_accessibility();
 }
 
 fn failed_local_write_keeps_the_note_open_until_it_can_be_saved() {
@@ -1211,6 +1212,105 @@ fn missed_reminders_catch_up_on_startup_and_respect_at_most_once() {
     controller.run_reminder_catchup_for_tests();
     controller.run_reminder_catchup_for_tests();
     assert_eq!(fail_calls.get(), 1, "failed OS notification must not spam on subsequent heartbeats");
+
+    close_for_restart(ui, controller);
+    remove_test_dir(dir);
+}
+
+fn multi_select_bulk_actions_undo_and_accessibility() {
+    let dir = temp_dir("multi-select-ui");
+    let (ui, controller) = open(&dir);
+    let (id_a, id_b, id_c) = controller.with_service_for_tests(|svc| {
+        let a = svc.create("Alpha Note", "first").unwrap();
+        let b = svc.create("Beta Note", "second").unwrap();
+        let c = svc.create("Gamma Note", "third").unwrap();
+        svc.set_pinned(&a.id, true).unwrap();
+        (a.id, b.id, c.id)
+    });
+    ui.invoke_query_edited("".into());
+
+    // Normal single-click opens the note when selection mode is inactive.
+    press(&ui, "Beta Note");
+    assert!(ui.get_editor_open(), "normal click still opens note");
+    press(&ui, "Back to notes");
+    assert!(!ui.get_editor_open());
+
+    // Enter multi-select via explicit selection callback: mixed pin state offers "Pin selected".
+    ui.invoke_toggle_note_selected(id_a.as_str().into());
+    ui.invoke_toggle_note_selected(id_b.as_str().into());
+    assert_eq!(ui.get_selected_count(), 2);
+    assert!(ui.get_bulk_can_pin(), "mixed pinned+unpinned selection offers Pin");
+    assert!(has(&ui, "2 selected"));
+    assert!(has(&ui, "Pin selected"));
+
+    // Accessible card description includes "Selected. " for selected cards only.
+    let alpha_card = ElementHandle::find_by_accessible_label(&ui, "Alpha Note").next().unwrap();
+    let gamma_card = ElementHandle::find_by_accessible_label(&ui, "Gamma Note").next().unwrap();
+    assert!(alpha_card.accessible_description().unwrap().starts_with("Selected. "));
+    assert!(!gamma_card.accessible_description().unwrap().starts_with("Selected. "));
+
+    // Bulk pin pins remaining unpinned note and offers Undo.
+    press(&ui, "Pin selected");
+    assert_eq!(ui.get_selected_count(), 0);
+    assert!(controller.with_service_for_tests(|svc| svc.note(&id_b).unwrap().is_pinned));
+    ui.invoke_toast_acted();
+    assert!(!controller.with_service_for_tests(|svc| svc.note(&id_b).unwrap().is_pinned), "Undo reversed bulk pin");
+
+    // Select all selects all 3 visible notes, and Clear selection clears & restores focus.
+    ui.invoke_select_all_notes();
+    assert_eq!(ui.get_selected_count(), 3);
+    press(&ui, "Clear selection");
+    assert_eq!(ui.get_selected_count(), 0);
+
+    // Bulk color & labels via shared OptionsSheet.
+    ui.invoke_toggle_note_selected(id_a.as_str().into());
+    ui.invoke_toggle_note_selected(id_c.as_str().into());
+    press(&ui, "Color and labels for selected");
+    assert!(ui.get_options_open());
+    press(&ui, "Green");
+    ui.invoke_label_created("Project".into());
+    press(&ui, "Done");
+    assert!(!ui.get_options_open());
+    controller.with_service_for_tests(|svc| {
+        assert_ne!(svc.note(&id_a).unwrap().color, 0);
+        assert_ne!(svc.note(&id_c).unwrap().color, 0);
+        assert_eq!(svc.note(&id_b).unwrap().color, 0);
+        assert_eq!(svc.note(&id_a).unwrap().labels, vec!["Project"]);
+        assert_eq!(svc.note(&id_c).unwrap().labels, vec!["Project"]);
+    });
+
+    // Bulk archive + Undo.
+    press(&ui, "Archive selected");
+    assert_eq!(ui.get_count_archive(), 2);
+    assert_eq!(ui.get_count_notes(), 1);
+    ui.invoke_toast_acted();
+    assert_eq!(ui.get_count_archive(), 0);
+    assert_eq!(ui.get_count_notes(), 3);
+
+    // Bulk move to trash, switch to Trash view, and bulk restore.
+    ui.invoke_toggle_note_selected(id_b.as_str().into());
+    ui.invoke_toggle_note_selected(id_c.as_str().into());
+    press(&ui, "Move selected to trash");
+    assert_eq!(ui.get_count_trash(), 2);
+    assert_eq!(ui.get_selected_count(), 0);
+    press(&ui, "Trash");
+    ui.invoke_select_all_notes();
+    assert_eq!(ui.get_selected_count(), 2);
+    assert!(ui.get_bulk_has_trashed());
+    press(&ui, "Restore selected");
+    assert_eq!(ui.get_count_trash(), 0);
+    assert_eq!(ui.get_count_notes(), 3);
+
+    // Remotely deleted selected note is pruned cleanly on refresh.
+    press(&ui, "Notes");
+    ui.invoke_toggle_note_selected(id_c.as_str().into());
+    assert_eq!(ui.get_selected_count(), 1);
+    controller.with_service_for_tests(|svc| {
+        svc.move_to_trash(&id_c).unwrap();
+        svc.delete(&id_c).unwrap();
+    });
+    ui.invoke_query_edited("".into());
+    assert_eq!(ui.get_selected_count(), 0, "deleted selected note pruned from selection");
 
     close_for_restart(ui, controller);
     remove_test_dir(dir);

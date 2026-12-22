@@ -77,6 +77,23 @@ impl ReminderDeliveryBatch {
     }
 }
 
+/// Result of an atomic bulk mutation over a set of selected note IDs for the active owner.
+///
+/// All eligible mutations in a batch are applied together in memory and committed in a single
+/// durable save; if persistence fails, the entire batch rolls back so in-memory state stays
+/// consistent with disk and no failed mutation is reported as successful.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BulkMutationReport {
+    pub owner_id: String,
+    pub account_generation: u64,
+    /// Number of unique non-empty note IDs requested.
+    pub requested: usize,
+    /// Note IDs actually mutated and durably persisted.
+    pub changed_ids: Vec<String>,
+    /// Requested note IDs skipped because they were missing, ineligible, or already in the target state.
+    pub skipped_ids: Vec<String>,
+}
+
 /// Generic, privacy-preserving notification copy for `count` due reminders.
 pub fn generic_reminder_notification(count: usize) -> (&'static str, String) {
     if count <= 1 {
@@ -1210,6 +1227,127 @@ impl NotesService {
 
     pub fn restore_from_trash(&mut self, id: &str) -> Result<NoteView, String> {
         self.modify(id, |n| n.is_trashed = false)
+    }
+
+    /// Applies an eligible mutation across deduplicated `ids` in a single atomic local save.
+    /// Returns without writing to disk when no notes actually change, and rolls back in-memory
+    /// state if durable persistence fails.
+    fn bulk_modify<F>(
+        &mut self,
+        ids: &[String],
+        mut eligible: impl FnMut(&Note) -> bool,
+        mut change: F,
+        clear_delivered_reminder: bool,
+    ) -> Result<BulkMutationReport, String>
+    where
+        F: FnMut(&mut Note),
+    {
+        let owner_id = self.state.owner_id.clone();
+        let account_generation = self.account_generation;
+
+        // Deduplicate preserving request order.
+        let mut unique_ids = Vec::with_capacity(ids.len());
+        let mut seen = std::collections::HashSet::with_capacity(ids.len());
+        for id in ids {
+            if !id.is_empty() && seen.insert(id.as_str()) {
+                unique_ids.push(id.clone());
+            }
+        }
+        let requested = unique_ids.len();
+        if unique_ids.is_empty() {
+            return Ok(BulkMutationReport {
+                owner_id,
+                account_generation,
+                requested: 0,
+                changed_ids: Vec::new(),
+                skipped_ids: Vec::new(),
+            });
+        }
+
+        let previous_state = Arc::clone(&self.state);
+        let now = self.ids.now_millis();
+        let mut changed_ids = Vec::new();
+        let mut skipped_ids = Vec::new();
+
+        for id in &unique_ids {
+            let is_eligible = self.state.notes.get(id).is_some_and(&mut eligible);
+            if !is_eligible {
+                skipped_ids.push(id.clone());
+                continue;
+            }
+            if clear_delivered_reminder {
+                Arc::make_mut(&mut self.state).delivered_reminders.remove(id);
+            }
+            if let Err(e) = sync::edit_note(Arc::make_mut(&mut self.state), id, now, &mut change) {
+                self.state = previous_state;
+                return Err(e.to_string());
+            }
+            changed_ids.push(id.clone());
+        }
+
+        if !changed_ids.is_empty()
+            && let Err(err) = self.persist_durably()
+        {
+            self.state = previous_state;
+            return Err(err);
+        }
+
+        Ok(BulkMutationReport { owner_id, account_generation, requested, changed_ids, skipped_ids })
+    }
+
+    /// Pins or unpins eligible active (non-trashed, non-archived) notes in one atomic save.
+    pub fn bulk_set_pinned(&mut self, ids: &[String], pinned: bool) -> Result<BulkMutationReport, String> {
+        self.bulk_modify(
+            ids,
+            |n| !n.is_trashed && !n.is_archived && n.is_pinned != pinned,
+            |n| n.is_pinned = pinned,
+            false,
+        )
+    }
+
+    /// Archives or unarchives eligible non-trashed notes in one atomic save.
+    pub fn bulk_set_archived(&mut self, ids: &[String], archived: bool) -> Result<BulkMutationReport, String> {
+        self.bulk_modify(ids, |n| !n.is_trashed && n.is_archived != archived, |n| n.is_archived = archived, archived)
+    }
+
+    /// Moves eligible non-trashed notes to trash in one atomic save.
+    pub fn bulk_move_to_trash(&mut self, ids: &[String]) -> Result<BulkMutationReport, String> {
+        self.bulk_modify(ids, |n| !n.is_trashed, |n| n.is_trashed = true, true)
+    }
+
+    /// Restores eligible trashed notes from trash in one atomic save.
+    pub fn bulk_restore_from_trash(&mut self, ids: &[String]) -> Result<BulkMutationReport, String> {
+        self.bulk_modify(ids, |n| n.is_trashed, |n| n.is_trashed = false, false)
+    }
+
+    /// Sets the note color on eligible non-trashed notes in one atomic save.
+    pub fn bulk_set_color(&mut self, ids: &[String], color: i32) -> Result<BulkMutationReport, String> {
+        self.bulk_modify(ids, |n| !n.is_trashed && n.color != color, |n| n.color = color, false)
+    }
+
+    /// Applies or removes a label across eligible non-trashed notes in one atomic save.
+    pub fn bulk_set_label(&mut self, ids: &[String], name: &str, on: bool) -> Result<BulkMutationReport, String> {
+        let name = Self::check_label(name)?;
+        let key = label_key(&name);
+        let canonical = self.label_names().into_iter().find(|existing| label_key(existing) == key).unwrap_or(name);
+        self.bulk_modify(
+            ids,
+            |n| {
+                if n.is_trashed {
+                    return false;
+                }
+                let has = n.labels.iter().any(|l| label_key(l) == key);
+                if on { !has && n.labels.len() < MAX_LABELS_PER_NOTE } else { has }
+            },
+            |n| {
+                if on {
+                    n.labels.push(canonical.clone());
+                } else {
+                    n.labels.retain(|l| label_key(l) != key);
+                }
+            },
+            false,
+        )
     }
 
     /// Deletes every note in the trash for good, in one save. Returns how many went.
@@ -3872,6 +4010,129 @@ mod tests {
         std::fs::remove_dir(&state_path).unwrap();
         let recovered = service.claim_due_reminders(base + 20_000).unwrap();
         assert_eq!(recovered.delivered, vec![(note.id.clone(), base + 10_000)]);
+        drop(service);
+        remove_test_dir(dir);
+    }
+
+    #[test]
+    fn bulk_mutations_are_atomic_deduplicated_synced_and_survive_restart() {
+        let dir = root("bulk-mutations-core");
+        let base = 1_750_000_000_000i64;
+        let mut service = open_with(&dir, None, Box::new(TestIds(base)));
+        let n1 = service.create("Alpha", "one").unwrap();
+        let n2 = service.create("Beta", "two").unwrap();
+        let n3 = service.create("Gamma", "three").unwrap();
+        service.set_pinned(&n1.id, true).unwrap();
+        service.set_reminder_timestamp(&n2.id, base + 60_000).unwrap();
+
+        // Empty selection is a clean no-op.
+        let empty = service.bulk_set_pinned(&[], true).unwrap();
+        assert_eq!((empty.requested, empty.changed_ids.len(), empty.skipped_ids.len()), (0, 0, 0));
+
+        // Mixed pin state + duplicate ID + missing ID: only n2 changes, n1 & missing skipped.
+        let pin_rep =
+            service.bulk_set_pinned(&[n1.id.clone(), n2.id.clone(), n2.id.clone(), "missing-id".into()], true).unwrap();
+        assert_eq!(pin_rep.requested, 3);
+        assert_eq!(pin_rep.changed_ids, vec![n2.id.clone()]);
+        assert_eq!(pin_rep.skipped_ids, vec![n1.id.clone(), "missing-id".to_string()]);
+        assert!(service.note(&n1.id).unwrap().is_pinned && service.note(&n2.id).unwrap().is_pinned);
+
+        // Bulk color & bulk label add/remove.
+        let color_rep = service.bulk_set_color(&[n1.id.clone(), n2.id.clone()], 0xFF112233u32 as i32).unwrap();
+        assert_eq!(color_rep.changed_ids, vec![n1.id.clone(), n2.id.clone()]);
+        let lbl_add = service.bulk_set_label(&[n1.id.clone(), n2.id.clone()], "Work", true).unwrap();
+        assert_eq!(lbl_add.changed_ids, vec![n1.id.clone(), n2.id.clone()]);
+        let lbl_rm = service.bulk_set_label(std::slice::from_ref(&n1.id), "work", false).unwrap();
+        assert_eq!(lbl_rm.changed_ids, vec![n1.id.clone()]);
+        assert!(service.note(&n1.id).unwrap().labels.is_empty());
+        assert_eq!(service.note(&n2.id).unwrap().labels, vec!["Work"]);
+
+        // Bulk archive & unarchive; archiving clears reminder eligibility.
+        let arch_rep = service.bulk_set_archived(&[n2.id.clone(), n3.id.clone()], true).unwrap();
+        assert_eq!(arch_rep.changed_ids, vec![n2.id.clone(), n3.id.clone()]);
+        assert!(service.claim_due_reminders(base + 120_000).unwrap().delivered.is_empty());
+        let unarch_rep = service.bulk_set_archived(&[n2.id.clone(), n3.id.clone()], false).unwrap();
+        assert_eq!(unarch_rep.changed_ids, vec![n2.id.clone(), n3.id.clone()]);
+
+        // Bulk trash & restore.
+        let trash_rep = service.bulk_move_to_trash(&[n1.id.clone(), n2.id.clone()]).unwrap();
+        assert_eq!(trash_rep.changed_ids, vec![n1.id.clone(), n2.id.clone()]);
+        // Trashed notes cannot be pinned, colored, or labeled.
+        assert!(service.bulk_set_pinned(std::slice::from_ref(&n1.id), false).unwrap().changed_ids.is_empty());
+        assert!(service.bulk_set_color(std::slice::from_ref(&n1.id), 0).unwrap().changed_ids.is_empty());
+        assert!(service.bulk_set_label(std::slice::from_ref(&n1.id), "Blocked", true).unwrap().changed_ids.is_empty());
+        let rest_rep = service.bulk_restore_from_trash(&[n1.id.clone(), n2.id.clone()]).unwrap();
+        assert_eq!(rest_rep.changed_ids, vec![n1.id.clone(), n2.id.clone()]);
+
+        // Pending sync changes exist for offline mutations.
+        assert!(service.state.pending.contains_key(&n1.id) && service.state.pending.contains_key(&n2.id));
+        drop(service);
+
+        // Restart preserves all bulk mutations.
+        let reopened = open_with(&dir, None, Box::new(TestIds(base + 200_000)));
+        assert!(reopened.note(&n2.id).unwrap().is_pinned);
+        assert_eq!(reopened.note(&n2.id).unwrap().color, 0xFF112233u32 as i32);
+        assert_eq!(reopened.note(&n2.id).unwrap().labels, vec!["Work"]);
+        drop(reopened);
+        remove_test_dir(dir);
+    }
+
+    #[test]
+    fn bulk_mutation_rolls_back_atomically_on_persistence_failure_and_handles_large_batch() {
+        let dir = root("bulk-rollback-large");
+        let base = 1_750_000_000_000i64;
+        let mut service = open_with(&dir, None, Box::new(TestIds(base)));
+        let mut ids = Vec::new();
+        for i in 0..80 {
+            ids.push(service.create(&format!("Batch {i}"), "body").unwrap().id);
+        }
+        service.flush_to_disk(DURABLE_WAIT).unwrap();
+
+        // Block durable save and verify full rollback.
+        let state_path = service.store.state_path();
+        std::fs::remove_file(&state_path).unwrap();
+        std::fs::create_dir_all(&state_path).unwrap();
+        let err = service.bulk_set_pinned(&ids, true).unwrap_err();
+        assert!(err.starts_with("Could not save:"), "{err}");
+        assert!(
+            ids.iter().all(|id| !service.note(id).unwrap().is_pinned),
+            "failed bulk persistence must roll back all in-memory mutations"
+        );
+
+        // Restore writability and execute the 80-note batch in one atomic save.
+        std::fs::remove_dir(&state_path).unwrap();
+        let report = service.bulk_set_pinned(&ids, true).unwrap();
+        assert_eq!(report.changed_ids.len(), 80);
+        assert!(ids.iter().all(|id| service.note(id).unwrap().is_pinned));
+        drop(service);
+        remove_test_dir(dir);
+    }
+
+    #[test]
+    fn bulk_mutations_are_strictly_isolated_across_guest_and_accounts() {
+        let dir = root("bulk-account-isolation");
+        let base = 1_750_000_000_000i64;
+        let mut service = open_with(&dir, None, Box::new(TestIds(base)));
+        let guest_note = service.create("Guest Note", "").unwrap();
+        service.flush_to_disk(DURABLE_WAIT).unwrap();
+
+        let session_a = Session {
+            access_token: "tok-a".into(),
+            refresh_token: None,
+            user_id: "acct-a".into(),
+            email: None,
+            expires_at_ms: 9_999_999_999_999,
+        };
+        service.signed_in(session_a).unwrap();
+        // Passing guest_note.id while signed into acct-a must skip it cleanly.
+        let rep = service.bulk_move_to_trash(std::slice::from_ref(&guest_note.id)).unwrap();
+        assert_eq!(rep.owner_id, "acct-a");
+        assert!(rep.changed_ids.is_empty());
+        assert_eq!(rep.skipped_ids, vec![guest_note.id.clone()]);
+
+        // Sign out back to guest: guest note is completely untouched.
+        service.sign_out().unwrap();
+        assert!(!service.note(&guest_note.id).unwrap().is_trashed);
         drop(service);
         remove_test_dir(dir);
     }
