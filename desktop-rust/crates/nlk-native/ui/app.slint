@@ -67,6 +67,8 @@ export struct NoteCard {
     checklist: [ChecklistLine],
     more-items: int,
     selected: bool,
+    can-move-up: bool,
+    can-move-down: bool,
 }
 
 export struct CardColumn {
@@ -614,6 +616,8 @@ component Card inherits FocusScope {
     callback focus-taken();
     callback clicked();
     callback toggle-select();
+    callback move-up();
+    callback move-down();
     // Tells the window which note's card has the focus. A card destroyed by a rebuild never says it
     // lost it, so the window can hand the focus to the new card for the same note (UX27-27).
     callback focus-moved(has-focus: bool);
@@ -652,6 +656,14 @@ component Card inherits FocusScope {
         }
     }
     key-pressed(event) => {
+        if (event.modifiers.alt && event.text == Key.UpArrow && card.can-move-up) {
+            root.move-up();
+            return accept;
+        }
+        if (event.modifiers.alt && event.text == Key.DownArrow && card.can-move-down) {
+            root.move-down();
+            return accept;
+        }
         if (event.modifiers.control && event.text == Key.Space) {
             root.toggle-select();
             return accept;
@@ -681,6 +693,25 @@ component Card inherits FocusScope {
         drop-shadow-offset-y: touch.has-hover ? 2px : 0px;
         drop-shadow-color: touch.has-hover ? #00000024 : transparent;
         clip: true;
+
+        touch := TouchArea {
+            property <bool> ctrl-down: false;
+            mouse-cursor: pointer;
+            pointer-event(event) => {
+                if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
+                    self.ctrl-down = event.modifiers.control;
+                }
+            }
+            clicked => {
+                root.focus();
+                if (self.ctrl-down || root.selecting) {
+                    root.toggle-select();
+                } else {
+                    root.clicked();
+                }
+                self.ctrl-down = false;
+            }
+        }
 
         card-layout := VerticalLayout {
             property <bool> has-body: card.preview != "" || card.checklist.length > 0 || card.more-items > 0
@@ -835,24 +866,25 @@ component Card inherits FocusScope {
                     }
                 }
             }
-        }
-
-        touch := TouchArea {
-            property <bool> ctrl-down: false;
-            mouse-cursor: pointer;
-            pointer-event(event) => {
-                if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
-                    self.ctrl-down = event.modifiers.control;
+            if card.can-move-up || card.can-move-down: HorizontalLayout {
+                padding-left: root.compact ? 14px : 20px;
+                padding-right: root.compact ? 14px : 20px;
+                spacing: 8px;
+                alignment: start;
+                PillButton {
+                    text: "Move up";
+                    label: "Move " + (card.title != "" ? card.title : "Untitled note") + " up";
+                    enabled: card.can-move-up;
+                    base-height: 28px;
+                    clicked => { root.move-up(); }
                 }
-            }
-            clicked => {
-                root.focus();
-                if (self.ctrl-down || root.selecting) {
-                    root.toggle-select();
-                } else {
-                    root.clicked();
+                PillButton {
+                    text: "Move down";
+                    label: "Move " + (card.title != "" ? card.title : "Untitled note") + " down";
+                    enabled: card.can-move-down;
+                    base-height: 28px;
+                    clicked => { root.move-down(); }
                 }
-                self.ctrl-down = false;
             }
         }
 
@@ -2619,6 +2651,8 @@ export component AppWindow inherits Window {
     callback new-note();
     callback open-note(string);
     callback toggle-note-selected(string);
+    callback move-note-up(string);
+    callback move-note-down(string);
     callback select-all-notes();
     callback clear-selection();
     callback bulk-pin-toggled();
@@ -3306,6 +3340,8 @@ export component AppWindow inherits Window {
                                             focus-moved(on) => { root.card-focus-moved(card.id, on); }
                                             clicked => { root.open-note(card.id); }
                                             toggle-select => { root.toggle-note-selected(card.id); }
+                                            move-up => { root.move-note-up(card.id); }
+                                            move-down => { root.move-note-down(card.id); }
                                         }
                                     }
                                 }
@@ -3333,10 +3369,14 @@ export component AppWindow inherits Window {
                                     for card in column.cards: Card {
                                         card: card;
                                         compact: root.view-density == 2;
+                                        selecting: root.selected-count > 0;
                                         focus-wanted: root.card-focus-pending && root.card-focus-id == card.id;
                                         focus-taken => { root.card-focus-pending = false; }
                                         focus-moved(on) => { root.card-focus-moved(card.id, on); }
                                         clicked => { root.open-note(card.id); }
+                                        toggle-select => { root.toggle-note-selected(card.id); }
+                                        move-up => { root.move-note-up(card.id); }
+                                        move-down => { root.move-note-down(card.id); }
                                     }
                                 }
                             }

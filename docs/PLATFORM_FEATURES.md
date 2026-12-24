@@ -44,7 +44,7 @@ Trash is emptied only by the user on every client; nothing is deleted after a se
 | Filters sheet (colour, label, status, date) and saved filters | ✓ | ✓ | ✓ | ✓ |
 | Smart views: Reminders, Unfinished, Unlabelled | ✓ | ✓ | ✓ | ✓ |
 | Sort: manual, newest, oldest | ✓ | ✓ | ✓ | ✓ |
-| Reorder notes by hand (manual order) | Drag | — *shows the order set elsewhere* | Drag | Drag, or Move up / down |
+| Reorder notes by hand (manual order) | Drag | Move up / down (`Alt+Up` / `Alt+Down` in unfiltered Notes view under Manual sort; automated tests verified, physical Windows qualification pending under DEF-06) | Drag | Drag, or Move up / down |
 | Layouts: grid, list, compact (grid columns follow the window width) | ✓ | ✓ | ✓ | ✓ |
 
 ## Reminders
