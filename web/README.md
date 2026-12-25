@@ -37,6 +37,8 @@ Repo root: `npm run pages:verify` builds and checks Pages headers. Optional CI d
 
 E2e builds (`--mode e2e`) use `.env.e2e`, which points only at local Supabase and enables email/password test login.
 
+Specs that upload images also need the attachments Worker, and skip themselves without it. Copy `workers/attachments/wrangler.toml.example` to `wrangler.toml`, put the local stack's `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` (`npx supabase status -o env`) in `workers/attachments/.dev.vars`, run `npx wrangler dev --local --port 8787` there, and set `VITE_ATTACHMENTS_WORKER_URL=http://127.0.0.1:8787` for the test run.
+
 ## Architecture map
 
 - **State** — Zustand stores (`src/store/`): auth, notes, ui. IndexedDB is the durable local database.
