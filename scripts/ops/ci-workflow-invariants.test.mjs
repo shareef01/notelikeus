@@ -521,6 +521,18 @@ test('desktop-rust.yml: the publishing job is dispatch-from-main only with pinne
   assert.match(release, /gh release upload \$tag @files/);
 });
 
+test('desktop-rust.yml: a package must open its window on pull requests and before it is published', () => {
+  const workflow = readWorkflow('desktop-rust.yml');
+  const smoke = jobBlock(workflow, 'package-smoke');
+  assert.equal(jobIf(smoke), "needs.changes.outputs.rust == 'true' && inputs.release_tag == ''");
+  assert.match(smoke, /smoke-test\.ps1 -ZipPath \$zip\.FullName -Install/);
+  assert.doesNotMatch(smoke, /secrets\./);
+  assert.doesNotMatch(smoke, /continue-on-error/);
+  const release = jobBlock(workflow, 'release');
+  const tested = release.search(/smoke-test\.ps1 -ZipPath \$zip\.FullName -Install/);
+  assert.ok(tested !== -1 && tested < release.indexOf('gh release upload'), 'release must smoke-test before it uploads');
+});
+
 test('only publishing jobs receive id-token/attestations or contents write, and those jobs are gated', () => {
   const allowedWriteJobs = new Map([
     ['android.yml', new Set(['release', 'dependency-submission'])],

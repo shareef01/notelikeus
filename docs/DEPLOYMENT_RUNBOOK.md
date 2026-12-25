@@ -342,8 +342,9 @@ After the Android release exists, run `desktop-rust.yml` from `main` (Actions â†
 The job checks out the tag and refuses it if its `desktop-rust` version is not the release's (every
 tag up to v2.8.0 still carries 0.1.0). It compiles the hosted backend in from the same secrets the
 MSI used, and refuses to build without them. Then it runs `desktop-rust/packaging/native/package.ps1`,
-installs the zip on the runner and starts the installed app against a throwaway data folder. Only
-after that does it attach `NotelikeusRust-X.Y.Z-x86_64-pc-windows-msvc.zip`, its `.sha256` and its
+installs the zip on the runner and starts the installed app against a throwaway data folder, failing
+unless its window opens and stays open (`smoke-test.ps1`, which pull requests also run on a package
+they build). Only after that does it attach `NotelikeusRust-X.Y.Z-x86_64-pc-windows-msvc.zip`, its `.sha256` and its
 CycloneDX `.cdx.json` SBOM to the release; since Phase 4 all three are provenance-attestation
 subjects (`docs/audits/2026-12-20-phase4/CI_SUPPLY_CHAIN_REVIEW.md`). The job now requires the
 tag's Rust `test` and `audit` jobs to succeed first, and builds with the pinned `1.100.0` toolchain.
@@ -358,7 +359,9 @@ default release workflow runs unsigned unless those secrets/vars are set (Phase 
 #14; see `docs/audits/2026-12-20-phase3/CI_SUPPLY_CHAIN_REVIEW.md`).
 
 **Verify:** download the zip, check it against the `.sha256`, run `install.ps1`, sign in, and confirm
-a sync completes and the window stays responsive while it runs.
+a sync completes and the window stays responsive while it runs. To only check that a package that is
+already published installs and opens, run the workflow with `smoke_release_tag` set to its tag and
+`release_tag` empty; that publishes nothing.
 
 ### 8.2 Compose MSI (retired)
 
