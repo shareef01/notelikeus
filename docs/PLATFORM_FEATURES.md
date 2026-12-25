@@ -28,8 +28,8 @@ upgrade. Both are listed below for comparison.
 | Archive, trash, restore, delete forever, empty trash | ✓ | ✓ | ✓ | ✓ |
 | Pictures (stored on the device first, uploaded later) | ✓ | ✓ | ✓ | ✓ |
 | Pictures placed between paragraphs | ✓ | ✓ | ✓ | ✓ |
-| Add a picture by paste or drag-and-drop | *Share to the app* | — | — | ✓ |
-| Share or copy a note's text | Share sheet | — | Copies to the clipboard | Web Share, else clipboard |
+| Add a picture by paste or drag-and-drop | *Share to the app* | Paste from clipboard (`Ctrl+V` when clipboard holds an image only, `Ctrl+Shift+V` or `Paste image` button; PNG/JPEG/GIF/WebP & Windows DIB up to 10 MiB / 20 per note; automated tests verified, physical Windows qualification pending under DEF-06) | — | ✓ |
+| Share or copy a note's text | Share sheet | Copies to the clipboard (`Copy note text` action; title + body or `- [x]` / `- [ ]` checklist, no internal metadata or attachment bytes; OS clipboard history/sync is outside Notelikeus's encryption boundary; automated tests verified, physical Windows qualification pending under DEF-06) | Copies to the clipboard | Web Share, else clipboard |
 | Receive text or pictures shared from other apps | ✓ | — | — | — |
 | Select several notes for one action | ✓ | ✓ *(automated tests verified; physical Windows qualification pending under DEF-06)* | ✓ | ✓ |
 | Separate window per note | — | — | ✓ | — |

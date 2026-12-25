@@ -1594,6 +1594,7 @@ component FormatTools inherits Rectangle {
     callback bullet();
     callback checklist();
     callback image();
+    callback paste-image();
     height: 38px;
     width: tools.preferred-width;
     border-radius: 10px;
@@ -1675,6 +1676,15 @@ component FormatTools inherits Rectangle {
             label: "Add image";
             clicked => { root.image(); }
         }
+        IconButton {
+            size: 30px;
+            radius: 7px;
+            fg-color: root.fg;
+            icon: Icons.paste;
+            label: "Paste image";
+            tip: "Paste image (Ctrl+Shift+V)";
+            clicked => { root.paste-image(); }
+        }
     }
 }
 
@@ -1753,6 +1763,8 @@ component NoteWorkspace inherits Rectangle {
     out property <int> body-cursor-byte: body-input.cursor-position-byte-offset;
     out property <int> body-anchor-byte: body-input.anchor-position-byte-offset;
     callback add-image();
+    callback paste-image();
+    callback copy-note-text();
     callback open-picture(int);
     callback position-picture(string, int);
     callback unposition-picture(string);
@@ -1861,6 +1873,7 @@ component NoteWorkspace inherits Rectangle {
                         bullet => { root.format-bullet(body-input.anchor-position-byte-offset, body-input.cursor-position-byte-offset); }
                         checklist => { root.to-checklist(); }
                         image => { root.add-image(); }
+                        paste-image => { root.paste-image(); }
                     }
                 }
                 Rectangle { horizontal-stretch: 1; }
@@ -1906,6 +1919,15 @@ component NoteWorkspace inherits Rectangle {
                     y: (parent.height - self.height) / 2;
                     size: 36px;
                     radius: 8px;
+                    icon: Icons.copy;
+                    label: "Copy note text";
+                    fg-color: root.fg;
+                    clicked => { root.copy-note-text(); }
+                }
+                if root.read-only: IconButton {
+                    y: (parent.height - self.height) / 2;
+                    size: 36px;
+                    radius: 8px;
                     icon: Icons.restore;
                     label: "Restore";
                     fg-color: root.fg;
@@ -1934,6 +1956,7 @@ component NoteWorkspace inherits Rectangle {
                     bullet => { root.format-bullet(body-input.anchor-position-byte-offset, body-input.cursor-position-byte-offset); }
                     checklist => { root.to-checklist(); }
                     image => { root.add-image(); }
+                    paste-image => { root.paste-image(); }
                 }
             }
         }
@@ -2360,6 +2383,11 @@ component NoteWorkspace inherits Rectangle {
                 padding: 6px;
                 spacing: 2px;
                 MenuItem {
+                    icon: Icons.copy;
+                    text: "Copy note text";
+                    clicked => { root.menu-open = false; root.copy-note-text(); }
+                }
+                MenuItem {
                     icon: root.mode == View.archive ? Icons.unarchive : Icons.archive;
                     text: root.mode == View.archive ? "Unarchive note" : "Archive note";
                     clicked => { root.menu-open = false; root.archive(); }
@@ -2632,6 +2660,9 @@ export component AppWindow inherits Window {
     callback review-keep-copy();
     callback review-keep-both();
     callback image-add-requested();
+    callback image-paste-requested();
+    callback try-ctrl-v-image-paste() -> bool;
+    callback copy-note-text-requested();
     callback picture-opened(int);
     callback picture-positioned(string, int);
     callback picture-unpositioned(string);
@@ -2785,6 +2816,24 @@ export component AppWindow inherits Window {
     }
 
     keys := FocusScope {
+        capture-key-pressed(event) => {
+            if (root.editor-open && !root.editor-reading && root.editor-mode != View.trash && root.selected-count == 0
+                && !root.options-open && !root.reminder-open && !root.link-dialog-open
+                && !root.viewer-open && !root.review-open && !root.settings-open
+                && !root.about-open && !root.diagnostics-open && !root.delete-account-open
+                && !root.signin-open && root.confirm-title == ""
+                && event.modifiers.control && !event.modifiers.alt
+                && (event.text == "v" || event.text == "V")) {
+                if (event.modifiers.shift) {
+                    root.image-paste-requested();
+                    return accept;
+                }
+                if (root.try-ctrl-v-image-paste()) {
+                    return accept;
+                }
+            }
+            reject
+        }
         key-pressed(event) => {
             // Ctrl+N and Ctrl+, also work from an open note: both save it first (UX27-33).
             if (!root.dialog-open && event.modifiers.control && (event.text == "n" || event.text == "N")) {
@@ -3542,6 +3591,8 @@ export component AppWindow inherits Window {
             body-sel-seq: root.editor-body-sel-seq;
             focus-seq: root.editor-focus-seq;
             add-image => { root.image-add-requested(); }
+            paste-image => { root.image-paste-requested(); }
+            copy-note-text => { root.copy-note-text-requested(); }
             open-picture(index) => { root.picture-opened(index); }
             position-picture(id, cursor) => { root.picture-positioned(id, cursor); }
             unposition-picture(id) => { root.picture-unpositioned(id); }
@@ -4432,6 +4483,7 @@ export component AppWindow inherits Window {
                             ShortcutRow { label: "Open settings"; keys: "Ctrl ,"; }
                             ShortcutRow { label: "Undo archive or trash"; keys: "Ctrl Z"; }
                             ShortcutRow { label: "Bold / Italic / Insert link"; keys: "Ctrl B / I / L"; }
+                            ShortcutRow { label: "Paste image from clipboard"; keys: "Ctrl V / Ctrl Shift V"; }
                             ShortcutRow { label: "Toggle read mode"; keys: "Ctrl E"; }
                             ShortcutRow { label: "Save and close note"; keys: "Ctrl Enter"; }
                         }
