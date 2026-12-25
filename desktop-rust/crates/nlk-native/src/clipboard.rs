@@ -254,6 +254,8 @@ impl ClipboardAdapter for SystemClipboard {
 /// using checked arithmetic and strict dimension/memory bounds.
 pub fn decode_dib_to_rgba(dib: &[u8]) -> Result<ClipboardImage, String> {
     const BITMAPINFOHEADER_SIZE: usize = 40;
+    /// Red, green and blue `DWORD` channel masks.
+    const MASKS_SIZE: usize = 12;
     const BI_RGB: u32 = 0;
     const BI_BITFIELDS: u32 = 3;
 
@@ -294,9 +296,9 @@ pub fn decode_dib_to_rgba(dib: &[u8]) -> Result<ClipboardImage, String> {
     }
 
     // For BITMAPINFOHEADER (40 bytes) with BI_BITFIELDS, 3 DWORD channel masks follow the header.
-    let extra_masks = if compression == BI_BITFIELDS && header_size == BITMAPINFOHEADER_SIZE { 12usize } else { 0 };
+    let extra_masks = if compression == BI_BITFIELDS && header_size == BITMAPINFOHEADER_SIZE { MASKS_SIZE } else { 0 };
     let palette_bytes = clr_used.checked_mul(4).ok_or("Clipboard image header overflows.")?;
-    let pixel_offset = header_size
+    let mut pixel_offset = header_size
         .checked_add(extra_masks)
         .and_then(|v| v.checked_add(palette_bytes))
         .ok_or("Clipboard image header overflows.")?;
@@ -305,8 +307,20 @@ pub fn decode_dib_to_rgba(dib: &[u8]) -> Result<ClipboardImage, String> {
     let raw_row = (width as usize).checked_mul(bytes_per_pixel).ok_or("Clipboard image dimensions overflow.")?;
     let row_stride = raw_row.checked_add(3).ok_or("Clipboard image dimensions overflow.")? & !3;
     let required_pixel_bytes = row_stride.checked_mul(height as usize).ok_or("Clipboard image dimensions overflow.")?;
-    let required_total =
+    let mut required_total =
         pixel_offset.checked_add(required_pixel_bytes).ok_or("Clipboard image dimensions overflow.")?;
+    // Longer headers hold the masks themselves. Windows still repeats them after a BITMAPV5HEADER (for
+    // Print Screen, among others), while apps like Paint.NET don't. Skip a repeat only when it equals the
+    // header's own masks and every pixel still fits after it: a wrong guess either way shifts the whole
+    // image by three pixels.
+    if compression == BI_BITFIELDS
+        && header_size > BITMAPINFOHEADER_SIZE
+        && dib.len().saturating_sub(required_total) >= MASKS_SIZE
+        && dib[header_size..header_size + MASKS_SIZE] == dib[BITMAPINFOHEADER_SIZE..BITMAPINFOHEADER_SIZE + MASKS_SIZE]
+    {
+        pixel_offset += MASKS_SIZE;
+        required_total += MASKS_SIZE;
+    }
     if required_total > dib.len() {
         return Err("Clipboard image data is truncated.".into());
     }
@@ -507,6 +521,31 @@ mod tests {
         dib
     }
 
+    /// 32-bit `BI_BITFIELDS` DIB whose 124-byte `BITMAPV5HEADER` holds the BGRA masks. `repeat_masks`
+    /// adds the second copy of the red, green and blue masks that Windows writes after that header.
+    fn build_dibv5_bitfields(width: i32, height: i32, repeat_masks: bool, bgra_pixels: &[u8]) -> Vec<u8> {
+        let mut dib = build_dib_32(width, height, &[]);
+        dib.resize(124, 0);
+        dib[0..4].copy_from_slice(&124u32.to_le_bytes()); // bV5Size
+        dib[16..20].copy_from_slice(&3u32.to_le_bytes()); // BI_BITFIELDS
+        dib[40..44].copy_from_slice(&0x00FF_0000u32.to_le_bytes()); // bV5RedMask
+        dib[44..48].copy_from_slice(&0x0000_FF00u32.to_le_bytes()); // bV5GreenMask
+        dib[48..52].copy_from_slice(&0x0000_00FFu32.to_le_bytes()); // bV5BlueMask
+        dib[52..56].copy_from_slice(&0xFF00_0000u32.to_le_bytes()); // bV5AlphaMask
+        if repeat_masks {
+            dib.extend_from_within(40..52);
+        }
+        dib.extend_from_slice(bgra_pixels);
+        dib
+    }
+
+    fn decoded_pixels(dib: &[u8]) -> Vec<u8> {
+        let ClipboardImage::Rgba { pixels, .. } = decode_dib_to_rgba(dib).unwrap() else {
+            panic!("expected RGBA");
+        };
+        pixels
+    }
+
     #[test]
     fn encoded_png_validates_and_preserves_original_bytes() {
         let png = valid_png(16, 12);
@@ -599,5 +638,39 @@ mod tests {
         };
         assert_eq!(&pixels[0..4], &[3, 2, 1, 128]);
         assert_eq!(&pixels[4..8], &[6, 5, 4, 200]);
+    }
+
+    #[test]
+    fn dib_decoder_reads_bitfield_images_in_every_mask_layout() {
+        // Top-down 4x1 image with four different pixels, so a shift by any number of pixels shows.
+        let bgra = [1, 2, 3, 255, 4, 5, 6, 255, 7, 8, 9, 255, 10, 11, 12, 255];
+        let rgba = [3, 2, 1, 255, 6, 5, 4, 255, 9, 8, 7, 255, 12, 11, 10, 255];
+
+        // Windows repeats the masks after a V5 header, for example for Print Screen.
+        assert_eq!(decoded_pixels(&build_dibv5_bitfields(4, -1, true, &bgra)), rgba, "masks repeated after V5");
+        // Paint.NET and others keep them only inside the V5 header.
+        assert_eq!(decoded_pixels(&build_dibv5_bitfields(4, -1, false, &bgra)), rgba, "masks only inside V5");
+
+        // A 40-byte header has no mask fields, so the masks always follow it.
+        let mut dib40 = build_dib_32(4, -1, &[0, 0, 255, 0, 0, 255, 0, 0, 255, 0, 0, 0]);
+        dib40[16..20].copy_from_slice(&3u32.to_le_bytes()); // BI_BITFIELDS
+        dib40.extend_from_slice(&bgra);
+        assert_eq!(decoded_pixels(&dib40), rgba, "masks after a 40-byte header");
+    }
+
+    #[test]
+    fn dib_decoder_never_drops_v5_pixels_as_repeated_masks() {
+        // The first three pixels have the same bytes as the masks, but nothing is left over for a repeat.
+        let mask_like = [0, 0, 255, 0, 0, 255, 0, 0, 255, 0, 0, 0, 10, 11, 12, 255];
+        assert_eq!(
+            decoded_pixels(&build_dibv5_bitfields(4, -1, false, &mask_like)),
+            [255, 0, 0, 0, 0, 255, 0, 0, 0, 0, 255, 0, 12, 11, 10, 255]
+        );
+
+        // Clipboard memory can be larger than the image: spare bytes at the end are not a repeat either.
+        let mut padded =
+            build_dibv5_bitfields(4, -1, false, &[1, 2, 3, 255, 4, 5, 6, 255, 7, 8, 9, 255, 10, 11, 12, 255]);
+        padded.extend_from_slice(&[0; 16]);
+        assert_eq!(decoded_pixels(&padded), [3, 2, 1, 255, 6, 5, 4, 255, 9, 8, 7, 255, 12, 11, 10, 255]);
     }
 }
