@@ -9,7 +9,7 @@ name: Rust desktop
 # include the web app + fixture helpers/config, workers/attachments/, scripts/ops/ and the package
 # locks. A single path list could either miss those inputs or run the Windows Rust tests and Rust
 # live jobs on every web change. The `changes` job runs the Rust core jobs (`test`, `audit`,
-# `live`) for Rust/backend/tooling changes and `native-live` additionally for the web, Worker and
+# `live`, `package-smoke`) for Rust/backend/tooling changes and `native-live` additionally for the web, Worker and
 # package-lock inputs it drives; `workflow_dispatch` runs every job.
 #
 # The top-level `paths` lists below are only the coarse trigger union of everything `changes` can
@@ -60,12 +60,17 @@ on:
         required: false
         default: false
         type: boolean
+      smoke_release_tag:
+        description: 'Published release whose attached Windows zip the smoke test starts (e.g. v2.10.1), instead of one built from this branch. Publishes nothing.'
+        required: false
+        default: ''
+        type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: desktop-rust-${{ github.ref }}-${{ inputs.release_tag || 'ci' }}
+  group: desktop-rust-${{ github.ref }}-${{ inputs.release_tag || inputs.smoke_release_tag || 'ci' }}
   # A release run is never cancelled by a later push to main.
   cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
@@ -197,6 +202,70 @@ jobs:
       # Includes the real DPAPI round trip and the contract fixtures shared with Kotlin and web.
       - name: Test
         run: cargo test --workspace --all-features --locked
+
+  # The packaged zip, unpacked into an empty folder, installed and started: the window must open and
+  # stay open. The `test` job never links the release executable, so without this a package that
+  # cannot start is first noticed by the `release` job, after the version has been tagged.
+  # A release dispatch skips it; that job runs the same script on the zip it is about to attach.
+  package-smoke:
+    name: Windows package starts
+    needs: changes
+    if: needs.changes.outputs.rust == 'true' && inputs.release_tag == ''
+    runs-on: windows-latest
+    timeout-minutes: 40
+    # The input reaches the scripts only as an environment variable (AUD-012).
+    env:
+      SMOKE_RELEASE_TAG: ${{ inputs.smoke_release_tag }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install the pinned toolchain
+        if: env.SMOKE_RELEASE_TAG == ''
+        shell: bash
+        working-directory: desktop-rust
+        run: |
+          rustup toolchain install --profile minimal
+          cargo --version
+
+      # Built without the hosted backend's secrets, which pull requests never see.
+      - name: Build the package
+        if: env.SMOKE_RELEASE_TAG == ''
+        shell: pwsh
+        run: ./desktop-rust/packaging/native/package.ps1
+
+      - name: Download the published package
+        if: env.SMOKE_RELEASE_TAG != ''
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = $env:SMOKE_RELEASE_TAG
+          if ($tag -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$') { throw "smoke_release_tag '$tag' does not look like a release tag" }
+          $dir = 'desktop-rust/target/native-packages'
+          gh release download $tag --dir $dir --pattern 'NotelikeusRust-*.zip' --pattern 'NotelikeusRust-*.zip.sha256'
+          if ($LASTEXITCODE -ne 0) { throw "Could not download the Windows package of $tag" }
+          $zip = Get-ChildItem "$dir/NotelikeusRust-*.zip" | Select-Object -First 1
+          $expected = ((Get-Content -LiteralPath "$($zip.FullName).sha256" -Raw).Trim() -split '\s+')[0]
+          $actual = (Get-FileHash -LiteralPath $zip.FullName -Algorithm SHA256).Hash
+          if ($actual -ne $expected) { throw "$($zip.Name) is $actual but its .sha256 says $expected" }
+          Write-Host "$($zip.Name) from $tag matches its checksum ($actual)"
+
+      - name: Install the package and confirm the installed app opens its window
+        shell: pwsh
+        run: |
+          $zip = Get-ChildItem desktop-rust/target/native-packages/NotelikeusRust-*.zip | Select-Object -First 1
+          if (-not $zip) { throw "There is no package to test" }
+          ./desktop-rust/packaging/native/smoke-test.ps1 -ZipPath $zip.FullName -Install -ScreenshotPath (Join-Path $env:RUNNER_TEMP 'smoke-test.png')
+
+      - name: Upload the screenshot
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-package-smoke
+          path: ${{ runner.temp }}/smoke-test.png
+          if-no-files-found: ignore
 
   # RustSec advisories for Cargo.lock (NLK-A12): no other check covered the Rust dependencies, and
   # serde_json 1.0.154 shipped with three open advisories. Fails on a vulnerability; unmaintained and
@@ -603,28 +672,22 @@ jobs:
             if ($pfx) { Remove-Item -LiteralPath $pfx -Force -ErrorAction SilentlyContinue }
           }
 
-      # Before anything is published: install the package as a user would, start the installed copy
-      # against a throwaway data folder, and confirm it stays up and seals its storage.
-      - name: Install the package and confirm the installed app launches
+      # Before anything is published: install the package as a user would and start the installed copy.
+      # The script comes from the commit this workflow runs from, not from the released tag, so a tag
+      # cut before the script existed can still be packaged.
+      - name: Check out the smoke test
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          path: smoke-test-source
+          sparse-checkout: desktop-rust/packaging/native
+
+      - name: Install the package and confirm the installed app opens its window
         shell: pwsh
         run: |
           $zip = Get-ChildItem desktop-rust/target/native-packages/NotelikeusRust-*.zip | Select-Object -First 1
           if (-not $zip) { throw "package.ps1 produced no zip" }
-          $unpacked = Join-Path $env:RUNNER_TEMP "rust-package"
-          Expand-Archive -LiteralPath $zip.FullName -DestinationPath $unpacked -Force
-          & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $unpacked 'install.ps1')
-          if ($LASTEXITCODE -ne 0) { throw "install.ps1 failed with exit code $LASTEXITCODE" }
-          $exe = Join-Path $env:LOCALAPPDATA 'Programs\NotelikeusRust\notelikeus.exe'
-          if (-not (Test-Path -LiteralPath $exe)) { throw "No installed executable at $exe" }
-          $env:NLK_RUST_DATA_DIR = Join-Path $env:RUNNER_TEMP "rust-data"
-          $p = Start-Process -FilePath $exe -PassThru
-          Start-Sleep -Seconds 20
-          if ($p.HasExited) { throw "The installed app exited with code $($p.ExitCode) instead of staying up." }
-          Stop-Process -Id $p.Id -Force
-          if (-not (Test-Path -LiteralPath (Join-Path $env:NLK_RUST_DATA_DIR 'data-key.protected'))) {
-            throw "The app did not create its DPAPI-protected data key."
-          }
-          Write-Host "Installed app at $exe started, created its data key and stayed up."
+          ./smoke-test-source/desktop-rust/packaging/native/smoke-test.ps1 -ZipPath $zip.FullName -Install
 
       - name: Upload the package as a build artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
