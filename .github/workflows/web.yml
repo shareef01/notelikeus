@@ -143,6 +143,38 @@ jobs:
         working-directory: web
         run: npx playwright test --config playwright.surfaces.config.ts --project=${{ matrix.project }}
 
+      # Specs that upload images skip themselves unless VITE_ATTACHMENTS_WORKER_URL is set. This one
+      # runs against the real Worker with local R2, on the one shard: the order it checks does not
+      # depend on the browser. The keys are the CLI's local defaults, masked all the same.
+      - name: Start the attachments Worker
+        if: matrix.project == 'chromium' && matrix.shard == 2
+        run: |
+          npx supabase status -o env > /tmp/supabase.env
+          for name in ANON_KEY SERVICE_ROLE_KEY; do
+            value="$(sed -n "s/^${name}=\"\{0,1\}\([^\"]*\)\"\{0,1\}$/\1/p" /tmp/supabase.env)"
+            if [ -z "$value" ]; then
+              echo "supabase status has no $name"
+              exit 1
+            fi
+            echo "::add-mask::$value"
+            echo "SUPABASE_$name=$value" >> workers/attachments/.dev.vars
+          done
+          cd workers/attachments
+          cp wrangler.toml.example wrangler.toml
+          nohup npx --no-install wrangler dev --local --ip 127.0.0.1 --port 8787 > /tmp/worker.log 2>&1 &
+          curl --silent --show-error --output /dev/null --retry 30 --retry-delay 1 --retry-connrefused http://127.0.0.1:8787/v1/account
+
+      - name: Check a new note's image reaches a second client
+        if: matrix.project == 'chromium' && matrix.shard == 2
+        working-directory: web
+        env:
+          VITE_ATTACHMENTS_WORKER_URL: http://127.0.0.1:8787
+        run: npx playwright test new-note-image-sync.spec.ts --project=chromium
+
+      - name: Show the Worker log
+        if: failure() && matrix.project == 'chromium' && matrix.shard == 2
+        run: cat /tmp/worker.log || true
+
       - name: Upload Playwright traces on failure
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
