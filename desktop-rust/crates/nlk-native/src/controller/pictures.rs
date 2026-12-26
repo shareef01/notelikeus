@@ -7,12 +7,13 @@
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 
-use notelikeus_app::{ImageView, NoteView};
+use notelikeus_app::{ImageView, MAX_ATTACHMENTS_PER_NOTE, NoteView, format_note_text_for_clipboard};
 use notelikeus_core::attachments::{MAX_ATTACHMENT_BYTES, PlacementBody, can_preview};
 use slint::{ComponentHandle, Image, Rgba8Pixel, SharedPixelBuffer, SharedString};
 
 use super::{Confirm, Controller, model};
 use crate::Picture;
+use crate::clipboard::{ClipboardAdapter, ClipboardRead, prepare_clipboard_image_bytes};
 use crate::images::{self, THUMBNAIL_SIDE, VIEWER_SIDE};
 
 enum Pic {
@@ -251,6 +252,203 @@ impl Controller {
             }
             Err(message) => self.show_toast(&message, None, None),
         }
+    }
+
+    // --- Clipboard integration (Copy note text & Paste clipboard images) -----------------------------
+
+    /// Replaces the clipboard adapter (for deterministic automated tests).
+    #[doc(hidden)]
+    pub fn set_clipboard_for_tests(&self, adapter: std::sync::Arc<dyn ClipboardAdapter>) {
+        *self.clipboard.borrow_mut() = adapter;
+    }
+
+    /// Pumps finished background jobs in headless tests that run without a Slint event loop.
+    #[doc(hidden)]
+    pub fn drain_background_for_tests(&self) {
+        self.background_done();
+    }
+
+    /// Whether the active editor is open, editable (not Trash), and not obstructed by a modal or multi-select.
+    fn can_paste_image_in_editor(&self, ui: &crate::AppWindow) -> bool {
+        ui.get_editor_open()
+            && !ui.get_editor_reading()
+            && ui.get_editor_mode() != crate::View::Trash
+            && self.state.borrow().selected_ids.is_empty()
+            && !ui.get_options_open()
+            && !ui.get_reminder_open()
+            && !ui.get_link_dialog_open()
+            && !ui.get_viewer_open()
+            && !ui.get_review_open()
+            && !ui.get_settings_open()
+            && !ui.get_about_open()
+            && !ui.get_diagnostics_open()
+            && !ui.get_delete_account_open()
+            && !ui.get_signin_open()
+            && ui.get_confirm_title().is_empty()
+    }
+
+    /// Copies the currently open note's user-visible text to the clipboard without internal metadata
+    /// or attachment binary data.
+    pub fn copy_open_note_text(&self) {
+        let Some(ui) = self.ui() else { return };
+        if !ui.get_editor_open() {
+            return;
+        }
+        let (title, content, checklist) = {
+            let state = self.state.borrow();
+            let Some(editing) = state.editing.as_ref() else { return };
+            let title = ui.get_editor_title().to_string();
+            let content = if editing.is_checklist { String::new() } else { ui.get_editor_body().to_string() };
+            let checklist = if editing.is_checklist { editing.checklist.clone() } else { Vec::new() };
+            (title, content, checklist)
+        };
+        let text = format_note_text_for_clipboard(&title, &content, &checklist);
+        if text.is_empty() {
+            return self.show_toast("Nothing to copy", None, None);
+        }
+        let adapter = self.clipboard.borrow().clone();
+        match adapter.write_text(&text) {
+            Ok(()) => self.show_toast("Note copied to clipboard", None, None),
+            Err(_) => self.show_toast("Couldn't copy note text", None, None),
+        }
+    }
+
+    /// Copies a specific stored note's text to the clipboard, fenced by `expected_generation` so a
+    /// stale callback from a prior account can never copy content after an account switch.
+    pub fn copy_note_text_with_generation(&self, id: &str, expected_generation: u64) {
+        let text = {
+            let svc = self.svc();
+            if svc.account_generation() != expected_generation {
+                return;
+            }
+            let Some(note) = svc.note(id) else { return };
+            format_note_text_for_clipboard(&note.title, &note.content, &note.checklist)
+        };
+        if text.is_empty() {
+            return self.show_toast("Nothing to copy", None, None);
+        }
+        let adapter = self.clipboard.borrow().clone();
+        match adapter.write_text(&text) {
+            Ok(()) => self.show_toast("Note copied to clipboard", None, None),
+            Err(_) => self.show_toast("Couldn't copy note text", None, None),
+        }
+    }
+
+    /// Invoked on `Ctrl+V` inside the active editor: claims the shortcut only when the clipboard
+    /// holds an image without plain text, preserving normal text paste whenever text is available.
+    pub fn try_ctrl_v_image_paste(&self) -> bool {
+        let Some(ui) = self.ui() else { return false };
+        if !self.can_paste_image_in_editor(&ui) || self.jobs.holds_notes() {
+            return false;
+        }
+        let adapter = self.clipboard.borrow().clone();
+        if adapter.has_text() || !adapter.has_image() {
+            return false;
+        }
+        self.paste_clipboard_image(false);
+        true
+    }
+
+    /// Pastes a supported image from the clipboard into the active editable note.
+    /// Runs clipboard reading, decoding, and validation off the UI thread, fenced by account owner,
+    /// account generation, note ID, and editor session ID.
+    pub fn paste_clipboard_image(&self, explicit: bool) {
+        let Some(ui) = self.ui() else { return };
+        if !self.can_paste_image_in_editor(&ui) {
+            return;
+        }
+        if self.jobs.holds_notes() {
+            return self.show_toast("Sync is finishing. Try again in a moment.", None, None);
+        }
+        if self.save_editor(true).is_none() {
+            return;
+        }
+        let Some(note_id) = self.editing_id() else { return };
+
+        let (owner_id, account_generation, existing_images) = {
+            let svc = self.svc();
+            let Some(note) = svc.note(&note_id) else {
+                return self.show_toast("That note no longer exists.", None, None);
+            };
+            if note.is_trashed {
+                return self.show_toast("Restore this note from the trash before adding images.", None, None);
+            }
+            (svc.owner_id(), svc.account_generation(), note.images.len())
+        };
+
+        let in_flight = *self.in_flight_pastes.borrow().get(&note_id).unwrap_or(&0);
+        if existing_images.saturating_add(in_flight) >= MAX_ATTACHMENTS_PER_NOTE {
+            return self.show_toast(&format!("A note can have at most {MAX_ATTACHMENTS_PER_NOTE} images."), None, None);
+        }
+
+        let editor_session_id = self.editor_session_id.get();
+        *self.in_flight_pastes.borrow_mut().entry(note_id.clone()).or_insert(0) += 1;
+        let adapter = self.clipboard.borrow().clone();
+        let fence_note_id = note_id.clone();
+
+        self.in_background_unbounded(
+            move || -> Result<Option<Vec<u8>>, String> {
+                let image = match adapter.read_image_state()? {
+                    ClipboardRead::Image(img) => img,
+                    ClipboardRead::TextAndImage(img) if explicit => img,
+                    ClipboardRead::TextAndImage(_) => return Ok(None),
+                    ClipboardRead::Empty | ClipboardRead::TextOnly => {
+                        return if explicit { Err("No image found on the clipboard.".into()) } else { Ok(None) };
+                    }
+                    ClipboardRead::Unsupported => {
+                        return Err("Clipboard doesn't contain a supported image (PNG, JPEG, GIF or WebP).".into());
+                    }
+                };
+                prepare_clipboard_image_bytes(image).map(Some)
+            },
+            move |c, outcome: Result<Option<Vec<u8>>, String>| {
+                c.when_notes_free(move |c| {
+                    // Always release the in-flight slot if still in the same account generation.
+                    let same_account = {
+                        let svc = c.svc();
+                        svc.account_generation() == account_generation && svc.owner_id() == owner_id
+                    };
+                    if same_account {
+                        let mut map = c.in_flight_pastes.borrow_mut();
+                        if let Some(count) = map.get_mut(&fence_note_id) {
+                            *count = count.saturating_sub(1);
+                            if *count == 0 {
+                                map.remove(&fence_note_id);
+                            }
+                        }
+                    }
+
+                    // Mandatory security fence: revalidate account, generation, editor session, and target note.
+                    if !same_account
+                        || c.editor_session_id.get() != editor_session_id
+                        || c.editing_id().as_deref() != Some(fence_note_id.as_str())
+                    {
+                        return;
+                    }
+                    let Some(ui) = c.ui() else { return };
+                    if !c.can_paste_image_in_editor(&ui) {
+                        return;
+                    }
+
+                    match outcome {
+                        Ok(Some(bytes)) => {
+                            let added = c.svc().add_image(&fence_note_id, &bytes);
+                            match added {
+                                Ok(note) => {
+                                    ui.set_editor_saved_once(true);
+                                    c.show_note_details(&ui, &note);
+                                    c.refresh();
+                                    c.show_toast("Image pasted from clipboard", None, None);
+                                }
+                                Err(message) => c.show_toast(&message, None, None),
+                            }
+                        }
+                        Ok(None) => {}
+                        Err(message) => c.show_toast(&message, None, None),
+                    }
+                });
+            },
+        );
     }
 
     // --- The viewer -----------------------------------------------------------------------------------

@@ -105,6 +105,32 @@ pub struct ReorderNoteReport {
     pub previous_positions: Vec<(String, i64)>,
 }
 
+/// Formats a note's user-visible text for the system clipboard (matching Web `formatNoteForSharing`).
+/// Preserves Unicode, RTL, multiline bodies, and checklist item ordering/state without including
+/// internal identifiers, timestamps, account metadata, signed URLs, or attachment binary data.
+pub fn format_note_text_for_clipboard(title: &str, content: &str, checklist: &[ChecklistItem]) -> String {
+    let mut parts: Vec<String> = Vec::new();
+    let trimmed_title = title.trim();
+    if !trimmed_title.is_empty() {
+        parts.push(trimmed_title.to_string());
+    }
+    if !checklist.is_empty() {
+        let mut sorted: Vec<&ChecklistItem> = checklist.iter().collect();
+        sorted.sort_by_key(|item| item.position);
+        let list_lines: Vec<String> = sorted
+            .into_iter()
+            .map(|item| format!("- [{}] {}", if item.is_checked { 'x' } else { ' ' }, item.text))
+            .collect();
+        parts.push(list_lines.join("\n"));
+    } else {
+        let trimmed_content = content.trim();
+        if !trimmed_content.is_empty() {
+            parts.push(trimmed_content.to_string());
+        }
+    }
+    parts.join("\n\n").trim().to_string()
+}
+
 /// Generic, privacy-preserving notification copy for `count` due reminders.
 pub fn generic_reminder_notification(count: usize) -> (&'static str, String) {
     if count <= 1 {
@@ -528,6 +554,21 @@ impl NotesService {
         self.account_generation
     }
 
+    pub fn owner_id(&self) -> String {
+        self.state.owner_id.clone()
+    }
+
+    #[doc(hidden)]
+    pub fn switch_account_for_tests(&mut self, user_id: &str) -> Result<AccountView, String> {
+        self.signed_in(Session {
+            access_token: "test-token".into(),
+            refresh_token: None,
+            user_id: user_id.into(),
+            email: None,
+            expires_at_ms: 9_999_999_999_999,
+        })
+    }
+
     pub fn uploads_blocked_after_wipe(&self) -> bool {
         self.state.uploads_blocked_after_wipe
     }
@@ -699,11 +740,17 @@ impl NotesService {
     /// Adds an image to a note: its type is read from the bytes, at most 10 MB and 20 per note,
     /// sealed on this device until a sync uploads it. Adding an image is an edit, so the note syncs too.
     pub fn add_image(&mut self, id: &str, bytes: &[u8]) -> Result<NoteView, String> {
-        if !self.state.notes.contains_key(id) {
+        let Some(note) = self.state.notes.get(id) else {
             return Err("That note no longer exists.".into());
+        };
+        if note.is_trashed {
+            return Err("Restore this note from the trash before adding images.".into());
         }
         if self.state.attachments.get(id).map_or(0, Vec::len) >= MAX_ATTACHMENTS_PER_NOTE {
             return Err(format!("A note can have at most {MAX_ATTACHMENTS_PER_NOTE} images."));
+        }
+        if bytes.is_empty() {
+            return Err("That file isn't a picture Notelikeus can attach. Use PNG, JPEG, GIF or WebP.".into());
         }
         if bytes.len() > MAX_ATTACHMENT_BYTES {
             return Err("That image is larger than 10 MB.".into());
@@ -728,7 +775,9 @@ impl NotesService {
             let _ = blobs.remove(&image_id);
             return Err(error.to_string());
         }
-        if let Err(message) = self.commit() {
+        if let Err(message) = self.persist_durably() {
+            self.state = before;
+            self.persist();
             let _ = blobs.remove(&image_id);
             return Err(message);
         }
@@ -4430,6 +4479,92 @@ mod tests {
         assert_eq!(service.state.notes[&ids[25]].position, pos_before);
 
         drop(service);
+        remove_test_dir(dir);
+    }
+
+    #[test]
+    fn clipboard_text_formatting_covers_notes_checklists_unicode_rtl_and_no_metadata() {
+        // Normal multiline note with Unicode + RTL.
+        let formatted = format_note_text_for_clipboard("  مرحبا 🌍  ", "Line 1\nLine 2\nשלום", &[]);
+        assert_eq!(formatted, "مرحبا 🌍\n\nLine 1\nLine 2\nשלום");
+
+        // Title-only note.
+        assert_eq!(format_note_text_for_clipboard("Only Title", "   \n  ", &[]), "Only Title");
+
+        // Body-only note.
+        assert_eq!(format_note_text_for_clipboard("   ", "Body line", &[]), "Body line");
+
+        // Empty / whitespace-only note produces empty string.
+        assert_eq!(format_note_text_for_clipboard("  ", "\n\t  ", &[]), "");
+
+        // Checklist note sorts by position deterministically and formats checked/unchecked state.
+        let items = vec![
+            ChecklistItem { text: "Second".into(), is_checked: false, position: 2 },
+            ChecklistItem { text: "First".into(), is_checked: true, position: 1 },
+            ChecklistItem { text: "Third 🚀".into(), is_checked: true, position: 3 },
+        ];
+        let checklist_text = format_note_text_for_clipboard("Groceries", "ignored body", &items);
+        assert_eq!(checklist_text, "Groceries\n\n- [x] First\n- [ ] Second\n- [x] Third 🚀");
+        assert!(!checklist_text.contains("ignored body"));
+    }
+
+    #[test]
+    fn add_image_enforces_exact_limits_rollback_blob_cleanup_and_restart() {
+        let dir = root("clipboard-add-image");
+        let base = 1_760_000_000_000i64;
+        let mut service = open_with(&dir, None, Box::new(TestIds(base)));
+        let note = service.create("Photo Note", "body").unwrap();
+
+        // Minimal valid PNG bytes (magic header + bytes); exact 10 MiB accepted, 10 MiB + 1 rejected.
+        let mut exact_max = vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
+        exact_max.resize(notelikeus_core::attachments::MAX_ATTACHMENT_BYTES, 0);
+        let ok_max = service.add_image(&note.id, &exact_max).unwrap();
+        assert_eq!(ok_max.images.len(), 1);
+        assert!(ok_max.images[0].pending);
+        assert!(service.state.pending.contains_key(&note.id), "adding an image schedules sync");
+
+        let mut over_max = exact_max;
+        over_max.push(0);
+        assert_eq!(service.add_image(&note.id, &over_max).unwrap_err(), "That image is larger than 10 MB.");
+        assert_eq!(service.note(&note.id).unwrap().images.len(), 1);
+
+        // Durable persistence failure rolls back state AND cleans up the newly created pending blob,
+        // while preserving the pre-existing attachment.
+        let existing_blob_id = ok_max.images[0].id.clone();
+        let attach_dir = dir.join("accounts").join(GUEST).join("attachments");
+        let blobs_before: usize = std::fs::read_dir(&attach_dir).unwrap().count();
+        let state_path = service.store.state_path();
+        std::fs::remove_file(&state_path).unwrap();
+        std::fs::create_dir_all(&state_path).unwrap();
+        let small_png = vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3, 4];
+        let err = service.add_image(&note.id, &small_png).unwrap_err();
+        assert!(err.starts_with("Could not save:"), "{err}");
+        assert_eq!(service.note(&note.id).unwrap().images.len(), 1, "rollback preserves original image count");
+        assert_eq!(service.note(&note.id).unwrap().images[0].id, existing_blob_id);
+        let blobs_after: usize = std::fs::read_dir(&attach_dir).unwrap().count();
+        assert_eq!(blobs_after, blobs_before, "failed save cleans up newly written pending blob");
+        std::fs::remove_dir(&state_path).unwrap();
+
+        // Fill up to exact MAX_ATTACHMENTS_PER_NOTE (20); 21st is rejected.
+        for _ in 1..MAX_ATTACHMENTS_PER_NOTE {
+            service.add_image(&note.id, &small_png).unwrap();
+        }
+        assert_eq!(service.note(&note.id).unwrap().images.len(), MAX_ATTACHMENTS_PER_NOTE);
+        assert_eq!(
+            service.add_image(&note.id, &small_png).unwrap_err(),
+            format!("A note can have at most {MAX_ATTACHMENTS_PER_NOTE} images.")
+        );
+
+        // Trashed note cannot receive images.
+        let trashed = service.create("Trashed", "").unwrap();
+        service.move_to_trash(&trashed.id).unwrap();
+        assert!(service.add_image(&trashed.id, &small_png).is_err());
+
+        // Restart preserves all 20 offline pending attachments.
+        drop(service);
+        let reopened = open_with(&dir, None, Box::new(TestIds(base + 50_000)));
+        assert_eq!(reopened.note(&note.id).unwrap().images.len(), MAX_ATTACHMENTS_PER_NOTE);
+        drop(reopened);
         remove_test_dir(dir);
     }
 }

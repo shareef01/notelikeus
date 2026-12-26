@@ -14,5 +14,5 @@ pub use service::{
     MAX_CHECKLIST_POSITION, MAX_CONTENT_CHARS, MAX_DELIVERED_REMINDER_MARKERS, MAX_LABEL_CHARS, MAX_LABELS_PER_NOTE,
     MAX_TITLE_CHARS, NoteView, NotesService, REMINDER_CATCHUP_LOOKBACK_MS, ReminderDeliveryBatch, ReorderNoteReport,
     Scope, ScopeCounts, SearchView, SortOrder, SyncConfig, SyncSummary, SystemIds, data_dir_named,
-    generic_reminder_notification, label_key,
+    format_note_text_for_clipboard, generic_reminder_notification, label_key,
 };

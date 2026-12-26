@@ -124,6 +124,8 @@ fn the_native_window_end_to_end() {
     missed_reminders_catch_up_on_startup_and_respect_at_most_once();
     multi_select_bulk_actions_undo_and_accessibility();
     manual_reordering_ui_boundaries_undo_and_multi_select_gating();
+    clipboard_copy_paste_ui_gating_and_account_isolation();
+    clipboard_async_lifecycle_fencing_and_concurrent_limits();
 }
 
 fn failed_local_write_keeps_the_note_open_until_it_can_be_saved() {
@@ -1381,6 +1383,339 @@ fn manual_reordering_ui_boundaries_undo_and_multi_select_gating() {
 
     // Keep id_b & id_c referenced.
     assert_ne!(id_b, id_c);
+    close_for_restart(ui, controller);
+    remove_test_dir(dir);
+}
+
+#[derive(Default)]
+struct MockClipboardState {
+    written_texts: Vec<String>,
+    fail_write: bool,
+    has_text: bool,
+    has_image: bool,
+    read_result: Option<Result<nlk_native::clipboard::ClipboardRead, String>>,
+    read_calls: usize,
+    barrier: Option<std::sync::Arc<std::sync::Barrier>>,
+    finished: Option<std::sync::Arc<std::sync::Barrier>>,
+}
+
+struct MockClipboard {
+    inner: std::sync::Mutex<MockClipboardState>,
+}
+
+impl MockClipboard {
+    fn new() -> std::sync::Arc<Self> {
+        std::sync::Arc::new(Self { inner: std::sync::Mutex::new(MockClipboardState::default()) })
+    }
+}
+
+impl nlk_native::clipboard::ClipboardAdapter for MockClipboard {
+    fn write_text(&self, text: &str) -> Result<(), String> {
+        let mut s = self.inner.lock().unwrap();
+        if s.fail_write {
+            return Err("Simulated clipboard busy".into());
+        }
+        s.written_texts.push(text.to_string());
+        Ok(())
+    }
+
+    fn has_text(&self) -> bool {
+        self.inner.lock().unwrap().has_text
+    }
+
+    fn has_image(&self) -> bool {
+        self.inner.lock().unwrap().has_image
+    }
+
+    fn read_image_state(&self) -> Result<nlk_native::clipboard::ClipboardRead, String> {
+        let (barrier, finished, res) = {
+            let mut s = self.inner.lock().unwrap();
+            s.read_calls += 1;
+            let res = s.read_result.clone().unwrap_or(Ok(nlk_native::clipboard::ClipboardRead::Empty));
+            (s.barrier.take(), s.finished.take(), res)
+        };
+        if let Some(b) = barrier {
+            // Rendezvous 1: signal main thread that worker entered clipboard read.
+            b.wait();
+            // Rendezvous 2: wait until main thread finishes mutating account/editor state.
+            b.wait();
+        }
+        let out = res;
+        if let Some(f) = finished {
+            // Signal main thread after preparing to return.
+            f.wait();
+        }
+        out
+    }
+}
+
+fn clipboard_copy_paste_ui_gating_and_account_isolation() {
+    use nlk_native::clipboard::{ClipboardImage, ClipboardRead};
+
+    let dir = temp_dir("clipboard-ui");
+    let (ui, controller) = open(&dir);
+    let mock = MockClipboard::new();
+    controller.set_clipboard_for_tests(mock.clone());
+
+    // Create a note with Unicode/RTL + an attached image, and open it.
+    let (note_id, empty_id, checklist_id) = controller.with_service_for_tests(|svc| {
+        let n = svc.create("ملاحظة Note", "Line 1\nLine 2 🚀").unwrap();
+        svc.add_image(&n.id, &png(32, 32)).unwrap();
+        let e = svc.create("", "").unwrap();
+        let c = svc.create("Tasks", "").unwrap();
+        svc.set_checklist(
+            &c.id,
+            vec![
+                notelikeus_app::ChecklistItem { text: "Alpha".into(), is_checked: true, position: 1 },
+                notelikeus_app::ChecklistItem { text: "Beta".into(), is_checked: false, position: 2 },
+            ],
+        )
+        .unwrap();
+        (n.id, e.id, c.id)
+    });
+    ui.invoke_query_edited("".into());
+
+    // Opening and editing notes must never trigger background clipboard reads.
+    controller.open_note(&note_id);
+    assert_eq!(mock.inner.lock().unwrap().read_calls, 0, "no background clipboard polling");
+
+    // Copy note text via accessible overflow menu action: includes title + body, excludes note ID and image bytes.
+    press(&ui, "More note actions");
+    press(&ui, "Copy note text");
+    assert_eq!(ui.get_toast_text(), "Note copied to clipboard");
+    {
+        let s = mock.inner.lock().unwrap();
+        assert_eq!(s.written_texts.last().unwrap(), "ملاحظة Note\n\nLine 1\nLine 2 🚀");
+        assert!(!s.written_texts.last().unwrap().contains(&note_id));
+    }
+
+    // Clipboard write failure reports generic error without leaking note content.
+    mock.inner.lock().unwrap().fail_write = true;
+    press(&ui, "More note actions");
+    press(&ui, "Copy note text");
+    assert_eq!(ui.get_toast_text(), "Couldn't copy note text");
+    assert!(!ui.get_toast_text().contains("ملاحظة"));
+    mock.inner.lock().unwrap().fail_write = false;
+
+    // Checklist note copies deterministic - [x] / - [ ] items.
+    controller.open_note(&checklist_id);
+    press(&ui, "More note actions");
+    press(&ui, "Copy note text");
+    assert_eq!(mock.inner.lock().unwrap().written_texts.last().unwrap(), "Tasks\n\n- [x] Alpha\n- [ ] Beta");
+
+    // Empty note refuses to overwrite clipboard and reports "Nothing to copy".
+    let writes_before = mock.inner.lock().unwrap().written_texts.len();
+    controller.open_note(&empty_id);
+    press(&ui, "More note actions");
+    press(&ui, "Copy note text");
+    assert_eq!(ui.get_toast_text(), "Nothing to copy");
+    assert_eq!(mock.inner.lock().unwrap().written_texts.len(), writes_before);
+
+    // Stale callback after account transition cannot copy prior account's note.
+    let stale_gen = controller.with_service_for_tests(|svc| svc.account_generation());
+    controller.with_service_for_tests(|svc| {
+        svc.switch_account_for_tests("acct-copy").unwrap();
+    });
+    controller.reset_account_state_for_tests();
+    controller.copy_note_text_with_generation(&note_id, stale_gen);
+    assert_eq!(mock.inner.lock().unwrap().written_texts.len(), writes_before);
+    controller.with_service_for_tests(|svc| svc.sign_out().unwrap());
+    controller.reset_account_state_for_tests();
+
+    // Image paste in active editor via accessible Paste image button + Ctrl+V routing.
+    controller.open_note(&note_id);
+    // In Read mode, Paste image is hidden and Ctrl+V image paste is gated off.
+    assert!(!has(&ui, "Paste image"), "Read mode hides Paste image");
+    press(&ui, "Edit note");
+    assert!(has(&ui, "Paste image"), "Edit mode shows Paste image");
+    {
+        let mut s = mock.inner.lock().unwrap();
+        s.has_text = false;
+        s.has_image = true;
+        s.read_result = Some(Ok(ClipboardRead::Image(ClipboardImage::Encoded(png(24, 24)))));
+    }
+    press(&ui, "Paste image");
+    assert_eq!(ui.get_toast_text(), "Image pasted from clipboard");
+    assert_eq!(controller.with_service_for_tests(|svc| svc.note(&note_id).unwrap().images.len()), 2);
+
+    // Ctrl+V with image-only clipboard claims shortcut and pastes RGBA image (DIB path).
+    {
+        let mut s = mock.inner.lock().unwrap();
+        s.has_text = false;
+        s.has_image = true;
+        s.read_result =
+            Some(Ok(ClipboardRead::Image(ClipboardImage::Rgba { width: 2, height: 2, pixels: vec![255; 16] })));
+    }
+    assert!(controller.try_ctrl_v_image_paste(), "Ctrl+V claims image-only clipboard");
+    assert_eq!(controller.with_service_for_tests(|svc| svc.note(&note_id).unwrap().images.len()), 3);
+
+    // Ctrl+V with TextAndImage preserves normal text paste (returns false); explicit Paste image still pastes image.
+    {
+        let mut s = mock.inner.lock().unwrap();
+        s.has_text = true;
+        s.has_image = true;
+        s.read_result = Some(Ok(ClipboardRead::TextAndImage(ClipboardImage::Encoded(png(16, 16)))));
+    }
+    assert!(!controller.try_ctrl_v_image_paste(), "Ctrl+V prefers text paste when text is present");
+    assert_eq!(controller.with_service_for_tests(|svc| svc.note(&note_id).unwrap().images.len()), 3);
+    press(&ui, "Paste image");
+    assert_eq!(controller.with_service_for_tests(|svc| svc.note(&note_id).unwrap().images.len()), 4);
+
+    // Malformed / empty / unsupported clipboard shows clear error without mutating note.
+    {
+        let mut s = mock.inner.lock().unwrap();
+        s.has_text = false;
+        s.has_image = true;
+        s.read_result = Some(Ok(ClipboardRead::Image(ClipboardImage::Encoded(b"not-a-valid-png".to_vec()))));
+    }
+    press(&ui, "Paste image");
+    assert_eq!(controller.with_service_for_tests(|svc| svc.note(&note_id).unwrap().images.len()), 4);
+    assert!(ui.get_toast_text().contains("supported image"));
+
+    // Modal gating: options dialog open blocks Ctrl+V image paste and explicit paste.
+    ui.set_options_open(true);
+    {
+        let mut s = mock.inner.lock().unwrap();
+        s.has_text = false;
+        s.has_image = true;
+        s.read_result = Some(Ok(ClipboardRead::Image(ClipboardImage::Encoded(png(16, 16)))));
+    }
+    assert!(!controller.try_ctrl_v_image_paste(), "modal open blocks image paste");
+    controller.paste_clipboard_image(true);
+    assert_eq!(controller.with_service_for_tests(|svc| svc.note(&note_id).unwrap().images.len()), 4);
+    ui.set_options_open(false);
+
+    // Diagnostics report never contains copied note text or clipboard payloads.
+    controller.open_diagnostics();
+    let diag = ui.get_diagnostics_report().to_string();
+    assert!(!diag.contains("ملاحظة"));
+    assert!(!diag.contains("Line 2"));
+    ui.set_diagnostics_open(false);
+
+    close_for_restart(ui, controller);
+    remove_test_dir(dir);
+}
+
+fn clipboard_async_lifecycle_fencing_and_concurrent_limits() {
+    use nlk_native::clipboard::{ClipboardImage, ClipboardRead};
+    use nlk_native::controller::Mode;
+    use std::sync::{Arc, Barrier};
+
+    let dir = temp_dir("clipboard-async-fence");
+    let service = NotesService::open(&dir, Box::new(PlaintextKeyProtectorForTests), Box::new(SystemIds), None).unwrap();
+    let ui = AppWindow::new().unwrap();
+    let controller = Controller::attach_with(&ui, service, Mode::Threads);
+    let mock = MockClipboard::new();
+    controller.set_clipboard_for_tests(mock.clone());
+
+    let (note_a, note_b) = controller
+        .with_service_for_tests(|svc| (svc.create("Note A", "a").unwrap().id, svc.create("Note B", "b").unwrap().id));
+
+    // 1. Account switch during in-flight clipboard read must NOT commit to either account.
+    controller.open_note(&note_a);
+    ui.set_editor_reading(false);
+    let b1 = Arc::new(Barrier::new(2));
+    let f1 = Arc::new(Barrier::new(2));
+    {
+        let mut s = mock.inner.lock().unwrap();
+        s.read_result = Some(Ok(ClipboardRead::Image(ClipboardImage::Encoded(png(16, 16)))));
+        s.barrier = Some(b1.clone());
+        s.finished = Some(f1.clone());
+    }
+    controller.paste_clipboard_image(true);
+    b1.wait(); // Worker is now mid-read.
+    controller.with_service_for_tests(|svc| {
+        svc.switch_account_for_tests("acct-fence").unwrap();
+    });
+    controller.reset_account_state_for_tests();
+    b1.wait(); // Release worker.
+    f1.wait(); // Worker ready to finish.
+    // Wait briefly for worker thread to push into finished queue, then drain deterministically.
+    std::thread::yield_now();
+    for _ in 0..50 {
+        controller.drain_background_for_tests();
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    assert_eq!(controller.with_service_for_tests(|svc| svc.list().len()), 0, "new account received nothing");
+    controller.with_service_for_tests(|svc| svc.sign_out().unwrap());
+    controller.reset_account_state_for_tests();
+    assert_eq!(controller.with_service_for_tests(|svc| svc.note(&note_a).unwrap().images.len()), 0);
+
+    // 2. Switching to Note B during in-flight paste on Note A commits to neither note.
+    controller.open_note(&note_a);
+    ui.set_editor_reading(false);
+    let b2 = Arc::new(Barrier::new(2));
+    let f2 = Arc::new(Barrier::new(2));
+    {
+        let mut s = mock.inner.lock().unwrap();
+        s.barrier = Some(b2.clone());
+        s.finished = Some(f2.clone());
+    }
+    controller.paste_clipboard_image(true);
+    b2.wait();
+    controller.open_note(&note_b);
+    b2.wait();
+    f2.wait();
+    for _ in 0..50 {
+        controller.drain_background_for_tests();
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    assert_eq!(controller.with_service_for_tests(|svc| svc.note(&note_a).unwrap().images.len()), 0);
+    assert_eq!(controller.with_service_for_tests(|svc| svc.note(&note_b).unwrap().images.len()), 0);
+
+    // 3. Closing editor during in-flight paste discards result cleanly.
+    controller.open_note(&note_a);
+    ui.set_editor_reading(false);
+    let b3 = Arc::new(Barrier::new(2));
+    let f3 = Arc::new(Barrier::new(2));
+    {
+        let mut s = mock.inner.lock().unwrap();
+        s.barrier = Some(b3.clone());
+        s.finished = Some(f3.clone());
+    }
+    controller.paste_clipboard_image(true);
+    b3.wait();
+    controller.close_editor();
+    b3.wait();
+    f3.wait();
+    for _ in 0..50 {
+        controller.drain_background_for_tests();
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    assert_eq!(controller.with_service_for_tests(|svc| svc.note(&note_a).unwrap().images.len()), 0);
+
+    // 4. Concurrent paste requests near the 20-image limit: 19 existing + 1 in-flight blocks 2nd paste.
+    controller.with_service_for_tests(|svc| {
+        let p = png(8, 8);
+        for _ in 0..19 {
+            svc.add_image(&note_a, &p).unwrap();
+        }
+    });
+    controller.open_note(&note_a);
+    ui.set_editor_reading(false);
+    let b4 = Arc::new(Barrier::new(2));
+    let f4 = Arc::new(Barrier::new(2));
+    {
+        let mut s = mock.inner.lock().unwrap();
+        s.barrier = Some(b4.clone());
+        s.finished = Some(f4.clone());
+    }
+    controller.paste_clipboard_image(true);
+    b4.wait();
+    // Second concurrent paste while #1 is in-flight must be rejected immediately.
+    controller.paste_clipboard_image(true);
+    assert_eq!(ui.get_toast_text(), "A note can have at most 20 images.");
+    b4.wait();
+    f4.wait();
+    for _ in 0..50 {
+        controller.drain_background_for_tests();
+        if controller.with_service_for_tests(|svc| svc.note(&note_a).unwrap().images.len()) == 20 {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    assert_eq!(controller.with_service_for_tests(|svc| svc.note(&note_a).unwrap().images.len()), 20);
+
     close_for_restart(ui, controller);
     remove_test_dir(dir);
 }

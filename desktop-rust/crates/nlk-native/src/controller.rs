@@ -140,6 +140,12 @@ pub struct Controller {
     jobs: background::Jobs,
     account: account::AccountState,
     pictures: pictures::PicturesState,
+    clipboard: RefCell<Arc<dyn crate::clipboard::ClipboardAdapter>>,
+    /// Monotonic counter bumped on every editor open/switch/close and account transition so
+    /// asynchronous clipboard pastes cannot commit to a different editor session or note.
+    editor_session_id: Cell<u64>,
+    /// Per-note count of in-flight clipboard image pastes (enforces the 20-image cap under concurrency).
+    in_flight_pastes: RefCell<std::collections::HashMap<String, usize>>,
     /// While the grid is being built (a picture arriving then waits for it to finish).
     refreshing: Cell<bool>,
     /// How many cards the grid builds (PERF-01). Every built card is a live Slint component that each
@@ -380,6 +386,9 @@ impl Controller {
             jobs: background::Jobs::new(mode),
             account: account::AccountState::default(),
             pictures: pictures::PicturesState::default(),
+            clipboard: RefCell::new(crate::clipboard::system_clipboard()),
+            editor_session_id: Cell::new(0),
+            in_flight_pastes: RefCell::default(),
             refreshing: Cell::new(false),
             grid_limit: Cell::new(GRID_PAGE),
         });
@@ -551,6 +560,12 @@ impl Controller {
         wire!(on_sync_due, |c| c.sync_now());
         wire_ui!(on_resend_tick, |c| c.resend_tick());
         wire!(on_image_add_requested, |c| c.pick_image());
+        wire!(on_image_paste_requested, |c| c.paste_clipboard_image(true));
+        wire!(on_copy_note_text_requested, |c| c.copy_open_note_text());
+        {
+            let weak = Rc::downgrade(&controller);
+            ui.on_try_ctrl_v_image_paste(move || weak.upgrade().is_some_and(|c| c.try_ctrl_v_image_paste()));
+        }
         wire!(on_picture_opened, |c, index| c.open_picture(index.max(0) as usize));
         wire_ui!(on_picture_positioned, |c, id, cursor| c.set_picture_position(&id, Some(cursor)));
         wire_ui!(on_picture_unpositioned, |c, id| c.set_picture_position(&id, None));
@@ -1399,6 +1414,7 @@ impl Controller {
             // A new note lands in Notes, so show it there.
             self.change_filters(|f| f.scope = NoteScope::Active);
         }
+        self.bump_editor_session();
         self.state.borrow_mut().editing = Some(Editing::default());
         self.show_editor(&ui, None);
     }
@@ -1409,6 +1425,7 @@ impl Controller {
         }
         let Some(ui) = self.ui() else { return };
         let Some(note) = self.svc().note(id) else { return };
+        self.bump_editor_session();
         self.state.borrow_mut().editing = Some(Editing {
             id: Some(note.id.clone()),
             dirty: false,
@@ -1790,11 +1807,20 @@ impl Controller {
         self.reconcile_reminders();
     }
 
+    pub(super) fn bump_editor_session(&self) -> u64 {
+        let next = self.editor_session_id.get().wrapping_add(1);
+        self.editor_session_id.set(next);
+        next
+    }
+
     pub(super) fn reset_reminders(&self) {
         self.reminder_timer.stop();
         self.scheduled_reminder.set(None);
         self.cleanup_notifications();
-        // Never carry selected note identifiers or pending undo state across account switch, sign-out, or deletion.
+        // Never carry selected note identifiers, pending undo state, or in-flight clipboard pastes
+        // across account switch, sign-out, or deletion.
+        self.bump_editor_session();
+        self.in_flight_pastes.borrow_mut().clear();
         self.state.borrow_mut().undo = None;
         self.hide_toast();
         self.clear_selection_state();
@@ -2057,6 +2083,7 @@ impl Controller {
     }
 
     fn close_sheet(&self) {
+        self.bump_editor_session();
         self.editor_dirty_hint.set(false);
         let mut state = self.state.borrow_mut();
         let closed = state.editing.take().and_then(|editing| editing.id);

@@ -5,6 +5,7 @@
 slint::include_modules!();
 
 pub mod backup;
+pub mod clipboard;
 pub mod contrast;
 pub mod controller;
 mod document;
