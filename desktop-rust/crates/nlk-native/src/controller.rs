@@ -560,7 +560,8 @@ impl Controller {
         wire!(on_sync_due, |c| c.sync_now());
         wire_ui!(on_resend_tick, |c| c.resend_tick());
         wire!(on_image_add_requested, |c| c.pick_image());
-        wire!(on_image_paste_requested, |c| c.paste_clipboard_image(true));
+        // Looks at the editor at once and waits for the notes itself.
+        wire_ui!(on_image_paste_requested, |c| c.paste_clipboard_image(true));
         wire!(on_copy_note_text_requested, |c| c.copy_open_note_text());
         {
             let weak = Rc::downgrade(&controller);

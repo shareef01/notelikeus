@@ -126,6 +126,8 @@ fn the_native_window_end_to_end() {
     manual_reordering_ui_boundaries_undo_and_multi_select_gating();
     clipboard_copy_paste_ui_gating_and_account_isolation();
     clipboard_async_lifecycle_fencing_and_concurrent_limits();
+    a_paste_lands_under_a_dialog_or_in_reading_mode();
+    a_paste_during_a_sync_waits_for_it();
 }
 
 fn failed_local_write_keeps_the_note_open_until_it_can_be_saved() {
@@ -1715,6 +1717,157 @@ fn clipboard_async_lifecycle_fencing_and_concurrent_limits() {
         std::thread::sleep(std::time::Duration::from_millis(2));
     }
     assert_eq!(controller.with_service_for_tests(|svc| svc.note(&note_a).unwrap().images.len()), 20);
+
+    close_for_restart(ui, controller);
+    remove_test_dir(dir);
+}
+
+/// A paste belongs to the note it was started in: a dialog opened over that note, or reading mode, before the
+/// image is ready must not lose it, or the reason it failed, without a word.
+fn a_paste_lands_under_a_dialog_or_in_reading_mode() {
+    use nlk_native::clipboard::{ClipboardImage, ClipboardRead};
+    use std::sync::{Arc, Barrier};
+    use std::time::{Duration, Instant};
+
+    let dir = temp_dir("clipboard-dialogs");
+    let service = NotesService::open(&dir, Box::new(PlaintextKeyProtectorForTests), Box::new(SystemIds), None).unwrap();
+    let ui = AppWindow::new().unwrap();
+    let controller = Controller::attach_with(&ui, service, Mode::Threads);
+    let mock = MockClipboard::new();
+    controller.set_clipboard_for_tests(mock.clone());
+    let note_id = controller.with_service_for_tests(|svc| {
+        let note = svc.create("Note", "Some words").unwrap();
+        svc.add_image(&note.id, &png(8, 8)).unwrap();
+        note.id
+    });
+    let images = || controller.with_service_for_tests(|svc| svc.note(&note_id).unwrap().images.len());
+    let picture = || ClipboardRead::Image(ClipboardImage::Encoded(png(16, 16)));
+
+    // Pastes into the open note, runs `meanwhile` while the clipboard is being read, and returns the toast
+    // that ends the paste (empty when nothing was said).
+    let paste_during = |read: ClipboardRead, meanwhile: &dyn Fn()| {
+        controller.open_note(&note_id);
+        ui.set_editor_reading(false);
+        ui.set_viewer_open(false);
+        ui.set_settings_open(false);
+        ui.set_toast_text("".into());
+        let barrier = Arc::new(Barrier::new(2));
+        {
+            let mut s = mock.inner.lock().unwrap();
+            s.read_result = Some(Ok(read));
+            s.barrier = Some(barrier.clone());
+        }
+        controller.paste_clipboard_image(true);
+        barrier.wait(); // The worker is now mid-read.
+        meanwhile();
+        barrier.wait(); // Let it finish.
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while ui.get_toast_text().is_empty() && Instant::now() < deadline {
+            controller.drain_background_for_tests();
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        ui.get_toast_text().to_string()
+    };
+
+    type Open = fn(&AppWindow);
+    type IsOpen = fn(&AppWindow) -> bool;
+    let openings: [(&str, Open, IsOpen); 6] = [
+        ("note options", |ui| ui.invoke_open_options(), |ui| ui.get_options_open()),
+        ("the reminder dialog", |ui| ui.invoke_open_reminder(), |ui| ui.get_reminder_open()),
+        ("the link dialog", |ui| ui.invoke_open_link_dialog(0, 0), |ui| ui.get_link_dialog_open()),
+        ("the picture viewer", |ui| ui.invoke_picture_opened(0), |ui| ui.get_viewer_open()),
+        ("Settings", |ui| ui.invoke_settings_requested(), |ui| ui.get_settings_open()),
+        ("reading mode", |ui| ui.invoke_read_requested(), |ui| ui.get_editor_reading()),
+    ];
+    for (name, open, is_open) in openings {
+        let before = images();
+        let toast = paste_during(picture(), &|| {
+            open(&ui);
+            assert!(is_open(&ui), "{name} opens during the paste");
+        });
+        assert_eq!(toast, "Image pasted from clipboard", "with {name} open");
+        assert_eq!(images(), before + 1, "with {name} open");
+        assert!(is_open(&ui), "the paste leaves {name} open");
+    }
+
+    // An image that can't be used says so there too.
+    let before = images();
+    let toast = paste_during(ClipboardRead::Unsupported, &|| ui.invoke_open_options());
+    assert!(toast.contains("supported image"), "{toast:?}");
+    assert_eq!(images(), before);
+
+    // A note another device moved to the trash meanwhile still takes no picture, and says why.
+    let toast = paste_during(picture(), &|| {
+        controller.with_service_for_tests(|svc| svc.move_to_trash(&note_id).unwrap());
+        ui.set_editor_mode(nlk_native::View::Trash);
+    });
+    assert_eq!(toast, "Restore this note from the trash before adding images.");
+    assert_eq!(images(), before);
+
+    close_for_restart(ui, controller);
+    remove_test_dir(dir);
+}
+
+/// A paste asked for while a sync holds the notes waits for its end, by the button and by Ctrl+V alike.
+fn a_paste_during_a_sync_waits_for_it() {
+    use nlk_native::clipboard::{ClipboardImage, ClipboardRead};
+
+    let dir = temp_dir("clipboard-sync");
+    let (ui, controller) = open(&dir);
+    let mock = MockClipboard::new();
+    controller.set_clipboard_for_tests(mock.clone());
+    {
+        let mut s = mock.inner.lock().unwrap();
+        s.has_image = true;
+        s.read_result = Some(Ok(ClipboardRead::Image(ClipboardImage::Encoded(png(16, 16)))));
+    }
+    let (note_id, other_id) = controller.with_service_for_tests(|svc| {
+        (svc.create("Note", "Some words").unwrap().id, svc.create("Other", "More words").unwrap().id)
+    });
+    let images = |id: &str| controller.with_service_for_tests(|svc| svc.note(id).unwrap().images.len());
+    // Opens the note for editing, runs `meanwhile` as if a sync held the notes, and returns the toast after it.
+    let during_a_sync = |meanwhile: &dyn Fn()| {
+        controller.open_note(&note_id);
+        ui.set_editor_reading(false);
+        ui.set_toast_text("".into());
+        controller.while_a_sync_holds_the_notes_for_tests(|| {
+            meanwhile();
+            assert_eq!(ui.get_toast_text(), "", "nothing is pasted before the sync ends");
+        });
+        ui.get_toast_text().to_string()
+    };
+
+    let toast = during_a_sync(&|| assert!(controller.try_ctrl_v_image_paste(), "Ctrl+V takes the image"));
+    assert_eq!((toast.as_str(), images(&note_id)), ("Image pasted from clipboard", 1));
+
+    // Reading mode does not wait for the sync, so it is there first.
+    let toast = during_a_sync(&|| {
+        ui.invoke_image_paste_requested();
+        ui.invoke_read_requested();
+        assert!(ui.get_editor_reading());
+    });
+    assert_eq!((toast.as_str(), images(&note_id)), ("Image pasted from clipboard", 2));
+    assert!(ui.get_editor_reading(), "the paste leaves reading mode on");
+
+    // Text is still the text field's to paste.
+    mock.inner.lock().unwrap().has_text = true;
+    during_a_sync(&|| assert!(!controller.try_ctrl_v_image_paste(), "Ctrl+V leaves text alone"));
+    mock.inner.lock().unwrap().has_text = false;
+
+    // Another note is open by the time the sync ends: the picture goes to neither.
+    during_a_sync(&|| {
+        ui.invoke_image_paste_requested();
+        controller.open_note(&other_id);
+    });
+    assert_eq!((images(&note_id), images(&other_id)), (2, 0));
+
+    // The sync moved the note to the trash: it takes no picture, and says why.
+    let toast = during_a_sync(&|| {
+        ui.invoke_image_paste_requested();
+        controller.with_service_for_tests(|svc| svc.move_to_trash(&note_id).unwrap());
+    });
+    assert_eq!(toast, "Restore this note from the trash before adding images.");
+    assert_eq!(images(&note_id), 2);
 
     close_for_restart(ui, controller);
     remove_test_dir(dir);
