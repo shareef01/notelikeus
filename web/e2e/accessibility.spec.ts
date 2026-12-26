@@ -118,6 +118,8 @@ test('the editor layout menu follows the keyboard contract its roles promise', a
 
   // Enter chooses; the trigger reports the new layout and the choice survives a reload.
   await page.keyboard.press('Enter');
+  // The menu focuses the current layout a frame after opening, which would undo an earlier focus().
+  await expect(menu.locator('[aria-checked="true"]')).toBeFocused();
   await page.getByRole('menuitemradio', { name: 'Dock note' }).focus();
   await page.keyboard.press('Enter');
   await expect(trigger).toHaveAttribute('aria-label', /Dock note/);
