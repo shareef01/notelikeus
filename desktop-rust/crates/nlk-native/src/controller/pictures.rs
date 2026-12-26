@@ -338,7 +338,7 @@ impl Controller {
     /// holds an image without plain text, preserving normal text paste whenever text is available.
     pub fn try_ctrl_v_image_paste(&self) -> bool {
         let Some(ui) = self.ui() else { return false };
-        if !self.can_paste_image_in_editor(&ui) || self.jobs.holds_notes() {
+        if !self.can_paste_image_in_editor(&ui) {
             return false;
         }
         let adapter = self.clipboard.borrow().clone();
@@ -350,16 +350,26 @@ impl Controller {
     }
 
     /// Pastes a supported image from the clipboard into the active editable note.
-    /// Runs clipboard reading, decoding, and validation off the UI thread, fenced by account owner,
-    /// account generation, note ID, and editor session ID.
+    ///
+    /// Whether the editor can take a picture is asked once, here. After that the paste belongs to this
+    /// note for as long as it stays open: it waits for a running sync, and a dialog or reading mode
+    /// opened before the image is ready must not drop it without a word.
     pub fn paste_clipboard_image(&self, explicit: bool) {
         let Some(ui) = self.ui() else { return };
         if !self.can_paste_image_in_editor(&ui) {
             return;
         }
-        if self.jobs.holds_notes() {
-            return self.show_toast("Sync is finishing. Try again in a moment.", None, None);
-        }
+        let editor_session_id = self.editor_session_id.get();
+        self.when_notes_free(move |c| {
+            if c.editor_session_id.get() == editor_session_id {
+                c.start_image_paste(explicit);
+            }
+        });
+    }
+
+    /// Runs clipboard reading, decoding, and validation off the UI thread, fenced by account owner,
+    /// account generation, note ID, and editor session ID.
+    fn start_image_paste(&self, explicit: bool) {
         if self.save_editor(true).is_none() {
             return;
         }
@@ -426,9 +436,6 @@ impl Controller {
                         return;
                     }
                     let Some(ui) = c.ui() else { return };
-                    if !c.can_paste_image_in_editor(&ui) {
-                        return;
-                    }
 
                     match outcome {
                         Ok(Some(bytes)) => {
