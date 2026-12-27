@@ -100,6 +100,9 @@ struct State {
     link_selection: Option<(usize, usize)>,
     /// Selected note IDs in the active account's current grid. Cleared on account switch/sign-out.
     selected_ids: std::collections::BTreeSet<String>,
+    /// The notes the bulk "Color & labels" sheet was opened for. It keeps working on them when its own
+    /// change takes them out of the filtered grid. Only meaningful while that sheet is open.
+    sheet_ids: Vec<String>,
     /// Ordered IDs of all notes currently matching the active filter/search (for Select All & pruning).
     visible_ids: Vec<String>,
 }
@@ -966,6 +969,11 @@ impl Controller {
             let visible_set: HashSet<&str> = found.notes.iter().map(|n| n.id.as_str()).collect();
             let mut st = self.state.borrow_mut();
             st.visible_ids = found.notes.iter().map(|n| n.id.clone()).collect();
+            if ui.get_options_open() && st.editing.is_none() {
+                // Notes that a change in the open sheet brought back into the grid are selected again.
+                let sheet_ids = st.sheet_ids.clone();
+                st.selected_ids.extend(sheet_ids);
+            }
             st.selected_ids.retain(|id| visible_set.contains(id.as_str()));
         }
         self.sync_selection_ui(&ui, &found.notes);
@@ -1828,7 +1836,11 @@ impl Controller {
     }
 
     fn clear_selection_state(&self) {
-        self.state.borrow_mut().selected_ids.clear();
+        {
+            let mut st = self.state.borrow_mut();
+            st.selected_ids.clear();
+            st.sheet_ids.clear();
+        }
         if let Some(ui) = self.ui() {
             ui.set_selected_count(0);
             ui.set_bulk_can_pin(false);
@@ -1877,6 +1889,14 @@ impl Controller {
 
     fn selected_id_list(&self) -> Vec<String> {
         self.state.borrow().selected_ids.iter().cloned().collect()
+    }
+
+    /// The notes a colour or label choice applies to: those the open sheet was opened for.
+    fn bulk_option_ids(&self) -> Vec<String> {
+        if self.ui().is_some_and(|ui| ui.get_options_open()) {
+            return self.state.borrow().sheet_ids.clone();
+        }
+        self.selected_id_list()
     }
 
     pub fn toggle_note_selected(&self, id: &str) {
@@ -2016,6 +2036,8 @@ impl Controller {
             return;
         }
         let Some(ui) = self.ui() else { return };
+        let ids = self.selected_id_list();
+        self.state.borrow_mut().sheet_ids = ids;
         self.show_label_choices(&ui);
         ui.set_editor_color_index(-1);
         ui.set_new_label("".into());
@@ -2471,7 +2493,7 @@ impl Controller {
         let on: Vec<String> = if let Some(id) = self.editing_id() {
             service.note(&id).map(|n| n.labels.iter().map(|l| label_key(l)).collect()).unwrap_or_default()
         } else {
-            let ids = self.selected_id_list();
+            let ids = self.bulk_option_ids();
             if ids.is_empty() {
                 Vec::new()
             } else {
@@ -2512,7 +2534,7 @@ impl Controller {
             self.change_open_note(|s, id| s.set_color(id, color));
             return;
         }
-        let ids = self.selected_id_list();
+        let ids = self.bulk_option_ids();
         if ids.is_empty() {
             return;
         }
@@ -2546,7 +2568,7 @@ impl Controller {
             }
             return;
         }
-        let ids = self.selected_id_list();
+        let ids = self.bulk_option_ids();
         if ids.is_empty() {
             return;
         }
@@ -2577,7 +2599,7 @@ impl Controller {
                 if self.editing_id().is_some() {
                     self.change_open_note(|s, id| s.set_note_label(id, &name, true));
                 } else {
-                    let ids = self.selected_id_list();
+                    let ids = self.bulk_option_ids();
                     if !ids.is_empty() {
                         if let Err(message) = self.svc().bulk_set_label(&ids, &name, true) {
                             self.show_toast(&message, None, None);
