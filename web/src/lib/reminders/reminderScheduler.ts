@@ -87,6 +87,19 @@ function buildSwReminders(notes: Note[], ownerKey: string | null): SwReminder[] 
     }));
 }
 
+/**
+ * The newest sync that found no matching authoritative owner yet. After a sign-in the notes can load
+ * before the owner is committed, and nothing else repeats the sync until a note changes. It keeps the
+ * owner it was made for, so it can never be delivered for another account.
+ */
+let undeliveredSync: { ownerKey: string; notes: Note[] } | null = null;
+
+function deliverSyncWaitingFor(ownerKey: string | null): void {
+  if (!undeliveredSync || undeliveredSync.ownerKey !== ownerKey) return;
+  if (currentReminderOwnerKey() !== ownerKey) return;
+  rescheduleAllReminders(undeliveredSync.notes);
+}
+
 const OWNER_TRANSITION_LOCK_NAME = 'notelikeus-reminder-owner-transition';
 
 async function withCrossTabOwnerLock<T>(task: () => Promise<T>, useWebLocks = true): Promise<T> {
@@ -126,6 +139,7 @@ export async function setAuthoritativeReminderOwner(
     onBeforePostVerify?: () => Promise<void>;
   },
 ): Promise<AuthoritativeOwnerState | null> {
+  if (nextOwnerKey === null) undeliveredSync = null;
   return withCrossTabOwnerLock(async () => {
     const verifier = options?.verifyLiveOwner ?? verifyLiveBrowserOwner;
     let expectedGeneration = 0;
@@ -179,6 +193,7 @@ export async function setAuthoritativeReminderOwner(
       ownerKey: committed.ownerKey,
       generation: committed.generation,
     });
+    deliverSyncWaitingFor(committed.ownerKey);
     return committed;
   }, options?.useWebLocks ?? true);
 }
@@ -207,13 +222,20 @@ export async function requestNotificationPermission(): Promise<boolean> {
  * Ordinary reminder synchronization. Never establishes or changes the authoritative owner: it reads
  * the committed `{ ownerKey, generation }` from IndexedDB and fails closed if this tab's local
  * owner does not match the authoritative owner (preventing a stale tab from resurrecting a
- * departed account's reminders).
+ * departed account's reminders). A sync that comes before its own owner is committed is kept, and
+ * `setAuthoritativeReminderOwner` repeats it after the commit.
  */
 export function rescheduleAllReminders(notes: Note[]): void {
   const localOwner = currentReminderOwnerKey();
-  if (!localOwner) return;
+  if (!localOwner) {
+    undeliveredSync = null;
+    return;
+  }
+  const sync = { ownerKey: localOwner, notes };
+  undeliveredSync = sync;
   void readAuthoritativeOwnerState().then((authoritative) => {
     if (!authoritative || authoritative.ownerKey !== localOwner) return;
+    if (undeliveredSync === sync) undeliveredSync = null;
     return postMessageToServiceWorker({
       type: 'SYNC_REMINDERS',
       ownerKey: authoritative.ownerKey,

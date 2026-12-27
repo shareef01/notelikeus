@@ -160,6 +160,106 @@ describe('Web reminder owner binding & scheduler coordination (P4-SEC-001)', () 
   });
 });
 
+describe('reminders of notes that load before their owner is stored', () => {
+  const postMessage = vi.fn();
+  const future = Date.now() + 3_600_000;
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+  const noteWithReminder = (id: string) =>
+    createEmptyNote({ id, localId: Number(id), reminderTimestamp: future });
+  const signIn = (uid: string) =>
+    useAuthStore.setState({
+      user: { uid, email: `${uid}@example.com`, displayName: null },
+      guestMode: false,
+    });
+  const storeOwner = (uid: string | null) =>
+    setAuthoritativeReminderOwner(uid, { verifyLiveOwner: async () => true });
+  const syncs = () =>
+    postMessage.mock.calls
+      .map(([message]) => message)
+      .filter((message) => message.type === 'SYNC_REMINDERS')
+      .map(({ ownerKey, generation, reminders }) => ({
+        ownerKey,
+        generation,
+        noteIds: reminders.map((reminder: SwReminder) => reminder.noteId),
+      }));
+
+  beforeEach(() => {
+    vi.stubGlobal('indexedDB', new IDBFactory());
+    postMessage.mockClear();
+    Object.defineProperty(navigator, 'serviceWorker', {
+      configurable: true,
+      value: { ready: Promise.resolve({ active: { postMessage } }) },
+    });
+    useAuthStore.setState({ user: null, guestMode: false, isReady: true });
+    rescheduleAllReminders([]);
+  });
+
+  it('are scheduled once the owner is stored, after the worker knows the owner', async () => {
+    signIn('user-a');
+    rescheduleAllReminders([noteWithReminder('7')]);
+    await settle();
+    expect(postMessage).not.toHaveBeenCalled();
+
+    await storeOwner('user-a');
+    await settle();
+    expect(postMessage.mock.calls.map(([message]) => message.type)).toEqual([
+      'SET_REMINDER_OWNER',
+      'SYNC_REMINDERS',
+    ]);
+    expect(syncs()).toEqual([{ ownerKey: 'user-a', generation: 1, noteIds: ['7'] }]);
+  });
+
+  it('are scheduled when the owner is stored while the first attempt is still reading', async () => {
+    signIn('user-a');
+    rescheduleAllReminders([noteWithReminder('7')]);
+    await storeOwner('user-a');
+    await settle();
+    expect(syncs().at(-1)).toEqual({ ownerKey: 'user-a', generation: 1, noteIds: ['7'] });
+  });
+
+  it('use the newest notes when they changed again before the owner was stored', async () => {
+    signIn('user-a');
+    rescheduleAllReminders([noteWithReminder('7')]);
+    rescheduleAllReminders([noteWithReminder('8')]);
+    await settle();
+    await storeOwner('user-a');
+    await settle();
+    expect(syncs()).toEqual([{ ownerKey: 'user-a', generation: 1, noteIds: ['8'] }]);
+  });
+
+  it('are never handed over for the next account', async () => {
+    signIn('user-a');
+    rescheduleAllReminders([noteWithReminder('7')]);
+    await settle();
+    signIn('user-b');
+    await storeOwner('user-b');
+    await settle();
+    expect(syncs()).toEqual([]);
+  });
+
+  it('are forgotten when the account signs out before its owner was stored', async () => {
+    signIn('user-a');
+    rescheduleAllReminders([noteWithReminder('7')]);
+    await settle();
+    useAuthStore.setState({ user: null });
+    await storeOwner(null);
+    signIn('user-a');
+    await storeOwner('user-a');
+    await settle();
+    expect(syncs()).toEqual([]);
+  });
+
+  it('are not sent again after they were delivered', async () => {
+    signIn('user-a');
+    await storeOwner('user-a');
+    rescheduleAllReminders([noteWithReminder('7')]);
+    await settle();
+    await storeOwner('user-a');
+    await settle();
+    expect(syncs()).toHaveLength(1);
+  });
+});
+
 describe('P4-SEC-001-A: Cross-tab authoritative ownership and concurrency invariants', () => {
   it('1) rejects stale Tab A sync after Tab B signs out and prunes overdue reminders before fireDue', async () => {
     const idb = new IDBFactory();
