@@ -39,13 +39,23 @@ export function parseAttachmentObjectKey(
   return { ownerId, noteId, attachmentId };
 }
 
+/** URL parsing resolves these, even percent-encoded, so `../account` would leave the attachments route. */
+function isDotSegment(segment: string): boolean {
+  return segment === '.' || segment === '..';
+}
+
 function assertValidAttachmentSegment(noteId: string, attachmentId: string): {
   noteId: string;
   attachmentId: string;
 } {
   const trimmedNoteId = noteId.trim();
   const trimmedAttachmentId = attachmentId.trim();
-  if (!NOTE_ID_PATTERN.test(trimmedNoteId) || !ATTACHMENT_ID_PATTERN.test(trimmedAttachmentId)) {
+  if (
+    !NOTE_ID_PATTERN.test(trimmedNoteId) ||
+    !ATTACHMENT_ID_PATTERN.test(trimmedAttachmentId) ||
+    isDotSegment(trimmedNoteId) ||
+    isDotSegment(trimmedAttachmentId)
+  ) {
     throw new Error('invalid attachment path segment');
   }
   return { noteId: trimmedNoteId, attachmentId: trimmedAttachmentId };
