@@ -123,6 +123,8 @@ fn the_native_window_end_to_end() {
     only_the_pictures_on_screen_keep_their_pixels();
     missed_reminders_catch_up_on_startup_and_respect_at_most_once();
     multi_select_bulk_actions_undo_and_accessibility();
+    bulk_options_keep_their_notes_when_a_filter_drops_them();
+    a_note_trashed_while_bulk_options_are_open_does_not_hold_a_label();
     manual_reordering_ui_boundaries_undo_and_multi_select_gating();
     clipboard_copy_paste_ui_gating_and_account_isolation();
     clipboard_async_lifecycle_fencing_and_concurrent_limits();
@@ -1326,6 +1328,88 @@ fn multi_select_bulk_actions_undo_and_accessibility() {
     assert_eq!(ui.get_toast_action(), "");
     ui.invoke_toast_acted();
     assert_eq!(ui.get_count_archive(), 1, "cross-account undo must not mutate prior account");
+
+    close_for_restart(ui, controller);
+    remove_test_dir(dir);
+}
+
+/// Unticking the label that the grid is filtered by takes the notes out of the grid, not out of the open sheet.
+fn bulk_options_keep_their_notes_when_a_filter_drops_them() {
+    use slint::Model;
+    let dir = temp_dir("bulk-options-filter");
+    let (ui, controller) = open(&dir);
+    let ids = controller.with_service_for_tests(|svc| {
+        svc.create_label("Work").unwrap();
+        svc.create_label("Home").unwrap();
+        let ids = ["Alpha Note", "Beta Note"].map(|title| svc.create(title, "text").unwrap().id);
+        svc.bulk_set_label(&ids, "Work", true).unwrap();
+        ids
+    });
+    let labels = || controller.with_service_for_tests(|svc| ids.clone().map(|id| svc.note(&id).unwrap().labels));
+    let ticked = |name: &str| ui.get_label_choices().iter().find(|c| c.name == name).unwrap().on;
+
+    ui.invoke_filter_label_toggled("Work".into());
+    ui.invoke_select_all_notes();
+    assert_eq!(ui.get_selected_count(), 2);
+    press(&ui, "Color and labels for selected");
+    assert!(ticked("Work"));
+
+    // Moving the notes from one label to another, and giving them a colour, all in the same sheet.
+    ui.invoke_label_toggled("Work".into());
+    assert_eq!(labels(), [Vec::<String>::new(), Vec::new()]);
+    assert_eq!(ui.get_selected_count(), 0, "a note that is not shown is not counted as selected");
+    assert!(ui.get_options_open());
+    ui.invoke_label_toggled("Home".into());
+    assert_eq!(labels(), [["Home"], ["Home"]]);
+    assert!(ticked("Home") && !ticked("Work"));
+    press(&ui, "Green");
+    controller.with_service_for_tests(|svc| assert!(ids.iter().all(|id| svc.note(id).unwrap().color != 0)));
+    ui.invoke_label_created("New".into());
+    assert!(labels().iter().all(|l| l.contains(&"New".to_string())));
+
+    // Ticking the label again brings the notes back, still selected.
+    ui.invoke_label_toggled("Work".into());
+    assert!(ticked("Work"));
+    assert_eq!(ui.get_selected_count(), 2);
+
+    // Once the sheet is closed, only what is shown can be selected.
+    ui.invoke_label_toggled("Work".into());
+    press(&ui, "Done");
+    assert_eq!(ui.get_selected_count(), 0);
+    ui.invoke_filter_label_toggled("Work".into());
+    assert_eq!(ui.get_selected_count(), 0, "notes from a closed sheet do not come back selected");
+
+    close_for_restart(ui, controller);
+    remove_test_dir(dir);
+}
+
+/// A sync can trash a selected note while the sheet is open. The labels of the others can still be ticked and unticked.
+fn a_note_trashed_while_bulk_options_are_open_does_not_hold_a_label() {
+    use slint::Model;
+    let dir = temp_dir("bulk-options-trashed");
+    let (ui, controller) = open(&dir);
+    let [kept, trashed] = controller.with_service_for_tests(|svc| {
+        svc.create_label("Work").unwrap();
+        ["Kept Note", "Trashed Note"].map(|title| svc.create(title, "text").unwrap().id)
+    });
+    let labels = |id: &str| controller.with_service_for_tests(|svc| svc.note(id).unwrap().labels);
+    let ticked = || ui.get_label_choices().iter().find(|c| c.name == "Work").unwrap().on;
+
+    ui.invoke_query_edited("".into());
+    ui.invoke_select_all_notes();
+    assert_eq!(ui.get_selected_count(), 2);
+    press(&ui, "Color and labels for selected");
+    controller.with_service_for_tests(|svc| svc.move_to_trash(&trashed).unwrap());
+    controller.refresh();
+    assert_eq!(ui.get_selected_count(), 1);
+
+    ui.invoke_label_toggled("Work".into());
+    assert_eq!(labels(&kept), ["Work"]);
+    assert!(ticked(), "the trashed note must not keep the label from showing as ticked");
+    ui.invoke_label_toggled("Work".into());
+    assert!(labels(&kept).is_empty(), "the label can be taken off again");
+    assert!(!ticked());
+    assert!(labels(&trashed).is_empty(), "the trashed note is left alone");
 
     close_for_restart(ui, controller);
     remove_test_dir(dir);
