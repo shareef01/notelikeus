@@ -1899,6 +1899,12 @@ impl Controller {
         self.selected_id_list()
     }
 
+    /// The notes that decide whether a label is ticked in the bulk sheet. A sync can trash one while the
+    /// sheet is open; no choice changes it then, so it must not keep a label from showing as ticked.
+    fn bulk_option_notes(service: &NotesService, ids: &[String]) -> Vec<NoteView> {
+        ids.iter().filter_map(|id| service.note(id)).filter(|n| !n.is_trashed).collect()
+    }
+
     pub fn toggle_note_selected(&self, id: &str) {
         if id.is_empty() {
             return;
@@ -2498,7 +2504,7 @@ impl Controller {
                 Vec::new()
             } else {
                 // In bulk mode, a label is ticked only when every selected note carries it.
-                let selected_notes: Vec<NoteView> = ids.iter().filter_map(|id| service.note(id)).collect();
+                let selected_notes = Self::bulk_option_notes(&service, &ids);
                 service
                     .label_names()
                     .into_iter()
@@ -2575,7 +2581,7 @@ impl Controller {
         let all_have = {
             let service = self.svc();
             let key = label_key(name);
-            let notes: Vec<NoteView> = ids.iter().filter_map(|id| service.note(id)).collect();
+            let notes = Self::bulk_option_notes(&service, &ids);
             !notes.is_empty() && notes.iter().all(|n| n.labels.iter().any(|l| label_key(l) == key))
         };
         let result = self.svc().bulk_set_label(&ids, name, !all_have);
