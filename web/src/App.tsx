@@ -17,6 +17,10 @@ import {
   consumeReminderHandoff,
   isValidReminderHandoffToken,
 } from '@/lib/reminders/reminderHandoff';
+import {
+  subscribeToReminderOpenRequests,
+  takeReminderOpenRequest,
+} from '@/lib/reminders/reminderOpenRequest';
 import { isValidReminderOwnerKey } from '@/lib/reminders/swReminderPayload';
 import { WARNING_ALERT } from '@/lib/ui/alertStyles';
 
@@ -99,26 +103,17 @@ export default function App() {
     window.history.replaceState({}, '', window.location.pathname);
   }, [activeOwnerKey, authReady, isGuest, openNewNote, openNote]);
 
+  // A reminder clicked while this tab was open. It waits until the owner is known, so a click during
+  // startup is not lost and a notification from another account still opens nothing (P4-SEC-001).
   useEffect(() => {
-    const onMessage = (event: MessageEvent) => {
-      if (event.origin !== window.location.origin) return;
-      const data = event.data as { type?: string; noteId?: string; ownerKey?: unknown } | null;
-      // Same id shape the ?note= deep link above requires, plus owner binding so a stale
-      // notification from another account cannot open the active account's note (P4-SEC-001).
-      if (
-        data?.type === 'OPEN_NOTE' &&
-        typeof data.noteId === 'string' &&
-        /^\d+$/.test(data.noteId) &&
-        isValidReminderOwnerKey(data.ownerKey) &&
-        data.ownerKey === activeOwnerKey
-      ) {
-        const { noteId } = data;
-        void navigateEditor(() => openNote(noteId));
-      }
+    if (!isGuest && !authReady) return;
+    const openRequested = () => {
+      const noteId = takeReminderOpenRequest(activeOwnerKey);
+      if (noteId) void navigateEditor(() => openNote(noteId));
     };
-    navigator.serviceWorker?.addEventListener('message', onMessage);
-    return () => navigator.serviceWorker?.removeEventListener('message', onMessage);
-  }, [activeOwnerKey, openNote]);
+    openRequested();
+    return subscribeToReminderOpenRequests(openRequested);
+  }, [activeOwnerKey, authReady, isGuest, openNote]);
 
   const themeApplier = <ThemeApplier />;
 
