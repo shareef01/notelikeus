@@ -239,6 +239,22 @@ jobs:
       - name: Build minified release APK
         run: ./gradlew :androidApp:assembleRelease --stacktrace
 
+      # Logs name a failure only by its exception class, so R8 renaming those makes a release's logs
+      # unreadable without breaking anything a test would notice.
+      - name: Require readable exception names in the release build
+        run: |
+          mapping=androidApp/build/outputs/mapping/release/mapping.txt
+          # "original.Name -> new.Name:" is a class line; member lines are indented. Only the app's own
+          # classes: a library class can end in Exception without being one (DataStore's ReadException).
+          awk '/^com\.aus\.notelikeus\..*Exception -> / {
+                 seen++; sub(/:$/, "", $3)
+                 if ($1 != $3) { renamed++; print "::error::R8 renamed " $1 " to " $3 }
+               }
+               END {
+                 if (!seen) print "::error::No app exception classes found in the R8 mapping"
+                 exit (!seen || renamed > 0)
+               }' "$mapping"
+
       # The store bundle must carry the hosted backend, or it installs with sign-in and sync off.
       # Same secrets the Pages build uses; bundleRelease fails without them
       # (:composeApp:verifyReleaseBackendConfig). The minified APK above is a shrink check and
