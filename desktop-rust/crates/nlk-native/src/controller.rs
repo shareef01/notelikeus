@@ -137,6 +137,8 @@ pub struct Controller {
     reminder_clock: RefCell<ReminderClock>,
     reminder_notifier: RefCell<Option<ReminderNotifier>>,
     reminder_delivery_in_flight: Cell<bool>,
+    /// Set once the native window exists; see [`Controller::start_reminders`].
+    reminders_started: Cell<bool>,
     scheduled_reminder: Cell<Option<i64>>,
     #[cfg(windows)]
     active_notify_hwnd: Cell<Option<isize>>,
@@ -349,7 +351,7 @@ impl Controller {
     /// Runs one deterministic reminder catch-up and rescheduling cycle (mirrors startup/heartbeat).
     #[doc(hidden)]
     pub fn run_reminder_catchup_for_tests(&self) {
-        self.deliver_due_reminders();
+        self.start_reminders();
     }
 
     /// Simulates an account-boundary reset (sign-out / account switch) for regression tests.
@@ -383,6 +385,7 @@ impl Controller {
             reminder_clock: RefCell::new(Arc::new(now_millis)),
             reminder_notifier: RefCell::new(None),
             reminder_delivery_in_flight: Cell::new(false),
+            reminders_started: Cell::new(false),
             scheduled_reminder: Cell::new(None),
             #[cfg(windows)]
             active_notify_hwnd: Cell::new(None),
@@ -581,6 +584,7 @@ impl Controller {
         wire!(on_reminder_remove, |c| c.remove_reminder());
         wire_ui!(on_reminder_cancel, |c| c.cancel_reminder_dialog());
         wire!(on_reminder_due, |c| c.deliver_due_reminders());
+        wire!(on_window_ready, |c| c.start_reminders());
         {
             // Never deferred: this is how a worker's result comes back.
             let weak = Rc::downgrade(&controller);
@@ -1786,7 +1790,7 @@ impl Controller {
     /// dispatching a single generic notification (at-most-once, fail-closed), and arms the timer
     /// for the next upcoming reminder. Safe against re-entrant timer/heartbeat/refresh overlap.
     fn reconcile_reminders(&self) {
-        if self.reminder_delivery_in_flight.replace(true) {
+        if !self.reminders_started.get() || self.reminder_delivery_in_flight.replace(true) {
             return;
         }
         let now = self.reminder_now();
@@ -1803,12 +1807,21 @@ impl Controller {
                 self.arm_reminder_timer(batch.next_due_at, now);
             }
             Err(_) => {
-                // Fail closed on persistence error: do not dispatch an unrecorded notification.
-                let next = self.svc().next_undelivered_reminder_at(now);
-                self.arm_reminder_timer(next, now);
+                // Fail closed on persistence error: do not dispatch an unrecorded notification. The
+                // 60-second heartbeat tries again; a timer for a reminder already due would fire at
+                // once and keep this thread retrying the save.
+                self.arm_reminder_timer(None, now);
             }
         }
         self.reminder_delivery_in_flight.set(false);
+    }
+
+    /// Starts delivering reminders, beginning with those missed while the app was closed. A Windows
+    /// notification belongs to the native window, which Slint creates only once the event loop runs.
+    /// A reminder checked before that would be marked as delivered and never shown.
+    fn start_reminders(&self) {
+        self.reminders_started.set(true);
+        self.deliver_due_reminders();
     }
 
     fn deliver_due_reminders(&self) {

@@ -122,6 +122,8 @@ fn the_native_window_end_to_end() {
     a_large_library_builds_the_grid_a_page_at_a_time();
     only_the_pictures_on_screen_keep_their_pixels();
     missed_reminders_catch_up_on_startup_and_respect_at_most_once();
+    a_missed_reminder_waits_for_the_window_before_it_counts_as_delivered();
+    a_due_reminder_that_cannot_be_saved_is_not_retried_at_once();
     multi_select_bulk_actions_undo_and_accessibility();
     bulk_options_keep_their_notes_when_a_filter_drops_them();
     a_note_trashed_while_bulk_options_are_open_does_not_hold_a_label();
@@ -1219,6 +1221,101 @@ fn missed_reminders_catch_up_on_startup_and_respect_at_most_once() {
     controller.run_reminder_catchup_for_tests();
     controller.run_reminder_catchup_for_tests();
     assert_eq!(fail_calls.get(), 1, "failed OS notification must not spam on subsequent heartbeats");
+
+    close_for_restart(ui, controller);
+    remove_test_dir(dir);
+}
+
+/// A note whose reminder passed while the app was closed. The store refuses a reminder in the past, so
+/// this sets one just ahead and waits for it.
+fn store_with_a_missed_reminder(dir: &Path) {
+    let mut service =
+        NotesService::open(dir, Box::new(PlaintextKeyProtectorForTests), Box::new(SystemIds), None).unwrap();
+    let note = service.create("Missed", "").unwrap();
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as i64;
+    service.set_reminder_timestamp(&note.id, now + 200).unwrap();
+    service.flush_to_disk(std::time::Duration::from_secs(5)).unwrap();
+    drop(service);
+    std::thread::sleep(std::time::Duration::from_millis(300));
+}
+
+fn a_missed_reminder_waits_for_the_window_before_it_counts_as_delivered() {
+    use std::cell::Cell;
+    use std::rc::Rc;
+    use std::sync::Arc;
+
+    let dir = temp_dir("reminder-before-window");
+    store_with_a_missed_reminder(&dir);
+
+    // Attaching refreshes the grid before there is a native window to show a notification from.
+    let (ui, controller) = open(&dir);
+    let notices = Rc::new(Cell::new(0));
+    let sink = Rc::clone(&notices);
+    controller.set_reminder_test_hooks_for_tests(
+        Arc::new(|| std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as i64),
+        Rc::new(move |_, _| {
+            sink.set(sink.get() + 1);
+            Ok(())
+        }),
+    );
+    controller.refresh();
+    ui.invoke_reminder_due();
+    assert_eq!(notices.get(), 0, "nothing is delivered before the window exists");
+
+    ui.invoke_window_ready();
+    assert_eq!(notices.get(), 1, "the missed reminder is shown once the window exists");
+    controller.refresh();
+    ui.invoke_reminder_due();
+    assert_eq!(notices.get(), 1);
+
+    close_for_restart(ui, controller);
+    remove_test_dir(dir);
+}
+
+fn a_due_reminder_that_cannot_be_saved_is_not_retried_at_once() {
+    use std::cell::Cell;
+    use std::rc::Rc;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let dir = temp_dir("reminder-save-fails");
+    store_with_a_missed_reminder(&dir);
+    let (ui, controller) = open(&dir);
+    // The clock is read once per check, so it counts them.
+    let checks = Arc::new(AtomicUsize::new(0));
+    let counted = Arc::clone(&checks);
+    let notices = Rc::new(Cell::new(0));
+    let sink = Rc::clone(&notices);
+    controller.set_reminder_test_hooks_for_tests(
+        Arc::new(move || {
+            counted.fetch_add(1, Ordering::SeqCst);
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as i64
+        }),
+        Rc::new(move |_, _| {
+            sink.set(sink.get() + 1);
+            Ok(())
+        }),
+    );
+
+    // The first layout refreshes the grid once, which is a check of its own: let that pass first.
+    i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(100));
+    // A directory in place of the state file makes every save fail.
+    controller.flush_to_disk_blocking().unwrap();
+    let state_path = dir.join("accounts").join(notelikeus_app::GUEST).join("state.nlkr");
+    std::fs::remove_file(&state_path).unwrap();
+    std::fs::create_dir(&state_path).unwrap();
+
+    ui.invoke_window_ready();
+    assert_eq!((checks.load(Ordering::SeqCst), notices.get()), (1, 0), "not shown without a saved marker");
+    for _ in 0..5 {
+        i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(100));
+    }
+    assert_eq!(checks.load(Ordering::SeqCst), 1, "the next try is the heartbeat's, not an immediate one");
+
+    // The heartbeat raises this callback; saving works again by then.
+    std::fs::remove_dir(&state_path).unwrap();
+    ui.invoke_reminder_due();
+    assert_eq!(notices.get(), 1);
 
     close_for_restart(ui, controller);
     remove_test_dir(dir);

@@ -8,6 +8,10 @@ All notable changes to Notelikeus are documented here.
 
 - **Android release logs name the error again.** Release builds shortened exception class names, so
   a log line that should read `SupabaseTransportException` read `ev4`. Exception names are now kept.
+- **Windows app: reminders missed while it was closed are shown at the next start.** They were marked
+  as delivered before the window that shows the notification existed, so they never appeared.
+- **Windows app: a due reminder no longer retries a failed save without a pause.** It waits for the
+  next check, up to a minute later, instead of keeping the window busy.
 
 ## [2.10.3] — 2026-12-21
 

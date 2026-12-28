@@ -70,14 +70,18 @@ fn main() {
                 return;
             }
             let weak_ui = ui.as_weak();
-            #[cfg(windows)]
             {
-                // Slint creates the native window when the event loop starts.
+                // Slint creates the native window when the event loop starts. A timer would not do here:
+                // one that is already due fires before the window is created.
                 let weak_ui = weak_ui.clone();
                 let _ = slint::invoke_from_event_loop(move || {
                     if let Some(ui) = weak_ui.upgrade() {
-                        fit_initial_window_to_work_area(ui.window());
-                        nlk_native::sync_window_chrome(&ui);
+                        #[cfg(windows)]
+                        {
+                            fit_initial_window_to_work_area(ui.window());
+                            nlk_native::sync_window_chrome(&ui);
+                        }
+                        ui.invoke_window_ready();
                     }
                 });
             }
