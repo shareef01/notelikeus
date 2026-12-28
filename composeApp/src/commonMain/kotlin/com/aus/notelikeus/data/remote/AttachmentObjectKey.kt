@@ -14,7 +14,7 @@ object AttachmentObjectKey {
     }
 
     fun workerPath(noteId: String, attachmentId: String): String =
-        "/v1/attachments/${encode(noteId.trim())}/${encode(attachmentId.trim())}"
+        "/v1/attachments/${pathSegments(noteId, attachmentId)}"
 
     /**
      * The upload route's deferred-protocol version — R19.2.
@@ -30,7 +30,27 @@ object AttachmentObjectKey {
      * would then have committed the row — the exact orphan this protocol exists to prevent.
      */
     fun deferredWorkerPath(noteId: String, attachmentId: String): String =
-        "/v2/attachments/${encode(noteId.trim())}/${encode(attachmentId.trim())}"
+        "/v2/attachments/${pathSegments(noteId, attachmentId)}"
+
+    /**
+     * `<note>/<attachment>` for a request path. Refuses what the Worker would, and also `.` and `..`:
+     * URL parsing resolves those, so `../account` would leave the attachments route.
+     */
+    private fun pathSegments(noteId: String, attachmentId: String): String {
+        val trimmedNoteId = noteId.trim()
+        val trimmedAttachmentId = attachmentId.trim()
+        require(
+            NOTE_ID_PATTERN.matches(trimmedNoteId) &&
+                ATTACHMENT_ID_PATTERN.matches(trimmedAttachmentId) &&
+                !isDotSegment(trimmedNoteId) &&
+                !isDotSegment(trimmedAttachmentId),
+        ) {
+            "invalid attachment path segment"
+        }
+        return "$trimmedNoteId/$trimmedAttachmentId"
+    }
+
+    private fun isDotSegment(segment: String): Boolean = segment == "." || segment == ".."
 
     fun isForOwner(objectKey: String, ownerId: String): Boolean {
         val prefix = "owners/$ownerId/notes/"
@@ -41,18 +61,5 @@ object AttachmentObjectKey {
         val noteId = rest.substring(0, slash)
         val attachmentId = rest.substring(slash + 1)
         return NOTE_ID_PATTERN.matches(noteId) && ATTACHMENT_ID_PATTERN.matches(attachmentId)
-    }
-
-    private fun encode(value: String): String = buildString(value.length) {
-        for (char in value) {
-            when {
-                char.isLetterOrDigit() || char == '.' || char == '_' || char == '-' -> append(char)
-                else -> {
-                    val hex = char.code.toString(16).uppercase()
-                    append('%')
-                    append(hex.padStart(2, '0'))
-                }
-            }
-        }
     }
 }

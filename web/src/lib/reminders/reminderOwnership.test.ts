@@ -1017,4 +1017,16 @@ describe('Attachment worker path segment validation', () => {
     expect(() => attachmentDeferredWorkerPath('note-1', 'a/b')).toThrow('invalid attachment path segment');
     expect(() => attachmentWorkerPath('', 'att-1')).toThrow('invalid attachment path segment');
   });
+
+  it('rejects dot segments, which would turn an attachment delete into DELETE /v1/account', () => {
+    expect(new URL('/v1/attachments/../account', 'https://worker.example').pathname).toBe('/v1/account');
+    for (const path of [attachmentWorkerPath, attachmentDeferredWorkerPath]) {
+      for (const dots of ['.', '..', ' .. ']) {
+        expect(() => path(dots, 'account')).toThrow('invalid attachment path segment');
+        expect(() => path('42', dots)).toThrow('invalid attachment path segment');
+      }
+    }
+    // Dots inside an id are fine.
+    expect(attachmentWorkerPath('42', 'a..b.png')).toBe('/v1/attachments/42/a..b.png');
+  });
 });
