@@ -583,20 +583,6 @@ impl NotesService {
             .any(|n| !n.is_trashed && !n.is_archived && n.reminder_timestamp.is_some_and(|at| at > now))
     }
 
-    /// Earliest undelivered active reminder timestamp for the current owner (including eligible
-    /// overdue reminders within [`REMINDER_CATCHUP_LOOKBACK_MS`] not yet marked delivered).
-    pub fn next_undelivered_reminder_at(&self, now: i64) -> Option<i64> {
-        let cutoff = now.saturating_sub(REMINDER_CATCHUP_LOOKBACK_MS);
-        self.state
-            .notes
-            .values()
-            .filter(|n| !n.is_trashed && !n.is_archived)
-            .filter_map(|n| n.reminder_timestamp.map(|at| (&n.id, at)))
-            .filter(|(id, at)| self.state.delivered_reminders.get(*id) != Some(at) && (*at > now || *at >= cutoff))
-            .map(|(_, at)| at)
-            .min()
-    }
-
     /// Revalidates that the active owner and account generation still match `batch` before
     /// dispatching an OS notification.
     pub fn is_reminder_batch_owner_current(&self, batch: &ReminderDeliveryBatch) -> bool {

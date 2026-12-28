@@ -2675,7 +2675,8 @@ export component AppWindow inherits Window {
     callback reminder-remove();
     callback reminder-cancel();
     callback reminder-due();
-    // Raised by Rust: timers and the worker thread.
+    // Raised by Rust: the event loop's start, timers and the worker thread.
+    callback window-ready();
     callback sync-due();
     callback resend-tick();
     callback background-done();
