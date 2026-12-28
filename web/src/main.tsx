@@ -6,6 +6,7 @@ import '@fontsource/inter/500.css';
 import '@fontsource/inter/600.css';
 import '@fontsource/inter/700.css';
 import './styles/globals.css';
+import { startReminderOpenListener } from '@/lib/reminders/reminderOpenRequest';
 import { whenEditorSavesSettled } from '@/lib/notes/pendingEditorSaves';
 import { useNotesStore } from '@/store/notesStore';
 import {
@@ -57,6 +58,9 @@ if (import.meta.env.MODE === 'e2e') {
     failNextPendingAttachmentsClear: () => failNextPendingAttachmentsClearForTests(),
   };
 }
+
+// Before the app mounts: a reminder clicked while this page starts arrives as a single message.
+startReminderOpenListener();
 
 const root = document.getElementById('root')!;
 

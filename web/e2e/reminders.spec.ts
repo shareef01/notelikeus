@@ -213,3 +213,36 @@ test('unstubbed, the app refuses without permission and says why', async ({ brow
   expect(explained, 'and the refusal is explained rather than silent').toBe(true);
   await context.close();
 });
+
+test('a reminder clicked while its tab is still starting opens the note', async ({ page }) => {
+  await page.goto('/');
+  test.skip(!(await page.evaluate(() => 'serviceWorker' in navigator)), 'no service worker in this browser');
+  await page.getByRole('button', { name: 'Continue without an account' }).click();
+  await page.getByRole('button', { name: 'New note', exact: true }).first().click();
+  await page.getByRole('textbox', { name: 'Note title' }).first().fill('REMINDER note');
+  const saved = () =>
+    page.evaluate(() => {
+      type Store = { getState: () => { notes: { id: string; title: string }[] } };
+      const store = (window as unknown as { __NOTELIKEUS_NOTES_STORE__: Store }).__NOTELIKEUS_NOTES_STORE__;
+      return store.getState().notes.find((note) => note.title === 'REMINDER note')?.id ?? null;
+    });
+  await expect.poll(saved).toMatch(/^\d+$/);
+  const noteId = await saved();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('textbox', { name: 'Note title' })).toHaveCount(0);
+
+  // Playwright cannot click a system notification. This is the message the worker posts to an open tab
+  // for one, at the moment the browser releases it to a page that is loading: the app has not mounted.
+  await page.addInitScript((id) => {
+    document.addEventListener('DOMContentLoaded', () => {
+      navigator.serviceWorker.dispatchEvent(
+        new MessageEvent('message', {
+          data: { type: 'OPEN_NOTE', noteId: id, ownerKey: 'guest' },
+          origin: window.location.origin,
+        }),
+      );
+    });
+  }, noteId);
+  await reloadWhenServiceWorkerControls(page);
+  await expect(page.getByRole('textbox', { name: 'Note title' }).first()).toHaveValue('REMINDER note');
+});
