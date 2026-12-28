@@ -4,6 +4,11 @@ All notable changes to Notelikeus are documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Android release logs name the error again.** Release builds shortened exception class names, so
+  a log line that should read `SupabaseTransportException` read `ev4`. Exception names are now kept.
+
 ## [2.10.3] — 2026-12-21
 
 ### Security & Hardening

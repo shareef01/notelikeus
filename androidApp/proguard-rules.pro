@@ -32,3 +32,8 @@
 # javax.annotation references are no longer pulled transitively; they are never read at runtime.
 -dontwarn javax.annotation.Nullable
 -dontwarn javax.annotation.concurrent.GuardedBy
+
+# Log lines identify a failure by exception class name alone (formatFailureDiagnostic drops the
+# message and the stack trace), so a renamed exception leaves nothing to diagnose from. Unused
+# ones are still removed. android.yml checks the result in mapping.txt.
+-keepnames class * extends java.lang.Throwable
