@@ -31,5 +31,10 @@
   "devDependencies": {
     "supabase": "^3.7.0",
     "wrangler": "4.176.0"
+  },
+  "overrides": {
+    "miniflare": {
+      "ws": "^8.23.4"
+    }
   }
 }
