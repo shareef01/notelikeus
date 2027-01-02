@@ -1,6 +1,6 @@
 [versions]
 agp = "9.4.1"
-coreKtx = "1.19.1"
+coreKtx = "1.20.0"
 coreSplashScreen = "1.2.0"
 junit = "4.13.2"
 # Instrumented tests only (composeApp androidInstrumentedTest). The quarantine path in
@@ -13,7 +13,7 @@ activityCompose = "1.13.0"
 kotlin = "2.4.21"
 serialization = "1.13.0"
 room = "2.8.5"
-ksp = "2.3.15"
+ksp = "2.3.16"
 turbine = "1.2.1"
 mockk = "1.14.13"
 coroutines = "1.11.0"
@@ -28,9 +28,9 @@ datastore = "1.3.0"
 biometric = "1.4.0"
 glance = "1.1.1"
 appfunctions = "1.0.0-alpha09"
-sqlcipher = "4.21.0"
+sqlcipher = "4.22.0"
 # Willena sqlite-jdbc with Multiple Ciphers (Desktop Room JDBC driver path; encryption later).
-sqliteJdbcCrypt = "3.53.4.0"
+sqliteJdbcCrypt = "3.53.4.2"
 securityCrypto = "1.1.0"
 # Covers androidx.sqlite:sqlite and the desktop's sqlite-bundled driver, which ship together on
 # one version train. The bundled driver used to sit on 2.5.0-alpha13 while this said 2.5.0, so
@@ -42,10 +42,10 @@ securityCrypto = "1.1.0"
 # pin still resolves upward rather than downgrading. It does still mean Room runs against a sqlite it
 # was not built with, so keep pairing the next Room bump with a check of this line.
 sqlite = "2.7.0"
-okio = "3.18.2"
+okio = "3.19.0"
 jna = "5.19.1"
 appcompat = "1.8.0"
-fragment = "1.9.1"
+fragment = "1.9.2"
 windowSize = "1.3.1"
 compose-multiplatform = "1.13.0"
 # Material3 has its own version train since CMP 1.9. CMP 1.13.0's release notes pair Material3
