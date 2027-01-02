@@ -624,7 +624,7 @@ jobs:
       # being generated must fail loudly, not warn. Dependabot visibility is the control, and a
       # silently empty graph is the same as no control at all.
       - name: Submit Gradle dependency graph
-        uses: gradle/actions/dependency-submission@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        uses: gradle/actions/dependency-submission@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-provider: basic
           additional-arguments: --no-configuration-cache
